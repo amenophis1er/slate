@@ -5,7 +5,12 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import * as git from "isomorphic-git";
+
+type Git = typeof import("isomorphic-git");
+let loaded: Promise<Git> | undefined;
+/** Loaded on first use, so processes that never read git (the stdio proxy, the CLI) do not parse it. */
+// isomorphic-git is CommonJS under the node condition; a bundled dynamic import exposes it only as `default`.
+const lib = (): Promise<Git> => (loaded ??= import("isomorphic-git").then((m) => ("log" in m ? m : (m as { default: Git }).default)));
 
 export interface CommitInfo {
   sha: string;
@@ -118,14 +123,17 @@ export function locateRepo(repoPath: string): Repo | null {
 
 /** The commit HEAD points at, or null for an unborn branch or unreadable HEAD. */
 async function headOf(repo: Repo): Promise<string | null> {
+  let head: string;
   try {
-    const head = fs.readFileSync(path.join(repo.headDir, "HEAD"), "utf8").trim();
-    const symbolic = /^ref:\s*(\S+)$/.exec(head);
-    if (!symbolic) return /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(head) ? head : null;
-    return await git.resolveRef({ fs, gitdir: repo.gitdir, ref: symbolic[1]! });
+    head = fs.readFileSync(path.join(repo.headDir, "HEAD"), "utf8").trim();
   } catch {
     return null;
   }
+  const symbolic = /^ref:\s*(\S+)$/.exec(head);
+  if (!symbolic) return /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(head) ? head : null;
+  // Failing to load the library is a bug, not a property of the repository: let it surface.
+  const git = await lib();
+  return git.resolveRef({ fs, gitdir: repo.gitdir, ref: symbolic[1]! }).catch(() => null);
 }
 
 /** The cache entry for a repository at its current HEAD; a moved HEAD or an expired entry starts over. */
@@ -161,6 +169,7 @@ export async function resolveCommit(repoPath: string, sha: string): Promise<Comm
   if (!repo) return null;
   const entry = await entryFor(repo);
   const lookup = async (): Promise<CommitInfo | null> => {
+    const git = await lib();
     try {
       const oid = wanted.length >= 40 ? wanted : await git.expandOid({ fs, gitdir: repo.gitdir, oid: wanted });
       const { commit } = await git.readCommit({ fs, gitdir: repo.gitdir, oid });
@@ -181,10 +190,12 @@ export async function resolveCommit(repoPath: string, sha: string): Promise<Comm
 async function walk(repo: Repo, entry: CacheEntry, limit: number): Promise<RawCommit[]> {
   let pending = entry.walks.get(limit);
   if (!pending) {
-    pending = git
-      .log({ fs, gitdir: repo.gitdir, ref: entry.head, depth: limit })
-      .then((log) => log.map((c) => ({ sha: c.oid, message: c.commit.message, author: c.commit.author.name, timestamp: c.commit.author.timestamp })))
-      .catch(() => []);
+    pending = lib().then((git) =>
+      git
+        .log({ fs, gitdir: repo.gitdir, ref: entry.head, depth: limit })
+        .then((log) => log.map((c) => ({ sha: c.oid, message: c.commit.message, author: c.commit.author.name, timestamp: c.commit.author.timestamp })))
+        .catch((): RawCommit[] => []),
+    );
     entry.walks.set(limit, pending);
   }
   return pending;
