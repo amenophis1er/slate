@@ -12,6 +12,7 @@ import styles from "./App.module.css";
 import { Board } from "./Board";
 import { CommandPalette } from "./CommandPalette";
 import { Drawer } from "./Drawer";
+import { FirstRun } from "./FirstRun";
 import { Header } from "./Header";
 import { Roadmap } from "./Roadmap";
 import { Settings } from "./Settings";
@@ -94,7 +95,8 @@ export function App() {
   };
 
   const noWorkspaces = workspaces.data?.length === 0;
-  const view = noWorkspaces ? "settings" : url.view;
+  const view = url.view;
+  const firstRun = noWorkspaces && view !== "settings";
   const selectProject = (id: string) => go({ project: id, item: null, view: view === "settings" || view === "workspace" ? "board" : view });
   const statusLabel = (projectId: string, key: string) =>
     boards.get(projectId)?.columns.find((c) => c.key === key)?.label ?? key.replace(/_/g, " ");
@@ -160,7 +162,8 @@ export function App() {
       />
       <main className={styles.main}>
         <div className={styles.view}>
-          {view === "board" && board.data && (
+          {firstRun && <FirstRun onCreated={selectWorkspace} />}
+          {!firstRun && view === "board" && board.data && (
             <Board
               board={board.data}
               selectedId={selectedId}
@@ -170,11 +173,11 @@ export function App() {
               onOpen={openItem}
             />
           )}
-          {view === "board" && !url.project && projects.data?.length === 0 && (
+          {!firstRun && view === "board" && !url.project && projects.data?.length === 0 && (
             <p className="caption">No projects in this workspace. Scan it for repositories in settings.</p>
           )}
-          {view === "roadmap" && board.data && <Roadmap board={board.data} selectedId={url.item} onOpen={(id) => openItem(id)} />}
-          {view === "workspace" && (
+          {!firstRun && view === "roadmap" && board.data && <Roadmap board={board.data} selectedId={url.item} onOpen={(id) => openItem(id)} />}
+          {!firstRun && view === "workspace" && (
             <WorkspaceView
               projects={projectList}
               boards={boards}

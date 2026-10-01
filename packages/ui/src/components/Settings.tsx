@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { type ProjectDetail, type Status, type StatusInput, type WorkspaceWithCounts, api } from "../api";
 import { keys } from "../queries";
+import { ConnectAgent } from "./ConnectAgent";
 import { MilestonesEditor } from "./MilestonesEditor";
 import { ProjectSettings } from "./ProjectSettings";
 import styles from "./Settings.module.css";
@@ -137,6 +138,12 @@ export function Settings({ workspaces, workspaceId, project, onWorkspace, onProj
           </dl>
         )}
         {health.error && <p className={styles.error}>The server is not answering.</p>}
+      </section>
+
+      <section className={styles.section}>
+        <h2 className={styles.heading}>Connect an agent</h2>
+        <p className="caption">Register roadboard with Claude Code so agents can read and move items.</p>
+        <ConnectAgent />
       </section>
     </div>
   );

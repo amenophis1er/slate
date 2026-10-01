@@ -1,0 +1,31 @@
+/** How an MCP client reaches this server; mirrors the CLI's startup lines. */
+
+export const DEFAULT_PORT = 4848;
+
+interface Where {
+  protocol: string;
+  hostname: string;
+  port: string;
+}
+
+/** The port the UI was served from; an empty location port means the protocol default. */
+export function portOf(where: Where): number {
+  if (where.port) return Number(where.port);
+  return where.protocol === "https:" ? 443 : 80;
+}
+
+/** The `claude mcp add` command for roadboard's stdio proxy; `--port` only off the default port. */
+export function connectCommand(port: number = DEFAULT_PORT): string {
+  return `claude mcp add roadboard -- roadboard mcp${port === DEFAULT_PORT ? "" : ` --port ${port}`}`;
+}
+
+/** The `mcpServers` JSON most other MCP clients accept. */
+export function mcpServersJson(port: number = DEFAULT_PORT): string {
+  const args = port === DEFAULT_PORT ? ["mcp"] : ["mcp", "--port", String(port)];
+  return JSON.stringify({ mcpServers: { roadboard: { command: "roadboard", args } } });
+}
+
+/** The streamable HTTP endpoint on the host the UI was served from. */
+export function mcpHttpUrl(where: Where): string {
+  return `${where.protocol}//${where.hostname}:${portOf(where)}/mcp`;
+}

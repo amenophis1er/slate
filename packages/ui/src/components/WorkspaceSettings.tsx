@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ApiError, type ScanCandidate, type WorkspaceWithCounts, api } from "../api";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { LineField } from "./LineField";
+import { NewWorkspaceForm } from "./NewWorkspaceForm";
 import styles from "./Settings.module.css";
 
 interface Props {
@@ -11,11 +12,9 @@ interface Props {
   onSelect: (id: string) => void;
 }
 
-/** Create workspaces, scan the current one for git repositories and register them as projects. */
+/** Switch and create workspaces, scan the current one for git repositories and register them as projects. */
 export function WorkspaceSettings({ workspaces, currentId, onSelect }: Props) {
   const qc = useQueryClient();
-  const [name, setName] = useState("");
-  const [rootPath, setRootPath] = useState("");
   const [candidates, setCandidates] = useState<ScanCandidate[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const current = workspaces.find((w) => w.id === currentId);
@@ -31,14 +30,6 @@ export function WorkspaceSettings({ workspaces, currentId, onSelect }: Props) {
   };
   const refresh = () => qc.invalidateQueries({ predicate: (q) => ["workspaces", "projects", "board"].includes(String(q.queryKey[0])) });
 
-  const create = async () => {
-    const ws = await run(() => api.createWorkspace({ name: name.trim(), rootPath: rootPath.trim() }));
-    if (!ws) return;
-    setName("");
-    setRootPath("");
-    await refresh();
-    onSelect(ws.id);
-  };
   const rename = async (newName: string) => {
     if (current && (await run(() => api.updateWorkspace(current.id, { name: newName })))) await refresh();
   };
@@ -121,28 +112,7 @@ export function WorkspaceSettings({ workspaces, currentId, onSelect }: Props) {
         </div>
       )}
 
-      <form
-        className={styles.form}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void create();
-        }}
-      >
-        <div className="label">New workspace</div>
-        <div className={styles.inline}>
-          <input className={`input ${styles.nameInput}`} aria-label="Workspace name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
-          <input
-            className={`input mono ${styles.pathInput}`}
-            aria-label="Root directory"
-            placeholder="~/Projects/personal"
-            value={rootPath}
-            onChange={(e) => setRootPath(e.target.value)}
-          />
-          <button type="submit" className="btn" disabled={!name.trim() || !rootPath.trim()}>
-            Create workspace
-          </button>
-        </div>
-      </form>
+      <NewWorkspaceForm onCreated={onSelect} />
       {error && <p className={styles.error}>{error}</p>}
     </div>
   );
