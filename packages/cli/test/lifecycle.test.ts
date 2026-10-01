@@ -109,6 +109,7 @@ describe("status", () => {
       "  server   running at http://127.0.0.1:4848",
       "  pid      77",
       "  uptime   1m 1s",
+      "  mcp      http://127.0.0.1:4848/mcp",
       "  db       /h/roadboard.db",
       "  schema   1",
       `  service  not supported on ${process.platform}`,
@@ -128,6 +129,7 @@ describe("status", () => {
       schemaVersion: 1,
     });
     expect(lines).toContain("  server   not running");
+    expect(lines).toContain("  mcp      http://127.0.0.1:4848/mcp");
     expect(lines).toContain("  schema   1");
     expect(lines).toContain("  update   up to date (latest 0.2.0)");
     expect(statusLines({ version: "1", home: "/h", port: 1, running: null, service: null, serviceState: null, cachedUpdate: null, schemaVersion: null })).toContain(

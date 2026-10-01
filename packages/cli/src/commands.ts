@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { START_TIMEOUT_MS, launchDaemon, logFile, spawnServer } from "./daemon.js";
-import { DEFAULT_PORT, baseUrl, health, liveLock, waitForHealth } from "./local.js";
+import { DEFAULT_PORT, baseUrl, connectLines, health, liveLock, waitForHealth } from "./local.js";
 import { connectUpstream, createProxyServer } from "./proxy.js";
 import type { ServiceManager } from "./service.js";
 import { VERSION } from "./version.js";
@@ -35,6 +35,7 @@ export async function startForeground(port: number, options: { open?: boolean; s
     return 0;
   }
   console.log(`roadboard ${VERSION} listening on ${result.url} (pid ${process.pid})`);
+  for (const line of connectLines(result.port)) console.log(line);
   if (options.open) openBrowser(result.url);
   await new Promise<void>((resolve) => {
     const stop = () => resolve();
@@ -56,6 +57,7 @@ export async function startDaemon(port: number, service: ServiceManager | null):
       return 1;
     }
     console.log(`roadboard ${up.version} running at ${baseUrl(servicePort)} (pid ${up.pid}, service)`);
+    for (const line of connectLines(servicePort)) console.log(line);
     return 0;
   }
   const lock = liveLock();
@@ -69,6 +71,7 @@ export async function startDaemon(port: number, service: ServiceManager | null):
     return 1;
   }
   console.log(`roadboard ${VERSION} running at ${baseUrl(port)} (pid ${started.pid})`);
+  for (const line of connectLines(port)) console.log(line);
   return 0;
 }
 

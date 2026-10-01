@@ -20,6 +20,20 @@ export function baseUrl(port: number): string {
   return `http://127.0.0.1:${port}`;
 }
 
+export function mcpUrl(port: number): string {
+  return `${baseUrl(port)}/mcp`;
+}
+
+/** The `claude mcp add` command that registers roadboard's stdio proxy; `--port` only when it is not the default. */
+export function connectCommand(port: number): string {
+  return `claude mcp add roadboard -- roadboard mcp${port === DEFAULT_PORT ? "" : ` --port ${port}`}`;
+}
+
+/** The indented mcp/connect lines printed under a "running at" or "listening on" line. */
+export function connectLines(port: number): string[] {
+  return [`  ${"mcp".padEnd(9)}${mcpUrl(port)}`, `  ${"connect".padEnd(9)}${connectCommand(port)}`];
+}
+
 export function liveLock(dir = home()): { pid: number; port: number } | null {
   let lock: { pid: number; port: number };
   try {

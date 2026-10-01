@@ -2,7 +2,7 @@ import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { startDaemon } from "./commands.js";
 import { START_TIMEOUT_MS, logFile } from "./daemon.js";
-import { DEFAULT_PORT, type Health, baseUrl, dbFile, health, home, liveLock, waitForHealth } from "./local.js";
+import { DEFAULT_PORT, type Health, baseUrl, dbFile, mcpUrl, health, home, liveLock, waitForHealth } from "./local.js";
 import { stopPid } from "./processes.js";
 import { readSchemaVersion } from "./readonly.js";
 import type { ServiceManager, ServiceState } from "./service.js";
@@ -112,6 +112,7 @@ export function statusLines(s: StatusInput): string[] {
   } else {
     row("server", "not running");
   }
+  row("mcp", mcpUrl(s.port));
   row("db", dbFile(s.home));
   const schema = s.running?.schemaVersion ?? s.schemaVersion;
   row("schema", schema instanceof Error ? `unreadable: ${schema.message}` : schema === null || schema === undefined ? "no database yet" : String(schema));
