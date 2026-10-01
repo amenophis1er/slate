@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, type Board as BoardData, type Item } from "../api";
 import { useExit } from "../flip";
 import { useKeys } from "../keys";
 import { useLiveEvents } from "../live";
 import type { Command } from "../commands";
-import { useBoard, useBoards, useMoveItem, useProject, useProjects, useWorkspaces } from "../queries";
+import { useBoard, useBoards, useMoveItem, useOverview, useProject, useProjects, useWorkspaces } from "../queries";
 import { load, save } from "../storage";
 import { useTheme } from "../theme";
 import { type View, useUrlState } from "../url";
@@ -14,14 +14,16 @@ import { CommandPalette } from "./CommandPalette";
 import { Drawer } from "./Drawer";
 import { FirstRun } from "./FirstRun";
 import { Header } from "./Header";
+import { Home, homeSectionId } from "./Home";
 import { Roadmap } from "./Roadmap";
 import { Settings } from "./Settings";
-import { Sidebar } from "./Sidebar";
+import { Sidebar, WorkspaceSidebar } from "./Sidebar";
 import { WorkspaceView } from "./WorkspaceView";
 
 export function App() {
   const [url, go] = useUrlState();
   const workspaces = useWorkspaces();
+  const overview = useOverview();
   const project = useProject(url.project);
   const [storedWorkspace, setStoredWorkspace] = useState(() => load("workspace"));
   const [selectedId, setSelectedId] = useState<string | null>(url.item);
@@ -39,7 +41,12 @@ export function App() {
   const boards = new Map<string, BoardData>();
   for (const q of boardQueries) if (q.data) boards.set(q.data.project.id, q.data);
   const board = useBoard(url.project);
-  useLiveEvents(workspaceId);
+  const noWorkspaces = workspaces.data?.length === 0;
+  const view = url.view;
+  const firstRun = noWorkspaces && view !== "settings";
+  // The root URL, with no project, is Home; Workspace and Settings work without a project.
+  const home = !firstRun && !url.project && view !== "settings" && view !== "workspace";
+  useLiveEvents(home ? "all" : workspaceId);
 
   useEffect(() => {
     if (project.data && project.data.workspaceId !== storedWorkspace) {
@@ -51,12 +58,6 @@ export function App() {
   useEffect(() => {
     if (project.error instanceof ApiError && project.error.status === 404) go({ project: null, item: null }, { replace: true });
   }, [project.error, go]);
-
-  useEffect(() => {
-    if (url.project || !projects.data) return;
-    const first = projects.data.find((p) => !p.archived);
-    if (first) go({ project: first.id }, { replace: true });
-  }, [url.project, projects.data, go]);
 
   useEffect(() => {
     if (url.item) setSelectedId(url.item);
@@ -72,17 +73,43 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const goHome = () => go({ project: null, item: null, view: "board" });
+  // `g h` goes home: g arms for a second, h fires.
+  const armedG = useRef(0);
   useKeys((e) => {
+    if (e.key === "g") {
+      armedG.current = e.timeStamp;
+      return;
+    }
+    if (e.key === "h" && armedG.current && e.timeStamp - armedG.current < 1000) {
+      armedG.current = 0;
+      goHome();
+      return;
+    }
+    armedG.current = 0;
     if (e.key !== "Escape") return false;
     if (url.item) go({ item: null });
     else if (selectedId) setSelectedId(null);
     else return false;
   });
 
-  const selectWorkspace = (id: string) => {
+  const firstProjectOf = (id: string) => overview.data?.workspaces.find((w) => w.id === id)?.projects.find((p) => !p.archived) ?? null;
+  const rememberWorkspace = (id: string) => {
     setStoredWorkspace(id);
     save("workspace", id);
-    if (id !== workspaceId) go({ project: null, item: null, view: url.view === "settings" ? "settings" : url.view });
+  };
+  /** From the switcher: open the workspace's first project in the current view, or Home when it has none. */
+  const selectWorkspace = (id: string) => {
+    rememberWorkspace(id);
+    if (id === workspaceId && !home) return;
+    if (view === "settings") return go({ project: null, item: null });
+    const first = firstProjectOf(id);
+    go({ project: first?.id ?? null, item: null, view: first ? view : "board" });
+  };
+  /** From a Home heading: the Workspace view, with the first project selected so Board and Roadmap have one. */
+  const openWorkspace = (id: string) => {
+    rememberWorkspace(id);
+    go({ project: firstProjectOf(id)?.id ?? null, item: null, view: "workspace" });
   };
   const openItem = (id: string, options?: { blocker?: boolean }) => {
     setSelectedId(id);
@@ -94,9 +121,6 @@ export function App() {
     go({ project: item.projectId, item: item.id, view: url.view === "settings" ? "board" : url.view });
   };
 
-  const noWorkspaces = workspaces.data?.length === 0;
-  const view = url.view;
-  const firstRun = noWorkspaces && view !== "settings";
   const selectProject = (id: string) => go({ project: id, item: null, view: view === "settings" || view === "workspace" ? "board" : view });
   const statusLabel = (projectId: string, key: string) =>
     boards.get(projectId)?.columns.find((c) => c.key === key)?.label ?? key.replace(/_/g, " ");
@@ -131,10 +155,15 @@ export function App() {
       });
     }
     for (const [id, label] of [["board", "Board"], ["roadmap", "Roadmap"], ["workspace", "Workspace"]] as [View, string][]) {
-      if (id !== view) list.push({ id: `view:${id}`, label: `Switch to ${label} view`, run: () => go({ view: id }) });
+      if (id !== view && (url.project || id === "workspace")) list.push({ id: `view:${id}`, label: `Switch to ${label} view`, run: () => go({ view: id }) });
     }
-    for (const p of projectList) {
-      if (!p.archived && p.id !== url.project) list.push({ id: `project:${p.id}`, label: "Switch to project", detail: p.name, run: () => selectProject(p.id) });
+    if (!home) list.push({ id: "home", label: "Go home", hint: "g h", run: goHome });
+    const all = overview.data?.workspaces ?? [];
+    for (const w of all) {
+      for (const p of w.projects) {
+        if (p.archived || p.id === url.project) continue;
+        list.push({ id: `project:${p.id}`, label: "Switch to project", detail: p.name, ...(all.length > 1 ? { meta: w.name } : {}), run: () => selectProject(p.id) });
+      }
     }
     list.push({ id: "theme", label: "Toggle theme", detail: theme.dark ? "light" : "dark", run: theme.toggle });
     if (view !== "settings") list.push({ id: "settings", label: "Open settings", run: () => go({ view: "settings" }) });
@@ -144,6 +173,8 @@ export function App() {
   return (
     <div className={styles.app}>
       <Header
+        home={home}
+        onHome={goHome}
         workspaces={workspaces.data ?? []}
         workspaceId={workspaceId}
         project={project.data ?? null}
@@ -154,16 +185,23 @@ export function App() {
         onOpenItem={openFound}
         onPalette={() => setPalette(true)}
       />
-      <Sidebar
-        projects={projectList}
-        boards={boards}
-        currentId={url.project}
-        onSelect={selectProject}
-      />
+      {home ? (
+        <WorkspaceSidebar
+          workspaces={overview.data?.workspaces ?? []}
+          onSelect={(id) => {
+            const section = document.getElementById(homeSectionId(id));
+            section?.scrollIntoView({ block: "start" });
+            section?.querySelector("button")?.focus({ preventScroll: true });
+          }}
+        />
+      ) : (
+        <Sidebar projects={projectList} boards={boards} currentId={url.project} onSelect={selectProject} />
+      )}
       <main className={styles.main}>
         <div className={styles.view}>
           {firstRun && <FirstRun onCreated={selectWorkspace} />}
-          {!firstRun && view === "board" && board.data && (
+          {home && overview.data && <Home overview={overview.data} onProject={(id) => go({ project: id, item: null, view: "board" })} onWorkspace={openWorkspace} />}
+          {!firstRun && view === "board" && url.project && board.data && (
             <Board
               board={board.data}
               selectedId={selectedId}
@@ -173,10 +211,7 @@ export function App() {
               onOpen={openItem}
             />
           )}
-          {!firstRun && view === "board" && !url.project && projects.data?.length === 0 && (
-            <p className="caption">No projects in this workspace. Scan it for repositories in settings.</p>
-          )}
-          {!firstRun && view === "roadmap" && board.data && <Roadmap board={board.data} selectedId={url.item} onOpen={(id) => openItem(id)} />}
+          {!firstRun && view === "roadmap" && url.project && board.data && <Roadmap board={board.data} selectedId={url.item} onOpen={(id) => openItem(id)} />}
           {!firstRun && view === "workspace" && (
             <WorkspaceView
               projects={projectList}

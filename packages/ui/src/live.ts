@@ -22,16 +22,18 @@ const TYPES = [
 
 function keysFor(e: RoadboardEvent): string[][] {
   const [family] = e.type.split(".");
+  // Every event can change a count or the next item on Home.
+  const overview = ["overview"];
   switch (family) {
     case "workspace":
-      return [["workspaces"], ["projects"], ["statuses"]];
+      return [overview, ["workspaces"], ["projects"], ["statuses"]];
     case "project":
-      return [["projects"], ["project", e.id], ["board", e.id]];
+      return [overview, ["projects"], ["project", e.id], ["board", e.id]];
     case "statuses":
-      return [["project"], ["board"], ["statuses"], ["item"]];
+      return [overview, ["project"], ["board"], ["statuses"], ["item"]];
     default:
       // Blocked flags cross projects, so every board and open item may change.
-      return [["board"], ["item"], ["items"]];
+      return [overview, ["board"], ["item"], ["items"]];
   }
 }
 
@@ -49,13 +51,16 @@ function batcher(qc: QueryClient) {
   };
 }
 
-/** Subscribes to the workspace's SSE stream; every event invalidates what it touches, a reconnect refetches everything. */
-export function useLiveEvents(workspaceId: string | null): void {
+/**
+ * Subscribes to the workspace's SSE stream, or to every workspace's with `"all"` (Home); every
+ * event invalidates what it touches, a reconnect refetches everything.
+ */
+export function useLiveEvents(scope: string | "all" | null): void {
   const qc = useQueryClient();
   useEffect(() => {
-    if (!workspaceId) return;
+    if (!scope) return;
     const invalidate = batcher(qc);
-    const source = new EventSource(`/api/events?workspaceId=${encodeURIComponent(workspaceId)}`);
+    const source = new EventSource(scope === "all" ? "/api/events" : `/api/events?workspaceId=${encodeURIComponent(scope)}`);
     let dropped = false;
     source.onerror = () => {
       dropped = true;
@@ -67,5 +72,5 @@ export function useLiveEvents(workspaceId: string | null): void {
     const onEvent = (msg: MessageEvent<string>) => invalidate(keysFor(JSON.parse(msg.data) as RoadboardEvent));
     for (const type of TYPES) source.addEventListener(type, onEvent);
     return () => source.close();
-  }, [qc, workspaceId]);
+  }, [qc, scope]);
 }

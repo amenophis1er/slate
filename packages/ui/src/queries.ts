@@ -4,6 +4,7 @@ import { moveCard, patchCard } from "./board";
 import { markLocalMove } from "./flip";
 
 export const keys = {
+  overview: ["overview"] as const,
   workspaces: ["workspaces"] as const,
   projects: (workspaceId: string) => ["projects", workspaceId] as const,
   project: (id: string) => ["project", id] as const,
@@ -13,6 +14,8 @@ export const keys = {
   workspaceStatuses: (id: string) => ["statuses", id] as const,
   health: ["health"] as const,
 };
+
+export const useOverview = () => useQuery({ queryKey: keys.overview, queryFn: api.overview });
 
 export const useWorkspaces = () => useQuery({ queryKey: keys.workspaces, queryFn: api.workspaces });
 

@@ -51,6 +51,11 @@ test.beforeAll(async () => {
   for (const [key, title, status] of seed) {
     ids[key] = (await api<{ id: string }>("POST", "/items", { projectId, title, status })).id;
   }
+  const lib = path.join(home, "work", "lib");
+  mkdirSync(lib, { recursive: true });
+  const work = await api<{ id: string }>("POST", "/workspaces", { name: "work", rootPath: path.join(home, "work") });
+  ids.lib = (await api<{ id: string }>("POST", "/projects", { workspaceId: work.id, name: "lib", path: lib })).id;
+  await api("POST", "/items", { projectId: ids.lib, title: "Ship the lib", status: "in_motion" });
   const tags = ["prod", "sip", "waiting-on-amen", "tracker-15", "carrier", "failover", "rtp", "codec-negotiation", "ivr", "on-call"];
   ids.wide = (
     await api<{ id: string }>("POST", "/items", {
@@ -145,4 +150,21 @@ test("a move_item over MCP updates the open page", async ({ page }) => {
   });
   expect(res.ok).toBe(true);
   await expect.poll(() => columnOf(page, ids.agent!), { timeout: 5000 }).toBe("in_motion");
+});
+
+test("Home lists every workspace and a project row opens its board", async ({ page }) => {
+  await page.keyboard.press("g");
+  await page.keyboard.press("h");
+  await expect(page).toHaveURL(`${base}/`);
+  const sections = page.locator("main section[id^=home-]");
+  await expect(sections).toHaveCount(2);
+  await expect(sections.locator("h2")).toHaveText(["e2e", "work"]);
+  const row = page.locator(`[data-project-id="${ids.lib}"]`);
+  await expect(row).toContainText("Ship the lib");
+  await expect(row.getByLabel("in motion")).toHaveText("1");
+  await api("POST", "/items", { projectId: ids.lib, title: "Arrives live", status: "in_motion" });
+  await expect(row.getByLabel("in motion")).toHaveText("2");
+  await row.click();
+  await expect(page).toHaveURL(new RegExp(`project=${ids.lib}`));
+  await expect(page.locator('[data-column="in_motion"] [data-card-id]')).toHaveText(["Ship the lib", "Arrives live"]);
 });

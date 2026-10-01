@@ -70,6 +70,7 @@ export function CommandPalette({ commands, workspaceId, projects, statusLabel, o
             {r.command.label}
             {r.command.detail && <span className={`mono ${styles.detail}`}>{r.command.detail}</span>}
           </span>
+          {r.command.meta && <span className={`mono ${styles.meta}`}>{r.command.meta}</span>}
           {r.command.hint && <kbd>{r.command.hint}</kbd>}
         </>
       ) : (

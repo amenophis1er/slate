@@ -23,13 +23,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  background: var(--accent);
-  flex: none;
-}
 .itemName {
   flex: 1;
 }

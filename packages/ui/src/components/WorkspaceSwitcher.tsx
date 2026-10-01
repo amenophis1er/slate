@@ -20,7 +20,6 @@ export function WorkspaceSwitcher({ workspaces, currentId, onSelect, onManage }:
   return (
     <div ref={ref} className={styles.root}>
       <button type="button" className={styles.trigger} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className={styles.dot} />
         <span className={styles.name}>{current?.name ?? "No workspace"}</span>
         <ChevronDown size={12} strokeWidth={1.5} />
       </button>

@@ -13,6 +13,8 @@ const VIEWS: { id: View; label: string }[] = [
 ];
 
 interface HeaderProps {
+  home: boolean;
+  onHome: () => void;
   workspaces: WorkspaceWithCounts[];
   workspaceId: string | null;
   project: Project | null;
@@ -26,24 +28,44 @@ interface HeaderProps {
 
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl ";
 
-export function Header({ workspaces, workspaceId, project, projects, view, onView, onWorkspace, onOpenItem, onPalette }: HeaderProps) {
+export function Header({ home, onHome, workspaces, workspaceId, project, projects, view, onView, onWorkspace, onOpenItem, onPalette }: HeaderProps) {
   const theme = useTheme();
   return (
     <header className={styles.header}>
-      <WorkspaceSwitcher workspaces={workspaces} currentId={workspaceId} onSelect={onWorkspace} onManage={() => onView("settings")} />
-      {project && (
+      <a
+        href={location.pathname}
+        className={styles.mark}
+        aria-label="Home"
+        aria-current={home ? "page" : undefined}
+        title="Home (g h)"
+        onClick={(e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+          e.preventDefault();
+          onHome();
+        }}
+      >
+        <span className={styles.dot} />
+      </a>
+      {home ? (
+        <span className={styles.here}>Home</span>
+      ) : (
         <>
-          <span className={styles.sep}>/</span>
-          <span className={styles.project}>{project.name}</span>
+          <WorkspaceSwitcher workspaces={workspaces} currentId={workspaceId} onSelect={onWorkspace} onManage={() => onView("settings")} />
+          {project && (
+            <>
+              <span className={styles.sep}>/</span>
+              <span className={styles.project}>{project.name}</span>
+            </>
+          )}
+          <div className={styles.segmented} role="tablist" aria-label="View">
+            {VIEWS.map((v) => (
+              <button key={v.id} type="button" role="tab" aria-selected={view === v.id} onClick={() => onView(v.id)}>
+                {v.label}
+              </button>
+            ))}
+          </div>
         </>
       )}
-      <div className={styles.segmented} role="tablist" aria-label="View">
-        {VIEWS.map((v) => (
-          <button key={v.id} type="button" role="tab" aria-selected={view === v.id} onClick={() => onView(v.id)}>
-            {v.label}
-          </button>
-        ))}
-      </div>
       <div className={styles.grow} />
       <SearchField workspaceId={workspaceId} projects={projects} onOpen={onOpenItem} />
       <button type="button" className={`btn btn-ghost ${styles.palette}`} aria-label="Command palette" title="Command palette" onClick={onPalette}>

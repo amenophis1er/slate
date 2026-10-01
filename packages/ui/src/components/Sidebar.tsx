@@ -1,6 +1,6 @@
 import { Lock } from "lucide-react";
 import { useState } from "react";
-import type { Board, Project } from "../api";
+import type { Board, OverviewWorkspace, Project } from "../api";
 import { cardCounts } from "../board";
 import styles from "./Sidebar.module.css";
 
@@ -52,6 +52,34 @@ export function Sidebar({ projects, boards, currentId, onSelect }: Props) {
           <span className={`mono ${styles.count} ${styles.dim}`}>{archived.length}</span>
         </button>
       )}
+    </nav>
+  );
+}
+
+interface WorkspaceListProps {
+  workspaces: OverviewWorkspace[];
+  onSelect: (id: string) => void;
+}
+
+/** On Home the sidebar lists workspaces instead of one workspace's projects; nothing is selected. */
+export function WorkspaceSidebar({ workspaces, onSelect }: WorkspaceListProps) {
+  return (
+    <nav className={styles.sidebar} aria-label="Workspaces">
+      <div className={`label ${styles.group}`}>Workspaces</div>
+      {workspaces.map((w) => {
+        const count = w.projects.filter((p) => !p.archived).length;
+        return (
+          <button key={w.id} type="button" className={styles.row} title={w.rootPath} onClick={() => onSelect(w.id)}>
+            <span className={styles.initial} aria-hidden>
+              {w.name.slice(0, 2)}
+            </span>
+            <span className={styles.name}>{w.name}</span>
+            <span className={`mono ${styles.count} ${count === 0 ? styles.dim : ""}`} title={`${count} projects`}>
+              {count}
+            </span>
+          </button>
+        );
+      })}
     </nav>
   );
 }

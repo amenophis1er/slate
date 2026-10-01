@@ -4,6 +4,7 @@ import type {
   Item,
   Link,
   LinkKind,
+  Overview,
   Placement,
   ProjectDetail,
   Project,
@@ -25,6 +26,9 @@ export type {
   Item,
   LinkKind,
   LinkedItem,
+  Overview,
+  OverviewProject,
+  OverviewWorkspace,
   ProjectDetail,
   Project,
   Ref,
@@ -104,6 +108,8 @@ export interface Health {
 
 export const api = {
   health: () => request<Health>("GET", "/health"),
+
+  overview: () => request<Overview>("GET", "/overview"),
 
   workspaces: () => request<WorkspaceWithCounts[]>("GET", "/workspaces"),
   createWorkspace: (body: { name: string; rootPath: string }) => request<Workspace>("POST", "/workspaces", body),
