@@ -1,0 +1,133 @@
+import type {
+  Board,
+  ItemDetail,
+  Item,
+  Link,
+  LinkKind,
+  Placement,
+  ProjectDetail,
+  Project,
+  Ref,
+  RefContent,
+  RefType,
+  ScanCandidate,
+  Status,
+  StatusInput,
+  WorkspaceWithCounts,
+  Workspace,
+} from "@roadboard/core";
+
+export type {
+  Board,
+  BoardColumn,
+  ItemDetail,
+  ItemSummary,
+  Item,
+  LinkKind,
+  LinkedItem,
+  ProjectDetail,
+  Project,
+  Ref,
+  RefContent,
+  RefType,
+  RoadboardEvent,
+  ScanCandidate,
+  Status,
+  StatusInput,
+  StatusKind,
+  WorkspaceWithCounts,
+  Workspace,
+} from "@roadboard/core";
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly data?: unknown,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    method,
+    headers: body === undefined ? {} : { "content-type": "application/json" },
+    body: body === undefined ? null : JSON.stringify(body),
+  });
+  const data = res.headers.get("content-type")?.includes("json") ? await res.json() : await res.text();
+  if (!res.ok) {
+    const error = (data as { error?: { code: string; message: string; data?: unknown } }).error;
+    throw new ApiError(res.status, error?.code ?? "http_error", error?.message ?? res.statusText, error?.data);
+  }
+  return data as T;
+}
+
+const qs = (params: Record<string, string | number | boolean | undefined>) => {
+  const entries = Object.entries(params).filter((e): e is [string, string | number | boolean] => e[1] !== undefined && e[1] !== "");
+  return entries.length ? `?${new URLSearchParams(entries.map(([k, v]) => [k, String(v)]))}` : "";
+};
+
+export interface ItemPatch {
+  title?: string;
+  details?: string | null;
+  milestone?: string | null;
+  priority?: number;
+  tags?: string[];
+  expectedRevision?: number;
+}
+
+export interface MoveInput extends Placement {
+  status?: string;
+  expectedRevision?: number;
+}
+
+export interface NewItem extends Placement {
+  projectId: string;
+  title: string;
+  status?: string;
+}
+
+export interface Health {
+  ok: boolean;
+  version: string;
+  schemaVersion: number;
+  pid: number;
+  uptime: number;
+}
+
+export const api = {
+  health: () => request<Health>("GET", "/health"),
+
+  workspaces: () => request<WorkspaceWithCounts[]>("GET", "/workspaces"),
+  createWorkspace: (body: { name: string; rootPath: string }) => request<Workspace>("POST", "/workspaces", body),
+  scanWorkspace: (id: string) => request<ScanCandidate[]>("POST", `/workspaces/${id}/scan`),
+  workspaceStatuses: (id: string) => request<Status[]>("GET", `/workspaces/${id}/statuses`),
+  setWorkspaceStatuses: (id: string, statuses: StatusInput[], remap?: Record<string, string>) =>
+    request<Status[]>("PUT", `/workspaces/${id}/statuses`, { statuses, remap }),
+
+  projects: (workspaceId: string) => request<Project[]>("GET", `/projects${qs({ workspaceId, includeArchived: true })}`),
+  project: (id: string) => request<ProjectDetail>("GET", `/projects/${id}`),
+  createProject: (body: { workspaceId: string; name: string; path: string }) => request<ProjectDetail>("POST", "/projects", body),
+  updateProject: (id: string, body: { milestones?: string[]; remap?: Record<string, string | null>; archived?: boolean }) =>
+    request<ProjectDetail>("PATCH", `/projects/${id}`, body),
+  setProjectStatuses: (id: string, statuses: StatusInput[], remap?: Record<string, string>) =>
+    request<Status[]>("PUT", `/projects/${id}/statuses`, { statuses, remap }),
+  board: (id: string) => request<Board>("GET", `/projects/${id}/board?includeDone=true`),
+
+  searchItems: (params: { workspaceId?: string; q?: string; includeDone?: boolean; limit?: number }) =>
+    request<Item[]>("GET", `/items${qs(params)}`),
+  item: (id: string) => request<ItemDetail>("GET", `/items/${id}`),
+  createItem: (body: NewItem) => request<ItemDetail>("POST", "/items", body),
+  updateItem: (id: string, patch: ItemPatch) => request<ItemDetail>("PATCH", `/items/${id}`, patch),
+  moveItem: (id: string, move: MoveInput) => request<ItemDetail>("POST", `/items/${id}/move`, move),
+  deleteItem: (id: string) => request<{ ok: true }>("DELETE", `/items/${id}`),
+
+  addRef: (itemId: string, body: { type: RefType; target: string; label?: string | null }) => request<Ref>("POST", `/items/${itemId}/refs`, body),
+  removeRef: (itemId: string, refId: string) => request<{ ok: true }>("DELETE", `/items/${itemId}/refs/${refId}`),
+  refContent: (itemId: string, refId: string) => request<RefContent>("GET", `/items/${itemId}/refs/${refId}/content`),
+
+  link: (fromId: string, toId: string, kind: LinkKind) => request<Link>("POST", `/items/${fromId}/links`, { toId, kind }),
+  unlink: (fromId: string, toId: string, kind: LinkKind) => request<{ ok: true }>("DELETE", `/items/${fromId}/links/${toId}/${kind}`),
+};

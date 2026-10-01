@@ -1,0 +1,44 @@
+.root {
+  position: relative;
+}
+.trigger {
+  font: var(--type-body-medium);
+  height: 28px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  border: var(--hairline) solid transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.trigger:hover,
+.trigger[aria-expanded="true"] {
+  border-color: var(--border);
+  background: var(--bg-elevated);
+}
+.trigger svg {
+  color: var(--fg-subtle);
+}
+.menu {
+  display: grid;
+  gap: 1px;
+  outline: none;
+}
+.filter {
+  margin-bottom: var(--space-1);
+}
+.option {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.check {
+  width: 14px;
+  display: inline-flex;
+  color: var(--accent);
+}
+.hint {
+  padding: 4px var(--space-2);
+}

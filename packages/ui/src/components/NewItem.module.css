@@ -1,0 +1,12 @@
+.input {
+  font: var(--type-body);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-elevated);
+  border: var(--hairline) solid var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--fg);
+}
+.input::placeholder {
+  color: var(--fg-subtle);
+}

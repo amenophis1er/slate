@@ -1,0 +1,80 @@
+.prose {
+  overflow-wrap: anywhere;
+}
+.prose > :first-child {
+  margin-top: 0;
+}
+.prose > :last-child {
+  margin-bottom: 0;
+}
+.prose p,
+.prose ul,
+.prose ol,
+.prose pre,
+.prose blockquote,
+.prose table {
+  margin: 0 0 var(--space-2);
+}
+.prose h1,
+.prose h2,
+.prose h3,
+.prose h4 {
+  font: var(--type-heading);
+  letter-spacing: var(--tracking-heading);
+  margin: var(--space-3) 0 var(--space-1);
+}
+.prose h3,
+.prose h4 {
+  font: var(--type-body-medium);
+}
+.prose ul,
+.prose ol {
+  padding-left: var(--space-5);
+}
+.prose li + li {
+  margin-top: 2px;
+}
+.prose :global(.contains-task-list) {
+  list-style: none;
+  padding-left: var(--space-1);
+}
+.prose input[type="checkbox"] {
+  margin: 0 6px 0 0;
+  vertical-align: -1px;
+  accent-color: var(--accent);
+}
+.prose code {
+  font: var(--type-mono);
+  background: var(--bg-subtle);
+  border-radius: var(--radius-xs);
+  padding: 0 var(--space-1);
+}
+.prose pre {
+  font: var(--type-mono);
+  background: var(--bg-subtle);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-3);
+  overflow-x: auto;
+}
+.prose pre code {
+  padding: 0;
+  background: none;
+}
+.prose blockquote {
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--border);
+  color: var(--fg-muted);
+}
+.prose table {
+  border-collapse: collapse;
+}
+.prose th,
+.prose td {
+  border: var(--hairline) solid var(--border);
+  padding: 2px var(--space-2);
+  text-align: left;
+}
+.prose hr {
+  border: 0;
+  border-top: var(--hairline) solid var(--border);
+}

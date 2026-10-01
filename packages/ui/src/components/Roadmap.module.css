@@ -1,0 +1,21 @@
+.roadmap {
+  display: grid;
+  gap: var(--space-6);
+  max-width: 860px;
+  padding-bottom: var(--space-8);
+}
+.heading {
+  margin: 0 0 var(--space-2);
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  font: var(--type-heading);
+  letter-spacing: var(--tracking-heading);
+}
+.progress {
+  font: var(--type-mono-medium);
+  color: var(--fg-subtle);
+}
+.rows {
+  display: grid;
+}

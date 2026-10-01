@@ -1,0 +1,65 @@
+.header {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  border-bottom: var(--hairline) solid var(--border);
+  min-width: 0;
+}
+.sep {
+  color: var(--fg-subtle);
+}
+.project {
+  font: var(--type-heading);
+  letter-spacing: var(--tracking-heading);
+  margin-right: var(--space-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  flex: none;
+}
+.segmented button {
+  font: var(--type-body-medium);
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-xs);
+  border: var(--hairline) solid transparent;
+  color: var(--fg-muted);
+}
+.segmented button[aria-selected="true"] {
+  background: var(--bg-elevated);
+  border-color: var(--border);
+  color: var(--fg);
+}
+.grow {
+  flex: 1;
+}
+.header :global(.btn-ghost)[aria-pressed="true"] {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+@media (max-width: 900px) {
+  .sep,
+  .project {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .header {
+    gap: var(--space-1);
+    padding: 0 var(--space-2);
+  }
+  .segmented button {
+    padding: 0 var(--space-2);
+  }
+}

@@ -1,0 +1,108 @@
+.slot {
+  position: relative;
+  border-radius: var(--radius-md);
+  cursor: grab;
+  touch-action: manipulation;
+}
+.slot:focus-visible {
+  outline: var(--focus-ring) solid var(--accent);
+  outline-offset: 2px;
+}
+.origin {
+  opacity: 0.4;
+}
+.card {
+  background: var(--bg-elevated);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  display: grid;
+  gap: 6px;
+  transition:
+    border-color 150ms ease-out,
+    box-shadow 150ms ease-out,
+    transform 150ms ease-out;
+}
+.slot:hover .card {
+  border-color: var(--border-strong);
+}
+.card[aria-selected="true"] {
+  background: var(--accent-subtle);
+  border-color: var(--accent);
+}
+.blocked {
+  border-left: 2px dashed var(--warning);
+  padding-left: 11px;
+}
+.slot:hover .blocked {
+  border-left-color: var(--warning);
+}
+.card[aria-selected="true"].blocked {
+  border-left-color: var(--warning);
+}
+.dragging {
+  box-shadow: var(--shadow-drag);
+  transform: scale(1.01);
+  cursor: grabbing;
+  border-color: var(--border-strong);
+}
+.title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 16px;
+}
+.chip {
+  font: var(--type-mono);
+  padding: 0 6px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-subtle);
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+.card[aria-selected="true"] .chip {
+  background: var(--bg-elevated);
+}
+.tags {
+  font: var(--type-caption);
+  color: var(--fg-subtle);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font: var(--type-mono);
+  color: var(--fg-subtle);
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+}
+.lock {
+  color: var(--warning);
+}
+.tip {
+  position: absolute;
+  left: var(--space-2);
+  right: var(--space-2);
+  top: calc(100% + var(--space-1));
+  z-index: 20;
+  padding: 6px var(--space-2);
+  font: var(--type-caption);
+  color: var(--fg-muted);
+  background: var(--bg-elevated);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-popover);
+  pointer-events: none;
+}

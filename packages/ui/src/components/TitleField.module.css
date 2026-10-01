@@ -1,0 +1,21 @@
+.title {
+  flex: 1;
+  min-width: 0;
+  font: var(--type-display);
+  letter-spacing: var(--tracking-display);
+  color: var(--fg);
+  background: transparent;
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 2px var(--space-1);
+  margin: -3px 0 0 calc(-1 * var(--space-1) - 1px);
+  resize: none;
+  field-sizing: content;
+  overflow: hidden;
+}
+.title:hover {
+  border-color: var(--border);
+}
+.title:focus-visible {
+  border-color: var(--border-strong);
+}

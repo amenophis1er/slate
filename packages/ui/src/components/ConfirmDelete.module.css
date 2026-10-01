@@ -1,0 +1,11 @@
+.confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--fg-muted);
+  padding-left: var(--space-2);
+  border-left: var(--hairline) solid var(--border);
+}
+.confirm :global(.btn) {
+  height: 24px;
+}

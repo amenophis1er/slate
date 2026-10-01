@@ -1,0 +1,138 @@
+.settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+  max-width: 760px;
+  padding-bottom: var(--space-8);
+}
+.section {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  align-content: start;
+}
+.sectionHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+.heading {
+  font: var(--type-heading);
+  letter-spacing: var(--tracking-heading);
+}
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+}
+.segmented button {
+  font: var(--type-caption);
+  font-weight: 500;
+  height: 22px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-xs);
+  border: var(--hairline) solid transparent;
+  color: var(--fg-muted);
+}
+.segmented button[aria-selected="true"] {
+  background: var(--bg-elevated);
+  border-color: var(--border);
+  color: var(--fg);
+}
+.revert {
+  justify-self: start;
+}
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.inline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.wsRow,
+.candidate {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border-top: var(--hairline) solid var(--border);
+  width: 100%;
+}
+.wsRow:first-child,
+.candidate:first-child {
+  border-top: 0;
+}
+.wsRow:hover,
+.candidate:hover {
+  background: var(--bg-hover);
+}
+.wsRow[aria-current="true"] {
+  background: var(--accent-subtle);
+}
+.wsName {
+  font: var(--type-body-medium);
+  white-space: nowrap;
+}
+.path {
+  flex: 1;
+  min-width: 0;
+  color: var(--fg-subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dim {
+  color: var(--fg-subtle);
+  white-space: nowrap;
+}
+.registered {
+  white-space: nowrap;
+}
+.form {
+  display: grid;
+  gap: 6px;
+}
+.nameInput {
+  flex: 1 1 140px;
+}
+.pathInput {
+  flex: 2 1 220px;
+}
+.error {
+  font: var(--type-caption);
+  color: var(--danger);
+}
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-6);
+  margin: 0;
+}
+.facts dt {
+  color: var(--fg-muted);
+}
+.facts dd {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.statusDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--success);
+}

@@ -1,0 +1,32 @@
+.board {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  min-height: 100%;
+  width: max-content;
+  padding-bottom: var(--space-8);
+}
+.empty {
+  padding: 0 var(--space-1);
+}
+.hint {
+  position: absolute;
+  left: var(--space-6);
+  bottom: var(--space-4);
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  flex-wrap: wrap;
+  font: var(--type-caption);
+  color: var(--fg-subtle);
+  pointer-events: none;
+}
+.hint kbd + kbd {
+  margin-left: 2px;
+}
+
+@media (max-width: 900px) {
+  .hint {
+    display: none;
+  }
+}

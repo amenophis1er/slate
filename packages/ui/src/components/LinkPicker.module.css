@@ -1,0 +1,16 @@
+.root {
+  position: relative;
+  padding-top: var(--space-1);
+}
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.project {
+  color: var(--fg-subtle);
+}
+.empty {
+  padding: 6px var(--space-2);
+}

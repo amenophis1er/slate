@@ -1,0 +1,88 @@
+.editor {
+  display: grid;
+  gap: var(--space-2);
+}
+.rows {
+  display: grid;
+  gap: var(--space-1);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2) var(--space-1) 0;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+.dragging {
+  position: relative;
+  z-index: 1;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-drag);
+}
+.handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 28px;
+  color: var(--fg-subtle);
+  cursor: grab;
+  border-radius: var(--radius-sm);
+  touch-action: none;
+}
+.handle:hover {
+  color: var(--fg);
+}
+.labelInput {
+  flex: 1 1 140px;
+}
+.keyInput {
+  flex: 0 0 120px;
+}
+.key {
+  flex: 0 0 120px;
+  color: var(--fg-subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-left: var(--space-2);
+}
+.default {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: var(--type-caption);
+  color: var(--fg-muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.default input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+.remove {
+  width: 24px;
+  height: 24px;
+}
+.actions {
+  display: flex;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+}
+.error {
+  font: var(--type-caption);
+  color: var(--danger);
+}
+
+@media (max-width: 640px) {
+  .row {
+    flex-wrap: wrap;
+  }
+  .key,
+  .keyInput {
+    flex-basis: 80px;
+  }
+}
+.kind {
+  flex: 0 0 96px;
+}

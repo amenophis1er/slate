@@ -1,0 +1,110 @@
+import { type QueryClient, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type Board, type ItemDetail, type ItemPatch, type MoveInput, api } from "./api";
+import { moveCard, patchCard } from "./board";
+import { markLocalMove } from "./flip";
+
+export const keys = {
+  workspaces: ["workspaces"] as const,
+  projects: (workspaceId: string) => ["projects", workspaceId] as const,
+  project: (id: string) => ["project", id] as const,
+  board: (projectId: string) => ["board", projectId] as const,
+  item: (id: string) => ["item", id] as const,
+  search: (workspaceId: string, q: string) => ["items", workspaceId, q] as const,
+  workspaceStatuses: (id: string) => ["statuses", id] as const,
+  health: ["health"] as const,
+};
+
+export const useWorkspaces = () => useQuery({ queryKey: keys.workspaces, queryFn: api.workspaces });
+
+export const useProjects = (workspaceId: string | null) =>
+  useQuery({ queryKey: keys.projects(workspaceId ?? ""), queryFn: () => api.projects(workspaceId!), enabled: !!workspaceId });
+
+export const useProject = (id: string | null) =>
+  useQuery({ queryKey: keys.project(id ?? ""), queryFn: () => api.project(id!), enabled: !!id });
+
+export const useBoard = (projectId: string | null) =>
+  useQuery({ queryKey: keys.board(projectId ?? ""), queryFn: () => api.board(projectId!), enabled: !!projectId });
+
+export const useBoards = (projectIds: string[]) =>
+  useQueries({ queries: projectIds.map((id) => ({ queryKey: keys.board(id), queryFn: () => api.board(id) })) });
+
+export const useItem = (id: string | null) => useQuery({ queryKey: keys.item(id ?? ""), queryFn: () => api.item(id!), enabled: !!id });
+
+export const useSearch = (workspaceId: string | null, q: string) =>
+  useQuery({
+    queryKey: keys.search(workspaceId ?? "", q),
+    queryFn: () => api.searchItems({ workspaceId: workspaceId!, q, includeDone: true, limit: 20 }),
+    enabled: !!workspaceId && q.trim().length > 0,
+    placeholderData: (prev) => prev,
+  });
+
+/** Applies `change` to a cached board now and returns a function that puts it back. */
+async function optimistic(qc: QueryClient, projectId: string, change: (b: Board) => Board): Promise<() => void> {
+  await qc.cancelQueries({ queryKey: keys.board(projectId) });
+  const before = qc.getQueryData<Board>(keys.board(projectId));
+  if (before) qc.setQueryData(keys.board(projectId), change(before));
+  return () => qc.setQueryData(keys.board(projectId), before);
+}
+
+export interface MoveVars extends MoveInput {
+  id: string;
+  projectId: string;
+  status: string;
+}
+
+export function useMoveItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, projectId: _, ...move }: MoveVars) => api.moveItem(id, move),
+    onMutate: async ({ id, projectId, status, position, after, before }) => {
+      markLocalMove(id);
+      return { rollback: await optimistic(qc, projectId, (b) => moveCard(b, id, status, { position, after, before })) };
+    },
+    onError: (_err, _vars, ctx) => ctx?.rollback(),
+    onSuccess: (item) => qc.setQueryData(keys.item(item.id), item),
+    onSettled: (_d, _e, { projectId, id }) => {
+      void qc.invalidateQueries({ queryKey: keys.board(projectId) });
+      void qc.invalidateQueries({ queryKey: keys.item(id) });
+    },
+  });
+}
+
+export interface UpdateVars extends ItemPatch {
+  id: string;
+  projectId: string;
+}
+
+export function useUpdateItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, projectId: _, ...patch }: UpdateVars) => api.updateItem(id, patch),
+    onMutate: async ({ id, projectId, expectedRevision: _, ...patch }) => {
+      await qc.cancelQueries({ queryKey: keys.item(id) });
+      const before = qc.getQueryData<ItemDetail>(keys.item(id));
+      if (before) qc.setQueryData(keys.item(id), { ...before, ...patch });
+      const { details: _d, ...summary } = patch;
+      const rollbackBoard = await optimistic(qc, projectId, (b) => patchCard(b, id, summary));
+      return {
+        rollback: () => {
+          qc.setQueryData(keys.item(id), before);
+          rollbackBoard();
+        },
+      };
+    },
+    onError: (_err, _vars, ctx) => ctx?.rollback(),
+    onSuccess: (item) => qc.setQueryData(keys.item(item.id), item),
+    onSettled: (_d, _e, { projectId }) => {
+      void qc.invalidateQueries({ queryKey: keys.board(projectId) });
+      void qc.invalidateQueries({ queryKey: keys.project(projectId) });
+    },
+  });
+}
+
+/** Mutations whose effect is best seen by refetching what is on screen. */
+export function useRefreshingMutation<A, R>(fn: (args: A) => Promise<R>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSettled: () => qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "health" }),
+  });
+}

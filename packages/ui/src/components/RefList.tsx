@@ -1,0 +1,122 @@
+import { ExternalLink, FileText, GitCommitHorizontal, GitPullRequest, X } from "lucide-react";
+import { useState } from "react";
+import { ApiError, type Ref, type RefType } from "../api";
+import styles from "./RefList.module.css";
+
+const ICONS = { file: FileText, url: ExternalLink, commit: GitCommitHorizontal, pr: GitPullRequest };
+const TYPES: RefType[] = ["file", "url", "commit", "pr"];
+const PLACEHOLDER: Record<RefType, string> = {
+  file: "docs/plans/feature.md",
+  url: "https://…",
+  commit: "sha",
+  pr: "123 or URL",
+};
+
+interface Props {
+  refs: Ref[];
+  onOpenFile: (ref: Ref) => void;
+  onAdd: (ref: { type: RefType; target: string; label: string | null }) => Promise<unknown>;
+  onRemove: (ref: Ref) => void;
+}
+
+function externalUrl(ref: Ref): string | null {
+  if (ref.type === "url" || (ref.type === "pr" && /^https?:/.test(ref.target))) return ref.target;
+  return null;
+}
+
+export function RefList({ refs, onOpenFile, onAdd, onRemove }: Props) {
+  const [adding, setAdding] = useState(false);
+  const [type, setType] = useState<RefType>("file");
+  const [target, setTarget] = useState("");
+  const [label, setLabel] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async () => {
+    if (!target.trim()) return;
+    try {
+      await onAdd({ type, target: target.trim(), label: label.trim() || null });
+      setTarget("");
+      setLabel("");
+      setError(null);
+      setAdding(false);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : String(err));
+    }
+  };
+
+  const open = (ref: Ref) => {
+    if (ref.type === "file") return onOpenFile(ref);
+    const url = externalUrl(ref);
+    if (url) window.open(url, "_blank", "noopener");
+    else void navigator.clipboard?.writeText(ref.target);
+  };
+
+  return (
+    <section className={styles.section}>
+      <div className="label">Refs</div>
+      <div className={styles.list}>
+        {refs.map((ref) => {
+          const Icon = ICONS[ref.type];
+          return (
+            <div key={ref.id} className={styles.row}>
+              <button
+                type="button"
+                className={styles.ref}
+                onClick={() => open(ref)}
+                title={ref.type === "commit" ? "Copy sha" : ref.type === "file" ? "View file" : "Open link"}
+              >
+                <Icon size={14} strokeWidth={1.5} />
+                <span className={`mono ${styles.target}`}>{ref.target}</span>
+                {ref.label && <span className={styles.refLabel}>{ref.label}</span>}
+              </button>
+              <button type="button" className={styles.remove} aria-label={`Remove ref ${ref.target}`} onClick={() => onRemove(ref)}>
+                <X size={14} strokeWidth={1.5} />
+              </button>
+            </div>
+          );
+        })}
+        {adding ? (
+          <form
+            className={styles.form}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submit();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                setAdding(false);
+              }
+            }}
+          >
+            <div className={styles.types} role="radiogroup" aria-label="Ref type">
+              {TYPES.map((t) => (
+                <button key={t} type="button" role="radio" aria-checked={t === type} onClick={() => setType(t)}>
+                  {t}
+                </button>
+              ))}
+            </div>
+            <input
+              autoFocus
+              className={`input mono ${styles.targetInput}`}
+              aria-label="Target"
+              placeholder={PLACEHOLDER[type]}
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+            />
+            <input className={`input ${styles.labelInput}`} aria-label="Label" placeholder="label" value={label} onChange={(e) => setLabel(e.target.value)} />
+            <button type="submit" className="btn">
+              Add
+            </button>
+            {error && <div className={styles.error}>{error}</div>}
+          </form>
+        ) : (
+          <button type="button" className="add" onClick={() => setAdding(true)}>
+            + ref
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}

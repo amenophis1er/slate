@@ -1,0 +1,57 @@
+.root {
+  position: relative;
+  min-width: 0;
+}
+.trigger {
+  font: var(--type-body-medium);
+  height: 28px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+.trigger:hover {
+  background: var(--bg-hover);
+}
+.trigger svg {
+  color: var(--fg-subtle);
+}
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--accent);
+  flex: none;
+}
+.itemName {
+  flex: 1;
+}
+.count {
+  color: var(--fg-subtle);
+}
+.check {
+  width: 14px;
+  color: var(--accent);
+  display: inline-flex;
+}
+.rule {
+  height: 1px;
+  background: var(--border);
+  margin: var(--space-1) 0;
+}
+.manage {
+  color: var(--fg-muted);
+}
+
+@media (max-width: 480px) {
+  .name {
+    display: none;
+  }
+}

@@ -1,0 +1,70 @@
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 var(--space-2);
+  border-top: var(--hairline) solid var(--border);
+  width: 100%;
+}
+.row:first-child {
+  border-top: 0;
+}
+.row:hover {
+  background: var(--bg-hover);
+}
+.row[aria-current="true"] {
+  background: var(--accent-subtle);
+}
+.icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.ok {
+  color: var(--success);
+}
+.lock {
+  color: var(--warning);
+}
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.done .title {
+  color: var(--fg-subtle);
+}
+.project {
+  width: 96px;
+  flex: none;
+  color: var(--fg-subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.milestone {
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+.status {
+  font: var(--type-caption);
+  color: var(--fg-muted);
+  width: 80px;
+  flex: none;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 640px) {
+  .project {
+    width: 64px;
+  }
+  .milestone {
+    display: none;
+  }
+}

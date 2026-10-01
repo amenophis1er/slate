@@ -1,0 +1,70 @@
+.root {
+  position: relative;
+}
+.field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 var(--space-2);
+  width: 220px;
+  border-radius: var(--radius-sm);
+  border: var(--hairline) solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--fg-subtle);
+  cursor: text;
+}
+.field:focus-within {
+  outline: var(--focus-ring) solid var(--accent);
+  outline-offset: 2px;
+  border-color: var(--border-strong);
+}
+.input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--fg);
+  outline: none;
+}
+.input::placeholder {
+  color: var(--fg-subtle);
+}
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.project {
+  color: var(--fg-subtle);
+}
+.empty {
+  padding: 6px var(--space-2);
+}
+
+@media (max-width: 900px) {
+  .field {
+    width: 160px;
+  }
+  .field kbd {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .field {
+    width: 28px;
+    padding: 0 6px;
+    border-color: transparent;
+    background: transparent;
+  }
+  .field:focus-within {
+    width: 160px;
+    background: var(--bg-elevated);
+    border-color: var(--border-strong);
+  }
+  .input::placeholder {
+    color: transparent;
+  }
+}
