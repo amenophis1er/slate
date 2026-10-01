@@ -3,3 +3,8 @@ dist/
 *.tsbuildinfo
 coverage/
 .DS_Store
+
+# build copies inside the published cli package
+packages/cli/migrations/
+packages/cli/README.md
+*.tgz

@@ -1,30 +1,37 @@
 {
   "name": "roadboard",
   "version": "0.1.0",
-  "private": true,
+  "description": "A local roadmap board for developers: web UI, REST API and an MCP server for coding agents, over one SQLite database",
+  "keywords": [
+    "roadmap",
+    "kanban",
+    "mcp",
+    "claude-code",
+    "board"
+  ],
   "type": "module",
-  "exports": {
-    ".": {
-      "@roadboard/source": "./src/index.ts",
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    }
+  "bin": {
+    "roadboard": "./dist/bin.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "migrations"
   ],
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && chmod +x dist/bin.js",
+    "build": "node scripts/build.mjs",
+    "prepack": "node scripts/build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "dev": "tsx watch --conditions=@roadboard/source src/bin.ts start"
   },
-  "dependencies": {
+  "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.31.0",
-    "@roadboard/server": "workspace:*"
-  },
-  "description": "roadboard command line: start the server and bridge MCP over stdio",
-  "bin": {
-    "roadboard": "./dist/bin.js"
+    "@roadboard/core": "workspace:*",
+    "@roadboard/server": "workspace:*",
+    "@roadboard/ui": "workspace:*",
+    "esbuild": "^0.28.2"
   }
 }

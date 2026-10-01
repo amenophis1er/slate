@@ -22,13 +22,22 @@ importers:
         version: 5.0.2(@types/node@26.6.3)(vite@8.3.1(@types/node@26.6.3)(esbuild@0.28.2)(tsx@4.23.15))
 
   packages/cli:
-    dependencies:
+    devDependencies:
       '@modelcontextprotocol/sdk':
         specifier: ^1.31.0
         version: 1.31.0(zod@4.6.5)
+      '@roadboard/core':
+        specifier: workspace:*
+        version: link:../core
       '@roadboard/server':
         specifier: workspace:*
         version: link:../server
+      '@roadboard/ui':
+        specifier: workspace:*
+        version: link:../ui
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
 
   packages/core:
     dependencies:
