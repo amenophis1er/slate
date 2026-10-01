@@ -22,6 +22,7 @@
     "fractional-indexing": "^4.0.0",
     "isomorphic-git": "^1.42.4",
     "nanoid": "^6.0.1",
+    "yaml": "^2.9.1",
     "zod": "^4.6.5"
   }
 }

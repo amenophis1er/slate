@@ -8,5 +8,8 @@ export { createServices, type Services, type ServiceOptions } from "./services/i
 export { DEFAULT_STATUSES } from "./services/workspaces.js";
 export { MAX_REF_BYTES } from "./services/refs.js";
 export { itemMarkdown } from "./services/export.js";
+export { BOARD_FORMAT_VERSION, parseBoard, renderBoard } from "./services/board-format.js";
+export type { BoardFileDocument, BoardFileItem, BoardFileColumn, BoardFileRef, BoardFileSection } from "./services/board-format.js";
+export type { ImportOptions, ImportResult } from "./services/import.js";
 export { worktreeMainRepo } from "./services/projects.js";
 export { resolveCommit, findCommitsMentioning, clearGitCache, GIT_CACHE_TTL_MS, DEFAULT_COMMIT_SCAN } from "./git.js";

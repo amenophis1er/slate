@@ -38,6 +38,13 @@ import {
   toProject,
 } from "./rows.js";
 
+export interface Restored {
+  id?: string;
+  revision?: number;
+  /** Used only when the item lands in a done column. */
+  completedAt?: string;
+}
+
 export function createItemService(ctx: Ctx, refs: RefService, links: LinkService) {
   const { store } = ctx;
   const db = store.db;
@@ -118,16 +125,17 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     });
   }
 
-  function insert(project: ProjectRow, fields: z.output<typeof itemFieldsSchema>): string {
+  function insert(project: ProjectRow, fields: z.output<typeof itemFieldsSchema>, restored: Restored = {}): string {
     const statuses = effectiveStatuses(store, project.id);
     const status = fields.status ? requireStatus(statuses, fields.status) : statuses.find((s) => s.isDefault)!;
     const place = toPlace(fields.placement) ?? { position: "bottom" as const };
     useMilestone(project, fields.milestone);
-    const id = ctx.newId();
+    const id = restored.id ?? ctx.newId();
+    const revision = restored.revision ?? 1;
     const now = ctx.now();
     const stmt = db.prepare(
-      `INSERT INTO items (id, project_id, title, details, status, sort_key, milestone, priority, tags, created_at, updated_at, completed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO items (id, project_id, title, details, status, sort_key, milestone, priority, tags, revision, created_at, updated_at, completed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     writeWithKey(
       ctx,
@@ -145,12 +153,13 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
           fields.milestone ?? null,
           fields.priority ?? 0,
           JSON.stringify(fields.tags ?? []),
+          revision,
           now,
           now,
-          status.kind === "done" ? now : null,
+          status.kind === "done" ? (restored.completedAt ?? now) : null,
         ),
     );
-    ctx.emit("item.created", { workspaceId: project.workspace_id, projectId: project.id, id, revision: 1 });
+    ctx.emit("item.created", { workspaceId: project.workspace_id, projectId: project.id, id, revision });
     for (const ref of fields.refs ?? []) refs.add({ itemId: id, ...ref });
     for (const blocker of fields.blockedBy ?? []) links.add({ fromId: blocker, toId: id, kind: "blocks" });
     return id;
@@ -159,6 +168,21 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
   function create(input: ItemCreateInput): ItemDetail {
     const fields = parse(itemCreateSchema, input);
     return store.tx(() => get(insert(projectRow(store, fields.projectId), fields)));
+  }
+
+  /**
+   * Creates an item that keeps the id, revision and completion time it had elsewhere, for loading a
+   * board file into another store. The id must not exist yet.
+   */
+  function restore(projectId: string, input: Omit<ItemCreateInput, "projectId">, restored: Restored): ItemDetail {
+    const fields = parse(itemFieldsSchema, input);
+    if (restored.id !== undefined) parse(idSchema, restored.id);
+    return store.tx(() => {
+      if (restored.id !== undefined && db.prepare("SELECT 1 FROM items WHERE id = ?").get(restored.id)) {
+        throw invalid(`an item with id ${restored.id} already exists`);
+      }
+      return get(insert(projectRow(store, projectId), fields, restored));
+    });
   }
 
   function createMany(input: ItemCreateManyInput): ItemDetail[] {
@@ -345,7 +369,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     return { item: null, skippedBlocked };
   }
 
-  return { list, board, get, getResolved, withCommits, commits, create, createMany, update, move, remove, next };
+  return { list, board, get, getResolved, withCommits, commits, create, createMany, restore, update, move, remove, next };
 }
 
 export type ItemService = ReturnType<typeof createItemService>;

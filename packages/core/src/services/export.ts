@@ -1,5 +1,6 @@
 import { idSchema } from "../schemas.js";
 import type { ItemDetail, LinkedItem, Project, Ref } from "../types.js";
+import { renderBoard } from "./board-format.js";
 import { parse } from "./context.js";
 import type { ItemService } from "./items.js";
 import type { ProjectService } from "./projects.js";
@@ -53,8 +54,17 @@ export function createExportService(workspaces: WorkspaceService, projects: Proj
     return out;
   }
 
+  /** The project as a board file: readable markdown that `import.project` loads back (SPEC section 3, "Board files"). */
   function project(projectId: string): string {
-    return `${projectBody(projects.get(parse(idSchema, projectId)), 1).join("\n")}\n`;
+    const detail = projects.get(parse(idSchema, projectId));
+    const board = items.board({ projectId: detail.id, includeDone: true });
+    return renderBoard({
+      name: detail.name,
+      description: detail.description,
+      milestones: detail.milestones,
+      columns: detail.statuses,
+      items: new Map(board.columns.map((c) => [c.key, c.items.map((summary) => items.get(summary.id))])),
+    });
   }
 
   function workspace(workspaceId: string): string {

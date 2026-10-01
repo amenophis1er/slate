@@ -72,7 +72,8 @@ export function createRefService(ctx: Ctx) {
     return { item, project };
   }
 
-  function add(input: RefAddInput): Ref {
+  /** `createdAt` orders refs added in one go (refs list in creation order); it defaults to now. */
+  function add(input: RefAddInput, createdAt?: string): Ref {
     const { itemId, type, target, label } = parse(refAddSchema, input);
     return store.tx(() => {
       const { project } = owner(itemId);
@@ -83,7 +84,7 @@ export function createRefService(ctx: Ctx) {
         type,
         normalizeTarget(type, target, project.path),
         label ?? null,
-        ctx.now(),
+        createdAt ?? ctx.now(),
       );
       ctx.emit("ref.added", { workspaceId: project.workspace_id, projectId: project.id, id });
       return toRef(refRow(store, id));
