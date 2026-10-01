@@ -45,7 +45,7 @@ importers:
         specifier: ^4.0.0
         version: 4.0.0
       isomorphic-git:
-        specifier: 1.42.4
+        specifier: ^1.42.4
         version: 1.42.4
       nanoid:
         specifier: ^6.0.1
