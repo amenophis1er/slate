@@ -1,0 +1,358 @@
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
+import {
+  type Placement,
+  RoadboardError,
+  type Services,
+  detailsSchema,
+  idSchema,
+  linkKindSchema,
+  milestoneSchema,
+  positionSchema,
+  prioritySchema,
+  refTypeSchema,
+  statusKeySchema,
+  statusKindSchema,
+  tagsSchema,
+  titleSchema,
+} from "@roadboard/core";
+import { z } from "zod";
+import { callerPath, fail, ok } from "./format.js";
+
+const cwd = z
+  .string()
+  .optional()
+  .describe("Absolute working directory of the caller, used to resolve the current project when project_id is omitted.");
+const projectId = idSchema.optional().describe("Project id. Optional when cwd is inside a registered project.");
+const confirm = z.literal(true).describe("Must be true. Acknowledges that this deletion is irreversible.");
+const expectedRevision = z
+  .int()
+  .min(1)
+  .optional()
+  .describe("If set and the item has changed since this revision, the call fails with 'conflict' and returns the current item.");
+const placementShape = {
+  position: positionSchema.optional().describe("'top' or 'bottom' of the destination column."),
+  after: idSchema.optional().describe("Place directly after this item, which must already be in the destination column."),
+  before: idSchema.optional().describe("Place directly before this item, which must already be in the destination column."),
+};
+const refShape = z.object({
+  type: refTypeSchema.describe("file (path relative to the project root), url, commit (sha) or pr (number or URL)."),
+  target: z.string().min(1),
+  label: z.string().optional(),
+});
+const addItemShape = {
+  title: titleSchema,
+  details: detailsSchema.optional().describe("Markdown body: acceptance criteria, notes, context."),
+  status: statusKeySchema.optional().describe("Status key of the destination column. Defaults to the project's default column."),
+  milestone: milestoneSchema.optional().describe("Phase label. Unknown names are appended to the project's milestone list."),
+  priority: prioritySchema.optional().describe("0 none, 1 low, 2 medium, 3 high. Display only; does not affect get_next."),
+  tags: tagsSchema.optional(),
+  ...placementShape,
+  refs: z.array(refShape).optional().describe("Links to specs, plans, URLs, commits or PRs, attached atomically."),
+  blocked_by: z.array(idSchema).optional().describe("Ids of existing items that block this one."),
+};
+
+type AddItemArgs = z.output<z.ZodObject<typeof addItemShape>>;
+
+function placement(args: { position?: "top" | "bottom" | undefined; after?: string | undefined; before?: string | undefined }): Placement {
+  return { position: args.position, after: args.after, before: args.before };
+}
+
+function itemFields(args: AddItemArgs) {
+  return {
+    title: args.title,
+    details: args.details,
+    status: args.status,
+    milestone: args.milestone,
+    priority: args.priority,
+    tags: args.tags,
+    placement: placement(args),
+    refs: args.refs,
+    blockedBy: args.blocked_by,
+  };
+}
+
+const READ: ToolAnnotations = { readOnlyHint: true, openWorldHint: false };
+const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+const DESTROY: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
+
+export function registerTools(server: McpServer, services: Services): void {
+  function tool<S extends z.ZodRawShape>(
+    name: string,
+    description: string,
+    shape: S,
+    annotations: ToolAnnotations,
+    handler: (args: z.output<z.ZodObject<S & { cwd: typeof cwd }>>) => unknown,
+  ): void {
+    server.registerTool(name, { description, inputSchema: { ...shape, cwd }, annotations }, (async (args: never) => {
+      try {
+        return ok(await handler(args));
+      } catch (err) {
+        return fail(err);
+      }
+    }) as never);
+  }
+
+  const project = (args: { project_id?: string | undefined; cwd?: string | undefined }) =>
+    services.projects.require({ projectId: args.project_id, cwd: args.cwd });
+
+  tool(
+    "list_workspaces",
+    "List every workspace (a named root directory grouping projects) with its project count. Read-only. Use to discover ids before other calls.",
+    {},
+    READ,
+    () => services.workspaces.list(),
+  );
+
+  tool(
+    "create_workspace",
+    "Create a workspace for a root directory such as ~/Projects/personal. Gets the default statuses (backlog, planned, in_motion, to_test, done). Workspaces may not nest. Relative root_path resolves against cwd.",
+    { name: z.string().min(1), root_path: z.string().min(1).describe("Directory that contains the workspace's repositories.") },
+    WRITE,
+    (a) => services.workspaces.create({ name: a.name, rootPath: callerPath(a.root_path, a.cwd) }),
+  );
+
+  tool("update_workspace", "Rename a workspace. The root directory cannot be changed; create a new workspace for a different root.", { workspace_id: idSchema, name: z.string().min(1) }, WRITE, (a) =>
+    services.workspaces.update({ id: a.workspace_id, name: a.name }),
+  );
+
+  tool(
+    "delete_workspace",
+    "Permanently delete a workspace with all of its projects, items, refs, links and statuses. Irreversible. Files on disk are not touched. Only use when the user explicitly asks.",
+    { workspace_id: idSchema, confirm },
+    DESTROY,
+    (a) => {
+      services.workspaces.remove(a.workspace_id);
+      return { ok: true };
+    },
+  );
+
+  tool(
+    "scan_workspace",
+    "Find git repositories (directories with a .git dir or file) up to 3 levels under the workspace root. Read-only: nothing is registered. Each candidate has registered=true if it is already a project; register others with create_project.",
+    { workspace_id: idSchema },
+    READ,
+    (a) => services.workspaces.scan(a.workspace_id),
+  );
+
+  tool(
+    "list_projects",
+    "List projects, optionally within one workspace. Archived projects are hidden unless include_archived is true. Read-only.",
+    { workspace_id: idSchema.optional(), include_archived: z.boolean().optional() },
+    READ,
+    (a) => services.projects.list({ workspaceId: a.workspace_id, includeArchived: a.include_archived }),
+  );
+
+  tool(
+    "create_project",
+    "Register a codebase directory as a project. The path must be inside a workspace root; workspace_id is inferred when omitted. Idempotent on path: registering an existing path returns the existing project. A relative path (e.g. '.') resolves against cwd.",
+    { name: z.string().min(1), path: z.string().min(1), workspace_id: idSchema.optional(), description: z.string().optional() },
+    WRITE,
+    (a) => services.projects.create({ name: a.name, path: callerPath(a.path, a.cwd), workspaceId: a.workspace_id, description: a.description }),
+  );
+
+  tool(
+    "update_project",
+    "Rename a project, change its description, reorder or replace its milestone list, or archive/unarchive it. Removing a milestone that items still use fails with milestone_in_use unless remap maps it to another milestone (or null for unscheduled).",
+    {
+      project_id: projectId,
+      name: z.string().min(1).optional(),
+      description: z.string().nullable().optional(),
+      milestones: z.array(milestoneSchema).optional().describe("Full ordered milestone list for the roadmap view."),
+      remap: z.record(z.string(), milestoneSchema.nullable()).optional().describe("{ removedMilestone: newMilestone | null }"),
+      archived: z.boolean().optional(),
+    },
+    WRITE,
+    (a) => {
+      const { id } = project(a);
+      let result = services.projects.update({ id, name: a.name, description: a.description, milestones: a.milestones, remap: a.remap });
+      if (a.archived !== undefined) result = services.projects.archive({ id, archived: a.archived });
+      return result;
+    },
+  );
+
+  tool(
+    "delete_project",
+    "Permanently delete a project and all of its items, refs and links. Irreversible. The directory on disk is not touched. Only use when the user explicitly asks; prefer update_project with archived=true.",
+    { project_id: idSchema, confirm },
+    DESTROY,
+    (a) => {
+      services.projects.remove(a.project_id);
+      return { ok: true };
+    },
+  );
+
+  tool(
+    "resolve_context",
+    "Find the workspace and project for a directory (cwd, its ancestors, or a git worktree's main repo). Returns nulls when nothing matches. Use first when unsure which project you are in.",
+    {},
+    READ,
+    (a) => {
+      if (!a.cwd) throw new RoadboardError("no_context", "pass cwd to resolve the current workspace and project");
+      return services.projects.resolve(a.cwd);
+    },
+  );
+
+  tool(
+    "get_board",
+    "Show the project's board: columns in workflow order, each with its ordered items (id, title, milestone, priority, tags, ref_count, blocked). Done columns list only a count unless include_done is true. Read-only.",
+    { project_id: projectId, include_done: z.boolean().optional() },
+    READ,
+    (a) => services.items.board({ projectId: project(a).id, includeDone: a.include_done }),
+  );
+
+  tool(
+    "add_item",
+    "Add one roadmap item (feature or task) to a project. Lands at the bottom of its column unless position/after/before is given (pass at most one). Use refs to attach its spec or plan and blocked_by to record dependencies. To add several related items, prefer add_items.",
+    { project_id: projectId, ...addItemShape },
+    WRITE,
+    (a) => services.items.create({ projectId: project(a).id, ...itemFields(a) }),
+  );
+
+  tool(
+    "add_items",
+    "Add several items to one project in a single transaction: all are created or none. They are appended in the given order. Link them afterwards with link_items when they depend on each other.",
+    { project_id: projectId, items: z.array(z.object(addItemShape)).min(1) },
+    WRITE,
+    (a) => services.items.createMany({ projectId: project(a).id, items: a.items.map(itemFields) }),
+  );
+
+  tool(
+    "get_item",
+    "Get one item with its details, refs, links (blocked_by, blocks, relates) and derived blocked flag. Read-only.",
+    { item_id: idSchema },
+    READ,
+    (a) => services.items.get(a.item_id),
+  );
+
+  tool(
+    "update_item",
+    "Edit an item's title, details, milestone, priority or tags. Omitted fields are unchanged; null clears details or milestone. Does not change status or order; use move_item for that.",
+    {
+      item_id: idSchema,
+      title: titleSchema.optional(),
+      details: detailsSchema.nullable().optional(),
+      milestone: milestoneSchema.nullable().optional(),
+      priority: prioritySchema.optional(),
+      tags: tagsSchema.optional(),
+      expected_revision: expectedRevision,
+    },
+    WRITE,
+    (a) =>
+      services.items.update({
+        id: a.item_id,
+        title: a.title,
+        details: a.details,
+        milestone: a.milestone,
+        priority: a.priority,
+        tags: a.tags,
+        expectedRevision: a.expected_revision,
+      }),
+  );
+
+  tool(
+    "move_item",
+    "Move an item to another column (status) and/or reorder it. Changing status without placement puts it at the bottom of the new column. Moving into a done column marks the item complete (sets completed_at) and unblocks items it blocks; moving out of done clears completion. Use this when you start work (an active column), finish it (review or done), or reprioritize.",
+    { item_id: idSchema, status: statusKeySchema.optional(), ...placementShape, expected_revision: expectedRevision },
+    WRITE,
+    (a) => services.items.move({ id: a.item_id, status: a.status, placement: placement(a), expectedRevision: a.expected_revision }),
+  );
+
+  tool(
+    "delete_item",
+    "Permanently delete an item with its refs and links. Irreversible. To finish an item, move it to a done column instead.",
+    { item_id: idSchema },
+    DESTROY,
+    (a) => {
+      services.items.remove(a.item_id);
+      return { ok: true };
+    },
+  );
+
+  tool(
+    "get_next",
+    "Pick what to work on next: the first unblocked item walking active columns in order, then backlog columns, each by board order. Priority is ignored. Returns the item with its refs and blockers (or null) and skipped_blocked, the number of blocked items passed over, so you can explain why they were skipped. Read-only.",
+    { project_id: projectId },
+    READ,
+    (a) => services.items.next(project(a).id),
+  );
+
+  tool(
+    "attach_ref",
+    "Attach a reference to an item: file (path relative to the project root, must stay inside it), url, commit sha, or pr number/URL. Use it to link the spec or implementation plan.",
+    { item_id: idSchema, type: refTypeSchema, target: z.string().min(1), label: z.string().optional() },
+    WRITE,
+    (a) => services.refs.add({ itemId: a.item_id, type: a.type, target: a.target, label: a.label }),
+  );
+
+  tool("remove_ref", "Detach a reference from its item. The referenced file, URL or commit is not touched.", { ref_id: idSchema }, WRITE, (a) => {
+    services.refs.remove(a.ref_id);
+    return { ok: true };
+  });
+
+  tool(
+    "read_ref",
+    "Read the content of a file ref, sandboxed to the project root and capped at 256 KB. state is 'ok' (with content), 'missing' or 'binary'; files over the cap fail with too_large. Read-only.",
+    { ref_id: idSchema },
+    READ,
+    (a) => services.refs.read(a.ref_id),
+  );
+
+  tool(
+    "link_items",
+    "Link two items in the same workspace. kind 'blocks': from_id blocks to_id until from_id is done; blocked items are skipped by get_next; cycles are rejected. kind 'relates': informational, symmetric.",
+    { from_id: idSchema, to_id: idSchema, kind: linkKindSchema },
+    WRITE,
+    (a) => services.links.add({ fromId: a.from_id, toId: a.to_id, kind: a.kind }),
+  );
+
+  tool("unlink_items", "Remove a link between two items. Removing the last unfinished blocks link unblocks the target item.", { from_id: idSchema, to_id: idSchema, kind: linkKindSchema }, WRITE, (a) => {
+    services.links.remove({ fromId: a.from_id, toId: a.to_id, kind: a.kind });
+    return { ok: true };
+  });
+
+  tool(
+    "search_items",
+    "Search items by text in title and details (case-insensitive), across all projects unless workspace_id or project_id is given. Done items are excluded unless include_done is true or status is given. Most recently updated first. Read-only.",
+    {
+      query: z.string().min(1),
+      workspace_id: idSchema.optional(),
+      project_id: idSchema.optional(),
+      status: statusKeySchema.optional(),
+      milestone: milestoneSchema.optional(),
+      tag: z.string().optional(),
+      include_done: z.boolean().optional(),
+      limit: z.int().min(1).max(1000).optional(),
+    },
+    READ,
+    (a) =>
+      services.items.list({
+        q: a.query,
+        workspaceId: a.workspace_id,
+        projectId: a.project_id,
+        status: a.status,
+        milestone: a.milestone,
+        tag: a.tag,
+        includeDone: a.include_done,
+        limit: a.limit,
+      }),
+  );
+
+  tool(
+    "set_statuses",
+    "Replace the workflow columns of a workspace (workspace_id) or one project (project_id or cwd). The list order is the column order; exactly one entry needs is_default=true. Items in a removed status must be moved with remap { oldKey: newKey } or the call fails with status_in_use. An empty list for a project means inherit the workspace's columns.",
+    {
+      project_id: projectId,
+      workspace_id: idSchema.optional(),
+      statuses: z.array(z.object({ key: statusKeySchema, label: z.string().min(1), kind: statusKindSchema, is_default: z.boolean().optional() })),
+      remap: z.record(z.string(), statusKeySchema).optional(),
+    },
+    WRITE,
+    (a) =>
+      services.statuses.setForScope({
+        scope: a.workspace_id && !a.project_id ? { type: "workspace", id: a.workspace_id } : { type: "project", id: project(a).id },
+        statuses: a.statuses.map((s) => ({ key: s.key, label: s.label, kind: s.kind, isDefault: s.is_default })),
+        remap: a.remap,
+      }),
+  );
+}

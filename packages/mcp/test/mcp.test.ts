@@ -1,0 +1,318 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { Store, createServices } from "@roadboard/core";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createMcpServer } from "../src/index.js";
+
+type Json = Record<string, any>;
+
+let client: Client;
+let store: Store;
+let root: string;
+const dirs: string[] = [];
+
+function tempDir(): string {
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "roadboard-mcp-")));
+  dirs.push(dir);
+  return dir;
+}
+
+function textOf(result: Json): string {
+  return (result.content as { type: string; text: string }[])[0]!.text;
+}
+
+async function call(name: string, args: Json = {}): Promise<any> {
+  const result = (await client.callTool({ name, arguments: args })) as Json;
+  if (result.isError) throw new Error(`${name} failed: ${textOf(result)}`);
+  return JSON.parse(textOf(result));
+}
+
+async function callError(name: string, args: Json = {}): Promise<{ code: string; message: string; data?: any }> {
+  const result = (await client.callTool({ name, arguments: args })) as Json;
+  expect(result.isError).toBe(true);
+  const text = textOf(result);
+  return text.startsWith("{") ? JSON.parse(text).error : { code: "schema", message: text };
+}
+
+beforeEach(async () => {
+  store = Store.open({ memory: true });
+  const server = createMcpServer(createServices(store), { version: "test" });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  client = new Client({ name: "test", version: "0" });
+  await client.connect(clientTransport);
+  root = tempDir();
+});
+
+afterEach(async () => {
+  await client.close();
+  store.close();
+  while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
+});
+
+async function seed() {
+  const ws = await call("create_workspace", { name: "personal", root_path: root });
+  const repo = path.join(root, "app");
+  mkdirSync(path.join(repo, ".git"), { recursive: true });
+  const project = await call("create_project", { name: "app", path: ".", cwd: repo });
+  return { ws, project, repo };
+}
+
+describe("mcp surface", () => {
+  it("lists every tool from the spec with descriptions and cwd", async () => {
+    const { tools } = await client.listTools();
+    expect(tools.map((t) => t.name).sort()).toEqual(
+      [
+        "list_workspaces", "create_workspace", "update_workspace", "delete_workspace", "scan_workspace",
+        "list_projects", "create_project", "update_project", "delete_project", "resolve_context",
+        "get_board", "add_item", "add_items", "get_item", "update_item", "move_item", "delete_item",
+        "get_next", "attach_ref", "remove_ref", "read_ref", "link_items", "unlink_items", "search_items", "set_statuses",
+      ].sort(),
+    );
+    for (const t of tools) {
+      expect(t.description!.length).toBeGreaterThan(20);
+      expect(t.inputSchema.properties).toHaveProperty("cwd");
+    }
+    const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
+    expect(byName.delete_workspace!.inputSchema.required).toContain("confirm");
+    expect(byName.delete_project!.inputSchema.required).toContain("confirm");
+    expect(byName.move_item!.description).toMatch(/done/);
+    expect(byName.delete_item!.description).toMatch(/irreversible/i);
+  });
+
+  it("lists resources, templates and prompts", async () => {
+    await seed();
+    const { resources } = await client.listResources();
+    expect(resources.map((r) => r.uri)).toEqual(expect.arrayContaining(["roadboard://workspaces", expect.stringMatching(/^roadboard:\/\/project\//)]));
+    const { resourceTemplates } = await client.listResourceTemplates();
+    expect(resourceTemplates.map((t) => t.uriTemplate).sort()).toEqual(["roadboard://project/{id}", "roadboard://project/{id}/item/{itemId}"]);
+    const { prompts } = await client.listPrompts();
+    expect(prompts.map((p) => p.name).sort()).toEqual(["plan_phase", "status_report"]);
+  });
+});
+
+describe("mcp tools", () => {
+  it("workspace lifecycle: create, list, update, scan, delete with confirm", async () => {
+    const ws = await call("create_workspace", { name: "personal", root_path: root });
+    expect(ws).toMatchObject({ name: "personal", root_path: root, missing: false });
+    mkdirSync(path.join(root, "a", ".git"), { recursive: true });
+    mkdirSync(path.join(root, "b", ".git"), { recursive: true });
+    expect(await call("list_workspaces")).toEqual([expect.objectContaining({ id: ws.id, project_count: 0 })]);
+    expect((await call("update_workspace", { workspace_id: ws.id, name: "home" })).name).toBe("home");
+    const candidates = await call("scan_workspace", { workspace_id: ws.id });
+    expect(candidates.map((c: Json) => [c.name, c.registered])).toEqual([["a", false], ["b", false]]);
+    expect(await call("list_projects")).toEqual([]);
+    expect((await callError("delete_workspace", { workspace_id: ws.id })).code).toBe("schema");
+    expect(await call("delete_workspace", { workspace_id: ws.id, confirm: true })).toEqual({ ok: true });
+    expect(await call("list_workspaces")).toEqual([]);
+  });
+
+  it("relative paths need cwd", async () => {
+    expect((await callError("create_workspace", { name: "w", root_path: "." })).code).toBe("invalid_argument");
+  });
+
+  it("project lifecycle: create, list, update with milestones and archive, delete", async () => {
+    const { ws, project, repo } = await seed();
+    expect(project).toMatchObject({ name: "app", path: repo, workspace_id: ws.id, inherits_statuses: true });
+    expect((await call("create_project", { name: "dup", path: repo })).id).toBe(project.id);
+    const updated = await call("update_project", { cwd: repo, description: "the app", milestones: ["v1", "v2"], archived: true });
+    expect(updated).toMatchObject({ id: project.id, description: "the app", milestones: ["v1", "v2"], archived: true });
+    expect(await call("list_projects", { workspace_id: ws.id })).toEqual([]);
+    expect(await call("list_projects", { include_archived: true })).toHaveLength(1);
+    await call("add_item", { project_id: project.id, title: "x", milestone: "v1" });
+    const inUse = await callError("update_project", { project_id: project.id, milestones: ["v2"] });
+    expect(inUse).toMatchObject({ code: "milestone_in_use", data: { milestones: [{ name: "v1", count: 1 }] } });
+    expect((await call("update_project", { project_id: project.id, milestones: ["v2"], remap: { v1: "v2" } })).milestones).toEqual(["v2"]);
+    expect(await call("delete_project", { project_id: project.id, confirm: true })).toEqual({ ok: true });
+    expect((await callError("get_board", { project_id: project.id })).code).toBe("not_found");
+  });
+
+  it("resolve_context from cwd, including no_project and no_context errors", async () => {
+    const { ws, project, repo } = await seed();
+    const ctx = await call("resolve_context", { cwd: path.join(repo) });
+    expect(ctx).toMatchObject({ workspace: { id: ws.id }, project: { id: project.id } });
+    const scratch = path.join(root, "scratch");
+    mkdirSync(scratch);
+    expect(await call("resolve_context", { cwd: scratch })).toMatchObject({ workspace: { id: ws.id }, project: null });
+    const noProject = await callError("get_board", { cwd: scratch });
+    expect(noProject).toMatchObject({ code: "no_project", data: { projects: [{ id: project.id }], suggestion: { tool: "create_project" } } });
+    expect((await callError("get_board", { cwd: tempDir() })).code).toBe("no_context");
+    expect((await callError("get_board", {})).code).toBe("no_context");
+    expect((await callError("resolve_context", {})).code).toBe("no_context");
+  });
+
+  it("items end to end: add with refs and blockers, board, move, get_next skipping blocked, read_ref", async () => {
+    const { project, repo } = await seed();
+    writeFileSync(path.join(repo, "PLAN.md"), "# Plan\nstep one\n");
+    const schema = await call("add_item", { cwd: repo, title: "Design schema", status: "in_motion", priority: 3 });
+    const api = await call("add_item", {
+      cwd: repo,
+      title: "Build API",
+      status: "in_motion",
+      position: "top",
+      blocked_by: [schema.id],
+      refs: [{ type: "file", target: "PLAN.md", label: "plan" }],
+    });
+    expect(api).toMatchObject({ blocked: true, links: { blocked_by: [{ id: schema.id }] } });
+    const ui = await call("add_item", { cwd: repo, title: "UI", tags: ["web"], milestone: "v1" });
+
+    const board = await call("get_board", { cwd: repo });
+    expect(board.columns.map((c: Json) => c.key)).toEqual(["backlog", "planned", "in_motion", "to_test", "done"]);
+    expect(board.columns[2].items.map((i: Json) => [i.title, i.blocked, i.ref_count])).toEqual([
+      ["Build API", true, 1],
+      ["Design schema", false, 0],
+    ]);
+
+    let next = await call("get_next", { cwd: repo });
+    expect(next).toMatchObject({ item: { id: schema.id }, skipped_blocked: 1 });
+
+    const done = await call("move_item", { item_id: schema.id, status: "done" });
+    expect(done.completed_at).not.toBeNull();
+    next = await call("get_next", { project_id: project.id });
+    expect(next).toMatchObject({ item: { id: api.id, blocked: false }, skipped_blocked: 0 });
+    expect(next.item.refs).toEqual([expect.objectContaining({ type: "file", target: "PLAN.md", label: "plan" })]);
+
+    const content = await call("read_ref", { ref_id: next.item.refs[0].id });
+    expect(content).toMatchObject({ state: "ok", content: "# Plan\nstep one\n" });
+
+    const moved = await call("move_item", { item_id: ui.id, status: "in_motion", after: api.id });
+    expect(moved.status).toBe("in_motion");
+    expect((await callError("move_item", { item_id: ui.id, after: api.id, position: "top" })).code).toBe("invalid_argument");
+    expect((await callError("move_item", { item_id: ui.id, status: "planned", after: api.id })).code).toBe("invalid_anchor");
+    expect((await callError("move_item", { item_id: ui.id, status: "done", expected_revision: 1 })).code).toBe("conflict");
+
+    const got = await call("get_item", { item_id: ui.id });
+    expect(got).toMatchObject({ title: "UI", tags: ["web"], milestone: "v1", revision: 2 });
+    const upd = await call("update_item", { item_id: ui.id, title: "UI shell", milestone: null, expected_revision: 2 });
+    expect(upd).toMatchObject({ title: "UI shell", milestone: null, revision: 3 });
+
+    expect(await call("delete_item", { item_id: ui.id })).toEqual({ ok: true });
+    expect((await callError("get_item", { item_id: ui.id })).code).toBe("not_found");
+  });
+
+  it("add_items is atomic", async () => {
+    const { repo } = await seed();
+    const items = await call("add_items", { cwd: repo, items: [{ title: "a" }, { title: "b", status: "planned" }, { title: "c" }] });
+    expect(items.map((i: Json) => i.title)).toEqual(["a", "b", "c"]);
+    const err = await callError("add_items", { cwd: repo, items: [{ title: "d" }, { title: "e", status: "nope" }] });
+    expect(err.code).toBe("invalid_argument");
+    expect(await call("search_items", { query: "d" })).toEqual([]);
+  });
+
+  it("refs: attach, sandbox, remove, read states", async () => {
+    const { repo } = await seed();
+    const item = await call("add_item", { cwd: repo, title: "x" });
+    const url = await call("attach_ref", { item_id: item.id, type: "url", target: "https://example.com" });
+    expect(url).toMatchObject({ type: "url", item_id: item.id });
+    const outside = tempDir();
+    writeFileSync(path.join(outside, "secret"), "s");
+    symlinkSync(path.join(outside, "secret"), path.join(repo, "leak"));
+    expect((await callError("attach_ref", { item_id: item.id, type: "file", target: "leak" })).code).toBe("sandbox");
+    expect((await callError("attach_ref", { item_id: item.id, type: "file", target: "../x" })).code).toBe("sandbox");
+    const missing = await call("attach_ref", { item_id: item.id, type: "file", target: "docs/later.md" });
+    expect(await call("read_ref", { ref_id: missing.id })).toMatchObject({ state: "missing" });
+    writeFileSync(path.join(repo, "big"), "x".repeat(300 * 1024));
+    const big = await call("attach_ref", { item_id: item.id, type: "file", target: "big" });
+    expect((await callError("read_ref", { ref_id: big.id })).code).toBe("too_large");
+    expect((await callError("read_ref", { ref_id: url.id })).code).toBe("invalid_argument");
+    expect(await call("remove_ref", { ref_id: url.id })).toEqual({ ok: true });
+    expect((await call("get_item", { item_id: item.id })).refs).toHaveLength(2);
+  });
+
+  it("links: blocks, cycles, relates, unlink", async () => {
+    const { repo } = await seed();
+    const [a, b] = await call("add_items", { cwd: repo, items: [{ title: "a" }, { title: "b" }] });
+    expect(await call("link_items", { from_id: a.id, to_id: b.id, kind: "blocks" })).toMatchObject({ from_id: a.id, to_id: b.id, kind: "blocks" });
+    expect((await callError("link_items", { from_id: b.id, to_id: a.id, kind: "blocks" })).code).toBe("link_cycle");
+    await call("link_items", { from_id: b.id, to_id: a.id, kind: "relates" });
+    expect((await call("get_item", { item_id: a.id })).links.relates).toHaveLength(1);
+    expect(await call("unlink_items", { from_id: a.id, to_id: b.id, kind: "blocks" })).toEqual({ ok: true });
+    expect((await call("get_item", { item_id: b.id })).blocked).toBe(false);
+    expect((await callError("unlink_items", { from_id: a.id, to_id: b.id, kind: "blocks" })).code).toBe("not_found");
+  });
+
+  it("search_items filters", async () => {
+    const { ws, repo } = await seed();
+    await call("add_items", {
+      cwd: repo,
+      items: [{ title: "Login page", tags: ["auth"] }, { title: "Logout", status: "done" }, { title: "Docs", details: "login flow" }],
+    });
+    const titles = async (args: Json) => (await call("search_items", args)).map((i: Json) => i.title).sort();
+    expect(await titles({ query: "log" })).toEqual(["Docs", "Login page"]);
+    expect(await titles({ query: "log", include_done: true })).toEqual(["Docs", "Login page", "Logout"]);
+    expect(await titles({ query: "log", tag: "auth", workspace_id: ws.id })).toEqual(["Login page"]);
+    expect(await titles({ query: "log", status: "done" })).toEqual(["Logout"]);
+    expect(await call("search_items", { query: "log", limit: 1 })).toHaveLength(1);
+  });
+
+  it("set_statuses for workspace and project, with status_in_use and remap", async () => {
+    const { ws, project, repo } = await seed();
+    await call("add_item", { cwd: repo, title: "x", status: "planned" });
+    const statuses = [
+      { key: "todo", label: "Todo", kind: "backlog", is_default: true },
+      { key: "doing", label: "Doing", kind: "active" },
+      { key: "done", label: "Done", kind: "done" },
+    ];
+    const err = await callError("set_statuses", { cwd: repo, statuses });
+    expect(err).toMatchObject({ code: "status_in_use", data: { stranded: [{ key: "planned", count: 1 }] } });
+    const own = await call("set_statuses", { cwd: repo, statuses, remap: { planned: "todo" } });
+    expect(own.map((s: Json) => [s.key, s.is_default])).toEqual([["todo", true], ["doing", false], ["done", false]]);
+    const wsStatuses = await call("set_statuses", { workspace_id: ws.id, statuses });
+    expect(wsStatuses).toHaveLength(3);
+    const inherit = await call("set_statuses", { project_id: project.id, statuses: [] });
+    expect(inherit.map((s: Json) => s.key)).toEqual(["todo", "doing", "done"]);
+  });
+
+  it("rejects schema-invalid input", async () => {
+    const result = (await client.callTool({ name: "add_item", arguments: { title: "x", priority: 9 } })) as Json;
+    expect(result.isError).toBe(true);
+  });
+});
+
+describe("mcp resources and prompts", () => {
+  it("reads the workspaces index, project board and item", async () => {
+    const { project, repo } = await seed();
+    const item = await call("add_item", { cwd: repo, title: "Write spec", details: "Body text", refs: [{ type: "url", target: "https://s.dev" }] });
+    const index = await client.readResource({ uri: "roadboard://workspaces" });
+    expect((index.contents[0] as Json).text).toContain("## personal");
+    expect((index.contents[0] as Json).text).toContain("**app**");
+    const board = await client.readResource({ uri: `roadboard://project/${project.id}` });
+    expect(board.contents[0]).toMatchObject({ mimeType: "text/markdown" });
+    expect((board.contents[0] as Json).text).toContain("### Write spec");
+    const one = await client.readResource({ uri: `roadboard://project/${project.id}/item/${item.id}` });
+    expect((one.contents[0] as Json).text).toMatch(/^# Write spec/);
+    expect((one.contents[0] as Json).text).toContain("Body text");
+    await expect(client.readResource({ uri: `roadboard://project/other/item/${item.id}` })).rejects.toThrow();
+  });
+
+  it("plan_phase embeds the board and the add_items/link_items workflow", async () => {
+    const { project, repo } = await seed();
+    await call("add_item", { cwd: repo, title: "Backlog idea" });
+    const prompt = await client.getPrompt({ name: "plan_phase", arguments: { project_id: project.id, milestone: "v1" } });
+    const text = (prompt.messages[0]!.content as Json).text as string;
+    expect(text).toContain('"v1"');
+    expect(text).toContain("add_items");
+    expect(text).toContain("link_items");
+    expect(text).toContain("Backlog idea");
+  });
+
+  it("status_report lists in motion, to test, blocked and done since", async () => {
+    const { repo, ws } = await seed();
+    const [a] = await call("add_items", {
+      cwd: repo,
+      items: [{ title: "Active one", status: "in_motion" }, { title: "Testing one", status: "to_test" }, { title: "Shipped", status: "done" }],
+    });
+    await call("add_item", { cwd: repo, title: "Waiting", blocked_by: [a.id] });
+    const prompt = await client.getPrompt({ name: "status_report", arguments: { workspace_id: ws.id, since: "2000-01-01" } });
+    const text = (prompt.messages[0]!.content as Json).text as string;
+    expect(text).toMatch(/## In motion\n\n- Active one/);
+    expect(text).toMatch(/## To test\n\n- Testing one/);
+    expect(text).toMatch(/## Blocked\n\n- Waiting/);
+    expect(text).toMatch(/## Done since .*\n\n- Shipped/);
+    const future = await client.getPrompt({ name: "status_report", arguments: { since: "2999-01-01" } });
+    expect((future.messages[0]!.content as Json).text).toMatch(/## Done since .*\n\n\(none\)/);
+  });
+});
