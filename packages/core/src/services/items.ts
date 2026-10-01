@@ -1,5 +1,6 @@
 import type { z } from "zod";
-import { RoadboardError } from "../errors.js";
+import { RoadboardError, invalid } from "../errors.js";
+import { type FindOptions, findCommitsMentioning, resolveCommit } from "../git.js";
 import {
   DEFAULT_LIST_LIMIT,
   idSchema,
@@ -19,7 +20,7 @@ import type {
   ItemMoveInput,
   ItemUpdateInput,
 } from "../schemas.js";
-import type { Board, Item, ItemDetail, ItemSummary, NextResult } from "../types.js";
+import type { Board, Item, ItemCommit, ItemDetail, ItemSummary, NextResult } from "../types.js";
 import { type Ctx, parse } from "./context.js";
 import type { LinkService } from "./links.js";
 import { keyFor, toPlace, writeWithKey } from "./ordering.js";
@@ -46,6 +47,42 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
 
   function get(id: string): ItemDetail {
     return detail(itemRow(store, parse(idSchema, id)));
+  }
+
+  /** `get` with each commit ref resolved against the project's repository (see `Ref.commit`). */
+  async function getResolved(id: string): Promise<ItemDetail> {
+    return withCommits(get(id));
+  }
+
+  /** Resolves the commit refs of an item detail that was just read. */
+  async function withCommits(item: ItemDetail): Promise<ItemDetail> {
+    if (!item.refs.some((r) => r.type === "commit")) return item;
+    const project = projectRow(store, item.projectId);
+    return { ...item, refs: await refs.resolve(project.path, item.refs) };
+  }
+
+  /**
+   * Commits related to an item, newest first: its resolvable commit refs (source 'ref') and the
+   * commits whose message mentions the item id that are not attached yet (source 'discovered').
+   * Commit refs whose sha is not in the repository are left out; `getResolved` reports them.
+   */
+  async function commits(id: string, options: FindOptions = {}): Promise<ItemCommit[]> {
+    const item = get(id);
+    const project = projectRow(store, item.projectId);
+    const attached = (await refs.resolve(project.path, item.refs)).filter((r) => r.type === "commit");
+    const out: ItemCommit[] = [];
+    const seen = new Set<string>();
+    for (const ref of attached) {
+      if (!ref.commit || seen.has(ref.commit.sha)) continue;
+      seen.add(ref.commit.sha);
+      out.push({ ...ref.commit, source: "ref", refId: ref.id });
+    }
+    for (const { itemId: _, ...c } of await findCommitsMentioning(project.path, [item.id], options)) {
+      if (seen.has(c.sha)) continue;
+      seen.add(c.sha);
+      out.push({ ...c, source: "discovered", refId: null });
+    }
+    return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   }
 
   function summary(row: ItemRow): ItemSummary {
@@ -159,13 +196,42 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     });
   }
 
-  function move(input: ItemMoveInput): ItemDetail {
+  /**
+   * Moves an item (section 3 ordering and completion). With `commit` the destination must be a done
+   * kind: the sha is resolved in the project's repository first (async; `invalid_argument` when it is
+   * not there) and attached as a commit ref in the same transaction as the move, unless already attached.
+   */
+  function move(input: ItemMoveInput & { commit?: undefined }): ItemDetail;
+  function move(input: ItemMoveInput & { commit: string }): Promise<ItemDetail>;
+  function move(input: ItemMoveInput): ItemDetail | Promise<ItemDetail>;
+  function move(input: ItemMoveInput): ItemDetail | Promise<ItemDetail> {
+    // With a commit the call is async throughout, so even a validation error is a rejection.
+    if (input.commit === undefined) return moveNow(parse(itemMoveSchema, input), null);
+    return moveWithCommit(input);
+  }
+
+  async function moveWithCommit(input: ItemMoveInput): Promise<ItemDetail> {
     const parsed = parse(itemMoveSchema, input);
+    const sha = parsed.commit!;
+    const row = itemRow(store, parsed.id);
+    const target = requireStatus(effectiveStatuses(store, row.project_id), parsed.status ?? row.status);
+    if (target.kind !== "done") {
+      throw invalid(`commit is only recorded when moving into a done column; '${target.key}' is a ${target.kind} column. Use attach_ref to attach a commit without finishing the item`);
+    }
+    const project = projectRow(store, row.project_id);
+    const found = await resolveCommit(project.path, sha);
+    if (!found) throw invalid(`commit ${sha} was not found in the git repository at ${project.path}`, { commit: sha, path: project.path });
+    return withCommits(moveNow(parsed, found.sha));
+  }
+
+  function moveNow(parsed: z.output<typeof itemMoveSchema>, commitSha: string | null): ItemDetail {
     const place = toPlace(parsed.placement);
     return store.tx(() => {
       const row = itemRow(store, parsed.id);
       if (parsed.expectedRevision !== undefined && parsed.expectedRevision !== row.revision) throw conflict(row, parsed.expectedRevision);
       const target = requireStatus(effectiveStatuses(store, row.project_id), parsed.status ?? row.status);
+      if (commitSha && target.kind !== "done") throw invalid(`commit is only recorded when moving into a done column`);
+      if (commitSha) attachCommit(row.id, commitSha);
       const changesStatus = target.key !== row.status;
       if (!changesStatus && !place) return detail(row);
       const now = ctx.now();
@@ -187,6 +253,12 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
       ctx.emit("item.moved", { workspaceId: project.workspace_id, projectId: project.id, id: row.id, revision });
       return get(row.id);
     });
+  }
+
+  /** Attaches a commit ref for a full sha unless one with that sha (or an abbreviation of it) is already there. */
+  function attachCommit(itemId: string, sha: string): void {
+    const already = refs.forItem(itemId).some((r) => r.type === "commit" && sha.startsWith(r.target));
+    if (!already) refs.add({ itemId, type: "commit", target: sha });
   }
 
   function remove(id: string): void {
@@ -271,7 +343,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     return { item: null, skippedBlocked };
   }
 
-  return { list, board, get, create, createMany, update, move, remove, next };
+  return { list, board, get, getResolved, withCommits, commits, create, createMany, update, move, remove, next };
 }
 
 export type ItemService = ReturnType<typeof createItemService>;

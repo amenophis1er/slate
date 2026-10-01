@@ -1,4 +1,7 @@
+import type { CommitInfo } from "./git.js";
 import type { LinkKind, RefType, StatusKind } from "./schemas.js";
+
+export type { CommitInfo, MentioningCommit } from "./git.js";
 
 export interface Workspace {
   id: string;
@@ -62,6 +65,18 @@ export interface Ref {
   target: string;
   label: string | null;
   createdAt: string;
+  /**
+   * Commit refs only, and only on reads that resolve them (item detail over REST and MCP):
+   * the commit in the project's repository, or null when the sha is not found there.
+   */
+  commit?: CommitInfo | null;
+}
+
+/** A commit related to an item: attached as a ref, or discovered because its message mentions the item id. */
+export interface ItemCommit extends CommitInfo {
+  source: "ref" | "discovered";
+  /** The commit ref's id when source is 'ref'. */
+  refId: string | null;
 }
 
 export interface Link {

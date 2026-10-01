@@ -265,6 +265,36 @@ Resolution of "current project" from a working directory:
    `no_project` with the workspace's projects and a suggestion to `create_project`.
 4. Otherwise, no context. Tools require explicit ids (`no_context`).
 
+### Commits
+
+Commit refs store a sha (4 to 64 hex characters, lowercased). Nothing about a
+commit is copied into the database; it is read from the project's repository
+when the item is read. No schema change: discovered commits are derived, never stored.
+
+- The repository is found from `projects.path`: a `.git` directory or file in it
+  or an ancestor (a worktree's `.git` file is followed to its `gitdir`, and that
+  gitdir's `commondir` to the shared objects and refs), or the path itself when
+  it is a bare repository. Packed refs, packed objects and shallow clones are read
+  as git reads them.
+- Reads use isomorphic-git over `node:fs` in-process (section 10: no shell) and are
+  read-only. A missing path, a directory that is not a repository, or an unborn
+  HEAD yields "nothing found", never an error.
+- **Resolution.** A commit ref read through `items.get` over REST or MCP carries
+  `commit: { sha, shortSha, subject, author, date } | null`; null means the sha is
+  not in the repository (unknown, ambiguous or not a commit). Abbreviated shas are
+  expanded.
+- **Discovery.** `items.commits` walks back from HEAD (500 commits by default) and
+  returns the commits whose message contains the item id as a whole token (for
+  example a trailing `roadboard: <item_id>` line), merged with the item's
+  resolvable commit refs, newest first, each flagged `source: 'ref' | 'discovered'`.
+- Walks and lookups are cached in memory per repository, keyed by the HEAD sha,
+  for 15 s. A new commit moves HEAD, so it shows on the next read.
+- **Finishing with a commit.** `items.move` with `commit` requires a `done`
+  destination, resolves the sha (`invalid_argument` when it is not in the
+  repository), and attaches the full sha as a commit ref in the same transaction
+  as the move. It is idempotent: a ref with that sha, or an abbreviation of it, is
+  not added twice.
+
 ### Scanning
 
 `workspaces.scan(id)` is read-only. It walks `root_path` to depth 3, skips
@@ -343,14 +373,16 @@ one and add no behavior. The table doubles as the operation matrix.
 | `statuses.setForScope` | scope, statuses[], remap? | section 3 replacement | statuses.changed, item.moved per remapped item |
 | `items.list` | projectId?, workspaceId?, status?, milestone?, tag?, q?, includeDone?, limit (default 200, max 1000) | `q` matches title and details, case-insensitive | |
 | `items.board` | projectId, includeDone? | columns in order with ordered items and `blocked` flag | |
-| `items.get` | id | with refs, links (both directions), `blocked` | |
+| `items.get` | id | with refs, links (both directions), `blocked`; REST and MCP resolve commit refs (`commit`, section 3 "Commits") | |
+| `items.commits` | id, limit? (default 500 commits walked) | commit refs that resolve plus commits mentioning the id, newest first, `source: 'ref' \| 'discovered'`; read-only git access | |
 | `items.create` | projectId, title, details?, status? (default status), milestone?, priority?, tags?, placement?, refs? | atomic with refs; appends unknown milestone | item.created, ref.added |
 | `items.createMany` | projectId, items[] | one transaction; all or nothing; appended in given order | item.created each |
 | `items.update` | id, title?, details?, milestone?, priority?, tags?, expectedRevision? | `null` clears a nullable field; omitted leaves it | item.updated |
-| `items.move` | id, status?, placement?, expectedRevision? | section 3 ordering and completion | item.moved |
+| `items.move` | id, status?, placement?, expectedRevision?, commit? | section 3 ordering and completion; `commit` needs a `done` destination, must exist in the project's repository, and is attached as a commit ref in the same transaction (idempotent) | item.moved, ref.added |
 | `items.remove` | id | hard delete; refs and links cascade | item.deleted |
 | `items.next` | projectId | section 6 `get_next` rule | |
 | `refs.add` | itemId, type, target, label? | file targets validated against sandbox | ref.added |
+| `refs.resolveForItem` | itemId | the item's refs with commit refs resolved (section 3 "Commits") | |
 | `refs.remove` | refId | | ref.removed |
 | `refs.read` | refId | file refs only; sandboxed to project root; max 256 KB; distinguishes `missing`, `binary`, `too_large` | |
 | `links.add` | fromId, toId, kind | same-workspace check; cycle check for blocks | link.added |
@@ -664,6 +696,8 @@ swap in better-sqlite3 behind the same `store` interface.
   at 256 KB and binary content is reported, not returned.
 - Markdown rendered in the UI is sanitized; no raw HTML passes through.
 - No shell execution. `scan_workspace` only reads directories looking for `.git`.
+  Commit resolution and discovery read the repository in-process with
+  isomorphic-git over `node:fs`, read-only; `git` is never spawned.
 - Database, backups and logs are created with mode 0600 inside `$ROADBOARD_HOME` (0700).
 - Destructive MCP tools require `confirm: true`.
 

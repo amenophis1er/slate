@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { RoadboardError, invalid } from "../errors.js";
+import { resolveCommit } from "../git.js";
 import { expandHome, isInside, normalizePath } from "../paths.js";
 import { idSchema, refAddSchema } from "../schemas.js";
 import type { RefAddInput, RefType } from "../schemas.js";
@@ -103,6 +104,17 @@ export function createRefService(ctx: Ctx) {
     return (db.prepare("SELECT * FROM refs WHERE item_id = ? ORDER BY created_at, id").all(itemId) as never[]).map(toRef);
   }
 
+  /** The item's refs with each commit ref resolved against the project's repository (`commit`, null when not found). */
+  async function resolveForItem(itemId: string): Promise<Ref[]> {
+    const { project } = owner(parse(idSchema, itemId));
+    return resolve(project.path, forItem(itemId));
+  }
+
+  /** Adds `commit` to each commit ref in `list`, read from the repository at `repoPath`. */
+  async function resolve(repoPath: string, list: Ref[]): Promise<Ref[]> {
+    return Promise.all(list.map(async (ref) => (ref.type === "commit" ? { ...ref, commit: await resolveCommit(repoPath, ref.target) } : ref)));
+  }
+
   function read(refId: string): RefContent {
     const ref = toRef(refRow(store, parse(idSchema, refId)));
     if (ref.type !== "file") throw invalid(`ref ${refId} is a ${ref.type} ref; only file refs can be read`);
@@ -122,7 +134,7 @@ export function createRefService(ctx: Ctx) {
     return { ref, path: abs, state: "ok", size: buf.length, content: buf.toString("utf8") };
   }
 
-  return { add, remove, read, forItem };
+  return { add, remove, read, forItem, resolveForItem, resolve };
 }
 
 export type RefService = ReturnType<typeof createRefService>;

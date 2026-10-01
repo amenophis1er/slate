@@ -9,3 +9,4 @@ export { DEFAULT_STATUSES } from "./services/workspaces.js";
 export { MAX_REF_BYTES } from "./services/refs.js";
 export { itemMarkdown } from "./services/export.js";
 export { worktreeMainRepo } from "./services/projects.js";
+export { resolveCommit, findCommitsMentioning, clearGitCache, GIT_CACHE_TTL_MS, DEFAULT_COMMIT_SCAN } from "./git.js";

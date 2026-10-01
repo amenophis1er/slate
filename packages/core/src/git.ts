@@ -1,0 +1,216 @@
+/**
+ * Read-only access to a project's git history, in-process and without a shell (SPEC section 10):
+ * isomorphic-git reads the object database through node:fs. Every function degrades to "nothing
+ * found" (null or []) when the path is missing, is not a repository, or the repository is broken.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import * as git from "isomorphic-git";
+
+export interface CommitInfo {
+  sha: string;
+  shortSha: string;
+  /** First line of the commit message. */
+  subject: string;
+  /** Author name. */
+  author: string;
+  /** Author date, ISO-8601 UTC. */
+  date: string;
+}
+
+export interface MentioningCommit extends CommitInfo {
+  /** The id from the query that the message mentions. */
+  itemId: string;
+}
+
+export interface FindOptions {
+  /** How many commits to walk back from HEAD. */
+  limit?: number;
+}
+
+export const GIT_CACHE_TTL_MS = 15_000;
+export const DEFAULT_COMMIT_SCAN = 500;
+const MAX_COMMIT_SCAN = 5000;
+const SHORT = 7;
+
+/** Where git keeps a repository's data. `gitdir` holds objects and refs; `headDir` holds this checkout's HEAD. */
+interface Repo {
+  gitdir: string;
+  headDir: string;
+}
+
+interface RawCommit {
+  sha: string;
+  message: string;
+  author: string;
+  timestamp: number;
+}
+
+interface CacheEntry {
+  head: string;
+  at: number;
+  walks: Map<number, Promise<RawCommit[]>>;
+  shas: Map<string, Promise<CommitInfo | null>>;
+}
+
+const cache = new Map<string, CacheEntry>();
+
+/** Drops every cached walk and lookup. */
+export function clearGitCache(): void {
+  cache.clear();
+}
+
+function isDir(p: string): boolean {
+  try {
+    return fs.statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function isFile(p: string): boolean {
+  try {
+    return fs.statSync(p).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function valid(repo: Repo): Repo | null {
+  return isFile(path.join(repo.headDir, "HEAD")) && isDir(path.join(repo.gitdir, "objects")) ? repo : null;
+}
+
+/** A `.git` file (worktree or submodule) points at its gitdir; a worktree's gitdir names the shared one in `commondir`. */
+function fromGitFile(dotgit: string): Repo | null {
+  const match = /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(dotgit, "utf8"));
+  if (!match?.[1]) return null;
+  const headDir = path.resolve(path.dirname(dotgit), match[1]);
+  const commondir = path.join(headDir, "commondir");
+  const gitdir = isFile(commondir) ? path.resolve(headDir, fs.readFileSync(commondir, "utf8").trim()) : headDir;
+  return valid({ gitdir, headDir });
+}
+
+/** Finds the repository containing `repoPath`: a `.git` dir or file in it or an ancestor, or `repoPath` itself when bare. */
+export function locateRepo(repoPath: string): Repo | null {
+  try {
+    const start = path.resolve(repoPath);
+    if (!isDir(start)) return null;
+    if (isFile(path.join(start, "HEAD")) && isDir(path.join(start, "refs"))) {
+      const bare = valid({ gitdir: start, headDir: start });
+      if (bare) return bare;
+    }
+    for (let dir = start; ; dir = path.dirname(dir)) {
+      const dotgit = path.join(dir, ".git");
+      let stat: fs.Stats | undefined;
+      try {
+        stat = fs.statSync(dotgit);
+      } catch {
+        stat = undefined;
+      }
+      if (stat?.isDirectory()) return valid({ gitdir: dotgit, headDir: dotgit });
+      if (stat?.isFile()) return fromGitFile(dotgit);
+      if (path.dirname(dir) === dir) return null;
+    }
+  } catch {
+    return null;
+  }
+}
+
+/** The commit HEAD points at, or null for an unborn branch or unreadable HEAD. */
+async function headOf(repo: Repo): Promise<string | null> {
+  try {
+    const head = fs.readFileSync(path.join(repo.headDir, "HEAD"), "utf8").trim();
+    const symbolic = /^ref:\s*(\S+)$/.exec(head);
+    if (!symbolic) return /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(head) ? head : null;
+    return await git.resolveRef({ fs, gitdir: repo.gitdir, ref: symbolic[1]! });
+  } catch {
+    return null;
+  }
+}
+
+/** The cache entry for a repository at its current HEAD; a moved HEAD or an expired entry starts over. */
+async function entryFor(repo: Repo): Promise<CacheEntry | null> {
+  const head = await headOf(repo);
+  if (!head) return null;
+  const now = Date.now();
+  const existing = cache.get(repo.gitdir);
+  if (existing && existing.head === head && now - existing.at < GIT_CACHE_TTL_MS) return existing;
+  const entry: CacheEntry = { head, at: now, walks: new Map(), shas: new Map() };
+  cache.set(repo.gitdir, entry);
+  return entry;
+}
+
+function info(sha: string, message: string, author: string, timestamp: number): CommitInfo {
+  return {
+    sha,
+    shortSha: sha.slice(0, SHORT),
+    subject: message.split("\n", 1)[0]!.trim(),
+    author,
+    date: new Date(timestamp * 1000).toISOString(),
+  };
+}
+
+/**
+ * Resolves a full or abbreviated sha in the repository at `repoPath`. Null when the path is not a
+ * repository, the sha is malformed, ambiguous or unknown, or the object is not a commit.
+ */
+export async function resolveCommit(repoPath: string, sha: string): Promise<CommitInfo | null> {
+  const wanted = sha.trim().toLowerCase();
+  if (!/^[0-9a-f]{4,64}$/.test(wanted)) return null;
+  const repo = locateRepo(repoPath);
+  if (!repo) return null;
+  const entry = await entryFor(repo);
+  const lookup = async (): Promise<CommitInfo | null> => {
+    try {
+      const oid = wanted.length >= 40 ? wanted : await git.expandOid({ fs, gitdir: repo.gitdir, oid: wanted });
+      const { commit } = await git.readCommit({ fs, gitdir: repo.gitdir, oid });
+      return info(oid, commit.message, commit.author.name, commit.author.timestamp);
+    } catch {
+      return null;
+    }
+  };
+  if (!entry) return lookup();
+  let pending = entry.shas.get(wanted);
+  if (!pending) {
+    pending = lookup();
+    entry.shas.set(wanted, pending);
+  }
+  return pending;
+}
+
+async function walk(repo: Repo, entry: CacheEntry, limit: number): Promise<RawCommit[]> {
+  let pending = entry.walks.get(limit);
+  if (!pending) {
+    pending = git
+      .log({ fs, gitdir: repo.gitdir, ref: entry.head, depth: limit })
+      .then((log) => log.map((c) => ({ sha: c.oid, message: c.commit.message, author: c.commit.author.name, timestamp: c.commit.author.timestamp })))
+      .catch(() => []);
+    entry.walks.set(limit, pending);
+  }
+  return pending;
+}
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Commits reachable from HEAD (newest first, at most `limit` walked) whose message mentions any of
+ * `ids` as a whole token. A commit mentioning two ids appears once per id. Shallow clones stop at
+ * their boundary.
+ */
+export async function findCommitsMentioning(repoPath: string, ids: string[], options: FindOptions = {}): Promise<MentioningCommit[]> {
+  const wanted = [...new Set(ids.filter((id) => id.length > 0))];
+  if (wanted.length === 0) return [];
+  const limit = Math.max(1, Math.min(MAX_COMMIT_SCAN, Math.floor(options.limit ?? DEFAULT_COMMIT_SCAN)));
+  const repo = locateRepo(repoPath);
+  if (!repo) return [];
+  const entry = await entryFor(repo);
+  if (!entry) return [];
+  const patterns = wanted.map((id) => ({ id, re: new RegExp(`(?<![A-Za-z0-9_-])${escape(id)}(?![A-Za-z0-9_-])`) }));
+  const out: MentioningCommit[] = [];
+  for (const c of await walk(repo, entry, limit)) {
+    for (const { id, re } of patterns) {
+      if (re.test(c.message)) out.push({ itemId: id, ...info(c.sha, c.message, c.author, c.timestamp) });
+    }
+  }
+  return out;
+}

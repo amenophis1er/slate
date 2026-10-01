@@ -94,11 +94,17 @@ export const itemUpdateSchema = z.object({
   tags: tagsSchema.optional(),
   expectedRevision: z.int().min(1).optional(),
 });
+export const commitShaSchema = z
+  .string()
+  .trim()
+  .regex(/^[0-9a-fA-F]{4,64}$/, "a commit sha is 4 to 64 hex characters");
 export const itemMoveSchema = z.object({
   id: idSchema,
   status: statusKeySchema.optional(),
   placement: placementSchema.optional(),
   expectedRevision: z.int().min(1).optional(),
+  /** Destination must be a done kind; the sha is resolved in the project's repository and attached as a commit ref. */
+  commit: commitShaSchema.optional(),
 });
 export const itemListSchema = z.object({
   projectId: idSchema.optional(),
