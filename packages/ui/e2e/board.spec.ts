@@ -82,7 +82,7 @@ test("board renders the workflow columns", async ({ page }) => {
 
 test("a card with a long milestone and ten tags stays inside its column", async ({ page }) => {
   const card = page.locator(`[data-card-id="${ids.wide}"]`);
-  const { width, inner, metaLines, titleLines } = await card.evaluate((el) => {
+  const { width, inner, metaLines, titleLines } = await card.evaluate((el: HTMLElement) => {
     const column = el.closest<HTMLElement>("[data-column]")!;
     const cs = getComputedStyle(column);
     const meta = el.querySelector<HTMLElement>("[class*=meta]")!;
