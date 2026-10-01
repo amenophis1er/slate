@@ -67,6 +67,16 @@ test.beforeAll(async () => {
       refs: [{ type: "url", target: "https://example.com/runbook" }],
     })
   ).id;
+  ids.arrow = (
+    await api<{ id: string }>("POST", "/items", {
+      projectId,
+      status: "planned",
+      title: "Ask IT: DID 9998771920 → Customer Service Queue on both AVA trunks",
+      refs: [{ type: "url", target: "https://example.com/very/long/path/that/keeps/going/and/going/until/it/is/wider/than/the/drawer/body" }],
+    })
+  ).id;
+  // A link to the long-titled item puts a single-line title in the drawer's Blocks list.
+  await api("POST", `/items/${ids.arrow}/links`, { toId: ids.wide, kind: "blocks" });
 });
 
 test.afterAll(() => {
@@ -107,6 +117,19 @@ test("a card with a long milestone and ten tags stays inside its column", async 
   const view = page.locator("main > div");
   await expect(page.getByRole("button", { name: /Failover route/ })).toBeVisible();
   expect(await view.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test("the drawer never scrolls sideways with long single-line refs and links", async ({ page }) => {
+  // Refs and link rows are one no-wrap line each; their min-content must not widen the body's grid track.
+  for (const id of [ids.arrow, ids.wide]) {
+    await page.locator(`[data-card-id="${id}"]`).click();
+    const body = page.locator("aside[aria-label=Item] [class*=body]");
+    await expect(body).toBeVisible();
+    const { sw, cw } = await body.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
+    expect(sw, `item ${id} overflows by ${sw - cw}px`).toBeLessThanOrEqual(cw);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(250);
+  }
 });
 
 test("dragging a card to another column persists", async ({ page }) => {

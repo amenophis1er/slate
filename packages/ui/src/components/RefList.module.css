@@ -1,15 +1,18 @@
 .section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
 .list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
 }
 .row {
   position: relative;
   display: flex;
   align-items: center;
+  min-width: 0;
   margin: 0 calc(-1 * var(--space-2));
   border-radius: var(--radius-sm);
 }

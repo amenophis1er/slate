@@ -54,6 +54,7 @@
   overflow: auto;
   padding: var(--space-4) var(--space-5);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   align-content: start;
 }
@@ -61,6 +62,7 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
+  min-width: 0;
 }
 .statusRow {
   display: flex;
