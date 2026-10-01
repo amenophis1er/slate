@@ -1,6 +1,9 @@
 import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { connectCommand, mcpHttpUrl, mcpServersJson, portOf } from "../connect";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../api";
+import { connectCommand, mcpHttpUrl, mcpServersJson, serverPort } from "../connect";
+import { keys } from "../queries";
 import styles from "./ConnectAgent.module.css";
 
 function selectText(node: HTMLElement) {
@@ -42,7 +45,8 @@ function CodeLine({ text, label }: { text: string; label: string }) {
 
 /** How to register roadboard with Claude Code, and the config other MCP clients take. */
 export function ConnectAgent() {
-  const port = portOf(window.location);
+  const health = useQuery({ queryKey: keys.health, queryFn: api.health, staleTime: 60_000 });
+  const port = serverPort(window.location, health.data);
   return (
     <div className={styles.connect}>
       <CodeLine text={connectCommand(port)} label="command" />
@@ -55,7 +59,7 @@ export function ConnectAgent() {
           <p>Add roadboard to the client's MCP config:</p>
           <CodeLine text={mcpServersJson(port)} label="config" />
           <p>Or connect over streamable HTTP:</p>
-          <CodeLine text={mcpHttpUrl(window.location)} label="URL" />
+          <CodeLine text={mcpHttpUrl(window.location, port)} label="URL" />
         </div>
       </details>
     </div>

@@ -92,6 +92,8 @@ export interface NewItem extends Placement {
 export interface Health {
   ok: boolean;
   version: string;
+  /** The server's own port; absent on older servers. */
+  port?: number;
   schemaVersion: number;
   pid: number;
   uptime: number;

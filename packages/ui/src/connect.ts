@@ -25,7 +25,15 @@ export function mcpServersJson(port: number = DEFAULT_PORT): string {
   return JSON.stringify({ mcpServers: { roadboard: { command: "roadboard", args } } });
 }
 
-/** The streamable HTTP endpoint on the host the UI was served from. */
-export function mcpHttpUrl(where: Where): string {
-  return `${where.protocol}//${where.hostname}:${portOf(where)}/mcp`;
+/** The streamable HTTP endpoint on the host the UI was served from, on the server's port. */
+export function mcpHttpUrl(where: Where, port: number = portOf(where)): string {
+  return `${where.protocol}//${where.hostname}:${port}/mcp`;
+}
+
+/**
+ * The port MCP clients should use: the server's own, as reported by /health,
+ * else the page's. The two differ behind the Vite dev proxy.
+ */
+export function serverPort(where: Where, health?: { port?: number }): number {
+  return health?.port ?? portOf(where);
 }

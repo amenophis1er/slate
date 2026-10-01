@@ -39,6 +39,7 @@ export function createApp({ services, port, version, startedAt = Date.now(), uiD
   const health = () => ({
     ok: true,
     version,
+    port,
     schemaVersion: services.store.schemaVersion,
     pid: process.pid,
     uptime: Math.round((Date.now() - startedAt) / 1000),
