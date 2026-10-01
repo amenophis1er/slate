@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { GetPromptResult } from "@modelcontextprotocol/sdk/types.js";
-import { RoadboardError, type Services } from "@roadboard/core";
+import { SlateError, type Services } from "@slate/core";
 import { z } from "zod";
 
 function userMessage(text: string): GetPromptResult {
@@ -76,7 +76,7 @@ export function registerPrompts(server: McpServer, services: Services): void {
       },
     },
     ({ workspace_id, since }) => {
-      if (Number.isNaN(Date.parse(since))) throw new RoadboardError("invalid_argument", `since is not a date: ${since}`);
+      if (Number.isNaN(Date.parse(since))) throw new SlateError("invalid_argument", `since is not a date: ${since}`);
       const sinceIso = new Date(since).toISOString();
       return userMessage(
         [

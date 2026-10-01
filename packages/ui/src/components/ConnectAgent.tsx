@@ -43,7 +43,7 @@ function CodeLine({ text, label }: { text: string; label: string }) {
   );
 }
 
-/** How to register roadboard with Claude Code, and the config other MCP clients take. */
+/** How to register slate with Claude Code, and the config other MCP clients take. */
 export function ConnectAgent() {
   const health = useQuery({ queryKey: keys.health, queryFn: api.health, staleTime: 60_000 });
   const port = serverPort(window.location, health.data);
@@ -56,7 +56,7 @@ export function ConnectAgent() {
           Other MCP clients
         </summary>
         <div className={styles.otherBody}>
-          <p>Add roadboard to the client's MCP config:</p>
+          <p>Add slate to the client's MCP config:</p>
           <CodeLine text={mcpServersJson(port)} label="config" />
           <p>Or connect over streamable HTTP:</p>
           <CodeLine text={mcpHttpUrl(window.location, port)} label="URL" />

@@ -4,19 +4,19 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { start } from "@roadboard/server";
+import { start } from "@slate/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { connectUpstream, createProxyServer, ensureServer, resolvePort } from "../src/index.js";
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
   while (cleanups.length) await cleanups.pop()!();
-  delete process.env.ROADBOARD_HOME;
-  delete process.env.ROADBOARD_PORT;
+  delete process.env.SLATE_HOME;
+  delete process.env.SLATE_PORT;
 });
 
 function tempDir(): string {
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "roadboard-cli-")));
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "slate-cli-")));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
@@ -59,7 +59,7 @@ describe("stdio proxy", () => {
     await client.connect(b);
     cleanups.push(() => client.close());
 
-    expect(client.getInstructions()).toContain("roadboard");
+    expect(client.getInstructions()).toContain("slate");
     expect((await client.listTools()).tools).toHaveLength(27);
 
     await client.callTool({ name: "create_workspace", arguments: { name: "w", root_path: root } });
@@ -75,7 +75,7 @@ describe("stdio proxy", () => {
     expect(elsewhere.isError).toBe(true);
     expect(text(elsewhere).error.code).toBe("no_context");
 
-    const board = await client.readResource({ uri: `roadboard://project/${project.id}` });
+    const board = await client.readResource({ uri: `slate://project/${project.id}` });
     expect((board.contents[0] as { text: string }).text).toContain("From the agent");
     expect((await client.listResourceTemplates()).resourceTemplates).toHaveLength(2);
     expect((await client.listPrompts()).prompts.map((p) => p.name).sort()).toEqual(["plan_phase", "status_report"]);
@@ -115,11 +115,11 @@ describe("ensureServer", () => {
 });
 
 describe("resolvePort", () => {
-  it("prefers the flag, then a live lock, then ROADBOARD_PORT, then 4848", () => {
+  it("prefers the flag, then a live lock, then SLATE_PORT, then 4848", () => {
     const home = tempDir();
-    process.env.ROADBOARD_HOME = home;
+    process.env.SLATE_HOME = home;
     expect(resolvePort()).toBe(4848);
-    process.env.ROADBOARD_PORT = "5000";
+    process.env.SLATE_PORT = "5000";
     expect(resolvePort()).toBe(5000);
     writeFileSync(path.join(home, "server.lock"), JSON.stringify({ pid: process.pid, port: 6000 }));
     expect(resolvePort()).toBe(6000);

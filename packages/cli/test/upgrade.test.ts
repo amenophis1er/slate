@@ -19,13 +19,13 @@ function fakeDeps(over: Partial<UpgradeDeps> = {}) {
     },
     backup: () => {
       log.push("backup");
-      return "/h/backups/roadboard-0.1.0-x.db";
+      return "/h/backups/slate-0.1.0-x.db";
     },
     markPending: (b) => void log.push(`mark ${b}`),
     clearPending: () => void log.push("clear"),
     install: async (m: InstallMethod, v: string) => {
       log.push(`install ${m.manager} ${v}`);
-      return "/g/lib/node_modules/roadboard/dist/bin.js";
+      return "/g/lib/node_modules/slateboard/dist/bin.js";
     },
     installedVersion: async () => "0.2.0",
     start: async (_p, bin) => {
@@ -43,14 +43,14 @@ describe("upgrade --check", () => {
   it("reports an available update without touching anything", async () => {
     const { deps, log, out } = fakeDeps();
     expect(await upgrade(deps, { check: true })).toBe(0);
-    expect(out).toEqual(["update available: 0.1.0 -> 0.2.0; run `roadboard upgrade`"]);
+    expect(out).toEqual(["update available: 0.1.0 -> 0.2.0; run `slate upgrade`"]);
     expect(log).toEqual([]);
   });
 
   it("says up to date, handles an unpublished package and registry errors", async () => {
     const same = fakeDeps({ latest: async () => "0.1.0" });
     expect(await upgrade(same.deps, { check: true })).toBe(0);
-    expect(same.out).toEqual(["roadboard 0.1.0 is up to date"]);
+    expect(same.out).toEqual(["slate 0.1.0 is up to date"]);
 
     const unpublished = fakeDeps({ latest: async () => null });
     expect(await upgrade(unpublished.deps, { check: false })).toBe(0);
@@ -59,7 +59,7 @@ describe("upgrade --check", () => {
 
     const offline = fakeDeps({ latest: async () => Promise.reject(new Error("getaddrinfo ENOTFOUND")) });
     expect(await upgrade(offline.deps, { check: true })).toBe(1);
-    expect(offline.err).toEqual(["roadboard: could not check the registry: getaddrinfo ENOTFOUND"]);
+    expect(offline.err).toEqual(["slate: could not check the registry: getaddrinfo ENOTFOUND"]);
   });
 });
 
@@ -67,10 +67,10 @@ describe("upgrade", () => {
   it("stops, backs up, marks the backup, installs, starts the new bin and prints both versions", async () => {
     const { deps, log, out } = fakeDeps();
     expect(await upgrade(deps, { check: false })).toBe(0);
-    expect(log).toEqual(["stop", "backup", "mark /h/backups/roadboard-0.1.0-x.db", "install npm 0.2.0", "start /g/lib/node_modules/roadboard/dist/bin.js"]);
+    expect(log).toEqual(["stop", "backup", "mark /h/backups/slate-0.1.0-x.db", "install npm 0.2.0", "start /g/lib/node_modules/slateboard/dist/bin.js"]);
     expect(out).toEqual([
-      "backed up the database to /h/backups/roadboard-0.1.0-x.db",
-      "upgraded roadboard 0.1.0 -> 0.2.0",
+      "backed up the database to /h/backups/slate-0.1.0-x.db",
+      "upgraded slate 0.1.0 -> 0.2.0",
       "health: ok, schema 2, pid 9, http://127.0.0.1:4848",
     ]);
   });
@@ -79,15 +79,15 @@ describe("upgrade", () => {
     const { deps, log, err } = fakeDeps({ detect: async () => null });
     expect(await upgrade(deps, { check: false })).toBe(1);
     expect(err[0]).toMatch(/cannot upgrade itself/);
-    expect(err.join("\n")).toContain("npm i -g roadboard@latest");
+    expect(err.join("\n")).toContain("npm i -g slateboard@latest");
     expect(log).toEqual([]);
   });
 
   it("restarts the old version and clears the marker when the install fails", async () => {
     const { deps, log, err } = fakeDeps({ install: async () => Promise.reject(new Error("EACCES")) });
     expect(await upgrade(deps, { check: false })).toBe(1);
-    expect(log).toEqual(["stop", "backup", "mark /h/backups/roadboard-0.1.0-x.db", "clear", "start old"]);
-    expect(err).toEqual(["roadboard: npm install failed, still on 0.1.0: EACCES"]);
+    expect(log).toEqual(["stop", "backup", "mark /h/backups/slate-0.1.0-x.db", "clear", "start old"]);
+    expect(err).toEqual(["slate: npm install failed, still on 0.1.0: EACCES"]);
   });
 
   it("does not install when the backup fails", async () => {
@@ -111,7 +111,7 @@ describe("upgrade", () => {
     const { deps, log, out } = fakeDeps({ stop: async () => ({ running: false, service: false, port: 4848 }), backup: () => null });
     expect(await upgrade(deps, { check: false })).toBe(0);
     expect(log).toEqual(["install npm 0.2.0"]);
-    expect(out).toEqual(["upgraded roadboard 0.1.0 -> 0.2.0; the database migrates when the server next starts"]);
+    expect(out).toEqual(["upgraded slate 0.1.0 -> 0.2.0; the database migrates when the server next starts"]);
   });
 });
 
@@ -119,7 +119,7 @@ describe("npmLatest", () => {
   it("reads the version from npm view --json", async () => {
     const { runner, calls } = fakeRunner(() => ({ stdout: '"0.3.1"\n' }));
     expect(await npmLatest(runner)).toBe("0.3.1");
-    expect(calls).toEqual(["npm view roadboard version --json"]);
+    expect(calls).toEqual(["npm view slateboard version --json"]);
   });
 
   it("treats E404 as not published and other failures as errors", async () => {
@@ -135,18 +135,18 @@ describe("detectInstall", () => {
     const root = tempDir();
     const npmRoot = path.join(root, "npm", "lib", "node_modules");
     const pnpmRoot = path.join(root, "pnpm", "global", "5", "node_modules");
-    const store = path.join(pnpmRoot, ".pnpm", "roadboard@0.1.0", "node_modules", "roadboard", "dist");
+    const store = path.join(pnpmRoot, ".pnpm", "slateboard@0.1.0", "node_modules", "slateboard", "dist");
     mkdirSync(npmRoot, { recursive: true });
     mkdirSync(store, { recursive: true });
     writeFileSync(path.join(store, "bin.js"), "");
-    symlinkSync(path.dirname(store), path.join(pnpmRoot, "roadboard"));
+    symlinkSync(path.dirname(store), path.join(pnpmRoot, "slateboard"));
 
     const { runner } = fakeRunner((cmd) => ({ stdout: `${cmd === "npm" ? npmRoot : pnpmRoot}\n` }));
-    expect(await detectInstall(path.join(pnpmRoot, "roadboard", "dist", "bin.js"), runner)).toEqual({ manager: "pnpm", root: pnpmRoot });
+    expect(await detectInstall(path.join(pnpmRoot, "slateboard", "dist", "bin.js"), runner)).toEqual({ manager: "pnpm", root: pnpmRoot });
     expect(await detectInstall(path.join(root, "elsewhere", "bin.js"), runner)).toBeNull();
 
     const noPnpm = fakeRunner((cmd) => (cmd === "npm" ? { stdout: npmRoot } : { code: 127 }));
-    mkdirSync(path.join(npmRoot, "roadboard", "dist"), { recursive: true });
-    expect(await detectInstall(path.join(npmRoot, "roadboard", "dist", "bin.js"), noPnpm.runner)).toEqual({ manager: "npm", root: npmRoot });
+    mkdirSync(path.join(npmRoot, "slateboard", "dist"), { recursive: true });
+    expect(await detectInstall(path.join(npmRoot, "slateboard", "dist", "bin.js"), noPnpm.runner)).toEqual({ manager: "npm", root: npmRoot });
   });
 });

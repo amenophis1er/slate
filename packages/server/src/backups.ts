@@ -1,19 +1,19 @@
 import { chmodSync, copyFileSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import type { Store } from "@roadboard/core";
+import type { Store } from "@slate/core";
 
 export const KEEP_BACKUPS = 5;
-const BACKUP_NAME = /^roadboard-(.+)-(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)\.db$/;
+const BACKUP_NAME = /^slate-(.+)-(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)\.db$/;
 
 export function backupsDir(home: string): string {
   return path.join(home, "backups");
 }
 
 export function backupFileName(version: string, at: Date): string {
-  return `roadboard-${version}-${at.toISOString().replace(/[:.]/g, "-")}.db`;
+  return `slate-${version}-${at.toISOString().replace(/[:.]/g, "-")}.db`;
 }
 
-/** Backup files in $ROADBOARD_HOME/backups, oldest first. */
+/** Backup files in $SLATE_HOME/backups, oldest first. */
 export function listBackups(home: string): string[] {
   let names: string[];
   try {
@@ -45,7 +45,7 @@ export function backupDatabase(store: Store, home: string, version: string, at =
 }
 
 /**
- * Written by `roadboard upgrade` right before it installs a new version. A server
+ * Written by `slate upgrade` right before it installs a new version. A server
  * whose migration fails restores this backup; a server that boots cleanly removes it.
  */
 export interface UpgradeMarker {
@@ -75,9 +75,9 @@ export function clearUpgradeMarker(home: string): void {
   rmSync(upgradeMarkerPath(home), { force: true });
 }
 
-/** Replaces roadboard.db with `backup`. The database must not be open. */
+/** Replaces slate.db with `backup`. The database must not be open. */
 export function restoreBackup(home: string, backup: string): void {
-  const db = path.join(home, "roadboard.db");
+  const db = path.join(home, "slate.db");
   for (const suffix of ["-wal", "-shm"]) rmSync(db + suffix, { force: true });
   copyFileSync(backup, db);
   chmodSync(db, 0o600);

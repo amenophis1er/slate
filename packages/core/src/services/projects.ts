@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { RoadboardError, invalid } from "../errors.js";
+import { SlateError, invalid } from "../errors.js";
 import { ancestors, isInside, normalizePath } from "../paths.js";
 import { idSchema, projectArchiveSchema, projectCreateSchema, projectListSchema, projectUpdateSchema } from "../schemas.js";
 import type { ProjectArchiveInput, ProjectCreateInput, ProjectListInput, ProjectUpdateInput } from "../schemas.js";
@@ -95,9 +95,9 @@ export function createProjectService(ctx: Ctx) {
       if (existing) return get(existing.id);
       requireDirectory(projectPath);
       const ws = parsed.workspaceId ? workspaceRow(store, parsed.workspaceId) : workspaceContaining(projectPath);
-      if (!ws) throw new RoadboardError("containment", `${projectPath} is not inside any workspace; create a workspace for a parent directory first`);
+      if (!ws) throw new SlateError("containment", `${projectPath} is not inside any workspace; create a workspace for a parent directory first`);
       if (!isInside(projectPath, ws.root_path)) {
-        throw new RoadboardError("containment", `${projectPath} is not inside workspace '${ws.name}' (${ws.root_path})`, { workspaceId: ws.id });
+        throw new SlateError("containment", `${projectPath} is not inside workspace '${ws.name}' (${ws.root_path})`, { workspaceId: ws.id });
       }
       const id = ctx.newId();
       const now = ctx.now();
@@ -148,7 +148,7 @@ export function createProjectService(ctx: Ctx) {
     ).filter((r) => !next.includes(r.name));
     const unmapped = inUse.filter((r) => !(r.name in remap));
     if (unmapped.length > 0) {
-      throw new RoadboardError(
+      throw new SlateError(
         "milestone_in_use",
         `milestones still used by items: ${unmapped.map((r) => `${r.name} (${r.count})`).join(", ")}; pass remap to move them`,
         { milestones: unmapped },
@@ -222,12 +222,12 @@ export function createProjectService(ctx: Ctx) {
   /** The project named by id, or resolved from cwd. Throws no_project / no_context when neither yields one. */
   function require(ref: { projectId?: string | undefined; cwd?: string | undefined }): ProjectDetail {
     if (ref.projectId) return get(ref.projectId);
-    if (!ref.cwd) throw new RoadboardError("no_context", "no project_id given and no cwd to resolve one from");
+    if (!ref.cwd) throw new SlateError("no_context", "no project_id given and no cwd to resolve one from");
     const context = resolve(ref.cwd);
     if (context.project) return get(context.project.id);
     if (context.workspace) {
       const projects = list({ workspaceId: context.workspace.id });
-      throw new RoadboardError(
+      throw new SlateError(
         "no_project",
         `${ref.cwd} is inside workspace '${context.workspace.name}' but not inside a registered project; register it with create_project or pass project_id`,
         {
@@ -237,7 +237,7 @@ export function createProjectService(ctx: Ctx) {
         },
       );
     }
-    throw new RoadboardError("no_context", `${ref.cwd} is not inside any registered workspace or project; pass explicit ids`);
+    throw new SlateError("no_context", `${ref.cwd} is not inside any registered workspace or project; pass explicit ids`);
   }
 
   return { list, get, create, update, archive, remove, resolve, require };

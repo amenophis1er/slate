@@ -5,14 +5,14 @@ const at = (port: string) => ({ protocol: "http:", hostname: "127.0.0.1", port }
 
 describe("connect command", () => {
   it("is the bare command on the default port", () => {
-    expect(connectCommand()).toBe("claude mcp add --scope user roadboard -- roadboard mcp");
-    expect(connectCommand(4848)).toBe("claude mcp add --scope user roadboard -- roadboard mcp");
-    expect(mcpServersJson(4848)).toBe('{"mcpServers":{"roadboard":{"command":"roadboard","args":["mcp"]}}}');
+    expect(connectCommand()).toBe("claude mcp add --scope user slate -- slate mcp");
+    expect(connectCommand(4848)).toBe("claude mcp add --scope user slate -- slate mcp");
+    expect(mcpServersJson(4848)).toBe('{"mcpServers":{"slate":{"command":"slate","args":["mcp"]}}}');
   });
 
   it("passes --port on any other port", () => {
-    expect(connectCommand(4870)).toBe("claude mcp add --scope user roadboard -- roadboard mcp --port 4870");
-    expect(mcpServersJson(4870)).toBe('{"mcpServers":{"roadboard":{"command":"roadboard","args":["mcp","--port","4870"]}}}');
+    expect(connectCommand(4870)).toBe("claude mcp add --scope user slate -- slate mcp --port 4870");
+    expect(mcpServersJson(4870)).toBe('{"mcpServers":{"slate":{"command":"slate","args":["mcp","--port","4870"]}}}');
   });
 
   it("derives the HTTP endpoint and port from the page location", () => {

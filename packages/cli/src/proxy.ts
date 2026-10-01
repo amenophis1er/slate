@@ -13,7 +13,7 @@ import {
 import { baseUrl } from "./local.js";
 
 export async function connectUpstream(port: number, version: string): Promise<Client> {
-  const client = new Client({ name: "roadboard-stdio", version });
+  const client = new Client({ name: "slate-stdio", version });
   await client.connect(new StreamableHTTPClientTransport(new URL(`${baseUrl(port)}/mcp`)));
   return client;
 }
@@ -28,7 +28,7 @@ export function createProxyServer(upstream: Client, options: { cwd: string; vers
   const capabilities = upstream.getServerCapabilities() ?? {};
   const instructions = upstream.getInstructions();
   const server = new Server(
-    { name: info?.name ?? "roadboard", version: info?.version ?? options.version },
+    { name: info?.name ?? "slate", version: info?.version ?? options.version },
     { capabilities, ...(instructions ? { instructions } : {}) },
   );
   server.setRequestHandler(ListToolsRequestSchema, (req) => upstream.listTools(req.params));

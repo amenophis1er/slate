@@ -9,7 +9,7 @@ import { build } from "esbuild";
 const at = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const ui = at("../ui/dist");
 if (!existsSync(`${ui}/index.html`)) {
-  console.error(`roadboard build: ${ui}/index.html is missing; build @roadboard/ui first (pnpm -r build)`);
+  console.error(`slate build: ${ui}/index.html is missing; build @slate/ui first (pnpm -r build)`);
   process.exit(1);
 }
 
@@ -20,11 +20,11 @@ await build({
   entryPoints: [at("src/bin.ts")],
   outdir: at("dist"),
   bundle: true,
-  splitting: true, // `roadboard mcp` loads only the proxy, not the server and database code
+  splitting: true, // `slate mcp` loads only the proxy, not the server and database code
   format: "esm",
   platform: "node",
   target: "node22",
-  conditions: ["@roadboard/source"],
+  conditions: ["@slate/source"],
   external: ["node:*"],
   // A few CommonJS dependencies call require(); give every ESM chunk one.
   banner: { js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);' },

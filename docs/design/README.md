@@ -1,4 +1,4 @@
-roadboard is a developer tool used many times a day for a few seconds at a time. The interface
+slate is a developer tool used many times a day for a few seconds at a time. The interface
 behaves like a well-made native utility: quiet, dense, precise, fast. Nothing on screen asks for
 attention unless it is blocked, high priority, or about to be deleted.
 

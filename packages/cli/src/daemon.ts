@@ -26,7 +26,7 @@ export async function spawnServer(port: number, bin = BIN): Promise<{ pid: numbe
   return ok ? { pid: ok.pid } : null;
 }
 
-/** Runs `roadboard start --daemon --port <port>` and resolves when that launcher exits (the server it starts stays up). */
+/** Runs `slate start --daemon --port <port>` and resolves when that launcher exits (the server it starts stays up). */
 export function launchDaemon(port: number): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [BIN, "start", "--daemon", "--port", String(port)], { detached: true, stdio: "ignore" });

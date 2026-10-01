@@ -6,7 +6,7 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["node", "vite/client"],
     "jsx": "react-jsx",
-    "customConditions": ["@roadboard/source"],
+    "customConditions": ["@slate/source"],
     "declaration": false,
     "noEmit": true
   },

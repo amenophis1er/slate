@@ -1,6 +1,6 @@
 import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import { RoadboardError, invalid } from "../errors.js";
+import { SlateError, invalid } from "../errors.js";
 import { isInside, normalizePath } from "../paths.js";
 import { idSchema, workspaceCreateSchema, workspaceUpdateSchema } from "../schemas.js";
 import type { WorkspaceCreateInput, WorkspaceUpdateInput } from "../schemas.js";
@@ -56,7 +56,7 @@ export function createWorkspaceService(ctx: Ctx) {
         if (other.name === name) throw invalid(`workspace '${name}' already exists`, { workspaceId: other.id });
         if (other.root_path === root) throw invalid(`a workspace already uses ${root}`, { workspaceId: other.id });
         if (isInside(root, other.root_path) || isInside(other.root_path, root)) {
-          throw new RoadboardError("containment", `workspaces may not nest: ${root} overlaps workspace '${other.name}' (${other.root_path})`, {
+          throw new SlateError("containment", `workspaces may not nest: ${root} overlaps workspace '${other.name}' (${other.root_path})`, {
             workspaceId: other.id,
           });
         }

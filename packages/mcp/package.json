@@ -1,11 +1,11 @@
 {
-  "name": "@roadboard/mcp",
+  "name": "@slate/mcp",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "exports": {
     ".": {
-      "@roadboard/source": "./src/index.ts",
+      "@slate/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     }
@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.31.0",
-    "@roadboard/core": "workspace:*",
+    "@slate/core": "workspace:*",
     "zod": "^4.6.5"
   }
 }

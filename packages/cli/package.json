@@ -1,5 +1,5 @@
 {
-  "name": "roadboard",
+  "name": "slateboard",
   "version": "0.1.0",
   "description": "A local roadmap board for developers: web UI, REST API and an MCP server for coding agents, over one SQLite database",
   "keywords": [
@@ -11,7 +11,7 @@
   ],
   "type": "module",
   "bin": {
-    "roadboard": "./dist/bin.js"
+    "slate": "./dist/bin.js"
   },
   "files": [
     "dist",
@@ -25,13 +25,13 @@
     "prepack": "node scripts/build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "dev": "tsx watch --conditions=@roadboard/source src/bin.ts start"
+    "dev": "tsx watch --conditions=@slate/source src/bin.ts start"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.31.0",
-    "@roadboard/core": "workspace:*",
-    "@roadboard/server": "workspace:*",
-    "@roadboard/ui": "workspace:*",
+    "@slate/core": "workspace:*",
+    "@slate/server": "workspace:*",
+    "@slate/ui": "workspace:*",
     "esbuild": "^0.28.2"
   }
 }

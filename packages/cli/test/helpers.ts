@@ -8,12 +8,12 @@ import type { RunResult, Runner } from "../src/run.js";
 export const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
   while (cleanups.length) await cleanups.pop()!();
-  delete process.env.ROADBOARD_HOME;
-  delete process.env.ROADBOARD_PORT;
+  delete process.env.SLATE_HOME;
+  delete process.env.SLATE_PORT;
 });
 
 export function tempDir(): string {
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "roadboard-cli-")));
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "slate-cli-")));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }

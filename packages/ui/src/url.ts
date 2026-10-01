@@ -9,7 +9,7 @@ export interface UrlState {
   item: string | null;
 }
 
-const CHANGE = "roadboard:navigate";
+const CHANGE = "slate:navigate";
 
 function read(): UrlState {
   const params = new URLSearchParams(location.search);

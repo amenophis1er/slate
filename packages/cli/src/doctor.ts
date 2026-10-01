@@ -61,8 +61,8 @@ function readRawLock(home: string): { pid: number; port: number } | "missing" | 
 
 function schemaCheck(actual: number, expected: number): Check {
   if (actual === expected) return { level: "ok", name: "schema", detail: `version ${actual}, current` };
-  if (actual < expected) return { level: "warn", name: "schema", detail: `version ${actual}, this roadboard expects ${expected}; migrates on next start` };
-  return { level: "fail", name: "schema", detail: `version ${actual} is newer than this roadboard understands (${expected}); run \`roadboard upgrade\`` };
+  if (actual < expected) return { level: "warn", name: "schema", detail: `version ${actual}, this slate expects ${expected}; migrates on next start` };
+  return { level: "fail", name: "schema", detail: `version ${actual} is newer than this slate understands (${expected}); run \`slate upgrade\`` };
 }
 
 /** Read-only checks; the database is opened directly (read-only) only when no server answers. */
@@ -136,8 +136,8 @@ export async function doctor(ctx: DoctorContext): Promise<Check[]> {
   else {
     const unit = service.unit();
     if (!unit) add("fail", "service", `cannot read ${service.unitPath}`);
-    else if (!existsSync(unit.bin)) add("fail", "service", `${service.unitPath} runs ${unit.bin}, which does not exist; run \`roadboard service install\``);
-    else if (real(unit.bin) !== real(ctx.bin)) add("warn", "service", `${service.unitPath} runs ${unit.bin}, not this binary (${ctx.bin}); run \`roadboard service install\``);
+    else if (!existsSync(unit.bin)) add("fail", "service", `${service.unitPath} runs ${unit.bin}, which does not exist; run \`slate service install\``);
+    else if (real(unit.bin) !== real(ctx.bin)) add("warn", "service", `${service.unitPath} runs ${unit.bin}, not this binary (${ctx.bin}); run \`slate service install\``);
     else add("ok", "service", `${service.platform.kind} unit ${service.unitPath} runs this binary`);
   }
 

@@ -7,7 +7,7 @@ describe("command palette matching", () => {
   it("matches every word in any order across label and detail", () => {
     expect(matches(cmd("Switch to project", "homelab"), "proj home")).toBe(true);
     expect(matches(cmd("Switch to project", "homelab"), "HOMELAB switch")).toBe(true);
-    expect(matches(cmd("Switch to project", "homelab"), "roadboard")).toBe(false);
+    expect(matches(cmd("Switch to project", "homelab"), "slate")).toBe(false);
   });
 
   it("returns everything for an empty query and puts prefix matches first", () => {

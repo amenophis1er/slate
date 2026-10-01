@@ -9,26 +9,26 @@ import { fakeRunner, tempDir } from "./helpers.js";
 
 const spec = (over: Partial<UnitSpec> = {}): UnitSpec => ({
   node: "/opt/node 26/bin/node",
-  bin: "/usr/local/lib/node_modules/roadboard/dist/bin.js",
-  home: "/Users/me/.roadboard",
+  bin: "/usr/local/lib/node_modules/slateboard/dist/bin.js",
+  home: "/Users/me/.slate",
   pathEnv: "/opt/node 26/bin:/usr/bin:/bin",
-  logFile: "/Users/me/.roadboard/logs/server.log",
+  logFile: "/Users/me/.slate/logs/server.log",
   ...over,
 });
 
 describe("launchd plist", () => {
   it("runs start --service with absolute node and bin, env, RunAtLoad, KeepAlive and the log file", () => {
     const plist = renderPlist(spec({ port: 4871 }));
-    expect(plist).toContain("<key>Label</key>\n  <string>com.roadboard.server</string>");
+    expect(plist).toContain("<key>Label</key>\n  <string>com.slate.server</string>");
     expect(plist).toMatch(
-      /<key>ProgramArguments<\/key>\s*<array>\s*<string>\/opt\/node 26\/bin\/node<\/string>\s*<string>\/usr\/local\/lib\/node_modules\/roadboard\/dist\/bin.js<\/string>\s*<string>start<\/string>\s*<string>--service<\/string>\s*<string>--port<\/string>\s*<string>4871<\/string>\s*<\/array>/,
+      /<key>ProgramArguments<\/key>\s*<array>\s*<string>\/opt\/node 26\/bin\/node<\/string>\s*<string>\/usr\/local\/lib\/node_modules\/slateboard\/dist\/bin.js<\/string>\s*<string>start<\/string>\s*<string>--service<\/string>\s*<string>--port<\/string>\s*<string>4871<\/string>\s*<\/array>/,
     );
-    expect(plist).toMatch(/<key>ROADBOARD_HOME<\/key>\s*<string>\/Users\/me\/.roadboard<\/string>/);
+    expect(plist).toMatch(/<key>SLATE_HOME<\/key>\s*<string>\/Users\/me\/.slate<\/string>/);
     expect(plist).toMatch(/<key>PATH<\/key>\s*<string>\/opt\/node 26\/bin:\/usr\/bin:\/bin<\/string>/);
     expect(plist).toMatch(/<key>RunAtLoad<\/key>\s*<true\/>/);
     expect(plist).toMatch(/<key>KeepAlive<\/key>\s*<true\/>/);
-    expect(plist).toMatch(/<key>StandardOutPath<\/key>\s*<string>\/Users\/me\/.roadboard\/logs\/server.log<\/string>/);
-    expect(plist).toMatch(/<key>StandardErrorPath<\/key>\s*<string>\/Users\/me\/.roadboard\/logs\/server.log<\/string>/);
+    expect(plist).toMatch(/<key>StandardOutPath<\/key>\s*<string>\/Users\/me\/.slate\/logs\/server.log<\/string>/);
+    expect(plist).toMatch(/<key>StandardErrorPath<\/key>\s*<string>\/Users\/me\/.slate\/logs\/server.log<\/string>/);
     expect(plist).not.toContain("sudo");
   });
 
@@ -44,14 +44,14 @@ describe("launchd plist", () => {
 
 describe("systemd unit", () => {
   it("quotes ExecStart, sets env, Restart=on-failure, the log file and default.target", () => {
-    const unit = renderSystemdUnit(spec({ port: 4871, home: "/home/me/100%/.roadboard" }));
+    const unit = renderSystemdUnit(spec({ port: 4871, home: "/home/me/100%/.slate" }));
     expect(unit).toContain(
-      'ExecStart="/opt/node 26/bin/node" "/usr/local/lib/node_modules/roadboard/dist/bin.js" "start" "--service" "--port" "4871"',
+      'ExecStart="/opt/node 26/bin/node" "/usr/local/lib/node_modules/slateboard/dist/bin.js" "start" "--service" "--port" "4871"',
     );
-    expect(unit).toContain('Environment="ROADBOARD_HOME=/home/me/100%%/.roadboard"');
+    expect(unit).toContain('Environment="SLATE_HOME=/home/me/100%%/.slate"');
     expect(unit).toContain('Environment="PATH=/opt/node 26/bin:/usr/bin:/bin"');
     expect(unit).toContain("Restart=on-failure");
-    expect(unit).toContain("StandardOutput=append:/Users/me/.roadboard/logs/server.log");
+    expect(unit).toContain("StandardOutput=append:/Users/me/.slate/logs/server.log");
     expect(unit).toContain("WantedBy=default.target");
   });
 
@@ -79,7 +79,7 @@ describe("service manager on macOS", () => {
       if (args[0] === "bootout") loaded = false;
       return undefined;
     });
-    const unit = path.join(userHome, "Library", "LaunchAgents", "com.roadboard.server.plist");
+    const unit = path.join(userHome, "Library", "LaunchAgents", "com.slate.server.plist");
     expect(service.unitPath).toBe(unit);
     expect(await service.state()).toBe("not-installed");
 
@@ -87,7 +87,7 @@ describe("service manager on macOS", () => {
     expect(readFileSync(unit, "utf8")).toContain("<string>--service</string>");
     expect(statSync(unit).mode & 0o777).toBe(0o644);
     expect(existsSync(path.join(userHome, "rb", "logs"))).toBe(true);
-    expect(calls).toEqual(["launchctl print gui/501/com.roadboard.server", `launchctl bootstrap gui/501 ${unit}`]);
+    expect(calls).toEqual(["launchctl print gui/501/com.slate.server", `launchctl bootstrap gui/501 ${unit}`]);
     expect(await service.state()).toBe("running");
     expect(service.unit()).toEqual({ bin: spec().bin });
 
@@ -95,16 +95,16 @@ describe("service manager on macOS", () => {
     await service.restart();
     await service.stop();
     expect(calls).toEqual([
-      "launchctl print gui/501/com.roadboard.server",
-      "launchctl kickstart -k gui/501/com.roadboard.server",
-      "launchctl print gui/501/com.roadboard.server",
-      "launchctl bootout gui/501/com.roadboard.server",
+      "launchctl print gui/501/com.slate.server",
+      "launchctl kickstart -k gui/501/com.slate.server",
+      "launchctl print gui/501/com.slate.server",
+      "launchctl bootout gui/501/com.slate.server",
     ]);
     expect(await service.state()).toBe("stopped");
 
     calls.length = 0;
     await service.start();
-    expect(calls).toEqual(["launchctl print gui/501/com.roadboard.server", `launchctl bootstrap gui/501 ${unit}`]);
+    expect(calls).toEqual(["launchctl print gui/501/com.slate.server", `launchctl bootstrap gui/501 ${unit}`]);
 
     expect(await service.uninstall()).toBe(true);
     expect(existsSync(unit)).toBe(false);
@@ -124,35 +124,35 @@ describe("service manager on macOS", () => {
 
   it("start, stop and restart refuse when nothing is installed", async () => {
     const { service } = mac();
-    await expect(service.start()).rejects.toThrow(/not installed; run `roadboard service install`/);
+    await expect(service.start()).rejects.toThrow(/not installed; run `slate service install`/);
   });
 });
 
 describe("service manager on Linux", () => {
-  it("writes ~/.config/systemd/user/roadboard.service, daemon-reloads and enables --now", async () => {
+  it("writes ~/.config/systemd/user/slate.service, daemon-reloads and enables --now", async () => {
     const userHome = tempDir();
     const { runner, calls } = fakeRunner((_cmd, args) => (args[1] === "is-active" ? { stdout: "active\n" } : undefined));
     const service = serviceFor("linux", { userHome, run: runner, uid: 1000 })!;
-    const unit = path.join(userHome, ".config", "systemd", "user", "roadboard.service");
+    const unit = path.join(userHome, ".config", "systemd", "user", "slate.service");
     expect(service.unitPath).toBe(unit);
     await service.install(spec({ port: 4900, logFile: path.join(userHome, "logs", "server.log") }));
     expect(readFileSync(unit, "utf8")).toContain("Restart=on-failure");
-    expect(calls).toEqual(["systemctl --user daemon-reload", "systemctl --user enable --now roadboard.service"]);
+    expect(calls).toEqual(["systemctl --user daemon-reload", "systemctl --user enable --now slate.service"]);
     expect(await service.state()).toBe("running");
     expect(service.unit()).toEqual({ bin: spec().bin, port: 4900 });
 
     calls.length = 0;
     await service.install(spec({ logFile: path.join(userHome, "logs", "server.log") }));
-    expect(calls[0]).toBe("systemctl --user disable --now roadboard.service");
+    expect(calls[0]).toBe("systemctl --user disable --now slate.service");
 
     calls.length = 0;
     await service.stop();
     await service.restart();
     await service.uninstall();
     expect(calls).toEqual([
-      "systemctl --user stop roadboard.service",
-      "systemctl --user restart roadboard.service",
-      "systemctl --user disable --now roadboard.service",
+      "systemctl --user stop slate.service",
+      "systemctl --user restart slate.service",
+      "systemctl --user disable --now slate.service",
       "systemctl --user daemon-reload",
     ]);
     expect(existsSync(unit)).toBe(false);

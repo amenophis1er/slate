@@ -39,7 +39,7 @@ describe("items.commits", () => {
     const { add, services, project } = withRepo();
     const item = add("x");
     const other = add("y");
-    const c1 = commit(project.path, `feat: one\n\nroadboard: ${item.id}`);
+    const c1 = commit(project.path, `feat: one\n\nslate: ${item.id}`);
     const c2 = commit(project.path, "chore: attached by hand");
     const c3 = commit(project.path, `fix: two ${item.id}`);
     commit(project.path, `fix: other item ${other.id}`);

@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { Store, createServices } from "@roadboard/core";
+import { Store, createServices } from "@slate/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/index.js";
 
@@ -12,7 +12,7 @@ afterEach(async () => {
 });
 
 function tempDir(): string {
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "roadboard-api-")));
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "slate-api-")));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
@@ -405,7 +405,7 @@ describe("events", () => {
 describe("static UI", () => {
   it("serves built files, falls back to index.html for client routes, and leaves API paths alone", async () => {
     const dir = tempDir();
-    writeFileSync(path.join(dir, "index.html"), "<!doctype html><title>roadboard</title>");
+    writeFileSync(path.join(dir, "index.html"), "<!doctype html><title>slate</title>");
     mkdirSync(path.join(dir, "assets"));
     writeFileSync(path.join(dir, "assets", "app.js"), "console.log(1)");
     const api = setup(dir);
@@ -415,8 +415,8 @@ describe("static UI", () => {
     expect(js.type).toContain("javascript");
     const route = await api.call("GET", "/some/client/route?view=roadmap");
     expect(route.status).toBe(200);
-    expect(route.data).toContain("<title>roadboard</title>");
-    expect((await api.call("GET", "/")).data).toContain("<title>roadboard</title>");
+    expect(route.data).toContain("<title>slate</title>");
+    expect((await api.call("GET", "/")).data).toContain("<title>slate</title>");
     expect((await api.call("GET", "/api/unknown")).data.error.code).toBe("not_found");
     expect((await api.call("GET", "/mcp")).status).toBe(405);
 

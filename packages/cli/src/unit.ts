@@ -1,6 +1,6 @@
 import type { Runner } from "./run.js";
 
-/** What the unit runs: `<node> <bin> start --service [--port <n>]` with ROADBOARD_HOME and PATH set. */
+/** What the unit runs: `<node> <bin> start --service [--port <n>]` with SLATE_HOME and PATH set. */
 export interface UnitSpec {
   node: string;
   bin: string;

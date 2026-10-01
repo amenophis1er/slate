@@ -1,4 +1,4 @@
-import { RoadboardError, invalid } from "../errors.js";
+import { SlateError, invalid } from "../errors.js";
 import type { Placement } from "../schemas.js";
 import { type Ctx, isUniqueViolation } from "./context.js";
 
@@ -38,7 +38,7 @@ export function keyFor(ctx: Ctx, projectId: string, status: string, place: Place
     | (KeyRow & { project_id: string; status: string })
     | undefined;
   if (!anchor || anchor.id === excludeId || anchor.project_id !== projectId || anchor.status !== status) {
-    throw new RoadboardError("invalid_anchor", `anchor ${anchorId} is not an item in the destination column '${status}'`, {
+    throw new SlateError("invalid_anchor", `anchor ${anchorId} is not an item in the destination column '${status}'`, {
       anchor: anchorId,
       status,
     });

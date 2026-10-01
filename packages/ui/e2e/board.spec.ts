@@ -1,6 +1,6 @@
 /**
- * Boots the built server (`pnpm -r build` first) with a temporary ROADBOARD_HOME on a free port,
- * seeds it over REST and drives the UI in Chromium. Run with `pnpm --filter @roadboard/ui e2e`;
+ * Boots the built server (`pnpm -r build` first) with a temporary SLATE_HOME on a free port,
+ * seeds it over REST and drives the UI in Chromium. Run with `pnpm --filter @slate/ui e2e`;
  * once per machine: `pnpm dlx playwright install chromium`.
  */
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
@@ -56,12 +56,12 @@ const statusOf = async (id: string) => (await api<{ status: string }>("GET", `/i
 const columnOf = (page: Page, id: string) => page.locator(`[data-card-id="${id}"]`).evaluate((el) => el.closest<HTMLElement>("[data-column]")?.dataset.column);
 
 test.beforeAll(async () => {
-  home = mkdtempSync(path.join(tmpdir(), "roadboard-e2e-"));
+  home = mkdtempSync(path.join(tmpdir(), "slate-e2e-"));
   const repo = path.join(home, "ws", "app");
   mkdirSync(repo, { recursive: true });
   const port = await freePort();
   base = `http://127.0.0.1:${port}`;
-  server = spawn(process.execPath, [BIN, "start", "--port", String(port)], { env: { ...process.env, ROADBOARD_HOME: path.join(home, "data") }, stdio: "ignore" });
+  server = spawn(process.execPath, [BIN, "start", "--port", String(port)], { env: { ...process.env, SLATE_HOME: path.join(home, "data") }, stdio: "ignore" });
   for (let i = 0; i < 100; i++) {
     if (await fetch(`${base}/api/health`).then((r) => r.ok, () => false)) break;
     await new Promise((r) => setTimeout(r, 100));
@@ -221,8 +221,8 @@ test("the drawer lists commits that mention an item and attaches one as a ref", 
   const item = (await api<{ id: string }>("POST", "/items", { projectId: gitProject, title: "Show commits in the drawer", status: "in_motion" })).id;
   const subject = "feat(ui): lists discovered commits in the drawer with subject, sha, date";
   expect(subject).toHaveLength(72);
-  const first = gitCommit(repo, `fix(core): resolve abbreviated shas\n\nroadboard: ${item}`);
-  const second = gitCommit(repo, `${subject}\n\nroadboard: ${item}`);
+  const first = gitCommit(repo, `fix(core): resolve abbreviated shas\n\nslate: ${item}`);
+  const second = gitCommit(repo, `${subject}\n\nslate: ${item}`);
   gitCommit(repo, "chore: unrelated");
 
   await page.goto(`${base}/?project=${gitProject}&item=${item}`);

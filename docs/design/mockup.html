@@ -1,4 +1,4 @@
-<title>roadboard Board</title>
+<title>slate Board</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
 /* layout: full-bleed app shell — 40px header, 220px sidebar, horizontally scrolling board, 520px drawer overlay */
@@ -154,7 +154,7 @@ svg{flex:none}
   <header class="hdr">
     <button class="ws" id="ws-btn"><span class="dot"></span>personal<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
     <span class="sep">/</span>
-    <span class="proj">roadboard</span>
+    <span class="proj">slate</span>
     <div class="seg" role="tablist" id="views">
       <button role="tab" data-view="board" aria-selected="true">Board</button>
       <button role="tab" data-view="roadmap" aria-selected="false">Roadmap</button>
@@ -168,7 +168,7 @@ svg{flex:none}
 
   <nav class="side" aria-label="Projects">
     <div class="label">Projects</div>
-    <button class="row" aria-current="true"><span class="name">roadboard</span><span class="n mono">3</span></button>
+    <button class="row" aria-current="true"><span class="name">slate</span><span class="n mono">3</span></button>
     <button class="row"><span class="name">dotfiles</span><span class="n mono">1</span></button>
     <button class="row"><span class="name">homelab</span><span class="n mono warn"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>2</span><span class="n mono">4</span></button>
     <button class="row"><span class="name">notes-cli</span><span class="n mono" style="opacity:.6">0</span></button>
@@ -215,12 +215,12 @@ const items=[
   {id:'zR5tY6uI7o',title:'get_next skips blocked items',status:'to_test',ms:'M0',pri:2,tags:['core','mcp'],refs:[],details:'Active columns by position, then backlog. Return skipped_blocked.'},
   {id:'Lm2Nb3Vc4x',title:'All MCP tools over the in-memory transport',status:'planned',ms:'M1',pri:3,tags:['mcp'],refs:[{t:'url',v:'https://modelcontextprotocol.io/specification',l:'MCP spec'}],details:''},
   {id:'Qw9Er8Ty7u',title:'Streamable HTTP transport on the same port',status:'planned',ms:'M1',pri:2,tags:['mcp','server'],refs:[],details:''},
-  {id:'Hj6Gf5Ds4a',title:'stdio entry as client with auto-start',status:'planned',ms:'M1',pri:0,tags:['cli','mcp'],refs:[],details:'Never opens the database. Spawns `roadboard start --daemon` and waits for /health.'},
+  {id:'Hj6Gf5Ds4a',title:'stdio entry as client with auto-start',status:'planned',ms:'M1',pri:0,tags:['cli','mcp'],refs:[],details:'Never opens the database. Spawns `slate start --daemon` and waits for /health.'},
   {id:'Bn1Vm2Cx3z',title:'Board view with drag and drop between columns',status:'planned',ms:'M2',pri:0,tags:['ui'],refs:[{t:'file',v:'docs/UI.md',l:'brief'}],details:'@dnd-kit. Drop target is a 2px accent line, never a ghost.'},
   {id:'Fg7Hj8Kl9q',title:'Item drawer with conflict handling',status:'backlog',ms:'M2',pri:0,tags:['ui'],refs:[],details:''},
   {id:'Xc4Vb5Nm6w',title:'SSE events trigger refetch of the visible project',status:'backlog',ms:'M2',pri:0,tags:['ui','server'],refs:[],details:''},
   {id:'Rt3Yu4Io5p',title:'Service install on launchd and systemd',status:'backlog',ms:'M3',pri:0,tags:['cli'],refs:[],details:''},
-  {id:'Ui8Op9As0d',title:'roadboard upgrade with backup and migration',status:'backlog',ms:'M3',pri:0,tags:['cli'],refs:[],details:''},
+  {id:'Ui8Op9As0d',title:'slate upgrade with backup and migration',status:'backlog',ms:'M3',pri:0,tags:['cli'],refs:[],details:''},
   {id:'Df2Gh3Jk4l',title:'Roadmap view ordered by project milestones',status:'backlog',ms:'M4',pri:0,tags:['ui'],refs:[],details:''},
   {id:'Sd5Fg6Hj7k',title:'Write the status_report prompt',status:'backlog',ms:'',pri:0,tags:[],refs:[],details:''},
 ];
@@ -266,7 +266,7 @@ function rowHtml(i,withProject){
   const b=blockers(i), d=isDone(i);
   const ic=d?I.check:b.length?I.lock.replace('width="13" height="13"','class="ic lock" width="14" height="14"'):'<span class="ic"></span>';
   const st=statuses.find(s=>s.key===i.status).label;
-  return `<button class="rrow${d?' done':''}" data-id="${i.id}">${ic}${withProject?`<span class="mono" style="color:var(--fg-subtle);width:88px">roadboard</span>`:''}<span class="t">${esc(i.title)}</span>${i.pri===3?'<span class="pri high">▲</span>':''}<span class="st">${esc(st)}</span></button>`;
+  return `<button class="rrow${d?' done':''}" data-id="${i.id}">${ic}${withProject?`<span class="mono" style="color:var(--fg-subtle);width:88px">slate</span>`:''}<span class="t">${esc(i.title)}</span>${i.pri===3?'<span class="pri high">▲</span>':''}<span class="st">${esc(st)}</span></button>`;
 }
 function renderRoadmap(){
   const order=['M0','M1','M2','M3','M4',''];

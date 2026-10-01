@@ -48,7 +48,7 @@ export function parseCommand(argv: string[]): Command {
     case undefined:
       return { name: "start", daemon: false, service: false, open: true };
     case "start": {
-      const { values } = parse(rest, { daemon: { type: "boolean" }, service: { type: "boolean" }, ...port }, 0, "roadboard start [--daemon | --service] [--port <n>]");
+      const { values } = parse(rest, { daemon: { type: "boolean" }, service: { type: "boolean" }, ...port }, 0, "slate start [--daemon | --service] [--port <n>]");
       if (values.daemon && values.service) throw new UsageError("--daemon and --service cannot be combined");
       return { name: "start", daemon: values.daemon === true, service: values.service === true, open: false, ...withPort(values) };
     }
@@ -58,38 +58,38 @@ export function parseCommand(argv: string[]): Command {
     case "doctor":
     case "mcp":
     case "next": {
-      const { values } = parse(rest, port, 0, `roadboard ${command} [--port <n>]`);
+      const { values } = parse(rest, port, 0, `slate ${command} [--port <n>]`);
       return { name: command, ...withPort(values) };
     }
     case "service": {
       const [action, ...more] = rest;
-      const usage = `roadboard service ${SERVICE_ACTIONS.join("|")}`;
+      const usage = `slate service ${SERVICE_ACTIONS.join("|")}`;
       if (!SERVICE_ACTIONS.includes(action as ServiceAction)) throw new UsageError(`usage: ${usage}`);
-      const { values } = parse(more, action === "install" ? port : {}, 0, action === "install" ? "roadboard service install [--port <n>]" : usage);
+      const { values } = parse(more, action === "install" ? port : {}, 0, action === "install" ? "slate service install [--port <n>]" : usage);
       return { name: "service", action: action as ServiceAction, ...withPort(values) };
     }
     case "upgrade": {
-      const { values } = parse(rest, { check: { type: "boolean" } }, 0, "roadboard upgrade [--check]");
+      const { values } = parse(rest, { check: { type: "boolean" } }, 0, "slate upgrade [--check]");
       return { name: "upgrade", check: values.check === true };
     }
     case "ws": {
       const [sub, ...more] = rest;
       if (sub === "add") {
-        const { values, positionals } = parse(more, port, 2, "roadboard ws add <name> <path>");
+        const { values, positionals } = parse(more, port, 2, "slate ws add <name> <path>");
         return { name: "ws-add", workspace: positionals[0]!, path: positionals[1]!, ...withPort(values) };
       }
       if (sub === "scan") {
-        const { values, positionals } = parse(more, { register: { type: "boolean" }, ...port }, 1, "roadboard ws scan <name> [--register]");
+        const { values, positionals } = parse(more, { register: { type: "boolean" }, ...port }, 1, "slate ws scan <name> [--register]");
         return { name: "ws-scan", workspace: positionals[0]!, register: values.register === true, ...withPort(values) };
       }
-      throw new UsageError("usage: roadboard ws add <name> <path> | roadboard ws scan <name> [--register]");
+      throw new UsageError("usage: slate ws add <name> <path> | slate ws scan <name> [--register]");
     }
     case "add": {
       const { values, positionals } = parse(
         rest,
         { status: { type: "string" }, milestone: { type: "string" }, "blocked-by": { type: "string", multiple: true }, ...port },
         1,
-        'roadboard add "title" [--status <key>] [--milestone <name>] [--blocked-by <id>]...',
+        'slate add "title" [--status <key>] [--milestone <name>] [--blocked-by <id>]...',
       );
       const title = positionals[0]!.trim();
       if (!title) throw new UsageError("the item title cannot be empty");
@@ -103,7 +103,7 @@ export function parseCommand(argv: string[]): Command {
       };
     }
     case "export": {
-      const { values, positionals } = parse(rest, port, [0, 1], "roadboard export [project] [--port <n>]");
+      const { values, positionals } = parse(rest, port, [0, 1], "slate export [project] [--port <n>]");
       return { name: "export", ...(positionals[0] ? { project: positionals[0] } : {}), ...withPort(values) };
     }
     case "--version":

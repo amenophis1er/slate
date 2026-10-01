@@ -1,4 +1,4 @@
-import { RoadboardError, invalid, notFound } from "../errors.js";
+import { SlateError, invalid, notFound } from "../errors.js";
 import { linkSchema } from "../schemas.js";
 import type { LinkInput } from "../schemas.js";
 import type { ItemLinks, Link, LinkedItem } from "../types.js";
@@ -52,7 +52,7 @@ export function createLinkService(ctx: Ctx) {
       const projects = endpoints(link.fromId, link.toId);
       if (projects.from.workspace_id !== projects.to.workspace_id) throw invalid("linked items must be in the same workspace");
       if (link.kind === "blocks" && reaches(link.toId, link.fromId)) {
-        throw new RoadboardError("link_cycle", `${link.fromId} blocking ${link.toId} would create a cycle`, link);
+        throw new SlateError("link_cycle", `${link.fromId} blocking ${link.toId} would create a cycle`, link);
       }
       const inserted = db
         .prepare("INSERT OR IGNORE INTO item_links (from_id, to_id, kind, created_at) VALUES (?, ?, ?, ?)")

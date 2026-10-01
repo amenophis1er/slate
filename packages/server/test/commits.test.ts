@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { Store, clearGitCache, createServices } from "@roadboard/core";
+import { Store, clearGitCache, createServices } from "@slate/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/index.js";
 
@@ -38,7 +38,7 @@ beforeEach(() => clearGitCache());
 async function setup() {
   const store = Store.open({ memory: true });
   cleanups.push(() => store.close());
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "roadboard-git-api-")));
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "slate-git-api-")));
   cleanups.push(() => rmSync(root, { recursive: true, force: true }));
   const repo = path.join(root, "app");
   mkdirSync(repo);
@@ -74,7 +74,7 @@ describe("git commits over REST", () => {
 
   it("GET /items/:id/commits merges attached and discovered commits, newest first", async () => {
     const { call, repo, item } = await setup();
-    const c1 = commit(repo, `fix: first\n\nroadboard: ${item.id}`);
+    const c1 = commit(repo, `fix: first\n\nslate: ${item.id}`);
     const c2 = commit(repo, "chore: by hand");
     const c3 = commit(repo, `feat: second ${item.id}`);
     await call("POST", `/api/items/${item.id}/refs`, { type: "commit", target: c2 });

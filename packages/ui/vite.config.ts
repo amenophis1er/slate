@@ -1,7 +1,7 @@
 import react from "@vitejs/plugin-react";
 import { type ProxyOptions, defineConfig } from "vite";
 
-const SERVER = `http://127.0.0.1:${process.env.ROADBOARD_PORT ?? 4848}`;
+const SERVER = `http://127.0.0.1:${process.env.SLATE_PORT ?? 4848}`;
 
 // The server only accepts its own Host and Origin, so the dev proxy presents itself as the server.
 const proxy: ProxyOptions = {

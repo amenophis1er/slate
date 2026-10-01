@@ -50,7 +50,7 @@ export function ProjectSettings({ project, onDeleted }: Props) {
       </div>
       <p className="caption">
         {project.archived ? "Archived: listed under Show archived in the sidebar. " : "Archiving hides the project behind Show archived in the sidebar. "}
-        Deleting removes the project and its items from roadboard; the repository at <span className="mono">{project.path}</span> is untouched.
+        Deleting removes the project and its items from slate; the repository at <span className="mono">{project.path}</span> is untouched.
       </p>
       {error && <p className={styles.error}>{error}</p>}
     </div>

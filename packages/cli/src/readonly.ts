@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { type Services, Store, createServices } from "@roadboard/core";
+import { type Services, Store, createServices } from "@slate/core";
 import { dbFile } from "./local.js";
 
 // Direct database access for when no server runs (SPEC section 4): `export` and `doctor` only, never writing.
@@ -45,12 +45,12 @@ export function activeProjectPaths(db: DatabaseSync): ProjectPath[] {
  */
 export function withSnapshot<T>(home: string, fn: (services: Services) => T): T {
   const file = dbFile(home);
-  if (!existsSync(file)) throw new Error(`no database at ${file}; start roadboard once to create it`);
-  const dir = mkdtempSync(path.join(tmpdir(), "roadboard-snapshot-"));
+  if (!existsSync(file)) throw new Error(`no database at ${file}; start slate once to create it`);
+  const dir = mkdtempSync(path.join(tmpdir(), "slate-snapshot-"));
   try {
     const source = openReadOnly(file);
     try {
-      source.prepare("VACUUM INTO ?").run(path.join(dir, "roadboard.db"));
+      source.prepare("VACUUM INTO ?").run(path.join(dir, "slate.db"));
     } finally {
       source.close();
     }

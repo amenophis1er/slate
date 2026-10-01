@@ -1,5 +1,5 @@
 import { generateNKeysBetween } from "fractional-indexing";
-import { RoadboardError, invalid } from "../errors.js";
+import { SlateError, invalid } from "../errors.js";
 import { idSchema, setStatusesSchema } from "../schemas.js";
 import type { SetStatusesInput } from "../schemas.js";
 import type { Status } from "../types.js";
@@ -76,7 +76,7 @@ export function createStatusService(ctx: Ctx) {
       }
       const unmapped = [...strandedCounts].filter(([key]) => !(key in remap)).map(([key, count]) => ({ key, count }));
       if (unmapped.length > 0) {
-        throw new RoadboardError(
+        throw new SlateError(
           "status_in_use",
           `statuses still used by items: ${unmapped.map((s) => `${s.key} (${s.count})`).join(", ")}; pass remap to move them`,
           { stranded: unmapped },

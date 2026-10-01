@@ -2,18 +2,18 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
-// Deliberately independent of @roadboard/core so `roadboard mcp` stays light and never touches the database.
+// Deliberately independent of @slate/core so `slate mcp` stays light and never touches the database.
 
 export const DEFAULT_PORT = 4848;
 
 export function home(): string {
-  const env = process.env.ROADBOARD_HOME;
-  if (!env) return path.join(homedir(), ".roadboard");
+  const env = process.env.SLATE_HOME;
+  if (!env) return path.join(homedir(), ".slate");
   return path.resolve(env.startsWith("~/") ? path.join(homedir(), env.slice(2)) : env);
 }
 
 export function dbFile(dir = home()): string {
-  return path.join(dir, "roadboard.db");
+  return path.join(dir, "slate.db");
 }
 
 export function baseUrl(port: number): string {
@@ -24,9 +24,9 @@ export function mcpUrl(port: number): string {
   return `${baseUrl(port)}/mcp`;
 }
 
-/** The `claude mcp add` command that registers roadboard's stdio proxy; `--port` only when it is not the default. */
+/** The `claude mcp add` command that registers slate's stdio proxy; `--port` only when it is not the default. */
 export function connectCommand(port: number): string {
-  return `claude mcp add --scope user roadboard -- roadboard mcp${port === DEFAULT_PORT ? "" : ` --port ${port}`}`;
+  return `claude mcp add --scope user slate -- slate mcp${port === DEFAULT_PORT ? "" : ` --port ${port}`}`;
 }
 
 /** The indented mcp/connect lines printed under a "running at" or "listening on" line. */
@@ -49,10 +49,10 @@ export function liveLock(dir = home()): { pid: number; port: number } | null {
   }
 }
 
-/** Port precedence: explicit flag, a live server's lock, ROADBOARD_PORT, `fallback` (the installed service's port), default. */
+/** Port precedence: explicit flag, a live server's lock, SLATE_PORT, `fallback` (the installed service's port), default. */
 export function resolvePort(flag?: string, fallback?: number): number {
   const lockPort = liveLock()?.port;
-  const raw = flag ?? (lockPort !== undefined ? String(lockPort) : undefined) ?? process.env.ROADBOARD_PORT;
+  const raw = flag ?? (lockPort !== undefined ? String(lockPort) : undefined) ?? process.env.SLATE_PORT;
   if (raw === undefined) return fallback ?? DEFAULT_PORT;
   const port = Number(raw);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`invalid port: ${raw}`);

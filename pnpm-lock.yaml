@@ -26,13 +26,13 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.31.0
         version: 1.31.0(zod@4.6.5)
-      '@roadboard/core':
+      '@slate/core':
         specifier: workspace:*
         version: link:../core
-      '@roadboard/server':
+      '@slate/server':
         specifier: workspace:*
         version: link:../server
-      '@roadboard/ui':
+      '@slate/ui':
         specifier: workspace:*
         version: link:../ui
       esbuild:
@@ -59,7 +59,7 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.31.0
         version: 1.31.0(zod@4.6.5)
-      '@roadboard/core':
+      '@slate/core':
         specifier: workspace:*
         version: link:../core
       zod:
@@ -74,10 +74,10 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.31.0
         version: 1.31.0(zod@4.6.5)
-      '@roadboard/core':
+      '@slate/core':
         specifier: workspace:*
         version: link:../core
-      '@roadboard/mcp':
+      '@slate/mcp':
         specifier: workspace:*
         version: link:../mcp
       hono:
@@ -126,7 +126,7 @@ importers:
       '@playwright/test':
         specifier: ^1.63.0
         version: 1.63.0
-      '@roadboard/core':
+      '@slate/core':
         specifier: workspace:*
         version: link:../core
       '@types/react':

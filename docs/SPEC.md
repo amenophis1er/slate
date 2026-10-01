@@ -1,4 +1,4 @@
-# roadboard — Specification
+# slate — Specification
 
 Version: 0.2 (draft)
 Date: 2026-10-01
@@ -12,7 +12,7 @@ single contract for REST, MCP and CLI.
 
 ## 1. Overview
 
-roadboard is a local, single-user roadmap board for developers. It serves a web UI
+slate is a local, single-user roadmap board for developers. It serves a web UI
 and an MCP server over the same core, so a human and an AI agent (Claude Code or any
 MCP client) read and write the same board as equals.
 
@@ -65,8 +65,8 @@ views over the same items. There is no separate Roadmap entity.
 
 ## 3. Data model
 
-Storage is a single SQLite database. Default path: `~/.roadboard/roadboard.db`
-(override with `ROADBOARD_HOME`, which also relocates logs, backups and the pid
+Storage is a single SQLite database. Default path: `~/.slate/slate.db`
+(override with `SLATE_HOME`, which also relocates logs, backups and the pid
 file). WAL mode, `foreign_keys = ON`, `busy_timeout = 5000`. IDs are short,
 URL-safe strings (nanoid, 10 chars). Timestamps are ISO-8601 UTC strings.
 
@@ -285,7 +285,7 @@ when the item is read. No schema change: discovered commits are derived, never s
   expanded.
 - **Discovery.** `items.commits` walks back from HEAD (500 commits by default) and
   returns the commits whose message contains the item id as a whole token (for
-  example a trailing `roadboard: <item_id>` line), merged with the item's
+  example a trailing `slate: <item_id>` line), merged with the item's
   resolvable commit refs, newest first, each flagged `source: 'ref' | 'discovered'`.
 - Walks and lookups are cached in memory per repository, keyed by the HEAD sha,
   for 15 s. A new commit moves HEAD, so it shows on the next read.
@@ -312,7 +312,7 @@ packages/
   server/    Hono app: REST API + SSE + static UI + MCP streamable HTTP
   mcp/       MCP server definition (tools, resources, prompts); stdio entry is a client of server
   ui/        React + Vite board UI
-  cli/       `roadboard` binary: start, service, mcp, ws, add, next, export, upgrade, doctor
+  cli/       `slate` binary: start, service, mcp, ws, add, next, export, upgrade, doctor
 ```
 
 ### Process model
@@ -321,13 +321,13 @@ packages/
 the CLI and the UI are all HTTP clients of it. This is what keeps the UI live
 and makes `revision` meaningful.
 
-- `roadboard mcp` (stdio) connects to the running server. If none is listening,
-  it starts one detached (`roadboard start --daemon`), waits for `/health`, then
+- `slate mcp` (stdio) connects to the running server. If none is listening,
+  it starts one detached (`slate start --daemon`), waits for `/health`, then
   connects. It never opens the database itself.
 - CLI commands behave the same way, except read-only commands (`export`,
   `doctor`) may open the database directly in read-only mode when no server is
   running.
-- Startup takes an exclusive lock file at `$ROADBOARD_HOME/server.lock`
+- Startup takes an exclusive lock file at `$SLATE_HOME/server.lock`
   containing pid and port. A second start detects it, verifies the pid is
   alive, and exits with the existing server's URL. A stale lock is replaced.
 - Port conflict with a foreign process is a hard error naming the port and the
@@ -455,14 +455,14 @@ any UI exists.
 Transports:
 
 - Streamable HTTP at `http://127.0.0.1:4848/mcp` (served by the running server).
-- stdio via `roadboard mcp`, a thin client of the server (section 4, process
+- stdio via `slate mcp`, a thin client of the server (section 4, process
   model). Claude Code config:
 
 ```json
-{ "mcpServers": { "roadboard": { "command": "roadboard", "args": ["mcp"] } } }
+{ "mcpServers": { "slate": { "command": "slate", "args": ["mcp"] } } }
 ```
 
-`npx roadboard mcp` also works but adds startup latency on every Claude Code
+`npx slate mcp` also works but adds startup latency on every Claude Code
 launch; the global install from section 8 is the recommended path.
 
 Every tool accepts an optional `cwd`. When omitted, the stdio transport uses the
@@ -513,7 +513,7 @@ side effects are, that `move_item` to a `done` column marks completion, and that
 
 Commit convention. The server instructions and the `get_next`, `add_item` and
 `get_item_commits` descriptions say: "Put the item id in commit messages (for
-example a trailing `roadboard: <item_id>` line) so the board discovers the
+example a trailing `slate: <item_id>` line) so the board discovers the
 commits automatically." `move_item`'s `commit` argument says: when finishing an
 item, pass the commit sha that completed it. `confirm: true` on the destructive tools is a
 speed bump, not a security control.
@@ -521,9 +521,9 @@ speed bump, not a security control.
 ### Resources
 
 ```
-roadboard://workspaces                        markdown index of workspaces and projects
-roadboard://project/{id}                      markdown board: columns, items, milestones, refs, blockers
-roadboard://project/{id}/item/{itemId}        markdown item: details, refs, links
+slate://workspaces                        markdown index of workspaces and projects
+slate://project/{id}                      markdown board: columns, items, milestones, refs, blockers
+slate://project/{id}/item/{itemId}        markdown item: details, refs, links
 ```
 
 The project resource is the "load the whole picture" entry point and mirrors
@@ -574,39 +574,39 @@ No login.
 
 ## 8. CLI
 
-Install: `npm i -g roadboard` (recommended, gives the service a stable binary)
-or `npx roadboard` for a one-off foreground run.
+Install: `npm i -g slateboard` (recommended, gives the service a stable binary)
+or `npx slate` for a one-off foreground run.
 
 ```
-roadboard                        start server + UI in the foreground (port 4848), opens browser
-roadboard start [--daemon]       start in the foreground; --daemon detaches (or starts the installed service)
-roadboard stop                   stop the running server (service or detached)
-roadboard restart
-roadboard status                 version, pid, port, uptime, db path, schema version, service state, update available
+slate                        start server + UI in the foreground (port 4848), opens browser
+slate start [--daemon]       start in the foreground; --daemon detaches (or starts the installed service)
+slate stop                   stop the running server (service or detached)
+slate restart
+slate status                 version, pid, port, uptime, db path, schema version, service state, update available
 
-roadboard service install [--port <n>]   register as a user service that starts at login (macOS launchd, Linux systemd --user)
-roadboard service uninstall
-roadboard service start|stop|restart|status
+slate service install [--port <n>]   register as a user service that starts at login (macOS launchd, Linux systemd --user)
+slate service uninstall
+slate service start|stop|restart|status
 
-roadboard upgrade [--check]      update the package, migrate the database, restart (section 8, Upgrade)
+slate upgrade [--check]      update the package, migrate the database, restart (section 8, Upgrade)
 
-roadboard mcp                    stdio MCP server (client of the running server; starts it if needed)
-roadboard ws add <name> <path>   create workspace
-roadboard ws scan <name> [--register]   discover repos; --register creates projects for them
-roadboard add "title" [--status planned] [--milestone v1] [--blocked-by <id>]   add item to project resolved from cwd
-roadboard next                   print next item with refs and blockers
-roadboard export [project]       markdown to stdout
-roadboard doctor                 checks: db readable, schema version, lock file, service unit, port, missing project paths
+slate mcp                    stdio MCP server (client of the running server; starts it if needed)
+slate ws add <name> <path>   create workspace
+slate ws scan <name> [--register]   discover repos; --register creates projects for them
+slate add "title" [--status planned] [--milestone v1] [--blocked-by <id>]   add item to project resolved from cwd
+slate next                   print next item with refs and blockers
+slate export [project]       markdown to stdout
+slate doctor                 checks: db readable, schema version, lock file, service unit, port, missing project paths
 ```
 
 The CLI is a thin client over the HTTP API. Only `export` and `doctor` fall back
 to direct read-only database access when no server is running. `export` does so
 by copying the database through a read-only connection (`VACUUM INTO`) and
 reading the copy, so the real file is never opened for writing. `ws`, `add` and
-`next` start a server the way `roadboard mcp` does. Usage errors exit 2, other
+`next` start a server the way `slate mcp` does. Usage errors exit 2, other
 failures exit 1 with a one-line message.
 
-Packaging: the published `roadboard` package is `packages/cli`, bundled with
+Packaging: the published `slate` package is `packages/cli`, bundled with
 esbuild into `dist/` together with server, mcp and core (`node:` builtins stay
 external, so `node:sqlite` comes from the runtime; Node 22.13+). It has no
 runtime dependencies. Core's SQL migrations ship in `migrations/` and the built
@@ -614,43 +614,43 @@ UI in `dist/ui`, which the server prefers over the monorepo's `packages/ui/dist`
 
 ### Service management
 
-`roadboard service install` writes a user-level unit and enables it:
+`slate service install` writes a user-level unit and enables it:
 
 | Platform | Unit | Logs |
 |----------|------|------|
-| macOS | `~/Library/LaunchAgents/com.roadboard.server.plist`, `RunAtLoad`, `KeepAlive` | `$ROADBOARD_HOME/logs/server.log` |
-| Linux | `~/.config/systemd/user/roadboard.service`, `Restart=on-failure`, enabled with `systemctl --user enable --now` | the same log file (`StandardOutput=append:`); journald has the unit's start and stop |
+| macOS | `~/Library/LaunchAgents/com.slate.server.plist`, `RunAtLoad`, `KeepAlive` | `$SLATE_HOME/logs/server.log` |
+| Linux | `~/.config/systemd/user/slate.service`, `Restart=on-failure`, enabled with `systemctl --user enable --now` | the same log file (`StandardOutput=append:`); journald has the unit's start and stop |
 
-The unit runs `roadboard start --service [--port <n>]` with the absolute paths of
-the current node binary and the installed `bin.js`, and sets `ROADBOARD_HOME` and
+The unit runs `slate start --service [--port <n>]` with the absolute paths of
+the current node binary and the installed `bin.js`, and sets `SLATE_HOME` and
 `PATH`. `--service` disables browser opening and daemonizing (the init system
 owns the process) and treats an already-running server as an error. `service
 status` queries launchctl / systemctl and `/health`. `stop`, `restart` and
 `start --daemon` outside the `service` subcommand detect whether a service is
-installed and delegate to it, so users need only remember `roadboard stop`; a
+installed and delegate to it, so users need only remember `slate stop`; a
 plain foreground `start` runs in the terminal as asked. Without a service, `stop`
 sends SIGTERM to the lock file's pid and SIGKILL after 5 seconds.
 
 On macOS, loading is `launchctl bootstrap gui/$UID <plist>` (falling back to
 `launchctl load -w`). Because `KeepAlive` restarts a job that merely exits,
 stopping boots the job out (`launchctl bootout`); the plist stays, so it comes
-back at login or with `roadboard start`. `service install` stops a detached
+back at login or with `slate start`. `service install` stops a detached
 server first so the service can take the lock and port.
 
 No `sudo` is ever required; everything is user-scoped.
 
 ### Upgrade
 
-`roadboard upgrade`:
+`slate upgrade`:
 
 1. Detect install method: global npm (`npm root -g` contains the running
    binary), pnpm, or Homebrew tap (future). Unknown method prints manual steps.
 2. `--check` only: compare the running version to the registry's latest and exit.
 3. Stop the server or service.
-4. Back up the database to `$ROADBOARD_HOME/backups/roadboard-<version>-<timestamp>.db`
+4. Back up the database to `$SLATE_HOME/backups/slate-<version>-<timestamp>.db`
    with `Store.backup` (`VACUUM INTO`). Keep the last 5. The backup is taken
    after the stop so nothing can be written between it and the install. Its
-   path goes into `$ROADBOARD_HOME/upgrade-pending.json`.
+   path goes into `$SLATE_HOME/upgrade-pending.json`.
 5. Install the new version with the detected package manager. On failure the
    old version is started again.
 6. Start what ran before (a service gets its unit rewritten to the new
@@ -664,17 +664,17 @@ No `sudo` is ever required; everything is user-scoped.
 Migrations are plain SQL files in `core/migrations`, applied in order, tracked
 in `meta.schema_version`. Only the server runs migrations. A server that finds a
 database with a newer schema than it understands refuses to start
-(`schema_too_new`). `roadboard status` and the UI settings page show when a
+(`schema_too_new`). `slate status` and the UI settings page show when a
 newer package version is available (checked at most once a day).
 
 The daily check runs in the server, never delays startup, and swallows network
-errors (retrying after an hour). It fetches `registry.npmjs.org/roadboard/latest`
+errors (retrying after an hour). It fetches `registry.npmjs.org/slateboard/latest`
 directly rather than spawning npm, caches `{ checkedAt, latestVersion }` in
-`$ROADBOARD_HOME/update-check.json`, and is reported on `/health` and
+`$SLATE_HOME/update-check.json`, and is reported on `/health` and
 `/api/health` as `latestVersion` (null when unknown or unpublished) and
-`updateAvailable`. `ROADBOARD_NO_UPDATE_CHECK=1` turns it off. `roadboard
+`updateAvailable`. `SLATE_NO_UPDATE_CHECK=1` turns it off. `slate
 status` uses the running server's answer, or the cache when none runs; `upgrade
---check` asks `npm view roadboard version`, where a 404 means not published yet.
+--check` asks `npm view slate version`, where a 404 means not published yet.
 
 ## 9. Stack
 
@@ -706,7 +706,7 @@ swap in better-sqlite3 behind the same `store` interface.
 - No shell execution. `scan_workspace` only reads directories looking for `.git`.
   Commit resolution and discovery read the repository in-process with
   isomorphic-git over `node:fs`, read-only; `git` is never spawned.
-- Database, backups and logs are created with mode 0600 inside `$ROADBOARD_HOME` (0700).
+- Database, backups and logs are created with mode 0600 inside `$SLATE_HOME` (0700).
 - Destructive MCP tools require `confirm: true`.
 
 ## 11. Milestones
@@ -728,7 +728,7 @@ Full REST API, SSE, Host/Origin checks, board view with drag and drop, item
 drawer with links and conflict handling, workspace switcher, live refetch.
 
 ### M3 — Service and packaging
-`npm i -g roadboard`, `start/stop/restart/status`, lock file, `service
+`npm i -g slateboard`, `start/stop/restart/status`, lock file, `service
 install|uninstall` on macOS and Linux, `upgrade` with backup and migration,
 `doctor`, log files.
 
@@ -739,7 +739,7 @@ markdown export, remaining CLI commands, update-available indicator.
 Done means: install once, reboot, open a terminal in any registered project,
 run Claude Code, ask "what is next on the board", watch it skip a blocked item,
 pick the next one, read the linked plan, and move the card, with the browser
-updating live. Then run `roadboard upgrade` and have everything still there.
+updating live. Then run `slate upgrade` and have everything still there.
 
 ## 12. Decisions and open questions
 

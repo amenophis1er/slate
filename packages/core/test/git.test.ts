@@ -13,7 +13,7 @@ beforeEach(() => clearGitCache());
 describe("resolveCommit", () => {
   it("resolves full and abbreviated shas with subject, author and date", async () => {
     const repo = initRepo(tempDir());
-    const sha = commit(repo, `feat: first thing\n\nbody text\nroadboard: ${A}`);
+    const sha = commit(repo, `feat: first thing\n\nbody text\nslate: ${A}`);
     const full = await resolveCommit(repo, sha);
     expect(full).toEqual({ sha, shortSha: sha.slice(0, 7), subject: "feat: first thing", author: "Ada Tester", date: expect.stringMatching(/^2026-01-01T/) });
     expect(await resolveCommit(repo, sha.slice(0, 8).toUpperCase())).toEqual(full);
@@ -47,7 +47,7 @@ describe("resolveCommit", () => {
 describe("findCommitsMentioning", () => {
   it("finds commits mentioning any id as a whole token, newest first", async () => {
     const repo = initRepo(tempDir());
-    const c1 = commit(repo, `fix: one\n\nroadboard: ${A}`);
+    const c1 = commit(repo, `fix: one\n\nslate: ${A}`);
     commit(repo, "chore: unrelated");
     const c3 = commit(repo, `feat: two (${A}, ${B})`);
     commit(repo, `docs: not a match x${A}`);

@@ -78,7 +78,7 @@ export function WorkspaceSettings({ workspaces, currentId, onSelect }: Props) {
               <ConfirmDelete label="Delete workspace" onConfirm={() => void remove()} />
             </div>
             <p className="caption">
-              Deleting a workspace removes its projects and items from roadboard; <span className="mono">{current.rootPath}</span> is untouched.
+              Deleting a workspace removes its projects and items from slate; <span className="mono">{current.rootPath}</span> is untouched.
             </p>
           </div>
           <div className={styles.inline}>

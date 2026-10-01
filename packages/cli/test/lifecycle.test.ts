@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { start } from "@roadboard/server";
+import { start } from "@slate/server";
 import { describe, expect, it } from "vitest";
 import { formatUptime, statusLines, stopServer } from "../src/lifecycle.js";
 import { isAlive, stopPid } from "../src/processes.js";
@@ -105,15 +105,15 @@ describe("status", () => {
       schemaVersion: null,
     });
     expect(lines).toEqual([
-      "roadboard 0.1.0",
+      "slate 0.1.0",
       "  server   running at http://127.0.0.1:4848",
       "  pid      77",
       "  uptime   1m 1s",
       "  mcp      http://127.0.0.1:4848/mcp",
-      "  db       /h/roadboard.db",
+      "  db       /h/slate.db",
       "  schema   1",
       `  service  not supported on ${process.platform}`,
-      "  update   0.2.0 available, run `roadboard upgrade`",
+      "  update   0.2.0 available, run `slate upgrade`",
     ]);
   });
 

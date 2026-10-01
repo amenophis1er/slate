@@ -16,13 +16,13 @@ export const ERROR_CODES = [
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
-export class RoadboardError extends Error {
+export class SlateError extends Error {
   readonly code: ErrorCode;
   readonly data: unknown;
 
   constructor(code: ErrorCode, message: string, data?: unknown) {
     super(message);
-    this.name = "RoadboardError";
+    this.name = "SlateError";
     this.code = code;
     this.data = data;
   }
@@ -32,14 +32,14 @@ export class RoadboardError extends Error {
   }
 }
 
-export function isRoadboardError(err: unknown): err is RoadboardError {
-  return err instanceof RoadboardError;
+export function isSlateError(err: unknown): err is SlateError {
+  return err instanceof SlateError;
 }
 
-export function notFound(what: string, id: string): RoadboardError {
-  return new RoadboardError("not_found", `${what} ${id} not found`, { id });
+export function notFound(what: string, id: string): SlateError {
+  return new SlateError("not_found", `${what} ${id} not found`, { id });
 }
 
-export function invalid(message: string, data?: unknown): RoadboardError {
-  return new RoadboardError("invalid_argument", message, data);
+export function invalid(message: string, data?: unknown): SlateError {
+  return new SlateError("invalid_argument", message, data);
 }

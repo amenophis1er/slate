@@ -1,6 +1,6 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import type { RoadboardEvent } from "./api";
+import type { SlateEvent } from "./api";
 
 const TYPES = [
   "item.created",
@@ -20,7 +20,7 @@ const TYPES = [
   "workspace.deleted",
 ] as const;
 
-function keysFor(e: RoadboardEvent): string[][] {
+function keysFor(e: SlateEvent): string[][] {
   const [family] = e.type.split(".");
   // Every event can change a count or the next item on Home.
   const overview = ["overview"];
@@ -69,7 +69,7 @@ export function useLiveEvents(scope: string | "all" | null): void {
       if (dropped) void qc.invalidateQueries();
       dropped = false;
     };
-    const onEvent = (msg: MessageEvent<string>) => invalidate(keysFor(JSON.parse(msg.data) as RoadboardEvent));
+    const onEvent = (msg: MessageEvent<string>) => invalidate(keysFor(JSON.parse(msg.data) as SlateEvent));
     for (const type of TYPES) source.addEventListener(type, onEvent);
     return () => source.close();
   }, [qc, scope]);

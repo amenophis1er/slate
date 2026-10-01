@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { Store, createServices } from "@roadboard/core";
+import { Store, createServices } from "@slate/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { type RunningServer, createApp, lockPath, readLock, start } from "../src/index.js";
 
@@ -14,7 +14,7 @@ afterEach(async () => {
 });
 
 function tempDir(): string {
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "roadboard-server-")));
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "slate-server-")));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
@@ -89,7 +89,7 @@ describe("start", () => {
 
     await server.close();
     expect(existsSync(lockPath(home))).toBe(false);
-    expect(existsSync(path.join(home, "roadboard.db"))).toBe(true);
+    expect(existsSync(path.join(home, "slate.db"))).toBe(true);
   });
 
   it("a second start reports the live server instead of starting", async () => {

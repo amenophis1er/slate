@@ -1,4 +1,4 @@
-# roadboard UI — design brief
+# slate UI — design brief
 
 Reference implementations, built on the same tokens, are at docs/design/: `tokens.json` (the token
 source of truth), `README.md` (the brand book with usage rules), and `mockup.html` (an interactive

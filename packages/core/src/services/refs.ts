@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { RoadboardError, invalid } from "../errors.js";
+import { SlateError, invalid } from "../errors.js";
 import { resolveCommit } from "../git.js";
 import { expandHome, isInside, normalizePath } from "../paths.js";
 import { idSchema, refAddSchema } from "../schemas.js";
@@ -11,8 +11,8 @@ import { itemRow, projectRow, refRow, toRef } from "./rows.js";
 
 export const MAX_REF_BYTES = 256 * 1024;
 
-function sandboxError(target: string, root: string): RoadboardError {
-  return new RoadboardError("sandbox", `${target} is outside the project root ${root}`, { target, root });
+function sandboxError(target: string, root: string): SlateError {
+  return new SlateError("sandbox", `${target} is outside the project root ${root}`, { target, root });
 }
 
 /** Resolves a file ref target inside `root`, rejecting traversal and symlink escapes. */
@@ -124,7 +124,7 @@ export function createRefService(ctx: Ctx) {
     const stat = statSync(abs);
     if (!stat.isFile()) throw invalid(`${ref.target} is not a regular file`);
     if (stat.size > MAX_REF_BYTES) {
-      throw new RoadboardError("too_large", `${ref.target} is ${stat.size} bytes; the limit is ${MAX_REF_BYTES}`, {
+      throw new SlateError("too_large", `${ref.target} is ${stat.size} bytes; the limit is ${MAX_REF_BYTES}`, {
         size: stat.size,
         limit: MAX_REF_BYTES,
       });

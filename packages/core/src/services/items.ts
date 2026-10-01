@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { RoadboardError, invalid } from "../errors.js";
+import { SlateError, invalid } from "../errors.js";
 import { type FindOptions, findCommitsMentioning, resolveCommit } from "../git.js";
 import {
   DEFAULT_LIST_LIMIT,
@@ -112,8 +112,8 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     ctx.emit("project.updated", { workspaceId: project.workspace_id, projectId: project.id, id: project.id });
   }
 
-  function conflict(row: ItemRow, expected: number): RoadboardError {
-    return new RoadboardError("conflict", `item ${row.id} is at revision ${row.revision}, not ${expected}; reload and retry`, {
+  function conflict(row: ItemRow, expected: number): SlateError {
+    return new SlateError("conflict", `item ${row.id} is at revision ${row.revision}, not ${expected}; reload and retry`, {
       item: detail(row),
     });
   }

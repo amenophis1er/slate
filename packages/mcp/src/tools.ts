@@ -3,7 +3,7 @@ import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import {
   type Placement,
   commitShaSchema,
-  RoadboardError,
+  SlateError,
   type Services,
   detailsSchema,
   idSchema,
@@ -16,7 +16,7 @@ import {
   statusKindSchema,
   tagsSchema,
   titleSchema,
-} from "@roadboard/core";
+} from "@slate/core";
 import { z } from "zod";
 import { callerPath, fail, ok } from "./format.js";
 
@@ -74,7 +74,7 @@ function itemFields(args: AddItemArgs) {
 }
 
 const CONVENTION =
-  "Put the item id in commit messages (for example a trailing `roadboard: <item_id>` line) so the board discovers the commits automatically.";
+  "Put the item id in commit messages (for example a trailing `slate: <item_id>` line) so the board discovers the commits automatically.";
 
 const READ: ToolAnnotations = { readOnlyHint: true, openWorldHint: false };
 const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
@@ -200,7 +200,7 @@ export function registerTools(server: McpServer, services: Services): void {
     {},
     READ,
     (a) => {
-      if (!a.cwd) throw new RoadboardError("no_context", "pass cwd to resolve the current workspace and project");
+      if (!a.cwd) throw new SlateError("no_context", "pass cwd to resolve the current workspace and project");
       return services.projects.resolve(a.cwd);
     },
   );

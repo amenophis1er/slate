@@ -1,11 +1,11 @@
 {
-  "name": "@roadboard/core",
+  "name": "@slate/core",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "exports": {
     ".": {
-      "@roadboard/source": "./src/index.ts",
+      "@slate/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     }

@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import type { Server } from "node:http";
 import { createAdaptorServer } from "@hono/node-server";
-import { Store, createServices, roadboardHome } from "@roadboard/core";
+import { Store, createServices, slateHome } from "@slate/core";
 import { createApp } from "./app.js";
 import { clearUpgradeMarker, migrationFailure } from "./backups.js";
 import { acquireLock, releaseLock } from "./lock.js";
@@ -17,7 +17,7 @@ export interface StartOptions {
   version?: string;
   /** Overrides core's migrations directory (tests). */
   migrationsDir?: string;
-  /** Latest-version lookup for the daily update check; null disables it. Defaults to the npm registry unless ROADBOARD_NO_UPDATE_CHECK is set. */
+  /** Latest-version lookup for the daily update check; null disables it. Defaults to the npm registry unless SLATE_NO_UPDATE_CHECK is set. */
   fetchLatest?: LatestVersionFetcher | null;
 }
 
@@ -60,7 +60,7 @@ function listen(server: Server, port: number): Promise<void> {
 }
 
 export async function start(options: StartOptions = {}): Promise<RunningServer | AlreadyRunning> {
-  const home = options.home ?? roadboardHome();
+  const home = options.home ?? slateHome();
   const port = options.port ?? DEFAULT_PORT;
   const version = options.version ?? VERSION;
   mkdirSync(home, { recursive: true, mode: 0o700 });
@@ -77,7 +77,7 @@ export async function start(options: StartOptions = {}): Promise<RunningServer |
     }
     clearUpgradeMarker(home);
     const services = createServices(store);
-    const fetchLatest = options.fetchLatest !== undefined ? options.fetchLatest : process.env.ROADBOARD_NO_UPDATE_CHECK ? null : registryFetcher;
+    const fetchLatest = options.fetchLatest !== undefined ? options.fetchLatest : process.env.SLATE_NO_UPDATE_CHECK ? null : registryFetcher;
     const updates = createUpdateChecker({ home, version, fetchLatest });
     const app = createApp({ services, port, version, updates });
     const server = createAdaptorServer({ fetch: app.fetch }) as Server;

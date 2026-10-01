@@ -1,6 +1,6 @@
 import { type McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ReadResourceResult } from "@modelcontextprotocol/sdk/types.js";
-import { RoadboardError, type Services } from "@roadboard/core";
+import { SlateError, type Services } from "@slate/core";
 
 function markdown(uri: URL, text: string): ReadResourceResult {
   return { contents: [{ uri: uri.href, mimeType: "text/markdown", text }] };
@@ -30,16 +30,16 @@ export function workspacesIndex(services: Services): string {
 export function registerResources(server: McpServer, services: Services): void {
   server.registerResource(
     "workspaces",
-    "roadboard://workspaces",
+    "slate://workspaces",
     { title: "Workspaces", description: "Markdown index of all workspaces and their projects.", mimeType: "text/markdown" },
     (uri) => markdown(uri, workspacesIndex(services)),
   );
 
   server.registerResource(
     "project",
-    new ResourceTemplate("roadboard://project/{id}", {
+    new ResourceTemplate("slate://project/{id}", {
       list: () => ({
-        resources: services.projects.list().map((p) => ({ uri: `roadboard://project/${p.id}`, name: p.name, mimeType: "text/markdown" })),
+        resources: services.projects.list().map((p) => ({ uri: `slate://project/${p.id}`, name: p.name, mimeType: "text/markdown" })),
       }),
     }),
     {
@@ -52,12 +52,12 @@ export function registerResources(server: McpServer, services: Services): void {
 
   server.registerResource(
     "item",
-    new ResourceTemplate("roadboard://project/{id}/item/{itemId}", { list: undefined }),
+    new ResourceTemplate("slate://project/{id}/item/{itemId}", { list: undefined }),
     { title: "Item", description: "One item as markdown: details, refs, links.", mimeType: "text/markdown" },
     (uri, vars) => {
       const item = services.items.get(variable(vars.itemId));
       if (item.projectId !== variable(vars.id)) {
-        throw new RoadboardError("not_found", `item ${item.id} is not in project ${variable(vars.id)}`);
+        throw new SlateError("not_found", `item ${item.id} is not in project ${variable(vars.id)}`);
       }
       return markdown(uri, services.export.item(item.id));
     },

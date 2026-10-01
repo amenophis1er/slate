@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach } from "vitest";
-import { RoadboardError, type RoadboardEvent, Store, createServices, type ServiceOptions } from "../src/index.js";
+import { SlateError, type SlateEvent, Store, createServices, type ServiceOptions } from "../src/index.js";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 export function tempDir(): string {
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "roadboard-test-")));
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "slate-test-")));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
@@ -36,7 +36,7 @@ export function setup(options: ServiceOptions = {}) {
   const store = Store.open({ memory: true });
   cleanups.push(() => store.close());
   const services = createServices(store, options);
-  const events: RoadboardEvent[] = [];
+  const events: SlateEvent[] = [];
   services.events.subscribe((e) => events.push(e));
   const root = tempDir();
   const workspace = services.workspaces.create({ name: "personal", rootPath: root });
@@ -53,18 +53,18 @@ export function codeOf(fn: () => unknown): string | undefined {
   try {
     fn();
   } catch (err) {
-    if (err instanceof RoadboardError) return err.code;
+    if (err instanceof SlateError) return err.code;
     throw err;
   }
   return undefined;
 }
 
-export function errorOf(fn: () => unknown): RoadboardError {
+export function errorOf(fn: () => unknown): SlateError {
   try {
     fn();
   } catch (err) {
-    if (err instanceof RoadboardError) return err;
+    if (err instanceof SlateError) return err;
     throw err;
   }
-  throw new Error("expected a RoadboardError");
+  throw new Error("expected a SlateError");
 }

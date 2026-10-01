@@ -4,7 +4,7 @@ import { portAndBin } from "./launchd.js";
 import { mustRun } from "./run.js";
 import { type Platform, type PlatformOptions, type UnitSpec, serviceArgs } from "./unit.js";
 
-export const SYSTEMD_UNIT = "roadboard.service";
+export const SYSTEMD_UNIT = "slate.service";
 
 /** A double-quoted systemd word: backslash and quote escaped, `%` specifiers and `$` expansion disabled. */
 const quote = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%").replace(/\$/g, "$$$$")}"`;
@@ -12,12 +12,12 @@ const noSpecifiers = (s: string) => s.replace(/%/g, "%%");
 
 export function renderSystemdUnit(spec: UnitSpec): string {
   return `[Unit]
-Description=roadboard local roadmap board
+Description=slate local roadmap board
 
 [Service]
 Type=simple
 ExecStart=${serviceArgs(spec).map(quote).join(" ")}
-Environment=${quote(`ROADBOARD_HOME=${spec.home}`)}
+Environment=${quote(`SLATE_HOME=${spec.home}`)}
 Environment=${quote(`PATH=${spec.pathEnv}`)}
 WorkingDirectory=${quote(spec.home)}
 Restart=on-failure

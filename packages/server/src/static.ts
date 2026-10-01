@@ -31,7 +31,7 @@ export function serveUi(app: Hono, dir: string): void {
   app.get("*", async (c, next) => {
     if (isApiPath(c.req.path)) return next();
     if (!existsSync(index)) {
-      return c.text("The roadboard UI is not built. Run `pnpm -r build`, then reload.", 503);
+      return c.text("The slate UI is not built. Run `pnpm -r build`, then reload.", 503);
     }
     return serveStatic({ path: index })(c, next);
   });

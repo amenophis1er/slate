@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { start } from "@roadboard/server";
+import { start } from "@slate/server";
 import { describe, expect, it } from "vitest";
 import { addItem, exportProject, formatNext, nextItem, wsAdd, wsScan } from "../src/client.js";
 import { cleanups, freePort, tempDir } from "./helpers.js";

@@ -2,9 +2,9 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } f
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { RoadboardError } from "./errors.js";
-import type { EventBus, RoadboardEvent } from "./events.js";
-import { roadboardHome } from "./paths.js";
+import { SlateError } from "./errors.js";
+import type { EventBus, SlateEvent } from "./events.js";
+import { slateHome } from "./paths.js";
 
 const DEFAULT_MIGRATIONS_DIR = fileURLToPath(new URL("../migrations/", import.meta.url));
 
@@ -15,7 +15,7 @@ export interface Migration {
 }
 
 export interface OpenStoreOptions {
-  /** Directory holding roadboard.db. Defaults to $ROADBOARD_HOME or ~/.roadboard. Ignored when `memory` is set. */
+  /** Directory holding slate.db. Defaults to $SLATE_HOME or ~/.slate. Ignored when `memory` is set. */
   home?: string;
   memory?: boolean;
   appVersion?: string;
@@ -34,7 +34,7 @@ export class Store {
   readonly db: DatabaseSync;
   readonly path: string | null;
   private depth = 0;
-  private pending: RoadboardEvent[] = [];
+  private pending: SlateEvent[] = [];
   private bus: EventBus | null = null;
 
   private constructor(db: DatabaseSync, file: string | null) {
@@ -48,10 +48,10 @@ export class Store {
     if (options.memory) {
       db = new DatabaseSync(":memory:");
     } else {
-      const home = options.home ?? roadboardHome();
+      const home = options.home ?? slateHome();
       mkdirSync(home, { recursive: true, mode: 0o700 });
       chmodSync(home, 0o700);
-      file = path.join(home, "roadboard.db");
+      file = path.join(home, "slate.db");
       db = new DatabaseSync(file);
       chmodSync(file, 0o600);
     }
@@ -79,9 +79,9 @@ export class Store {
     const current = this.schemaVersion;
     const latest = migrations.at(-1)?.version ?? 0;
     if (current > latest) {
-      throw new RoadboardError(
+      throw new SlateError(
         "schema_too_new",
-        `database schema version ${current} is newer than this roadboard understands (${latest}); upgrade roadboard`,
+        `database schema version ${current} is newer than this slate understands (${latest}); upgrade slate`,
         { schemaVersion: current, supported: latest },
       );
     }
@@ -141,7 +141,7 @@ export class Store {
     return result;
   }
 
-  emit(event: RoadboardEvent): void {
+  emit(event: SlateEvent): void {
     if (this.depth > 0) this.pending.push(event);
     else this.bus?.publish(event);
   }

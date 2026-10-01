@@ -19,7 +19,7 @@ describe("store", () => {
     const home = path.join(tempDir(), "home");
     const store = Store.open({ home });
     expect(statSync(home).mode & 0o777).toBe(0o700);
-    expect(statSync(path.join(home, "roadboard.db")).mode & 0o777).toBe(0o600);
+    expect(statSync(path.join(home, "slate.db")).mode & 0o777).toBe(0o600);
     expect((store.db.prepare("PRAGMA journal_mode").get() as { journal_mode: string }).journal_mode).toBe("wal");
     expect((store.db.prepare("PRAGMA busy_timeout").get() as { timeout: number }).timeout).toBe(5000);
     store.close();
@@ -55,7 +55,7 @@ describe("store", () => {
     writeFileSync(path.join(dir, "0002_bad.sql"), "THIS IS NOT SQL;");
     const home = tempDir();
     expect(() => Store.open({ home, migrationsDir: dir })).toThrow(/migration 0002_bad failed/);
-    const db = new DatabaseSync(path.join(home, "roadboard.db"));
+    const db = new DatabaseSync(path.join(home, "slate.db"));
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'a'").get()).toBeUndefined();
     db.close();
   });
@@ -63,7 +63,7 @@ describe("store", () => {
   it("refuses a database with a newer schema", () => {
     const home = tempDir();
     Store.open({ home }).close();
-    const db = new DatabaseSync(path.join(home, "roadboard.db"));
+    const db = new DatabaseSync(path.join(home, "slate.db"));
     db.prepare("UPDATE meta SET value = '999' WHERE key = 'schema_version'").run();
     db.close();
     expect(codeOf(() => Store.open({ home }))).toBe("schema_too_new");

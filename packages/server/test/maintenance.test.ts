@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { Store, createServices, loadMigrations } from "@roadboard/core";
+import { Store, createServices, loadMigrations } from "@slate/core";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   backupDatabase,
@@ -26,7 +26,7 @@ afterEach(async () => {
 });
 
 function tempDir(): string {
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "roadboard-maint-")));
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "slate-maint-")));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
@@ -145,7 +145,7 @@ describe("backups", () => {
   it("names backups by version and timestamp and keeps the newest five", () => {
     const home = tempDir();
     const store = Store.open({ home });
-    expect(backupFileName("0.1.0", new Date("2026-10-01T12:30:05.123Z"))).toBe("roadboard-0.1.0-2026-10-01T12-30-05-123Z.db");
+    expect(backupFileName("0.1.0", new Date("2026-10-01T12:30:05.123Z"))).toBe("slate-0.1.0-2026-10-01T12-30-05-123Z.db");
     const made: string[] = [];
     for (let i = 0; i < 7; i++) made.push(backupDatabase(store, home, `0.1.${i}`, new Date(Date.UTC(2026, 9, 1, 0, 0, i))));
     store.close();
@@ -199,7 +199,7 @@ describe("migration failure on boot", () => {
 
     const { dir, name } = brokenMigrations();
     await expect(start({ home, port: await freePort(), migrationsDir: dir })).rejects.toThrow(
-      new RegExp(`migration ${name} failed: .*restored the database from .*roadboard-0\\.1\\.0-`),
+      new RegExp(`migration ${name} failed: .*restored the database from .*slate-0\\.1\\.0-`),
     );
     expect(existsSync(lockPath(home))).toBe(false);
     expect(readUpgradeMarker(home)).toBeNull();

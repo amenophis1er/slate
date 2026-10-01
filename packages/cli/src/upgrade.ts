@@ -1,7 +1,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
-import { Store, isInside } from "@roadboard/core";
-import { backupDatabase, clearUpgradeMarker, compareVersions, writeUpdateCache, writeUpgradeMarker } from "@roadboard/server";
+import { Store, isInside } from "@slate/core";
+import { backupDatabase, clearUpgradeMarker, compareVersions, writeUpdateCache, writeUpgradeMarker } from "@slate/server";
 import { BIN, START_TIMEOUT_MS, logFile, spawnServer } from "./daemon.js";
 import { DEFAULT_PORT, type Health, baseUrl, dbFile, health, home, waitForHealth } from "./local.js";
 import { stopServer } from "./lifecycle.js";
@@ -18,10 +18,10 @@ export interface InstallMethod {
 }
 
 export const MANUAL_STEPS = [
-  "roadboard was not installed with `npm i -g` or `pnpm add -g`, so it cannot upgrade itself. To upgrade by hand:",
-  "  roadboard stop",
-  "  npm i -g roadboard@latest      (or reinstall the way you installed it)",
-  "  roadboard start --daemon        (or `roadboard service install` to refresh the service unit)",
+  "slate was not installed with `npm i -g` or `pnpm add -g`, so it cannot upgrade itself. To upgrade by hand:",
+  "  slate stop",
+  "  npm i -g slateboard@latest      (or reinstall the way you installed it)",
+  "  slate start --daemon        (or `slate service install` to refresh the service unit)",
 ];
 
 function real(p: string): string {
@@ -45,7 +45,7 @@ export async function detectInstall(bin: string, runner: Runner = run): Promise<
 
 /** The registry's latest version via `npm view`, or null when the package is not published (E404). */
 export async function npmLatest(runner: Runner = run): Promise<string | null> {
-  const result = await runner("npm", ["view", "roadboard", "version", "--json"]);
+  const result = await runner("npm", ["view", "slateboard", "version", "--json"]);
   if (result.code !== 0) {
     if (/E404|404 Not Found/.test(result.stdout + result.stderr)) return null;
     throw new Error((result.stderr || result.stdout).trim().split("\n")[0] || `npm view exited ${result.code}`);
@@ -87,19 +87,19 @@ export async function upgrade(deps: UpgradeDeps, options: { check: boolean }): P
   try {
     latest = await deps.latest();
   } catch (err) {
-    deps.err(`roadboard: could not check the registry: ${message(err)}`);
+    deps.err(`slate: could not check the registry: ${message(err)}`);
     return 1;
   }
   if (latest === null) {
-    deps.out(`roadboard ${deps.version}: not published on the npm registry yet, nothing to upgrade to`);
+    deps.out(`slate ${deps.version}: not published on the npm registry yet, nothing to upgrade to`);
     return 0;
   }
   if (compareVersions(latest, deps.version) <= 0) {
-    deps.out(`roadboard ${deps.version} is up to date`);
+    deps.out(`slate ${deps.version} is up to date`);
     return 0;
   }
   if (options.check) {
-    deps.out(`update available: ${deps.version} -> ${latest}; run \`roadboard upgrade\``);
+    deps.out(`update available: ${deps.version} -> ${latest}; run \`slate upgrade\``);
     return 0;
   }
 
@@ -114,7 +114,7 @@ export async function upgrade(deps: UpgradeDeps, options: { check: boolean }): P
   try {
     backup = deps.backup();
   } catch (err) {
-    deps.err(`roadboard: backup failed, nothing was changed: ${message(err)}`);
+    deps.err(`slate: backup failed, nothing was changed: ${message(err)}`);
     await deps.start(previous, null);
     return 1;
   }
@@ -128,25 +128,25 @@ export async function upgrade(deps: UpgradeDeps, options: { check: boolean }): P
     bin = await deps.install(method, latest);
   } catch (err) {
     deps.clearPending();
-    deps.err(`roadboard: ${method.manager} install failed, still on ${deps.version}: ${message(err)}`);
+    deps.err(`slate: ${method.manager} install failed, still on ${deps.version}: ${message(err)}`);
     await deps.start(previous, null);
     return 1;
   }
   const installed = await deps.installedVersion(bin).catch(() => latest);
 
   if (!previous.running && !previous.service) {
-    deps.out(`upgraded roadboard ${deps.version} -> ${installed}; the database migrates when the server next starts`);
+    deps.out(`upgraded slate ${deps.version} -> ${installed}; the database migrates when the server next starts`);
     return 0;
   }
   const up = await deps.start(previous, bin);
   if (!up) {
     deps.err(
-      `roadboard: upgraded to ${installed} but the server did not come up; see ${logFile()}` +
+      `slate: upgraded to ${installed} but the server did not come up; see ${logFile()}` +
         (backup ? `. A failed migration restores ${backup} on boot.` : ""),
     );
     return 1;
   }
-  deps.out(`upgraded roadboard ${deps.version} -> ${up.version}`);
+  deps.out(`upgraded slate ${deps.version} -> ${up.version}`);
   deps.out(`health: ok, schema ${up.schemaVersion ?? "?"}, pid ${up.pid}, ${baseUrl(previous.port)}`);
   return 0;
 }
@@ -184,11 +184,11 @@ export function realUpgradeDeps(service: ServiceManager | null, version: string,
     markPending: (backup) => writeUpgradeMarker(dir, { backup, fromVersion: version, createdAt: new Date().toISOString() }),
     clearPending: () => clearUpgradeMarker(dir),
     install: async (method, target) => {
-      const args = method.manager === "npm" ? ["install", "-g", `roadboard@${target}`] : ["add", "-g", `roadboard@${target}`];
+      const args = method.manager === "npm" ? ["install", "-g", `slateboard@${target}`] : ["add", "-g", `slateboard@${target}`];
       const result = await run(method.manager, args, { inherit: true });
       if (result.code !== 0) throw new Error(`${method.manager} ${args.join(" ")} exited ${result.code}`);
-      // The global root's roadboard entry is stable across versions (pnpm's realpath is not).
-      return path.join(method.root, "roadboard", "dist", "bin.js");
+      // The global root's slateboard entry is stable across versions (pnpm's realpath is not).
+      return path.join(method.root, "slateboard", "dist", "bin.js");
     },
     installedVersion: async (bin) => (await run(process.execPath, [bin, "--version"])).stdout.trim(),
     start: async (previous, bin) => {

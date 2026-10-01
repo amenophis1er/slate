@@ -2,7 +2,7 @@ import path from "node:path";
 import { mustRun } from "./run.js";
 import { type Platform, type PlatformOptions, type UnitSpec, serviceArgs } from "./unit.js";
 
-export const LAUNCHD_LABEL = "com.roadboard.server";
+export const LAUNCHD_LABEL = "com.slate.server";
 
 const escapeXml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const unescapeXml = (s: string) =>
@@ -24,7 +24,7 @@ ${serviceArgs(spec)
   </array>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>ROADBOARD_HOME</key>
+    <key>SLATE_HOME</key>
     ${string(spec.home)}
     <key>PATH</key>
     ${string(spec.pathEnv)}

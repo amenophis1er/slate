@@ -2,9 +2,9 @@ import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
-export function roadboardHome(): string {
-  const env = process.env.ROADBOARD_HOME;
-  return env ? normalizePath(env) : path.join(homedir(), ".roadboard");
+export function slateHome(): string {
+  const env = process.env.SLATE_HOME;
+  return env ? normalizePath(env) : path.join(homedir(), ".slate");
 }
 
 export function expandHome(p: string): string {

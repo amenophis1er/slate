@@ -1,6 +1,6 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import type { Services } from "@roadboard/core";
-import { createMcpServer } from "@roadboard/mcp";
+import type { Services } from "@slate/core";
+import { createMcpServer } from "@slate/mcp";
 import { Hono } from "hono";
 import { createApi, handleError } from "./api.js";
 import { eventStream } from "./events.js";

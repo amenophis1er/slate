@@ -1,7 +1,7 @@
 import { generateKeyBetween } from "fractional-indexing";
 import { nanoid } from "nanoid";
 import type { z } from "zod";
-import { RoadboardError } from "../errors.js";
+import { SlateError } from "../errors.js";
 import type { EventType } from "../events.js";
 import type { Store } from "../store.js";
 
@@ -36,7 +36,7 @@ export function parse<S extends z.ZodType>(schema: S, input: unknown): z.output<
   if (!result.success) {
     const issues = result.error.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
     const summary = issues.map((i) => (i.path ? `${i.path}: ${i.message}` : i.message)).join("; ");
-    throw new RoadboardError("invalid_argument", summary, { issues });
+    throw new SlateError("invalid_argument", summary, { issues });
   }
   return result.data;
 }

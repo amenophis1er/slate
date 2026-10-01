@@ -14,15 +14,15 @@ export function portOf(where: Where): number {
   return where.protocol === "https:" ? 443 : 80;
 }
 
-/** The `claude mcp add` command for roadboard's stdio proxy; `--port` only off the default port. */
+/** The `claude mcp add` command for slate's stdio proxy; `--port` only off the default port. */
 export function connectCommand(port: number = DEFAULT_PORT): string {
-  return `claude mcp add --scope user roadboard -- roadboard mcp${port === DEFAULT_PORT ? "" : ` --port ${port}`}`;
+  return `claude mcp add --scope user slate -- slate mcp${port === DEFAULT_PORT ? "" : ` --port ${port}`}`;
 }
 
 /** The `mcpServers` JSON most other MCP clients accept. */
 export function mcpServersJson(port: number = DEFAULT_PORT): string {
   const args = port === DEFAULT_PORT ? ["mcp"] : ["mcp", "--port", String(port)];
-  return JSON.stringify({ mcpServers: { roadboard: { command: "roadboard", args } } });
+  return JSON.stringify({ mcpServers: { slate: { command: "slate", args } } });
 }
 
 /** The streamable HTTP endpoint on the host the UI was served from, on the server's port. */

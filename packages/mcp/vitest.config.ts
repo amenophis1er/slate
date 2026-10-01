@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  resolve: { conditions: ["@roadboard/source"] },
-  ssr: { resolve: { conditions: ["@roadboard/source"] } },
+  resolve: { conditions: ["@slate/source"] },
+  ssr: { resolve: { conditions: ["@slate/source"] } },
   test: { include: ["test/**/*.test.ts"] },
 });

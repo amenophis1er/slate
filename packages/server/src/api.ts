@@ -1,4 +1,4 @@
-import { type ErrorCode, type LinkKind, RoadboardError, type Services, isRoadboardError } from "@roadboard/core";
+import { type ErrorCode, type LinkKind, SlateError, type Services, isSlateError } from "@slate/core";
 import { type ErrorHandler, Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { eventStream } from "./events.js";
@@ -15,12 +15,12 @@ export function errorStatus(code: ErrorCode): ContentfulStatusCode {
   return STATUS[code] ?? 400;
 }
 
-export function errorBody(err: RoadboardError) {
+export function errorBody(err: SlateError) {
   return { error: err.toJSON() };
 }
 
 export const handleError: ErrorHandler = (err, c) => {
-  if (isRoadboardError(err)) return c.json(errorBody(err), errorStatus(err.code));
+  if (isSlateError(err)) return c.json(errorBody(err), errorStatus(err.code));
   console.error(err);
   return c.json({ error: { code: "internal", message: err.message } }, 500);
 };
@@ -48,10 +48,10 @@ async function body(req: { json(): Promise<unknown> }): Promise<Json> {
   try {
     parsed = await req.json();
   } catch {
-    throw new RoadboardError("invalid_argument", "request body must be JSON");
+    throw new SlateError("invalid_argument", "request body must be JSON");
   }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new RoadboardError("invalid_argument", "request body must be a JSON object");
+    throw new SlateError("invalid_argument", "request body must be a JSON object");
   }
   return parsed as Json;
 }
@@ -76,13 +76,13 @@ export function createApi(services: Services): Hono {
 
   api.get("/context", (c) => {
     const cwd = c.req.query("cwd");
-    if (!cwd) throw new RoadboardError("invalid_argument", "cwd is required");
+    if (!cwd) throw new SlateError("invalid_argument", "cwd is required");
     const context = projects.resolve(cwd);
     if (context.project) return c.json(context);
     try {
       projects.require({ cwd });
     } catch (err) {
-      if (isRoadboardError(err)) return c.json(errorBody(err), 404);
+      if (isSlateError(err)) return c.json(errorBody(err), 404);
       throw err;
     }
     return c.json(context);
@@ -160,7 +160,7 @@ export function createApi(services: Services): Hono {
   /** A ref is addressed under its item; one that belongs to another item is as missing as one that does not exist. */
   function ownedRef(itemId: string, refId: string): void {
     if (!items.get(itemId).refs.some((r) => r.id === refId)) {
-      throw new RoadboardError("not_found", `ref ${refId} not found on item ${itemId}`, { id: refId });
+      throw new SlateError("not_found", `ref ${refId} not found on item ${itemId}`, { id: refId });
     }
   }
 

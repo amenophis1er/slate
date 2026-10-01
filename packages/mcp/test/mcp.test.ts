@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { Store, clearGitCache, createServices } from "@roadboard/core";
+import { Store, clearGitCache, createServices } from "@slate/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMcpServer } from "../src/index.js";
 
@@ -16,7 +16,7 @@ let root: string;
 const dirs: string[] = [];
 
 function tempDir(): string {
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "roadboard-mcp-")));
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "slate-mcp-")));
   dirs.push(dir);
   return dir;
 }
@@ -85,22 +85,22 @@ describe("mcp surface", () => {
     expect(byName.delete_item!.description).toMatch(/irreversible/i);
     expect(byName.move_item!.inputSchema.properties).toHaveProperty("commit");
     expect((byName.move_item!.inputSchema.properties as Json).commit.description).toMatch(/When finishing an item, pass the commit sha that completed it/);
-    for (const name of ["get_next", "add_item", "get_item_commits"]) expect(byName[name]!.description).toContain("`roadboard: <item_id>`");
+    for (const name of ["get_next", "add_item", "get_item_commits"]) expect(byName[name]!.description).toContain("`slate: <item_id>`");
     expect(byName.get_item_commits!.annotations?.readOnlyHint).toBe(true);
   });
 
   it("states the commit-message convention in the server instructions", () => {
     expect(client.getInstructions()).toContain(
-      "Put the item id in commit messages (for example a trailing `roadboard: <item_id>` line) so the board discovers the commits automatically.",
+      "Put the item id in commit messages (for example a trailing `slate: <item_id>` line) so the board discovers the commits automatically.",
     );
   });
 
   it("lists resources, templates and prompts", async () => {
     await seed();
     const { resources } = await client.listResources();
-    expect(resources.map((r) => r.uri)).toEqual(expect.arrayContaining(["roadboard://workspaces", expect.stringMatching(/^roadboard:\/\/project\//)]));
+    expect(resources.map((r) => r.uri)).toEqual(expect.arrayContaining(["slate://workspaces", expect.stringMatching(/^slate:\/\/project\//)]));
     const { resourceTemplates } = await client.listResourceTemplates();
-    expect(resourceTemplates.map((t) => t.uriTemplate).sort()).toEqual(["roadboard://project/{id}", "roadboard://project/{id}/item/{itemId}"]);
+    expect(resourceTemplates.map((t) => t.uriTemplate).sort()).toEqual(["slate://project/{id}", "slate://project/{id}/item/{itemId}"]);
     const { prompts } = await client.listPrompts();
     expect(prompts.map((p) => p.name).sort()).toEqual(["plan_phase", "status_report"]);
   });
@@ -309,16 +309,16 @@ describe("mcp resources and prompts", () => {
   it("reads the workspaces index, project board and item", async () => {
     const { project, repo } = await seed();
     const item = await call("add_item", { cwd: repo, title: "Write spec", details: "Body text", refs: [{ type: "url", target: "https://s.dev" }] });
-    const index = await client.readResource({ uri: "roadboard://workspaces" });
+    const index = await client.readResource({ uri: "slate://workspaces" });
     expect((index.contents[0] as Json).text).toContain("## personal");
     expect((index.contents[0] as Json).text).toContain("**app**");
-    const board = await client.readResource({ uri: `roadboard://project/${project.id}` });
+    const board = await client.readResource({ uri: `slate://project/${project.id}` });
     expect(board.contents[0]).toMatchObject({ mimeType: "text/markdown" });
     expect((board.contents[0] as Json).text).toContain("### Write spec");
-    const one = await client.readResource({ uri: `roadboard://project/${project.id}/item/${item.id}` });
+    const one = await client.readResource({ uri: `slate://project/${project.id}/item/${item.id}` });
     expect((one.contents[0] as Json).text).toMatch(/^# Write spec/);
     expect((one.contents[0] as Json).text).toContain("Body text");
-    await expect(client.readResource({ uri: `roadboard://project/other/item/${item.id}` })).rejects.toThrow();
+    await expect(client.readResource({ uri: `slate://project/other/item/${item.id}` })).rejects.toThrow();
   });
 
   it("plan_phase embeds the board and the add_items/link_items workflow", async () => {
@@ -380,7 +380,7 @@ describe("mcp git commits", () => {
     rmSync(path.join(repo, ".git"), { recursive: true });
     git(repo, "init", "-q");
     const item = await call("add_item", { cwd: repo, title: "Commit me" });
-    const c1 = commit(repo, `feat: first\n\nroadboard: ${item.id}`);
+    const c1 = commit(repo, `feat: first\n\nslate: ${item.id}`);
     const c2 = commit(repo, "chore: attached");
     await call("attach_ref", { item_id: item.id, type: "commit", target: c2.slice(0, 7) });
     await call("attach_ref", { item_id: item.id, type: "commit", target: "deadbeef" });

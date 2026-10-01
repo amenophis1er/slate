@@ -46,8 +46,8 @@ export async function stopServer(service: ServiceManager | null, options: { home
 
 export async function stopCommand(service: ServiceManager | null): Promise<number> {
   const result = await stopServer(service);
-  if (!result.wasRunning) console.log("roadboard is not running");
-  else console.log(`roadboard stopped${result.viaService ? " (service)" : result.pid ? ` (pid ${result.pid})` : ""}`);
+  if (!result.wasRunning) console.log("slate is not running");
+  else console.log(`slate stopped${result.viaService ? " (service)" : result.pid ? ` (pid ${result.pid})` : ""}`);
   return 0;
 }
 
@@ -57,10 +57,10 @@ export async function restartCommand(service: ServiceManager | null, port: numbe
     const servicePort = service.unit()?.port ?? DEFAULT_PORT;
     const up = await waitForHealth(servicePort, START_TIMEOUT_MS);
     if (!up) {
-      console.error(`roadboard: the service did not come back on ${baseUrl(servicePort)}; see ${logFile()}`);
+      console.error(`slate: the service did not come back on ${baseUrl(servicePort)}; see ${logFile()}`);
       return 1;
     }
-    console.log(`roadboard ${up.version} restarted at ${baseUrl(servicePort)} (pid ${up.pid}, service)`);
+    console.log(`slate ${up.version} restarted at ${baseUrl(servicePort)} (pid ${up.pid}, service)`);
     return 0;
   }
   const stopped = await stopServer(null);
@@ -98,11 +98,11 @@ export interface StatusInput {
 
 function updateLine(update: { latestVersion?: string | null; updateAvailable?: boolean } | null): string {
   if (!update || !update.latestVersion) return "unknown (no registry check yet)";
-  return update.updateAvailable ? `${update.latestVersion} available, run \`roadboard upgrade\`` : `up to date (latest ${update.latestVersion})`;
+  return update.updateAvailable ? `${update.latestVersion} available, run \`slate upgrade\`` : `up to date (latest ${update.latestVersion})`;
 }
 
 export function statusLines(s: StatusInput): string[] {
-  const lines = [`roadboard ${s.version}`];
+  const lines = [`slate ${s.version}`];
   const row = (label: string, value: string) => lines.push(`  ${label.padEnd(9)}${value}`);
   if (s.running) {
     const extra = s.running.version !== s.version ? `, server version ${s.running.version}` : "";
@@ -134,7 +134,7 @@ export async function statusCommand(service: ServiceManager | null, port: number
     } catch (err) {
       schemaVersion = err as Error;
     }
-    const { readUpdateCache, updateStatus } = await import("@roadboard/server");
+    const { readUpdateCache, updateStatus } = await import("@slate/server");
     const cache = readUpdateCache(dir);
     cachedUpdate = cache ? updateStatus(version, cache.latestVersion) : null;
   }

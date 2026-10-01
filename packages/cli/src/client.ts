@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { Context, ItemDetail, NextResult, Project, ScanCandidate, Workspace, WorkspaceWithCounts } from "@roadboard/core";
+import type { Context, ItemDetail, NextResult, Project, ScanCandidate, Workspace, WorkspaceWithCounts } from "@slate/core";
 import { ApiError, api, apiText } from "./http.js";
 import { health } from "./local.js";
 import { withSnapshot } from "./readonly.js";
@@ -25,7 +25,7 @@ async function contextProject(port: number, cwd: string): Promise<Project> {
 
 export async function wsAdd(port: number, name: string, dir: string): Promise<string[]> {
   const ws = await api<Workspace>(port, "POST", "/workspaces", { name, rootPath: path.resolve(dir) });
-  return [`created workspace ${ws.name} (${ws.id}) at ${ws.rootPath}`, `next: roadboard ws scan ${JSON.stringify(ws.name)} --register`];
+  return [`created workspace ${ws.name} (${ws.id}) at ${ws.rootPath}`, `next: slate ws scan ${JSON.stringify(ws.name)} --register`];
 }
 
 export async function wsScan(port: number, key: string, register: boolean): Promise<string[]> {

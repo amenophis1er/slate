@@ -1,4 +1,4 @@
-import type { RoadboardEvent, Services } from "@roadboard/core";
+import type { SlateEvent, Services } from "@slate/core";
 import type { Context } from "hono";
 import { streamSSE } from "hono/streaming";
 
@@ -13,13 +13,13 @@ export function eventStream(c: Context, services: Services, keepaliveMs = KEEPAL
   const workspaceId = projectId ? services.projects.get(projectId).workspaceId : c.req.query("workspaceId");
   if (workspaceId && !projectId) services.workspaces.get(workspaceId);
 
-  const wanted = (e: RoadboardEvent) => {
+  const wanted = (e: SlateEvent) => {
     if (projectId) return e.projectId === projectId || (e.projectId === undefined && e.workspaceId === workspaceId);
     return !workspaceId || e.workspaceId === workspaceId;
   };
 
   return streamSSE(c, async (stream) => {
-    const queue: RoadboardEvent[] = [];
+    const queue: SlateEvent[] = [];
     let wake: (() => void) | null = null;
     const notify = () => {
       wake?.();

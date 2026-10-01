@@ -17,7 +17,7 @@ import type {
   StatusInput,
   WorkspaceWithCounts,
   Workspace,
-} from "@roadboard/core";
+} from "@slate/core";
 
 export type {
   Board,
@@ -37,14 +37,14 @@ export type {
   Ref,
   RefContent,
   RefType,
-  RoadboardEvent,
+  SlateEvent,
   ScanCandidate,
   Status,
   StatusInput,
   StatusKind,
   WorkspaceWithCounts,
   Workspace,
-} from "@roadboard/core";
+} from "@slate/core";
 
 export class ApiError extends Error {
   constructor(

@@ -1,5 +1,5 @@
 {
-  "name": "@roadboard/ui",
+  "name": "@slate/ui",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -30,7 +30,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
-    "@roadboard/core": "workspace:*",
+    "@slate/core": "workspace:*",
     "@types/react": "^18.3.31",
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^6.1.1",

@@ -1,8 +1,8 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { Store, createServices } from "@roadboard/core";
-import { start } from "@roadboard/server";
+import { Store, createServices } from "@slate/core";
+import { start } from "@slate/server";
 import { describe, expect, it } from "vitest";
 import { type Check, type DoctorContext, doctor, formatCheck } from "../src/doctor.js";
 import { health } from "../src/local.js";
@@ -52,12 +52,12 @@ describe("doctor", () => {
 
     expect(levels(await doctor(ctx({ home, expectedSchema: 2 }))).schema).toBe("warn");
     const tooNew = await doctor(ctx({ home, expectedSchema: 0 }));
-    expect(tooNew.find((c) => c.name === "schema")).toMatchObject({ level: "fail", detail: expect.stringMatching(/newer than this roadboard/) });
+    expect(tooNew.find((c) => c.name === "schema")).toMatchObject({ level: "fail", detail: expect.stringMatching(/newer than this slate/) });
   });
 
   it("fails on an unreadable database and a busy port", async () => {
     const home = tempDir();
-    writeFileSync(path.join(home, "roadboard.db"), "this is not sqlite at all, not even close".repeat(50));
+    writeFileSync(path.join(home, "slate.db"), "this is not sqlite at all, not even close".repeat(50));
     const checks = await doctor(ctx({ home, portFree: async () => false }));
     expect(levels(checks)).toMatchObject({ db: "fail", port: "fail" });
     expect(checks.find((c) => c.name === "port")!.detail).toMatch(/in use by another process/);
@@ -113,7 +113,7 @@ describe("doctor", () => {
   it("never writes to the database it inspects", async () => {
     const home = tempDir();
     Store.open({ home }).close();
-    const before = new DatabaseSync(path.join(home, "roadboard.db"), { readOnly: true });
+    const before = new DatabaseSync(path.join(home, "slate.db"), { readOnly: true });
     const pages = (before.prepare("PRAGMA data_version").get() as { data_version: number }).data_version;
     await doctor(ctx({ home }));
     expect((before.prepare("PRAGMA data_version").get() as { data_version: number }).data_version).toBe(pages);

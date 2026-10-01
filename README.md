@@ -1,4 +1,4 @@
-# roadboard
+# slate
 
 A local roadmap board for developers, with a web UI and an MCP server over the same core.
 Workspaces group projects, projects hold ordered items that move through a configurable
@@ -13,51 +13,51 @@ See [docs/SPEC.md](docs/SPEC.md) for the specification and [docs/UI.md](docs/UI.
 Requires Node 22.13 or newer (for the built-in `node:sqlite`).
 
 ```sh
-npm i -g roadboard        # or: pnpm add -g roadboard
-roadboard                 # starts on http://127.0.0.1:4848 and opens the browser
+npm i -g slateboard        # or: pnpm add -g slateboard
+slate                      # starts on http://127.0.0.1:4848 and opens the browser
 ```
 
 With no workspace yet, the UI opens on settings: create a workspace for a directory that
 holds your repositories, scan it, and register the projects. The same from the terminal:
 
 ```sh
-roadboard ws add code ~/code
-roadboard ws scan code --register
-cd ~/code/my-app && roadboard add "Ship the importer" --milestone v1
-roadboard next
+slate ws add code ~/code
+slate ws scan code --register
+cd ~/code/my-app && slate add "Ship the importer" --milestone v1
+slate next
 ```
 
-Data lives in `~/.roadboard` (database, lock file, logs, backups) unless `ROADBOARD_HOME`
-points elsewhere. `--port <n>` or `ROADBOARD_PORT` picks another port.
+Data lives in `~/.slate` (database, lock file, logs, backups) unless `SLATE_HOME`
+points elsewhere. `--port <n>` or `SLATE_PORT` picks another port.
 
 ## Run as a service
 
 ```sh
-roadboard service install     # macOS launchd agent or Linux systemd --user unit; starts now and at login
-roadboard status              # version, pid, port, uptime, db, schema, service state, update available
-roadboard stop | restart      # go through the service when one is installed
-roadboard service uninstall
+slate service install     # macOS launchd agent or Linux systemd --user unit; starts now and at login
+slate status              # version, pid, port, uptime, db, schema, service state, update available
+slate stop | restart      # go through the service when one is installed
+slate service uninstall
 ```
 
-The unit runs the absolute paths of the current `node` and the installed `roadboard`, with
-your `ROADBOARD_HOME` and `PATH`; output goes to `$ROADBOARD_HOME/logs/server.log`. No
-`sudo` anywhere. Without a service, `roadboard start --daemon` runs it detached.
+The unit runs the absolute paths of the current `node` and the installed `slate`, with
+your `SLATE_HOME` and `PATH`; output goes to `$SLATE_HOME/logs/server.log`. No
+`sudo` anywhere. Without a service, `slate start --daemon` runs it detached.
 
-`roadboard doctor` checks the database, schema version, lock file, port, project paths and
+`slate doctor` checks the database, schema version, lock file, port, project paths and
 that the service unit points at the binary you are running.
 
 ## Upgrade
 
 ```sh
-roadboard upgrade --check     # compare with the latest version on npm
-roadboard upgrade             # stop, back up the database, install, migrate, start again
+slate upgrade --check     # compare with the latest version on npm
+slate upgrade             # stop, back up the database, install, migrate, start again
 ```
 
-Backups go to `$ROADBOARD_HOME/backups/` (the last five are kept). If a migration fails
+Backups go to `$SLATE_HOME/backups/` (the last five are kept). If a migration fails
 on the first boot of the new version, the server restores that backup and exits with the
 migration's name. `upgrade` handles global npm and pnpm installs and prints manual steps
 otherwise. The server also checks for a newer version once a day; `status` shows it (set
-`ROADBOARD_NO_UPDATE_CHECK=1` to turn that off).
+`SLATE_NO_UPDATE_CHECK=1` to turn that off).
 
 ## Claude Code
 
@@ -66,13 +66,13 @@ rather than only the project you ran the command in. It talks to the running ser
 starts one if none is listening, so the board is shared with the UI and updates live:
 
 ```sh
-claude mcp add --scope user roadboard -- roadboard mcp
+claude mcp add --scope user slate -- slate mcp
 ```
 
 or in `.mcp.json` / your Claude Code settings:
 
 ```json
-{ "mcpServers": { "roadboard": { "command": "roadboard", "args": ["mcp"] } } }
+{ "mcpServers": { "slate": { "command": "slate", "args": ["mcp"] } } }
 ```
 
 Tools resolve the project from the directory Claude Code was started in. Clients that speak
@@ -86,7 +86,7 @@ tool). Put it in the commit messages for that work, for example as a trailing li
 ```
 feat(ui): show commit subjects in the drawer
 
-roadboard: UGCLcTfJze
+slate: UGCLcTfJze
 ```
 
 The board reads the project's git history in-process (no `git` is run) and lists commits that
@@ -106,18 +106,18 @@ The MCP server's instructions tell agents to follow this convention.
 ## Commands
 
 ```
-roadboard                              start in the foreground and open the browser
-roadboard start [--daemon]             start (detached with --daemon)
-roadboard stop | restart | status
-roadboard service install [--port <n>] | uninstall | start | stop | restart | status
-roadboard upgrade [--check]
-roadboard doctor
-roadboard mcp                          stdio MCP server for Claude Code
-roadboard ws add <name> <path>
-roadboard ws scan <name> [--register]
-roadboard add "title" [--status <key>] [--milestone <name>] [--blocked-by <id>]...
-roadboard next                         next unblocked item for the project in this directory
-roadboard export [project]             markdown to stdout; works without a running server
+slate                              start in the foreground and open the browser
+slate start [--daemon]             start (detached with --daemon)
+slate stop | restart | status
+slate service install [--port <n>] | uninstall | start | stop | restart | status
+slate upgrade [--check]
+slate doctor
+slate mcp                          stdio MCP server for Claude Code
+slate ws add <name> <path>
+slate ws scan <name> [--register]
+slate add "title" [--status <key>] [--milestone <name>] [--blocked-by <id>]...
+slate next                         next unblocked item for the project in this directory
+slate export [project]             markdown to stdout; works without a running server
 ```
 
 ## Run from source
@@ -128,20 +128,20 @@ pnpm -r build                          # builds core, mcp, server, the UI, then 
 node packages/cli/dist/bin.js start    # serves UI, REST API and MCP at http://127.0.0.1:4848
 ```
 
-Until the package is on npm, `roadboard` is not on your PATH, so `claude mcp add roadboard --
-roadboard mcp` fails with ENOENT. Install the local build globally first:
+Until the package is on npm, `slate` is not on your PATH, so `claude mcp add slate --
+slate mcp` fails with ENOENT. Install the local build globally first:
 
 ```sh
-cd packages/cli && npm pack && npm i -g ./roadboard-*.tgz   # puts `roadboard` on PATH
-claude mcp add --scope user roadboard -- roadboard mcp                     # then register it with Claude Code
+cd packages/cli && npm pack && npm i -g ./slateboard-*.tgz   # puts `slate` on PATH
+claude mcp add --scope user slate -- slate mcp                     # then register it with Claude Code
 ```
 
-`roadboard mcp` is only a proxy to the running server, so a global snapshot keeps working while
+`slate mcp` is only a proxy to the running server, so a global snapshot keeps working while
 the server itself runs from source under `pnpm dev`. Re-run the two `npm` commands after
 changing the cli package. To try the package without touching your global prefix:
 
 ```sh
-npm i -g --prefix /tmp/rb ./roadboard-*.tgz && /tmp/rb/bin/roadboard --version
+npm i -g --prefix /tmp/rb ./slateboard-*.tgz && /tmp/rb/bin/slate --version
 ```
 
 ## Develop
@@ -152,10 +152,10 @@ pnpm -r typecheck
 pnpm -r test
 ```
 
-`pnpm dev` runs `roadboard start` through tsx (restarting on changes to core, mcp, server or
+`pnpm dev` runs `slate start` through tsx (restarting on changes to core, mcp, server or
 cli) and the Vite dev server, which proxies `/api`, `/events` and `/mcp` to port 4848. Use
 http://127.0.0.1:5173 while developing; port 4848 serves the last production build of the UI.
-Set `ROADBOARD_HOME` to keep development data away from your real board.
+Set `SLATE_HOME` to keep development data away from your real board.
 
 The UI's design tokens are generated from `docs/design/tokens.json` into
 `packages/ui/src/styles/tokens.css` by `packages/ui/scripts/tokens.mjs`, which runs before
@@ -168,5 +168,5 @@ packages/core     store, services, schemas, events
 packages/mcp      MCP tools, resources and prompts over core
 packages/server   Hono app: REST /api, SSE /events, /mcp, static UI
 packages/ui       React + Vite board UI
-packages/cli      roadboard binary and the published package (esbuild bundle of everything above)
+packages/cli      slate binary and the published package (esbuild bundle of everything above)
 ```

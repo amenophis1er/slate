@@ -3,7 +3,7 @@ import path from "node:path";
 
 export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const RETRY_AFTER_FAILURE_MS = 60 * 60 * 1000;
-export const REGISTRY_URL = "https://registry.npmjs.org/roadboard/latest";
+export const REGISTRY_URL = "https://registry.npmjs.org/slateboard/latest";
 
 /** Resolves the latest published version, or null when the package is not published. Throws on network errors. */
 export type LatestVersionFetcher = () => Promise<string | null>;

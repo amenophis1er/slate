@@ -23,18 +23,18 @@ export function openBrowser(url: string, os: NodeJS.Platform = process.platform)
  * init system uses: an already-running server is an error rather than a no-op.
  */
 export async function startForeground(port: number, options: { open?: boolean; service?: boolean } = {}): Promise<number> {
-  const { start } = await import("@roadboard/server");
+  const { start } = await import("@slate/server");
   const result = await start({ port });
   if (result.status === "running") {
     if (options.service) {
-      console.error(`roadboard: another server already runs at ${result.url} (pid ${result.pid}); stop it with \`roadboard stop\``);
+      console.error(`slate: another server already runs at ${result.url} (pid ${result.pid}); stop it with \`slate stop\``);
       return 1;
     }
-    console.log(`roadboard is already running at ${result.url} (pid ${result.pid})`);
+    console.log(`slate is already running at ${result.url} (pid ${result.pid})`);
     if (options.open) openBrowser(result.url);
     return 0;
   }
-  console.log(`roadboard ${VERSION} listening on ${result.url} (pid ${process.pid})`);
+  console.log(`slate ${VERSION} listening on ${result.url} (pid ${process.pid})`);
   for (const line of connectLines(result.port)) console.log(line);
   if (options.open) openBrowser(result.url);
   await new Promise<void>((resolve) => {
@@ -53,24 +53,24 @@ export async function startDaemon(port: number, service: ServiceManager | null):
     await service.start();
     const up = await waitForHealth(servicePort, START_TIMEOUT_MS);
     if (!up) {
-      console.error(`roadboard: the service did not become healthy on ${baseUrl(servicePort)}; see ${logFile()}`);
+      console.error(`slate: the service did not become healthy on ${baseUrl(servicePort)}; see ${logFile()}`);
       return 1;
     }
-    console.log(`roadboard ${up.version} running at ${baseUrl(servicePort)} (pid ${up.pid}, service)`);
+    console.log(`slate ${up.version} running at ${baseUrl(servicePort)} (pid ${up.pid}, service)`);
     for (const line of connectLines(servicePort)) console.log(line);
     return 0;
   }
   const lock = liveLock();
   if (lock) {
-    console.log(`roadboard is already running at ${baseUrl(lock.port)} (pid ${lock.pid})`);
+    console.log(`slate is already running at ${baseUrl(lock.port)} (pid ${lock.pid})`);
     return 0;
   }
   const started = await spawnServer(port);
   if (!started) {
-    console.error(`roadboard: failed to start on port ${port}; see ${logFile()}`);
+    console.error(`slate: failed to start on port ${port}; see ${logFile()}`);
     return 1;
   }
-  console.log(`roadboard ${VERSION} running at ${baseUrl(port)} (pid ${started.pid})`);
+  console.log(`slate ${VERSION} running at ${baseUrl(port)} (pid ${started.pid})`);
   for (const line of connectLines(port)) console.log(line);
   return 0;
 }
@@ -84,7 +84,7 @@ export async function ensureServer(
   if (await health(port)) return;
   await launch(port);
   if (!(await waitForHealth(port, timeoutMs))) {
-    throw new Error(`roadboard server did not become healthy on ${baseUrl(port)}; see ${logFile()}`);
+    throw new Error(`slate server did not become healthy on ${baseUrl(port)}; see ${logFile()}`);
   }
 }
 

@@ -19,7 +19,7 @@ export function FirstRun({ onCreated }: { onCreated: (id: string) => void }) {
         <h2 id="first-run-agent" className={styles.heading}>
           Connect an agent
         </h2>
-        <p className={styles.body}>Register roadboard with Claude Code at user scope, so agents can read and move items from any project.</p>
+        <p className={styles.body}>Register slate with Claude Code at user scope, so agents can read and move items from any project.</p>
         <ConnectAgent />
       </section>
     </div>

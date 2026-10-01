@@ -15,7 +15,7 @@ export type EventType =
   | "workspace.updated"
   | "workspace.deleted";
 
-export interface RoadboardEvent {
+export interface SlateEvent {
   type: EventType;
   workspaceId: string;
   projectId?: string;
@@ -24,7 +24,7 @@ export interface RoadboardEvent {
   at: string;
 }
 
-export type EventListener = (event: RoadboardEvent) => void;
+export type EventListener = (event: SlateEvent) => void;
 
 export class EventBus {
   private listeners = new Set<EventListener>();
@@ -36,7 +36,7 @@ export class EventBus {
     };
   }
 
-  publish(event: RoadboardEvent): void {
+  publish(event: SlateEvent): void {
     for (const listener of this.listeners) {
       try {
         listener(event);

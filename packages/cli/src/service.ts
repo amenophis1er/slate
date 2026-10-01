@@ -55,7 +55,7 @@ export class ServiceManager {
   }
 
   private requireInstalled(): void {
-    if (!this.installed()) throw new Error("the roadboard service is not installed; run `roadboard service install`");
+    if (!this.installed()) throw new Error("the slate service is not installed; run `slate service install`");
   }
 
   async start(): Promise<void> {

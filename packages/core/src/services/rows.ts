@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { RoadboardError, notFound } from "../errors.js";
+import { SlateError, notFound } from "../errors.js";
 import type { StatusKind } from "../schemas.js";
 import type { Store } from "../store.js";
 import type { Item, Project, Ref, Status, Workspace } from "../types.js";
@@ -153,7 +153,7 @@ export function effectiveStatuses(store: Store, projectId: string): Status[] {
 export function requireStatus(statuses: Status[], key: string): Status {
   const status = statuses.find((s) => s.key === key);
   if (!status) {
-    throw new RoadboardError("invalid_argument", `unknown status '${key}'`, { valid: statuses.map((s) => s.key) });
+    throw new SlateError("invalid_argument", `unknown status '${key}'`, { valid: statuses.map((s) => s.key) });
   }
   return status;
 }

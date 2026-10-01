@@ -24,7 +24,7 @@ describe("workspaces", () => {
 
   it("expands ~ in root paths", () => {
     const services = fresh();
-    expect(codeOf(() => services.workspaces.create({ name: "x", rootPath: "~/definitely-not-here-roadboard" }))).toBe("invalid_argument");
+    expect(codeOf(() => services.workspaces.create({ name: "x", rootPath: "~/definitely-not-here-slate" }))).toBe("invalid_argument");
   });
 
   it("rejects nesting in either direction, duplicate names and missing roots", () => {

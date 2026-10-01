@@ -2,25 +2,25 @@
 import { type Command, UsageError, parseCommand } from "./args.js";
 import { VERSION } from "./version.js";
 
-const USAGE = `roadboard ${VERSION}
+const USAGE = `slate ${VERSION}
 
 Usage:
-  roadboard                              start in the foreground and open the browser
-  roadboard start [--daemon|--service]   start (detached with --daemon; --service is for the init system)
-  roadboard stop | restart | status      control the running server or service
-  roadboard service install [--port <n>] register a user service that starts at login (launchd / systemd --user)
-  roadboard service uninstall|start|stop|restart|status
-  roadboard upgrade [--check]            back up, install the latest version, migrate, restart
-  roadboard doctor                       check database, schema, lock, service unit, port, project paths
-  roadboard mcp                          stdio MCP server for Claude Code; starts the server if needed
-  roadboard ws add <name> <path>         create a workspace
-  roadboard ws scan <name> [--register]  find git repositories; --register adds them as projects
-  roadboard add "title" [--status <key>] [--milestone <name>] [--blocked-by <id>]...
-  roadboard next                         the next unblocked item for the project in this directory
-  roadboard export [project]             project markdown to stdout
+  slate                              start in the foreground and open the browser
+  slate start [--daemon|--service]   start (detached with --daemon; --service is for the init system)
+  slate stop | restart | status      control the running server or service
+  slate service install [--port <n>] register a user service that starts at login (launchd / systemd --user)
+  slate service uninstall|start|stop|restart|status
+  slate upgrade [--check]            back up, install the latest version, migrate, restart
+  slate doctor                       check database, schema, lock, service unit, port, project paths
+  slate mcp                          stdio MCP server for Claude Code; starts the server if needed
+  slate ws add <name> <path>         create a workspace
+  slate ws scan <name> [--register]  find git repositories; --register adds them as projects
+  slate add "title" [--status <key>] [--milestone <name>] [--blocked-by <id>]...
+  slate next                         the next unblocked item for the project in this directory
+  slate export [project]             project markdown to stdout
 
-Every command that talks to the server takes --port <n> (default 4848, or ROADBOARD_PORT).
-Data lives in $ROADBOARD_HOME (default ~/.roadboard).
+Every command that talks to the server takes --port <n> (default 4848, or SLATE_PORT).
+Data lives in $SLATE_HOME (default ~/.slate).
 `;
 
 async function execute(cmd: Command): Promise<number> {
@@ -68,7 +68,7 @@ async function execute(cmd: Command): Promise<number> {
     case "doctor": {
       const [{ doctor, formatCheck }, { loadMigrations }, { BIN }, { api }, { health }] = await Promise.all([
         import("./doctor.js"),
-        import("@roadboard/core"),
+        import("@slate/core"),
         import("./daemon.js"),
         import("./http.js"),
         import("./local.js"),
@@ -92,7 +92,7 @@ async function execute(cmd: Command): Promise<number> {
     }
   }
 
-  // The rest talk to the server, starting one like `roadboard mcp` does.
+  // The rest talk to the server, starting one like `slate mcp` does.
   const [{ ensureServer }, client] = await Promise.all([import("./commands.js"), import("./client.js")]);
   await ensureServer(port);
   switch (cmd.name) {
@@ -113,7 +113,7 @@ async function main(argv: string[]): Promise<number> {
     cmd = parseCommand(argv);
   } catch (err) {
     if (err instanceof UsageError) {
-      console.error(`roadboard: ${err.message}\nrun \`roadboard help\` for usage`);
+      console.error(`slate: ${err.message}\nrun \`slate help\` for usage`);
       return 2;
     }
     throw err;
@@ -124,7 +124,7 @@ async function main(argv: string[]): Promise<number> {
 main(process.argv.slice(2)).then(
   (code) => process.exit(code),
   (err: unknown) => {
-    console.error(`roadboard: ${err instanceof Error ? err.message : String(err)}`);
+    console.error(`slate: ${err instanceof Error ? err.message : String(err)}`);
     process.exit(1);
   },
 );
