@@ -103,6 +103,36 @@ The sha is checked against the project's repository (an unknown sha fails with
 `invalid_argument`) and attached as a commit ref in the same step; passing it again is a no-op.
 The MCP server's instructions tell agents to follow this convention.
 
+## Board files
+
+`slate export -o docs/ROADMAP.md` writes the project as a markdown checklist that reads well on
+GitHub and loads back with `slate import`:
+
+```markdown
+## Backlog
+
+- [ ] `pNPWQkmJL0` Design schema <!-- slate id:pNPWQkmJL0 rev:3 -->
+  - `v1` · high · #db · blocked by `5ylfZMblA2`
+  - file `docs/SPEC.md` — spec
+  <details><summary>Details</summary>
+
+  The item's details.
+
+  </details>
+```
+
+Frontmatter holds the columns and milestones. Edit the file and run `slate import docs/ROADMAP.md`:
+
+- Renamed, retagged, moved or reordered items are updated to match.
+- A new line such as `- [ ] Write the docs` creates an item.
+- Ticking a box moves the item to done.
+
+`--dry-run` prints the plan first. An item changed on the board since the export is skipped
+and reported as a conflict (exit code 1) unless you pass `--force`. Items the file lacks stay
+unless you pass `--prune`. The same file restores the board into an empty slate, with its ids.
+Agents get the same through the `export_board` and `import_board` tools. The format is
+specified in [docs/SPEC.md](docs/SPEC.md), section 3, "Board files".
+
 ## Commands
 
 ```
@@ -117,7 +147,9 @@ slate ws add <name> <path>
 slate ws scan <name> [--register]
 slate add "title" [--status <key>] [--milestone <name>] [--blocked-by <id>]...
 slate next                         next unblocked item for the project in this directory
-slate export [project]             markdown to stdout; works without a running server
+slate export [project] [-o <file>] the board file to stdout or a file; works without a running server
+slate import <file> [--project <p>] [--dry-run] [--prune] [--force]
+                                   apply an edited board file
 ```
 
 ## Run from source

@@ -295,6 +295,99 @@ when the item is read. No schema change: discovered commits are derived, never s
   as the move. It is idempotent: a ref with that sha, or an abbreviation of it, is
   not added twice.
 
+### Board files
+
+A project exports to one markdown file that people read and edit and that
+slate loads back (`export.project`, `import.project`). Format version 1:
+
+```markdown
+---
+slate: 1
+project: app
+description: "One line: quoted when YAML needs it."
+columns:
+  - { key: backlog, label: Backlog, kind: backlog, default: true }
+  - { key: done, label: Done, kind: done }
+milestones: [v1, v2]
+---
+
+# app
+
+> One line: quoted when YAML needs it.
+
+## Backlog
+
+- [ ] `pNPWQkmJL0` Design schema <!-- slate id:pNPWQkmJL0 rev:3 -->
+  - `v1` · high · #db #`two words` · blocked by `5ylfZMblA2` · relates `kL4MknJcBT`
+  - file `docs/SPEC.md` — spec
+  <details><summary>Details</summary>
+
+  The item's details, markdown, unchanged.
+
+  </details>
+
+## Done
+
+- [x] `kL4MknJcBT` Old thing <!-- slate id:kL4MknJcBT rev:2 -->
+  - done 2026-10-01
+```
+
+- **Frontmatter** holds the columns (key, label, kind, `default: true` on
+  exactly one) and milestones, in order, plus the project's name and
+  description. The H1 and the blockquoted description under it are for
+  readers; the parser ignores everything before the first `##`.
+- **One `## <label>` section per column**, matched by label. File order is board
+  order. Free text between items is ignored.
+- **Item line:** `- [ ]`, or `- [x]` in done columns, the id in a code span, the
+  title, and an HTML comment `<!-- slate id:<id> rev:<revision> -->` that does
+  not render and is what import matches on.
+- **Metadata sub-bullet**, segments joined by ` · `: the milestone as a code
+  span, `low|medium|high`, `#tags` (a code span after `#` when the tag has
+  spaces or punctuation), `blocked by` and `relates` with item ids, and
+  `done YYYY-MM-DD` for done items. Link ids are listed in board order.
+  Only the blocked item lists a blocks link; `relates` appears on both ends.
+- **Ref sub-bullets:** `- <type> <code span target>`, then ` — label`.
+- **Details** go in `<details>` indented two spaces, exactly as stored. Lines are
+  de-indented on read; the last indented `</details>` before the next
+  unindented line closes them, so details may contain the format's own syntax.
+- Code spans use a fence longer than any backtick run in the value, so every
+  string round-trips. Titles and ref labels are single-line; a newline in one
+  becomes a space.
+- No timestamps and no paths, so a file only changes when the board does.
+
+`import.project(projectId, text, { dryRun?, prune?, force? })` runs in one
+transaction, and a malformed file fails it with `invalid_argument` and the line number:
+
+- Columns become the file's, in order, followed by the project's other columns
+  that still hold items (empty ones go). A column the file shares a label with
+  is refused. Matching columns leave the project inheriting its workspace's.
+- Milestones become the file's, followed by the project's others. The
+  description is set when the frontmatter has one.
+- An item with an id in this project is updated, moved and reordered to match.
+  An id not on this machine is created with that id, revision and completion
+  date, so a file restores into an empty store. An id in another project fails
+  the import. A line without an id creates an item.
+- A ticked box in a non-done column moves the item to the first done column; an
+  unticked one in a done column moves it to the default column. These go
+  after the column's own items.
+- **Conflicts:** an item whose revision on the board is newer than the file's
+  and whose content differs from the file is skipped and reported, unless
+  `force`. Identical content is never a conflict.
+- Links follow `blocked by` for the blocked item and `relates` for either end.
+  Links touching a conflicted item are left alone. A link to an id not on this
+  machine is skipped with a warning; a cycle fails the import.
+- Refs are replaced in file order when they differ.
+- Reordering moves the fewest items (the longest run already in order stays).
+- Items, columns and milestones the file lacks are kept, unless `prune`.
+- `dryRun` runs the import and rolls it back, returning the same report
+  without changing anything or emitting events.
+
+The result lists `created`, `updated` (with fields), `moved`, `deleted`,
+`conflicts` (line, board and file revisions), counts of `reordered` items and
+link changes, whether columns, milestones or the description changed, and
+`warnings`. Export, import into an empty store, export again gives the same
+bytes (tested).
+
 ### Scanning
 
 `workspaces.scan(id)` is read-only. It walks `root_path` to depth 3, skips
@@ -387,7 +480,8 @@ one and add no behavior. The table doubles as the operation matrix.
 | `refs.read` | refId | file refs only; sandboxed to project root; max 256 KB; distinguishes `missing`, `binary`, `too_large` | |
 | `links.add` | fromId, toId, kind | same-workspace check; cycle check for blocks | link.added |
 | `links.remove` | fromId, toId, kind | | link.removed |
-| `export.project` | projectId | markdown | |
+| `export.project` | projectId | board file (section 3, "Board files") | |
+| `import.project` | projectId, text, dryRun?, prune?, force? | section 3 "Board files"; one transaction; returns the import report | the events of each change |
 | `export.workspace` | workspaceId | markdown | |
 | `overview` | — | every workspace with all its projects (archived flagged), per project item counts by status kind, open blocked count, and the `items.next` pick (id, title) or null; set-based, one aggregate query | |
 
@@ -426,7 +520,8 @@ GET    /projects/:id/board?includeDone=
 GET    /projects/:id/statuses
 PUT    /projects/:id/statuses         { statuses, remap? }   empty list = inherit
 GET    /projects/:id/next
-GET    /projects/:id/export.md
+GET    /projects/:id/export.md        board file
+POST   /projects/:id/import           { markdown, dryRun?, prune?, force? } -> import report
 
 GET    /items?projectId=&workspaceId=&status=&milestone=&tag=&q=&includeDone=&limit=
 POST   /items                         single item or { items: [...] } for createMany
@@ -485,6 +580,8 @@ context can resolve it.
 | `delete_project` | project_id, confirm: true | ok |
 | `resolve_context` | cwd? | { workspace, project } |
 | `get_board` | project_id?, cwd?, include_done? | columns in order, each with ordered items (id, title, milestone, priority, tags, ref count, blocked) |
+| `export_board` | project_id?, cwd? | the board file as plain text (section 3, "Board files") |
+| `import_board` | project_id?, cwd?, markdown, dry_run?, prune?, force? | import report; conflicts are reported, not applied, unless `force` |
 | `add_item` | project_id?, title, details?, status?, milestone?, priority?, tags?, position?/after?/before?, refs?, blocked_by?: item_id[] | item |
 | `add_items` | project_id?, items: AddItem[] | items, one transaction |
 | `get_item` | item_id | item with details, refs (commit refs carry `commit` or null), links, blocked, and `discovered_commits` (mentioning commits not attached yet) |
@@ -522,7 +619,7 @@ speed bump, not a security control.
 
 ```
 slate://workspaces                        markdown index of workspaces and projects
-slate://project/{id}                      markdown board: columns, items, milestones, refs, blockers
+slate://project/{id}                      board file: columns, items, milestones, refs, blockers
 slate://project/{id}/item/{itemId}        markdown item: details, refs, links
 ```
 
@@ -595,15 +692,16 @@ slate ws add <name> <path>   create workspace
 slate ws scan <name> [--register]   discover repos; --register creates projects for them
 slate add "title" [--status planned] [--milestone v1] [--blocked-by <id>]   add item to project resolved from cwd
 slate next                   print next item with refs and blockers
-slate export [project]       markdown to stdout
+slate export [project] [-o <file>]   board file to stdout or a file
+slate import <file> [--project <p>] [--dry-run] [--prune] [--force]   apply a board file; exits 1 when items conflict
 slate doctor                 checks: db readable, schema version, lock file, service unit, port, missing project paths
 ```
 
 The CLI is a thin client over the HTTP API. Only `export` and `doctor` fall back
 to direct read-only database access when no server is running. `export` does so
 by copying the database through a read-only connection (`VACUUM INTO`) and
-reading the copy, so the real file is never opened for writing. `ws`, `add` and
-`next` start a server the way `slate mcp` does. Usage errors exit 2, other
+reading the copy, so the real file is never opened for writing. `ws`, `add`,
+`next` and `import` start a server the way `slate mcp` does. Usage errors exit 2, other
 failures exit 1 with a one-line message.
 
 Packaging: the published `slate` package is `packages/cli`, bundled with
@@ -747,6 +845,9 @@ Decided in 0.2:
 
 - `details` stays plain markdown. Structured fields cover what the agent needs.
 - Export is on demand. Auto-written `ROADMAP.md` is a later opt-in.
+- Export and import share one format, the board file: readable markdown that
+  round-trips (section 3). SQLite stays the source of truth; the file is a
+  view of it that can be edited and applied, not a second store.
 - Item links ship in v1 with `blocks` affecting `get_next` and the board.
 - The server is the only database writer.
 
