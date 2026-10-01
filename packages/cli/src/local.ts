@@ -1,0 +1,70 @@
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
+
+// Deliberately independent of @roadboard/core so `roadboard mcp` stays light and never touches the database.
+
+export const DEFAULT_PORT = 4848;
+
+export function home(): string {
+  const env = process.env.ROADBOARD_HOME;
+  if (!env) return path.join(homedir(), ".roadboard");
+  return path.resolve(env.startsWith("~/") ? path.join(homedir(), env.slice(2)) : env);
+}
+
+export function baseUrl(port: number): string {
+  return `http://127.0.0.1:${port}`;
+}
+
+export function liveLock(dir = home()): { pid: number; port: number } | null {
+  let lock: { pid: number; port: number };
+  try {
+    lock = JSON.parse(readFileSync(path.join(dir, "server.lock"), "utf8")) as { pid: number; port: number };
+  } catch {
+    return null;
+  }
+  try {
+    process.kill(lock.pid, 0);
+    return lock;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "EPERM" ? lock : null;
+  }
+}
+
+/** Port precedence: explicit flag, a live server's lock, ROADBOARD_PORT, default. */
+export function resolvePort(flag?: string): number {
+  const lockPort = liveLock()?.port;
+  const raw = flag ?? (lockPort !== undefined ? String(lockPort) : undefined) ?? process.env.ROADBOARD_PORT;
+  if (raw === undefined) return DEFAULT_PORT;
+  const port = Number(raw);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`invalid port: ${raw}`);
+  return port;
+}
+
+export interface Health {
+  ok: boolean;
+  version: string;
+  pid: number;
+}
+
+export async function health(port: number): Promise<Health | null> {
+  try {
+    const res = await fetch(`${baseUrl(port)}/health`, { signal: AbortSignal.timeout(1000) });
+    if (!res.ok) return null;
+    const body = (await res.json()) as Health;
+    return body.ok ? body : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function waitForHealth(port: number, timeoutMs: number, gaveUp: () => boolean = () => false): Promise<Health | null> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const h = await health(port);
+    if (h) return h;
+    if (gaveUp()) return null;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return null;
+}

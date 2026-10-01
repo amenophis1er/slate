@@ -14,12 +14,16 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && chmod +x dist/bin.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.31.0",
     "@roadboard/server": "workspace:*"
+  },
+  "description": "roadboard command line: start the server and bridge MCP over stdio",
+  "bin": {
+    "roadboard": "./dist/bin.js"
   }
 }
