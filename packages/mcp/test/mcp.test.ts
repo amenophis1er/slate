@@ -1,9 +1,10 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { Store, createServices } from "@roadboard/core";
+import { Store, clearGitCache, createServices } from "@roadboard/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMcpServer } from "../src/index.js";
 
@@ -68,7 +69,7 @@ describe("mcp surface", () => {
       [
         "list_workspaces", "create_workspace", "update_workspace", "delete_workspace", "scan_workspace",
         "list_projects", "create_project", "update_project", "delete_project", "resolve_context",
-        "get_board", "add_item", "add_items", "get_item", "update_item", "move_item", "delete_item",
+        "get_board", "add_item", "add_items", "get_item", "get_item_commits", "update_item", "move_item", "delete_item",
         "get_next", "get_overview", "attach_ref", "remove_ref", "read_ref", "link_items", "unlink_items", "search_items", "set_statuses",
       ].sort(),
     );
@@ -82,6 +83,16 @@ describe("mcp surface", () => {
     expect(byName.delete_item!.inputSchema.required).toContain("confirm");
     expect(byName.move_item!.description).toMatch(/done/);
     expect(byName.delete_item!.description).toMatch(/irreversible/i);
+    expect(byName.move_item!.inputSchema.properties).toHaveProperty("commit");
+    expect((byName.move_item!.inputSchema.properties as Json).commit.description).toMatch(/When finishing an item, pass the commit sha that completed it/);
+    for (const name of ["get_next", "add_item", "get_item_commits"]) expect(byName[name]!.description).toContain("`roadboard: <item_id>`");
+    expect(byName.get_item_commits!.annotations?.readOnlyHint).toBe(true);
+  });
+
+  it("states the commit-message convention in the server instructions", () => {
+    expect(client.getInstructions()).toContain(
+      "Put the item id in commit messages (for example a trailing `roadboard: <item_id>` line) so the board discovers the commits automatically.",
+    );
   });
 
   it("lists resources, templates and prompts", async () => {
@@ -336,5 +347,71 @@ describe("mcp resources and prompts", () => {
     expect(text).toMatch(/## Done since .*\n\n- Shipped/);
     const future = await client.getPrompt({ name: "status_report", arguments: { since: "2999-01-01" } });
     expect((future.messages[0]!.content as Json).text).toMatch(/## Done since .*\n\n\(none\)/);
+  });
+});
+
+// Fixture repositories are built with the git binary; the MCP server only reads them in-process.
+const GIT_ENV = {
+  ...process.env,
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_AUTHOR_NAME: "Ada Tester",
+  GIT_AUTHOR_EMAIL: "ada@example.invalid",
+  GIT_COMMITTER_NAME: "Ada Tester",
+  GIT_COMMITTER_EMAIL: "ada@example.invalid",
+};
+let tick = 0;
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", ["-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main", ...args], { cwd, env: GIT_ENV, encoding: "utf8" }).trim();
+function commit(dir: string, message: string): string {
+  tick++;
+  writeFileSync(path.join(dir, "f.txt"), String(tick));
+  git(dir, "add", "f.txt");
+  const date = new Date(Date.UTC(2026, 0, 1, 0, 0, tick)).toISOString();
+  execFileSync("git", ["-c", "commit.gpgsign=false", "commit", "-q", "-m", message], { cwd: dir, env: { ...GIT_ENV, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } });
+  return git(dir, "rev-parse", "HEAD");
+}
+
+describe("mcp git commits", () => {
+  beforeEach(() => clearGitCache());
+
+  it("get_item resolves commit refs and lists discovered commits; get_item_commits unifies them", async () => {
+    const { repo } = await seed();
+    rmSync(path.join(repo, ".git"), { recursive: true });
+    git(repo, "init", "-q");
+    const item = await call("add_item", { cwd: repo, title: "Commit me" });
+    const c1 = commit(repo, `feat: first\n\nroadboard: ${item.id}`);
+    const c2 = commit(repo, "chore: attached");
+    await call("attach_ref", { item_id: item.id, type: "commit", target: c2.slice(0, 7) });
+    await call("attach_ref", { item_id: item.id, type: "commit", target: "deadbeef" });
+
+    const got = await call("get_item", { item_id: item.id });
+    const byTarget = (t: string) => got.refs.find((r: Json) => r.target === t);
+    expect(byTarget(c2.slice(0, 7)).commit).toMatchObject({ sha: c2, short_sha: c2.slice(0, 7), subject: "chore: attached", author: "Ada Tester" });
+    expect(byTarget("deadbeef").commit).toBeNull();
+    expect(got.discovered_commits).toEqual([expect.objectContaining({ sha: c1, subject: "feat: first", source: "discovered" })]);
+
+    const commits = await call("get_item_commits", { item_id: item.id });
+    expect(commits.map((c: Json) => [c.sha, c.source])).toEqual([
+      [c2, "ref"],
+      [c1, "discovered"],
+    ]);
+    expect(commits[0].ref_id).toBe(byTarget(c2.slice(0, 7)).id);
+  });
+
+  it("move_item with commit finishes the item and attaches the commit, rejecting unknown shas", async () => {
+    const { repo } = await seed();
+    rmSync(path.join(repo, ".git"), { recursive: true });
+    git(repo, "init", "-q");
+    const item = await call("add_item", { cwd: repo, title: "Finish me", status: "in_motion" });
+    const sha = commit(repo, `feat: finished ${item.id}`);
+    const missing = await callError("move_item", { item_id: item.id, status: "done", commit: "deadbeef" });
+    expect(missing).toMatchObject({ code: "invalid_argument", message: expect.stringContaining("was not found in the git repository") });
+    expect((await callError("move_item", { item_id: item.id, status: "to_test", commit: sha })).code).toBe("invalid_argument");
+    const moved = await call("move_item", { item_id: item.id, status: "done", commit: sha.slice(0, 10) });
+    expect(moved.status).toBe("done");
+    expect(moved.completed_at).not.toBeNull();
+    expect(moved.refs).toEqual([expect.objectContaining({ type: "commit", target: sha, commit: expect.objectContaining({ subject: `feat: finished ${item.id}` }) })]);
+    expect((await call("get_item", { item_id: item.id })).discovered_commits).toEqual([]);
   });
 });

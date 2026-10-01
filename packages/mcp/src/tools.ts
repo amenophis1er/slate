@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import {
   type Placement,
+  commitShaSchema,
   RoadboardError,
   type Services,
   detailsSchema,
@@ -71,6 +72,9 @@ function itemFields(args: AddItemArgs) {
     blockedBy: args.blocked_by,
   };
 }
+
+const CONVENTION =
+  "Put the item id in commit messages (for example a trailing `roadboard: <item_id>` line) so the board discovers the commits automatically.";
 
 const READ: ToolAnnotations = { readOnlyHint: true, openWorldHint: false };
 const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
@@ -211,7 +215,7 @@ export function registerTools(server: McpServer, services: Services): void {
 
   tool(
     "add_item",
-    "Add one roadmap item (feature or task) to a project. Lands at the bottom of its column unless position/after/before is given (pass at most one). Use refs to attach its spec or plan and blocked_by to record dependencies. To add several related items, prefer add_items.",
+    `Add one roadmap item (feature or task) to a project. Lands at the bottom of its column unless position/after/before is given (pass at most one). Use refs to attach its spec or plan and blocked_by to record dependencies. To add several related items, prefer add_items. ${CONVENTION}`,
     { project_id: projectId, ...addItemShape },
     WRITE,
     (a) => services.items.create({ projectId: project(a).id, ...itemFields(a) }),
@@ -227,10 +231,21 @@ export function registerTools(server: McpServer, services: Services): void {
 
   tool(
     "get_item",
-    "Get one item with its details, refs, links (blocked_by, blocks, relates) and derived blocked flag. Read-only.",
+    "Get one item with its details, refs, links (blocked_by, blocks, relates) and derived blocked flag. Commit refs carry commit ({sha, short_sha, subject, author, date}, or null when the sha is not in the project's repository). discovered_commits lists commits whose message mentions the item id but are not attached yet. Read-only.",
     { item_id: idSchema },
     READ,
-    (a) => services.items.get(a.item_id),
+    async (a) => {
+      const [item, commits] = await Promise.all([services.items.getResolved(a.item_id), services.items.commits(a.item_id)]);
+      return { ...item, discoveredCommits: commits.filter((c) => c.source === "discovered").map(({ refId: _, ...c }) => c) };
+    },
+  );
+
+  tool(
+    "get_item_commits",
+    `List the commits related to an item, newest first: attached commit refs that exist in the project's git repository (source 'ref', with ref_id) and commits reachable from HEAD whose message mentions the item id (source 'discovered'). Each has sha, short_sha, subject, author and date. Walks at most limit commits back from HEAD (default 500). Read-only; git is read in-process, nothing is run. ${CONVENTION}`,
+    { item_id: idSchema, limit: z.int().min(1).max(5000).optional().describe("How many commits to walk back from HEAD. Default 500.") },
+    READ,
+    (a) => services.items.commits(a.item_id, a.limit === undefined ? {} : { limit: a.limit }),
   );
 
   tool(
@@ -260,10 +275,21 @@ export function registerTools(server: McpServer, services: Services): void {
 
   tool(
     "move_item",
-    "Move an item to another column (status) and/or reorder it. Changing status without placement puts it at the bottom of the new column. Moving into a done column marks the item complete (sets completed_at) and unblocks items it blocks; moving out of done clears completion. Use this when you start work (an active column), finish it (review or done), or reprioritize.",
-    { item_id: idSchema, status: statusKeySchema.optional(), ...placementShape, expected_revision: expectedRevision },
+    "Move an item to another column (status) and/or reorder it. Changing status without placement puts it at the bottom of the new column. Moving into a done column marks the item complete (sets completed_at) and unblocks items it blocks; moving out of done clears completion. Use this when you start work (an active column), finish it (review or done), or reprioritize. When finishing an item, pass the commit sha that completed it as commit: it is checked against the project's git repository and attached as a commit ref in the same step.",
+    {
+      item_id: idSchema,
+      status: statusKeySchema.optional(),
+      ...placementShape,
+      expected_revision: expectedRevision,
+      commit: commitShaSchema
+        .optional()
+        .describe(
+          "When finishing an item, pass the commit sha that completed it (full or abbreviated). Only accepted when the destination is a done column; fails with invalid_argument if the sha is not in the project's repository. Attaching the same commit twice is a no-op.",
+        ),
+    },
     WRITE,
-    (a) => services.items.move({ id: a.item_id, status: a.status, placement: placement(a), expectedRevision: a.expected_revision }),
+    (a) =>
+      services.items.move({ id: a.item_id, status: a.status, placement: placement(a), expectedRevision: a.expected_revision, commit: a.commit }),
   );
 
   tool(
@@ -279,7 +305,7 @@ export function registerTools(server: McpServer, services: Services): void {
 
   tool(
     "get_next",
-    "Pick what to work on next: the first unblocked item walking active columns in order, then backlog columns, each by board order. Priority is ignored. Returns the item with its refs and blockers (or null) and skipped_blocked, the number of blocked items passed over, so you can explain why they were skipped. Read-only.",
+    `Pick what to work on next: the first unblocked item walking active columns in order, then backlog columns, each by board order. Priority is ignored. Returns the item with its refs and blockers (or null) and skipped_blocked, the number of blocked items passed over, so you can explain why they were skipped. Read-only. ${CONVENTION}`,
     { project_id: projectId },
     READ,
     (a) => services.items.next(project(a).id),

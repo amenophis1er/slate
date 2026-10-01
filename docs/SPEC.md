@@ -487,9 +487,10 @@ context can resolve it.
 | `get_board` | project_id?, cwd?, include_done? | columns in order, each with ordered items (id, title, milestone, priority, tags, ref count, blocked) |
 | `add_item` | project_id?, title, details?, status?, milestone?, priority?, tags?, position?/after?/before?, refs?, blocked_by?: item_id[] | item |
 | `add_items` | project_id?, items: AddItem[] | items, one transaction |
-| `get_item` | item_id | item with details, refs, links, blocked |
+| `get_item` | item_id | item with details, refs (commit refs carry `commit` or null), links, blocked, and `discovered_commits` (mentioning commits not attached yet) |
+| `get_item_commits` | item_id, limit? | `items.commits`: attached commit refs that resolve plus discovered commits, newest first, with `source` |
 | `update_item` | item_id, title?, details?, milestone?, priority?, tags?, expected_revision? | item |
-| `move_item` | item_id, status?, after?/before?/position?, expected_revision? | item |
+| `move_item` | item_id, status?, after?/before?/position?, expected_revision?, commit? | item; `commit` (done destination only) is the sha that completed the item, verified and attached as a ref |
 | `delete_item` | item_id, confirm: true | ok |
 | `get_next` | project_id?, cwd? | next item (rule below) with refs and blockers, or null |
 | `attach_ref` | item_id, type, target, label? | ref |
@@ -508,7 +509,13 @@ so the agent can say why it skipped.
 
 Tool descriptions are written for an agent: each states when to use it, what the
 side effects are, that `move_item` to a `done` column marks completion, and that
-`delete_*` tools are irreversible. `confirm: true` on the destructive tools is a
+`delete_*` tools are irreversible.
+
+Commit convention. The server instructions and the `get_next`, `add_item` and
+`get_item_commits` descriptions say: "Put the item id in commit messages (for
+example a trailing `roadboard: <item_id>` line) so the board discovers the
+commits automatically." `move_item`'s `commit` argument says: when finishing an
+item, pass the commit sha that completed it. `confirm: true` on the destructive tools is a
 speed bump, not a security control.
 
 ### Resources
