@@ -174,6 +174,17 @@ describe("projects", () => {
     const md = await api.call("GET", `/api/projects/${a.id}/export.md`);
     expect(md.data).toContain("# alpha");
 
+    const edited = md.data.replace("## Planned\n", "## Planned\n\n- [ ] From the file\n");
+    const dry = await api.call("POST", `/api/projects/${a.id}/import`, { markdown: edited, dryRun: true });
+    expect(dry.data).toMatchObject({ dryRun: true, created: [{ title: "From the file" }] });
+    expect((await api.call("GET", `/api/items?projectId=${a.id}`)).data).toHaveLength(1);
+    const applied = await api.call("POST", `/api/projects/${a.id}/import`, { markdown: edited });
+    expect(applied.data).toMatchObject({ dryRun: false, created: [{ title: "From the file" }] });
+    expect((await api.call("GET", `/api/items?projectId=${a.id}`)).data).toHaveLength(2);
+    const malformed = await api.call("POST", `/api/projects/${a.id}/import`, { markdown: "no frontmatter" });
+    expect(malformed.status).toBe(400);
+    expect(malformed.data.error.message).toMatch(/^line 1:/);
+
     expect((await api.call("DELETE", `/api/projects/${b.id}`)).data).toEqual({ ok: true });
     expect((await api.call("GET", `/api/projects/${b.id}`)).status).toBe(404);
   });

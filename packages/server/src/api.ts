@@ -130,6 +130,12 @@ export function createApi(services: Services): Hono {
   });
   api.get("/projects/:id/next", (c) => c.json(items.next(c.req.param("id"))));
   api.get("/projects/:id/export.md", (c) => markdown(services.export.project(c.req.param("id"))));
+  api.post("/projects/:id/import", async (c) => {
+    const b = await body(c.req);
+    if (typeof b.markdown !== "string") throw new SlateError("invalid_argument", "markdown is required: the board file's text");
+    const flag = (v: unknown) => v === true;
+    return c.json(services.import.project(c.req.param("id"), b.markdown, { dryRun: flag(b.dryRun), prune: flag(b.prune), force: flag(b.force) }));
+  });
 
   api.get("/items", (c) => c.json(items.list(query(c.req.query()))));
   api.post("/items", async (c) => {
