@@ -78,6 +78,31 @@ or in `.mcp.json` / your Claude Code settings:
 Tools resolve the project from the directory Claude Code was started in. Clients that speak
 streamable HTTP can use `http://127.0.0.1:4848/mcp` directly.
 
+## Working from the board
+
+Every item has a short id (shown in mono at the bottom of the drawer, and returned by every
+tool). Put it in the commit messages for that work, for example as a trailing line:
+
+```
+feat(ui): show commit subjects in the drawer
+
+roadboard: UGCLcTfJze
+```
+
+The board reads the project's git history in-process (no `git` is run) and lists commits that
+mention the id under **Commits** in the item's drawer, where Attach turns one into a ref. Agents
+see the same list through `get_item` (`discovered_commits`) and `get_item_commits`.
+
+When an item is finished, move it to a done column with the sha that completed it:
+
+```
+move_item  item_id: UGCLcTfJze  status: done  commit: 5f4f377
+```
+
+The sha is checked against the project's repository (an unknown sha fails with
+`invalid_argument`) and attached as a commit ref in the same step; passing it again is a no-op.
+The MCP server's instructions tell agents to follow this convention.
+
 ## Commands
 
 ```
