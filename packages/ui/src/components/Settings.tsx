@@ -142,7 +142,7 @@ export function Settings({ workspaces, workspaceId, project, onWorkspace, onProj
 
       <section className={styles.section}>
         <h2 className={styles.heading}>Connect an agent</h2>
-        <p className="caption">Register roadboard with Claude Code so agents can read and move items.</p>
+        <p className="caption">Register roadboard with Claude Code at user scope, so agents can read and move items from any project.</p>
         <ConnectAgent />
       </section>
     </div>

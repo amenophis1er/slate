@@ -26,7 +26,7 @@ export function mcpUrl(port: number): string {
 
 /** The `claude mcp add` command that registers roadboard's stdio proxy; `--port` only when it is not the default. */
 export function connectCommand(port: number): string {
-  return `claude mcp add roadboard -- roadboard mcp${port === DEFAULT_PORT ? "" : ` --port ${port}`}`;
+  return `claude mcp add --scope user roadboard -- roadboard mcp${port === DEFAULT_PORT ? "" : ` --port ${port}`}`;
 }
 
 /** The indented mcp/connect lines printed under a "running at" or "listening on" line. */

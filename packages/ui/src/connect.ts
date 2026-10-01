@@ -16,7 +16,7 @@ export function portOf(where: Where): number {
 
 /** The `claude mcp add` command for roadboard's stdio proxy; `--port` only off the default port. */
 export function connectCommand(port: number = DEFAULT_PORT): string {
-  return `claude mcp add roadboard -- roadboard mcp${port === DEFAULT_PORT ? "" : ` --port ${port}`}`;
+  return `claude mcp add --scope user roadboard -- roadboard mcp${port === DEFAULT_PORT ? "" : ` --port ${port}`}`;
 }
 
 /** The `mcpServers` JSON most other MCP clients accept. */

@@ -61,11 +61,12 @@ otherwise. The server also checks for a newer version once a day; `status` shows
 
 ## Claude Code
 
-Add the stdio bridge as an MCP server. It talks to the running server and starts one if
-none is listening, so the board is shared with the UI and updates live:
+Add the stdio bridge as an MCP server at user scope, so it is available in every directory
+rather than only the project you ran the command in. It talks to the running server and
+starts one if none is listening, so the board is shared with the UI and updates live:
 
 ```sh
-claude mcp add roadboard -- roadboard mcp
+claude mcp add --scope user roadboard -- roadboard mcp
 ```
 
 or in `.mcp.json` / your Claude Code settings:
@@ -107,7 +108,7 @@ roadboard mcp` fails with ENOENT. Install the local build globally first:
 
 ```sh
 cd packages/cli && npm pack && npm i -g ./roadboard-*.tgz   # puts `roadboard` on PATH
-claude mcp add roadboard -- roadboard mcp                     # then register it with Claude Code
+claude mcp add --scope user roadboard -- roadboard mcp                     # then register it with Claude Code
 ```
 
 `roadboard mcp` is only a proxy to the running server, so a global snapshot keeps working while
