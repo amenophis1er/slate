@@ -1,7 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "customConditions": ["source"],
+    "customConditions": ["@roadboard/source"],
     "noEmit": true
   },
   "include": ["src", "test", "vitest.config.ts"]

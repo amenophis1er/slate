@@ -1,0 +1,54 @@
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import type { Services } from "@roadboard/core";
+import { createMcpServer } from "@roadboard/mcp";
+import { Hono } from "hono";
+
+export interface AppOptions {
+  services: Services;
+  port: number;
+  version: string;
+  startedAt?: number;
+}
+
+function forbidden(message: string) {
+  return { error: { code: "forbidden", message } };
+}
+
+export function createApp({ services, port, version, startedAt = Date.now() }: AppOptions): Hono {
+  const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+  const origins = new Set([...hosts].map((h) => `http://${h}`));
+  const app = new Hono();
+
+  // DNS-rebinding and cross-origin protection: only our own host and origin may talk to us.
+  app.use("*", async (c, next) => {
+    const host = c.req.header("host");
+    if (!host || !hosts.has(host)) return c.json(forbidden(`host '${host ?? ""}' is not allowed`), 403);
+    const origin = c.req.header("origin");
+    if (origin !== undefined && !origins.has(origin)) return c.json(forbidden(`origin '${origin}' is not allowed`), 403);
+    await next();
+  });
+
+  app.get("/health", (c) =>
+    c.json({
+      ok: true,
+      version,
+      schemaVersion: services.store.schemaVersion,
+      pid: process.pid,
+      uptime: Math.round((Date.now() - startedAt) / 1000),
+    }),
+  );
+
+  // Stateless streamable HTTP: a fresh MCP server per request over the shared services.
+  app.all("/mcp", async (c) => {
+    const server = createMcpServer(services, { version });
+    const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    await server.connect(transport);
+    try {
+      return await transport.handleRequest(c.req.raw);
+    } finally {
+      await server.close();
+    }
+  });
+
+  return app;
+}
