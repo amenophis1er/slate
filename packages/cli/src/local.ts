@@ -12,6 +12,10 @@ export function home(): string {
   return path.resolve(env.startsWith("~/") ? path.join(homedir(), env.slice(2)) : env);
 }
 
+export function dbFile(dir = home()): string {
+  return path.join(dir, "roadboard.db");
+}
+
 export function baseUrl(port: number): string {
   return `http://127.0.0.1:${port}`;
 }
@@ -31,11 +35,11 @@ export function liveLock(dir = home()): { pid: number; port: number } | null {
   }
 }
 
-/** Port precedence: explicit flag, a live server's lock, ROADBOARD_PORT, default. */
-export function resolvePort(flag?: string): number {
+/** Port precedence: explicit flag, a live server's lock, ROADBOARD_PORT, `fallback` (the installed service's port), default. */
+export function resolvePort(flag?: string, fallback?: number): number {
   const lockPort = liveLock()?.port;
   const raw = flag ?? (lockPort !== undefined ? String(lockPort) : undefined) ?? process.env.ROADBOARD_PORT;
-  if (raw === undefined) return DEFAULT_PORT;
+  if (raw === undefined) return fallback ?? DEFAULT_PORT;
   const port = Number(raw);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`invalid port: ${raw}`);
   return port;
@@ -45,6 +49,10 @@ export interface Health {
   ok: boolean;
   version: string;
   pid: number;
+  schemaVersion?: number;
+  uptime?: number;
+  latestVersion?: string | null;
+  updateAvailable?: boolean;
 }
 
 export async function health(port: number): Promise<Health | null> {

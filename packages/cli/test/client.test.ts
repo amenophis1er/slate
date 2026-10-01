@@ -1,0 +1,89 @@
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+import { start } from "@roadboard/server";
+import { describe, expect, it } from "vitest";
+import { addItem, exportProject, formatNext, nextItem, wsAdd, wsScan } from "../src/client.js";
+import { cleanups, freePort, tempDir } from "./helpers.js";
+
+async function setup() {
+  const home = tempDir();
+  const port = await freePort();
+  const server = await start({ home, port, version: "test" });
+  if (server.status !== "started") throw new Error("expected start");
+  let open = true;
+  const stop = async () => {
+    if (open) await server.close();
+    open = false;
+  };
+  cleanups.push(stop);
+  const root = tempDir();
+  for (const repo of ["app", "lib"]) mkdirSync(path.join(root, repo, ".git"), { recursive: true });
+  return { home, port, root, stop };
+}
+
+describe("cli over the REST API", () => {
+  it("ws add, ws scan --register, add with --blocked-by, next and export", async () => {
+    const { home, port, root, stop } = await setup();
+    const app = path.join(root, "app");
+
+    expect((await wsAdd(port, "mine", root))[0]).toMatch(new RegExp(`^created workspace mine \\(.+\\) at ${root}$`));
+    expect(await wsScan(port, "MINE", false)).toEqual([`  new         app  ${app}`, `  new         lib  ${path.join(root, "lib")}`, "2 new; run with --register to add them as projects"]);
+    expect(await wsScan(port, "mine", true)).toEqual([`  added       app  ${app}`, `  added       lib  ${path.join(root, "lib")}`]);
+    expect((await wsScan(port, "mine", true))[0]).toBe(`  registered  app  ${app}`);
+    await expect(wsScan(port, "nope", false)).rejects.toThrow("no workspace named 'nope'");
+
+    const [first] = await addItem(port, path.join(app, "src"), { title: "Foundation", blockedBy: [] });
+    const firstId = /^added (\S+) to app in backlog: Foundation$/.exec(first!)![1]!;
+    expect(await addItem(port, app, { title: "Walls", milestone: "v1", status: "planned", blockedBy: [firstId] })).toEqual([
+      expect.stringMatching(new RegExp(`^added \\S+ to app in planned \\(v1\\), blocked by ${firstId}: Walls$`)),
+    ]);
+    await expect(addItem(port, app, { title: "x", status: "nope", blockedBy: [] })).rejects.toThrow(/nope/);
+    await expect(addItem(port, tempDir(), { title: "x", blockedBy: [] })).rejects.toThrow(/not inside|no_context|registered/);
+
+    expect((await nextItem(port, app))[0]).toBe(`Foundation  [backlog]  ${firstId}`);
+
+    const online = await exportProject(port, home, app);
+    expect(online).toContain("# app");
+    expect(online).toContain("Walls");
+    expect(await exportProject(port, home, "/", "lib")).toContain("# lib");
+
+    await stop();
+    const offline = await exportProject(port, home, app);
+    expect(offline).toBe(online);
+    expect(await exportProject(port, home, "/", "app")).toBe(online);
+  });
+
+  it("export fails clearly without a server or a database", async () => {
+    await expect(exportProject(await freePort(), tempDir(), "/")).rejects.toThrow(/no database at/);
+  });
+});
+
+describe("formatNext", () => {
+  const project = { name: "app" } as Parameters<typeof formatNext>[0];
+  it("prints the item with refs and blockers, or why there is none", () => {
+    const item = {
+      id: "i1",
+      title: "Do it",
+      status: "planned",
+      milestone: "v1",
+      priority: 0,
+      tags: ["api"],
+      details: "line one\nline two",
+      refs: [{ type: "file", target: "docs/plan.md", label: "plan" }],
+      links: { blockedBy: [{ id: "b1", title: "Done before", status: "done", done: true }], blocks: [], relates: [] },
+    } as unknown as NonNullable<Parameters<typeof formatNext>[1]["item"]>;
+    expect(formatNext(project, { item, skippedBlocked: 2 })).toEqual([
+      "Do it  [planned]  i1 (skipped 2 blocked)",
+      "  milestone v1 · tags api",
+      "",
+      "  line one",
+      "  line two",
+      "",
+      "  ref      file docs/plan.md (plan)",
+      "  blocker  b1 Done before [done]",
+    ]);
+    expect(formatNext(project, { item: null, skippedBlocked: 1 })).toEqual([
+      "nothing to pick up in app: no unblocked items in active or backlog columns (skipped 1 blocked)",
+    ]);
+  });
+});

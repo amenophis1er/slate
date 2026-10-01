@@ -1,0 +1,207 @@
+import { existsSync, realpathSync } from "node:fs";
+import path from "node:path";
+import { Store, isInside } from "@roadboard/core";
+import { backupDatabase, clearUpgradeMarker, compareVersions, writeUpdateCache, writeUpgradeMarker } from "@roadboard/server";
+import { BIN, START_TIMEOUT_MS, logFile, spawnServer } from "./daemon.js";
+import { DEFAULT_PORT, type Health, baseUrl, dbFile, health, home, waitForHealth } from "./local.js";
+import { stopServer } from "./lifecycle.js";
+import { type Runner, run } from "./run.js";
+import { type ServiceManager, currentSpec } from "./service.js";
+
+// Everything the upgrade needs after the new version is installed is imported statically
+// above: the package files on disk are replaced mid-run, so a late dynamic import could miss.
+
+export interface InstallMethod {
+  manager: "npm" | "pnpm";
+  /** The package manager's global node_modules. */
+  root: string;
+}
+
+export const MANUAL_STEPS = [
+  "roadboard was not installed with `npm i -g` or `pnpm add -g`, so it cannot upgrade itself. To upgrade by hand:",
+  "  roadboard stop",
+  "  npm i -g roadboard@latest      (or reinstall the way you installed it)",
+  "  roadboard start --daemon        (or `roadboard service install` to refresh the service unit)",
+];
+
+function real(p: string): string {
+  try {
+    return realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+}
+
+/** npm or pnpm, whichever global root holds the running bin.js. */
+export async function detectInstall(bin: string, runner: Runner = run): Promise<InstallMethod | null> {
+  for (const manager of ["npm", "pnpm"] as const) {
+    const result = await runner(manager, ["root", "-g"]);
+    const root = result.stdout.trim().split("\n").at(-1)?.trim();
+    if (result.code !== 0 || !root) continue;
+    if (isInside(real(bin), real(root))) return { manager, root };
+  }
+  return null;
+}
+
+/** The registry's latest version via `npm view`, or null when the package is not published (E404). */
+export async function npmLatest(runner: Runner = run): Promise<string | null> {
+  const result = await runner("npm", ["view", "roadboard", "version", "--json"]);
+  if (result.code !== 0) {
+    if (/E404|404 Not Found/.test(result.stdout + result.stderr)) return null;
+    throw new Error((result.stderr || result.stdout).trim().split("\n")[0] || `npm view exited ${result.code}`);
+  }
+  const parsed = JSON.parse(result.stdout) as unknown;
+  const version = Array.isArray(parsed) ? parsed.at(-1) : parsed;
+  if (typeof version !== "string") throw new Error(`unexpected npm view output: ${result.stdout.trim()}`);
+  return version;
+}
+
+export interface Previous {
+  running: boolean;
+  service: boolean;
+  port: number;
+}
+
+export interface UpgradeDeps {
+  version: string;
+  latest(): Promise<string | null>;
+  detect(): Promise<InstallMethod | null>;
+  stop(): Promise<Previous>;
+  /** Backs up the database; null when there is none yet. */
+  backup(): string | null;
+  markPending(backup: string): void;
+  clearPending(): void;
+  /** Installs `version` and returns the new bin.js. */
+  install(method: InstallMethod, version: string): Promise<string>;
+  installedVersion(bin: string): Promise<string>;
+  /** Brings back what ran before, from `bin` (null: the current one). Null when nothing answers /health. */
+  start(previous: Previous, bin: string | null): Promise<Health | null>;
+  out(line: string): void;
+  err(line: string): void;
+}
+
+const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+export async function upgrade(deps: UpgradeDeps, options: { check: boolean }): Promise<number> {
+  let latest: string | null;
+  try {
+    latest = await deps.latest();
+  } catch (err) {
+    deps.err(`roadboard: could not check the registry: ${message(err)}`);
+    return 1;
+  }
+  if (latest === null) {
+    deps.out(`roadboard ${deps.version}: not published on the npm registry yet, nothing to upgrade to`);
+    return 0;
+  }
+  if (compareVersions(latest, deps.version) <= 0) {
+    deps.out(`roadboard ${deps.version} is up to date`);
+    return 0;
+  }
+  if (options.check) {
+    deps.out(`update available: ${deps.version} -> ${latest}; run \`roadboard upgrade\``);
+    return 0;
+  }
+
+  const method = await deps.detect();
+  if (!method) {
+    for (const line of MANUAL_STEPS) deps.err(line);
+    return 1;
+  }
+
+  const previous = await deps.stop();
+  let backup: string | null;
+  try {
+    backup = deps.backup();
+  } catch (err) {
+    deps.err(`roadboard: backup failed, nothing was changed: ${message(err)}`);
+    await deps.start(previous, null);
+    return 1;
+  }
+  if (backup) {
+    deps.markPending(backup);
+    deps.out(`backed up the database to ${backup}`);
+  }
+
+  let bin: string;
+  try {
+    bin = await deps.install(method, latest);
+  } catch (err) {
+    deps.clearPending();
+    deps.err(`roadboard: ${method.manager} install failed, still on ${deps.version}: ${message(err)}`);
+    await deps.start(previous, null);
+    return 1;
+  }
+  const installed = await deps.installedVersion(bin).catch(() => latest);
+
+  if (!previous.running && !previous.service) {
+    deps.out(`upgraded roadboard ${deps.version} -> ${installed}; the database migrates when the server next starts`);
+    return 0;
+  }
+  const up = await deps.start(previous, bin);
+  if (!up) {
+    deps.err(
+      `roadboard: upgraded to ${installed} but the server did not come up; see ${logFile()}` +
+        (backup ? `. A failed migration restores ${backup} on boot.` : ""),
+    );
+    return 1;
+  }
+  deps.out(`upgraded roadboard ${deps.version} -> ${up.version}`);
+  deps.out(`health: ok, schema ${up.schemaVersion ?? "?"}, pid ${up.pid}, ${baseUrl(previous.port)}`);
+  return 0;
+}
+
+/** The real dependencies: npm/pnpm, the lock or service, Store.backup, the upgrade marker. */
+export function realUpgradeDeps(service: ServiceManager | null, version: string, fallbackPort: number): UpgradeDeps {
+  const dir = home();
+  return {
+    version,
+    latest: async () => {
+      const latest = await npmLatest();
+      try {
+        writeUpdateCache(dir, { checkedAt: new Date().toISOString(), latestVersion: latest });
+      } catch {
+        // the cache is a convenience
+      }
+      return latest;
+    },
+    detect: () => detectInstall(BIN),
+    stop: async () => {
+      const isService = service?.installed() === true;
+      const stopped = await stopServer(service);
+      const port = isService ? (service!.unit()?.port ?? DEFAULT_PORT) : (stopped.port ?? fallbackPort);
+      return { running: stopped.wasRunning, service: isService, port };
+    },
+    backup: () => {
+      if (!existsSync(dbFile(dir))) return null;
+      const store = Store.open({ home: dir, appVersion: version });
+      try {
+        return backupDatabase(store, dir, version);
+      } finally {
+        store.close();
+      }
+    },
+    markPending: (backup) => writeUpgradeMarker(dir, { backup, fromVersion: version, createdAt: new Date().toISOString() }),
+    clearPending: () => clearUpgradeMarker(dir),
+    install: async (method, target) => {
+      const args = method.manager === "npm" ? ["install", "-g", `roadboard@${target}`] : ["add", "-g", `roadboard@${target}`];
+      const result = await run(method.manager, args, { inherit: true });
+      if (result.code !== 0) throw new Error(`${method.manager} ${args.join(" ")} exited ${result.code}`);
+      // The global root's roadboard entry is stable across versions (pnpm's realpath is not).
+      return path.join(method.root, "roadboard", "dist", "bin.js");
+    },
+    installedVersion: async (bin) => (await run(process.execPath, [bin, "--version"])).stdout.trim(),
+    start: async (previous, bin) => {
+      if (previous.service && service) {
+        if (bin) await service.install(currentSpec({ bin, ...(previous.port !== DEFAULT_PORT ? { port: previous.port } : {}) }));
+        else await service.start();
+        return waitForHealth(previous.port, START_TIMEOUT_MS);
+      }
+      if (!previous.running) return null;
+      const started = await spawnServer(previous.port, bin ?? BIN);
+      return started ? health(previous.port) : null;
+    },
+    out: (line) => console.log(line),
+    err: (line) => console.error(line),
+  };
+}

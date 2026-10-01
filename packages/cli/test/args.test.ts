@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { UsageError, parseCommand } from "../src/args.js";
+
+describe("parseCommand", () => {
+  it("bare roadboard starts in the foreground and opens the browser", () => {
+    expect(parseCommand([])).toEqual({ name: "start", daemon: false, service: false, open: true });
+  });
+
+  it("parses start flags", () => {
+    expect(parseCommand(["start"])).toEqual({ name: "start", daemon: false, service: false, open: false });
+    expect(parseCommand(["start", "--daemon", "--port", "5000"])).toEqual({ name: "start", daemon: true, service: false, open: false, port: "5000" });
+    expect(parseCommand(["start", "--service"])).toMatchObject({ service: true, daemon: false, open: false });
+    expect(() => parseCommand(["start", "--daemon", "--service"])).toThrow(UsageError);
+    expect(() => parseCommand(["start", "--detach"])).toThrow(/Unknown option '--detach'.*usage: roadboard start/);
+  });
+
+  it("parses lifecycle, doctor and upgrade", () => {
+    expect(parseCommand(["stop"])).toEqual({ name: "stop" });
+    expect(parseCommand(["restart", "--port", "4900"])).toEqual({ name: "restart", port: "4900" });
+    expect(parseCommand(["status"])).toEqual({ name: "status" });
+    expect(parseCommand(["doctor"])).toEqual({ name: "doctor" });
+    expect(parseCommand(["upgrade"])).toEqual({ name: "upgrade", check: false });
+    expect(parseCommand(["upgrade", "--check"])).toEqual({ name: "upgrade", check: true });
+    expect(() => parseCommand(["stop", "now"])).toThrow(/usage: roadboard stop/);
+  });
+
+  it("parses service actions; only install takes a port", () => {
+    for (const action of ["install", "uninstall", "start", "stop", "restart", "status"]) {
+      expect(parseCommand(["service", action])).toEqual({ name: "service", action });
+    }
+    expect(parseCommand(["service", "install", "--port", "4871"])).toEqual({ name: "service", action: "install", port: "4871" });
+    expect(() => parseCommand(["service"])).toThrow(/usage: roadboard service install\|uninstall/);
+    expect(() => parseCommand(["service", "enable"])).toThrow(UsageError);
+    expect(() => parseCommand(["service", "stop", "--port", "1"])).toThrow(UsageError);
+  });
+
+  it("parses ws, add, next and export", () => {
+    expect(parseCommand(["ws", "add", "home", "~/code"])).toEqual({ name: "ws-add", workspace: "home", path: "~/code" });
+    expect(parseCommand(["ws", "scan", "home", "--register"])).toEqual({ name: "ws-scan", workspace: "home", register: true });
+    expect(() => parseCommand(["ws", "add", "home"])).toThrow(/usage: roadboard ws add <name> <path>/);
+    expect(() => parseCommand(["ws", "rm", "home"])).toThrow(UsageError);
+    expect(parseCommand(["add", "Ship it", "--status", "planned", "--milestone", "v1", "--blocked-by", "a", "--blocked-by", "b"])).toEqual({
+      name: "add",
+      title: "Ship it",
+      status: "planned",
+      milestone: "v1",
+      blockedBy: ["a", "b"],
+    });
+    expect(parseCommand(["add", "Plain"])).toEqual({ name: "add", title: "Plain", blockedBy: [] });
+    expect(() => parseCommand(["add"])).toThrow(/usage: roadboard add "title"/);
+    expect(() => parseCommand(["add", "  "])).toThrow(/cannot be empty/);
+    expect(parseCommand(["next"])).toEqual({ name: "next" });
+    expect(parseCommand(["export"])).toEqual({ name: "export" });
+    expect(parseCommand(["export", "app", "--port", "4900"])).toEqual({ name: "export", project: "app", port: "4900" });
+    expect(() => parseCommand(["export", "a", "b"])).toThrow(UsageError);
+  });
+
+  it("knows version and help, rejects unknown commands", () => {
+    expect(parseCommand(["--version"])).toEqual({ name: "version" });
+    expect(parseCommand(["-h"])).toEqual({ name: "help" });
+    expect(() => parseCommand(["deploy"])).toThrow(/unknown command: deploy/);
+  });
+});

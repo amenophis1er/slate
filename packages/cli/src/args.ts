@@ -1,0 +1,120 @@
+import { parseArgs } from "node:util";
+
+export class UsageError extends Error {}
+
+export const SERVICE_ACTIONS = ["install", "uninstall", "start", "stop", "restart", "status"] as const;
+export type ServiceAction = (typeof SERVICE_ACTIONS)[number];
+
+export type Command =
+  | { name: "start"; daemon: boolean; service: boolean; open: boolean; port?: string }
+  | { name: "stop"; port?: string }
+  | { name: "restart"; port?: string }
+  | { name: "status"; port?: string }
+  | { name: "service"; action: ServiceAction; port?: string }
+  | { name: "upgrade"; check: boolean }
+  | { name: "doctor"; port?: string }
+  | { name: "mcp"; port?: string }
+  | { name: "ws-add"; workspace: string; path: string; port?: string }
+  | { name: "ws-scan"; workspace: string; register: boolean; port?: string }
+  | { name: "add"; title: string; status?: string; milestone?: string; blockedBy: string[]; port?: string }
+  | { name: "next"; port?: string }
+  | { name: "export"; project?: string; port?: string }
+  | { name: "version" }
+  | { name: "help" };
+
+const port = { port: { type: "string" } } as const;
+
+/** Parses flags strictly; `positionals` is the exact count or a [min, max] range. */
+type Options = NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>["options"]>;
+
+function parse(args: string[], options: Options, positionals: number | [number, number], usage: string) {
+  const [min, max] = typeof positionals === "number" ? [positionals, positionals] : positionals;
+  let parsed;
+  try {
+    parsed = parseArgs({ args, options, allowPositionals: true, strict: true });
+  } catch (err) {
+    throw new UsageError(`${(err as Error).message.split("\n")[0]}; usage: ${usage}`);
+  }
+  if (parsed.positionals.length < min || parsed.positionals.length > max) throw new UsageError(`usage: ${usage}`);
+  return parsed as { values: Record<string, string | boolean | string[] | undefined>; positionals: string[] };
+}
+
+const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+const withPort = (values: Record<string, unknown>) => (str(values.port) !== undefined ? { port: str(values.port)! } : {});
+
+export function parseCommand(argv: string[]): Command {
+  const [command, ...rest] = argv;
+  switch (command) {
+    case undefined:
+      return { name: "start", daemon: false, service: false, open: true };
+    case "start": {
+      const { values } = parse(rest, { daemon: { type: "boolean" }, service: { type: "boolean" }, ...port }, 0, "roadboard start [--daemon | --service] [--port <n>]");
+      if (values.daemon && values.service) throw new UsageError("--daemon and --service cannot be combined");
+      return { name: "start", daemon: values.daemon === true, service: values.service === true, open: false, ...withPort(values) };
+    }
+    case "stop":
+    case "restart":
+    case "status":
+    case "doctor":
+    case "mcp":
+    case "next": {
+      const { values } = parse(rest, port, 0, `roadboard ${command} [--port <n>]`);
+      return { name: command, ...withPort(values) };
+    }
+    case "service": {
+      const [action, ...more] = rest;
+      const usage = `roadboard service ${SERVICE_ACTIONS.join("|")}`;
+      if (!SERVICE_ACTIONS.includes(action as ServiceAction)) throw new UsageError(`usage: ${usage}`);
+      const { values } = parse(more, action === "install" ? port : {}, 0, action === "install" ? "roadboard service install [--port <n>]" : usage);
+      return { name: "service", action: action as ServiceAction, ...withPort(values) };
+    }
+    case "upgrade": {
+      const { values } = parse(rest, { check: { type: "boolean" } }, 0, "roadboard upgrade [--check]");
+      return { name: "upgrade", check: values.check === true };
+    }
+    case "ws": {
+      const [sub, ...more] = rest;
+      if (sub === "add") {
+        const { values, positionals } = parse(more, port, 2, "roadboard ws add <name> <path>");
+        return { name: "ws-add", workspace: positionals[0]!, path: positionals[1]!, ...withPort(values) };
+      }
+      if (sub === "scan") {
+        const { values, positionals } = parse(more, { register: { type: "boolean" }, ...port }, 1, "roadboard ws scan <name> [--register]");
+        return { name: "ws-scan", workspace: positionals[0]!, register: values.register === true, ...withPort(values) };
+      }
+      throw new UsageError("usage: roadboard ws add <name> <path> | roadboard ws scan <name> [--register]");
+    }
+    case "add": {
+      const { values, positionals } = parse(
+        rest,
+        { status: { type: "string" }, milestone: { type: "string" }, "blocked-by": { type: "string", multiple: true }, ...port },
+        1,
+        'roadboard add "title" [--status <key>] [--milestone <name>] [--blocked-by <id>]...',
+      );
+      const title = positionals[0]!.trim();
+      if (!title) throw new UsageError("the item title cannot be empty");
+      return {
+        name: "add",
+        title,
+        ...(str(values.status) ? { status: str(values.status)! } : {}),
+        ...(str(values.milestone) ? { milestone: str(values.milestone)! } : {}),
+        blockedBy: (values["blocked-by"] as string[] | undefined) ?? [],
+        ...withPort(values),
+      };
+    }
+    case "export": {
+      const { values, positionals } = parse(rest, port, [0, 1], "roadboard export [project] [--port <n>]");
+      return { name: "export", ...(positionals[0] ? { project: positionals[0] } : {}), ...withPort(values) };
+    }
+    case "--version":
+    case "-v":
+    case "version":
+      return { name: "version" };
+    case "help":
+    case "--help":
+    case "-h":
+      return { name: "help" };
+    default:
+      throw new UsageError(`unknown command: ${command}`);
+  }
+}

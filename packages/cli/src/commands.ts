@@ -1,17 +1,41 @@
+import { spawn } from "node:child_process";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { START_TIMEOUT_MS, launchDaemon, logFile, spawnServer } from "./daemon.js";
-import { baseUrl, health, liveLock, waitForHealth } from "./local.js";
+import { DEFAULT_PORT, baseUrl, health, liveLock, waitForHealth } from "./local.js";
 import { connectUpstream, createProxyServer } from "./proxy.js";
+import type { ServiceManager } from "./service.js";
 import { VERSION } from "./version.js";
 
-export async function startForeground(port: number): Promise<number> {
+/** Opens `url` in the default browser; best effort, never fails the command. */
+export function openBrowser(url: string, os: NodeJS.Platform = process.platform): void {
+  const [cmd, args] = os === "darwin" ? ["open", [url]] : os === "win32" ? ["cmd", ["/c", "start", "", url]] : ["xdg-open", [url]];
+  try {
+    const child = spawn(cmd, args as string[], { detached: true, stdio: "ignore" });
+    child.on("error", () => {});
+    child.unref();
+  } catch {
+    // no browser available
+  }
+}
+
+/**
+ * Runs the server in this process until SIGINT/SIGTERM. `service` is the mode the
+ * init system uses: an already-running server is an error rather than a no-op.
+ */
+export async function startForeground(port: number, options: { open?: boolean; service?: boolean } = {}): Promise<number> {
   const { start } = await import("@roadboard/server");
   const result = await start({ port });
   if (result.status === "running") {
+    if (options.service) {
+      console.error(`roadboard: another server already runs at ${result.url} (pid ${result.pid}); stop it with \`roadboard stop\``);
+      return 1;
+    }
     console.log(`roadboard is already running at ${result.url} (pid ${result.pid})`);
+    if (options.open) openBrowser(result.url);
     return 0;
   }
   console.log(`roadboard ${VERSION} listening on ${result.url} (pid ${process.pid})`);
+  if (options.open) openBrowser(result.url);
   await new Promise<void>((resolve) => {
     const stop = () => resolve();
     process.once("SIGINT", stop);
@@ -21,7 +45,19 @@ export async function startForeground(port: number): Promise<number> {
   return 0;
 }
 
-export async function startDaemon(port: number): Promise<number> {
+/** Starts the installed service when there is one, else a detached server. */
+export async function startDaemon(port: number, service: ServiceManager | null): Promise<number> {
+  if (service?.installed()) {
+    const servicePort = service.unit()?.port ?? DEFAULT_PORT;
+    await service.start();
+    const up = await waitForHealth(servicePort, START_TIMEOUT_MS);
+    if (!up) {
+      console.error(`roadboard: the service did not become healthy on ${baseUrl(servicePort)}; see ${logFile()}`);
+      return 1;
+    }
+    console.log(`roadboard ${up.version} running at ${baseUrl(servicePort)} (pid ${up.pid}, service)`);
+    return 0;
+  }
   const lock = liveLock();
   if (lock) {
     console.log(`roadboard is already running at ${baseUrl(lock.port)} (pid ${lock.pid})`);
@@ -29,7 +65,7 @@ export async function startDaemon(port: number): Promise<number> {
   }
   const started = await spawnServer(port);
   if (!started) {
-    console.error(`roadboard failed to start on port ${port}; see ${logFile()}`);
+    console.error(`roadboard: failed to start on port ${port}; see ${logFile()}`);
     return 1;
   }
   console.log(`roadboard ${VERSION} running at ${baseUrl(port)} (pid ${started.pid})`);
