@@ -8,26 +8,108 @@ implementation plan. Runs as a user service and upgrades in one command.
 See [docs/SPEC.md](docs/SPEC.md) for the specification and [docs/UI.md](docs/UI.md) with
 [docs/design/](docs/design/) for the interface.
 
-## Run it
+## Install
 
-Requires Node 22.12+ and pnpm.
+Requires Node 22.13 or newer (for the built-in `node:sqlite`).
+
+```sh
+npm i -g roadboard        # or: pnpm add -g roadboard
+roadboard                 # starts on http://127.0.0.1:4848 and opens the browser
+```
+
+With no workspace yet, the UI opens on settings: create a workspace for a directory that
+holds your repositories, scan it, and register the projects. The same from the terminal:
+
+```sh
+roadboard ws add code ~/code
+roadboard ws scan code --register
+cd ~/code/my-app && roadboard add "Ship the importer" --milestone v1
+roadboard next
+```
+
+Data lives in `~/.roadboard` (database, lock file, logs, backups) unless `ROADBOARD_HOME`
+points elsewhere. `--port <n>` or `ROADBOARD_PORT` picks another port.
+
+## Run as a service
+
+```sh
+roadboard service install     # macOS launchd agent or Linux systemd --user unit; starts now and at login
+roadboard status              # version, pid, port, uptime, db, schema, service state, update available
+roadboard stop | restart      # go through the service when one is installed
+roadboard service uninstall
+```
+
+The unit runs the absolute paths of the current `node` and the installed `roadboard`, with
+your `ROADBOARD_HOME` and `PATH`; output goes to `$ROADBOARD_HOME/logs/server.log`. No
+`sudo` anywhere. Without a service, `roadboard start --daemon` runs it detached.
+
+`roadboard doctor` checks the database, schema version, lock file, port, project paths and
+that the service unit points at the binary you are running.
+
+## Upgrade
+
+```sh
+roadboard upgrade --check     # compare with the latest version on npm
+roadboard upgrade             # stop, back up the database, install, migrate, start again
+```
+
+Backups go to `$ROADBOARD_HOME/backups/` (the last five are kept). If a migration fails
+on the first boot of the new version, the server restores that backup and exits with the
+migration's name. `upgrade` handles global npm and pnpm installs and prints manual steps
+otherwise. The server also checks for a newer version once a day; `status` shows it (set
+`ROADBOARD_NO_UPDATE_CHECK=1` to turn that off).
+
+## Claude Code
+
+Add the stdio bridge as an MCP server. It talks to the running server and starts one if
+none is listening, so the board is shared with the UI and updates live:
+
+```sh
+claude mcp add roadboard -- roadboard mcp
+```
+
+or in `.mcp.json` / your Claude Code settings:
+
+```json
+{ "mcpServers": { "roadboard": { "command": "roadboard", "args": ["mcp"] } } }
+```
+
+Tools resolve the project from the directory Claude Code was started in. Clients that speak
+streamable HTTP can use `http://127.0.0.1:4848/mcp` directly.
+
+## Commands
+
+```
+roadboard                              start in the foreground and open the browser
+roadboard start [--daemon]             start (detached with --daemon)
+roadboard stop | restart | status
+roadboard service install [--port <n>] | uninstall | start | stop | restart | status
+roadboard upgrade [--check]
+roadboard doctor
+roadboard mcp                          stdio MCP server for Claude Code
+roadboard ws add <name> <path>
+roadboard ws scan <name> [--register]
+roadboard add "title" [--status <key>] [--milestone <name>] [--blocked-by <id>]...
+roadboard next                         next unblocked item for the project in this directory
+roadboard export [project]             markdown to stdout; works without a running server
+```
+
+## Run from source
 
 ```sh
 pnpm install
-pnpm -r build                          # builds core, mcp, server, cli and the UI
+pnpm -r build                          # builds core, mcp, server, the UI, then bundles the cli
 node packages/cli/dist/bin.js start    # serves UI, REST API and MCP at http://127.0.0.1:4848
 ```
 
-Open http://127.0.0.1:4848. With no workspace yet, the UI opens on settings: create a
-workspace for a directory that holds your repositories, scan it, and register the projects.
+For Claude Code against a source checkout, point the MCP config at
+`node /path/to/roadboard/packages/cli/dist/bin.js mcp`.
 
-`roadboard start --daemon` detaches and writes `$ROADBOARD_HOME/server.lock`. Data lives in
-`~/.roadboard` unless `ROADBOARD_HOME` points elsewhere; `--port <n>` picks another port.
+To try the package as it would be published (nothing is uploaded):
 
-For Claude Code, add the stdio bridge (it starts the server if none is running):
-
-```json
-{ "mcpServers": { "roadboard": { "command": "node", "args": ["/path/to/roadboard/packages/cli/dist/bin.js", "mcp"] } } }
+```sh
+cd packages/cli && npm pack            # builds and writes roadboard-<version>.tgz
+npm i -g --prefix /tmp/rb ./roadboard-*.tgz && /tmp/rb/bin/roadboard --version
 ```
 
 ## Develop
@@ -54,5 +136,5 @@ packages/core     store, services, schemas, events
 packages/mcp      MCP tools, resources and prompts over core
 packages/server   Hono app: REST /api, SSE /events, /mcp, static UI
 packages/ui       React + Vite board UI
-packages/cli      roadboard binary: start, mcp
+packages/cli      roadboard binary and the published package (esbuild bundle of everything above)
 ```

@@ -369,7 +369,7 @@ Base: `http://127.0.0.1:4848/api`. JSON in, JSON out. Errors:
 `conflict` / `status_in_use` / `milestone_in_use` / `link_cycle`, 400 otherwise.
 
 ```
-GET    /health                        { ok, version, schemaVersion, pid, uptime }
+GET    /health                        { ok, version, schemaVersion, pid, uptime, latestVersion, updateAvailable }
 GET    /context?cwd=                  -> { workspace, project } | 404 { error: no_project | no_context }
 GET    /events?workspaceId=|projectId=   SSE stream of core events
 
@@ -530,12 +530,12 @@ or `npx roadboard` for a one-off foreground run.
 
 ```
 roadboard                        start server + UI in the foreground (port 4848), opens browser
-roadboard start [--daemon]       start; --daemon detaches and writes the lock file
+roadboard start [--daemon]       start in the foreground; --daemon detaches (or starts the installed service)
 roadboard stop                   stop the running server (service or detached)
 roadboard restart
 roadboard status                 version, pid, port, uptime, db path, schema version, service state, update available
 
-roadboard service install        register as a user service that starts at login (macOS launchd, Linux systemd --user)
+roadboard service install [--port <n>]   register as a user service that starts at login (macOS launchd, Linux systemd --user)
 roadboard service uninstall
 roadboard service start|stop|restart|status
 
@@ -551,7 +551,17 @@ roadboard doctor                 checks: db readable, schema version, lock file,
 ```
 
 The CLI is a thin client over the HTTP API. Only `export` and `doctor` fall back
-to direct read-only database access when no server is running.
+to direct read-only database access when no server is running. `export` does so
+by copying the database through a read-only connection (`VACUUM INTO`) and
+reading the copy, so the real file is never opened for writing. `ws`, `add` and
+`next` start a server the way `roadboard mcp` does. Usage errors exit 2, other
+failures exit 1 with a one-line message.
+
+Packaging: the published `roadboard` package is `packages/cli`, bundled with
+esbuild into `dist/` together with server, mcp and core (`node:` builtins stay
+external, so `node:sqlite` comes from the runtime; Node 22.13+). It has no
+runtime dependencies. Core's SQL migrations ship in `migrations/` and the built
+UI in `dist/ui`, which the server prefers over the monorepo's `packages/ui/dist`.
 
 ### Service management
 
@@ -560,14 +570,23 @@ to direct read-only database access when no server is running.
 | Platform | Unit | Logs |
 |----------|------|------|
 | macOS | `~/Library/LaunchAgents/com.roadboard.server.plist`, `RunAtLoad`, `KeepAlive` | `$ROADBOARD_HOME/logs/server.log` |
-| Linux | `~/.config/systemd/user/roadboard.service`, `Restart=on-failure`, enabled with `systemctl --user enable --now` | journald, plus the same log file |
+| Linux | `~/.config/systemd/user/roadboard.service`, `Restart=on-failure`, enabled with `systemctl --user enable --now` | the same log file (`StandardOutput=append:`); journald has the unit's start and stop |
 
-The unit runs `roadboard start --service` with the absolute path of the
-installed binary and the resolved `ROADBOARD_HOME`. `--service` disables browser
-opening and daemonizing (the init system owns the process). `service status`
-queries launchctl / systemctl and `/health`. `stop`, `restart` and `start`
-outside the `service` subcommand detect whether a service is installed and
-delegate to it, so users need only remember `roadboard stop`.
+The unit runs `roadboard start --service [--port <n>]` with the absolute paths of
+the current node binary and the installed `bin.js`, and sets `ROADBOARD_HOME` and
+`PATH`. `--service` disables browser opening and daemonizing (the init system
+owns the process) and treats an already-running server as an error. `service
+status` queries launchctl / systemctl and `/health`. `stop`, `restart` and
+`start --daemon` outside the `service` subcommand detect whether a service is
+installed and delegate to it, so users need only remember `roadboard stop`; a
+plain foreground `start` runs in the terminal as asked. Without a service, `stop`
+sends SIGTERM to the lock file's pid and SIGKILL after 5 seconds.
+
+On macOS, loading is `launchctl bootstrap gui/$UID <plist>` (falling back to
+`launchctl load -w`). Because `KeepAlive` restarts a job that merely exits,
+stopping boots the job out (`launchctl bootout`); the plist stays, so it comes
+back at login or with `roadboard start`. `service install` stops a detached
+server first so the service can take the lock and port.
 
 No `sudo` is ever required; everything is user-scoped.
 
@@ -578,13 +597,19 @@ No `sudo` is ever required; everything is user-scoped.
 1. Detect install method: global npm (`npm root -g` contains the running
    binary), pnpm, or Homebrew tap (future). Unknown method prints manual steps.
 2. `--check` only: compare the running version to the registry's latest and exit.
-3. Back up the database to `$ROADBOARD_HOME/backups/roadboard-<version>-<timestamp>.db`
-   using the SQLite backup API. Keep the last 5.
-4. Stop the server or service.
-5. Install the new version with the detected package manager.
-6. Start the server. On boot the server runs pending migrations inside a
-   transaction; on failure it restores the backup and exits non-zero with the
-   migration name.
+3. Stop the server or service.
+4. Back up the database to `$ROADBOARD_HOME/backups/roadboard-<version>-<timestamp>.db`
+   with `Store.backup` (`VACUUM INTO`). Keep the last 5. The backup is taken
+   after the stop so nothing can be written between it and the install. Its
+   path goes into `$ROADBOARD_HOME/upgrade-pending.json`.
+5. Install the new version with the detected package manager. On failure the
+   old version is started again.
+6. Start what ran before (a service gets its unit rewritten to the new
+   `bin.js`). On boot the server runs pending migrations inside a transaction;
+   on failure it rolls back, restores the backup named in
+   `upgrade-pending.json`, and exits non-zero with the migration name. A clean
+   boot removes the file. Without it (a manual `npm i -g`) the rollback alone
+   leaves the database as it was, and no older backup is ever restored over it.
 7. Print old and new version and `/health`.
 
 Migrations are plain SQL files in `core/migrations`, applied in order, tracked
@@ -592,6 +617,15 @@ in `meta.schema_version`. Only the server runs migrations. A server that finds a
 database with a newer schema than it understands refuses to start
 (`schema_too_new`). `roadboard status` and the UI settings page show when a
 newer package version is available (checked at most once a day).
+
+The daily check runs in the server, never delays startup, and swallows network
+errors (retrying after an hour). It fetches `registry.npmjs.org/roadboard/latest`
+directly rather than spawning npm, caches `{ checkedAt, latestVersion }` in
+`$ROADBOARD_HOME/update-check.json`, and is reported on `/health` and
+`/api/health` as `latestVersion` (null when unknown or unpublished) and
+`updateAvailable`. `ROADBOARD_NO_UPDATE_CHECK=1` turns it off. `roadboard
+status` uses the running server's answer, or the cache when none runs; `upgrade
+--check` asks `npm view roadboard version`, where a 404 means not published yet.
 
 ## 9. Stack
 
