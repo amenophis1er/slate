@@ -16,7 +16,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json && chmod +x dist/bin.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "dev": "tsx watch --conditions=@roadboard/source src/bin.ts start"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.31.0",
