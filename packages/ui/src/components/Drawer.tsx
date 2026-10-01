@@ -2,7 +2,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useState } from "react";
 import { ApiError, type ItemDetail, type ItemPatch, type Project, type Ref, api } from "../api";
-import { keys, useItem, useMoveItem, useProject, useUpdateItem } from "../queries";
+import { keys, useItem, useItemCommits, useMoveItem, useProject, useUpdateItem } from "../queries";
+import { stamp } from "../time";
+import { CommitList } from "./CommitList";
 import { ConfirmDelete } from "./ConfirmDelete";
 import styles from "./Drawer.module.css";
 import { FileViewer } from "./FileViewer";
@@ -23,15 +25,6 @@ interface Props {
   leaving?: boolean;
   onOpen: (id: string) => void;
   onClose: () => void;
-}
-
-function stamp(iso: string, withTime: boolean): string {
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  const today = new Date().toDateString() === d.toDateString();
-  if (!withTime) return date;
-  return today ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : date;
 }
 
 export function Drawer({ itemId, workspaceId, projects, blockerRequest, leaving = false, onOpen, onClose }: Props) {
@@ -80,6 +73,7 @@ function DrawerBody({
 }: Omit<Props, "itemId"> & { item: ItemDetail; className: string }) {
   const qc = useQueryClient();
   const project = useProject(item.projectId).data;
+  const commits = useItemCommits(item.id).data;
   const update = useUpdateItem();
   const move = useMoveItem();
   const [conflict, setConflict] = useState(false);
@@ -193,6 +187,11 @@ function DrawerBody({
             refresh();
           }}
           onRemove={(ref) => api.removeRef(item.id, ref.id).then(refresh, fail)}
+        />
+        <CommitList
+          commits={commits}
+          hasCommitRefs={item.refs.some((r) => r.type === "commit")}
+          onAttach={(c) => api.addRef(item.id, { type: "commit", target: c.sha }).then(refresh, fail)}
         />
         <LinkList
           item={item}

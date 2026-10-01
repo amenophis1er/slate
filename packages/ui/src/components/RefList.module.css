@@ -61,6 +61,11 @@
 .remove:focus-visible {
   opacity: 1;
 }
+/* A commit's date sits where the remove button appears. */
+.row:hover [data-commit-date],
+.row:has(.remove:focus-visible) [data-commit-date] {
+  visibility: hidden;
+}
 .remove:hover {
   color: var(--fg);
 }

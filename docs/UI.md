@@ -70,7 +70,11 @@ Height, Things 3, Raycast, GitHub's new project boards. Not a marketing site, no
   Sections in order: title (editable, 18px), status + milestone + priority row (inline selects
   styled as text with chevrons), tags input, details (markdown; toggle Write/Preview, monospace
   editing, rendered preview with sanitized HTML and tight prose styles), refs list (type icon,
-  label or target in mono, click opens file viewer or external link), links (Blocked by / Blocks /
+  label or target in mono, click opens file viewer or external link; a commit ref shows short sha in mono,
+  subject ellipsized, date in mono-sm fg-subtle at the right, author and full sha on hover, and an
+  unknown sha a "not found" caption), commits (discovered commits whose message mentions the item id,
+  same row with a "discovered" mono tag and an Attach action revealed on hover; empty: "No commits
+  mention this item yet. Include its id in commit messages."), links (Blocked by / Blocks /
   Related, each with an item picker: type to search, Enter to add), footer with id in mono,
   created/updated times, delete (text button in --danger, confirms inline, no modal).
   Conflict: a 1-line bar at the top "Changed elsewhere. Reload" with a button.

@@ -1,6 +1,7 @@
 import { ExternalLink, FileText, GitCommitHorizontal, GitPullRequest, X } from "lucide-react";
 import { useState } from "react";
 import { ApiError, type Ref, type RefType } from "../api";
+import { CommitLine } from "./CommitList";
 import styles from "./RefList.module.css";
 
 const ICONS = { file: FileText, url: ExternalLink, commit: GitCommitHorizontal, pr: GitPullRequest };
@@ -22,6 +23,13 @@ interface Props {
 function externalUrl(ref: Ref): string | null {
   if (ref.type === "url" || (ref.type === "pr" && /^https?:/.test(ref.target))) return ref.target;
   return null;
+}
+
+function refTitle(ref: Ref): string {
+  if (ref.type === "file") return "View file";
+  if (ref.type !== "commit") return "Open link";
+  if (ref.commit) return `${ref.commit.author} · ${ref.commit.sha}\nClick to copy the sha`;
+  return ref.commit === null ? `${ref.target} is not in this project's repository\nClick to copy the sha` : "Copy sha";
 }
 
 export function RefList({ refs, onOpenFile, onAdd, onRemove }: Props) {
@@ -63,11 +71,17 @@ export function RefList({ refs, onOpenFile, onAdd, onRemove }: Props) {
                 type="button"
                 className={styles.ref}
                 onClick={() => open(ref)}
-                title={ref.type === "commit" ? "Copy sha" : ref.type === "file" ? "View file" : "Open link"}
+                title={refTitle(ref)}
               >
                 <Icon size={14} strokeWidth={1.5} />
-                <span className={`mono ${styles.target}`}>{ref.target}</span>
-                {ref.label && <span className={styles.refLabel}>{ref.label}</span>}
+                {ref.type === "commit" && ref.commit !== undefined ? (
+                  <CommitLine sha={ref.target} commit={ref.commit} label={ref.label} />
+                ) : (
+                  <>
+                    <span className={`mono ${styles.target}`}>{ref.target}</span>
+                    {ref.label && <span className={styles.refLabel}>{ref.label}</span>}
+                  </>
+                )}
               </button>
               <button type="button" className={styles.remove} aria-label={`Remove ref ${ref.target}`} onClick={() => onRemove(ref)}>
                 <X size={14} strokeWidth={1.5} />

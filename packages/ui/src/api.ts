@@ -1,5 +1,6 @@
 import type {
   Board,
+  ItemCommit,
   ItemDetail,
   Item,
   Link,
@@ -21,6 +22,8 @@ import type {
 export type {
   Board,
   BoardColumn,
+  CommitInfo,
+  ItemCommit,
   ItemDetail,
   ItemSummary,
   Item,
@@ -85,6 +88,8 @@ export interface ItemPatch {
 export interface MoveInput extends Placement {
   status?: string;
   expectedRevision?: number;
+  /** Done destinations only: the sha that completed the item, attached as a commit ref. */
+  commit?: string;
 }
 
 export interface NewItem extends Placement {
@@ -139,6 +144,7 @@ export const api = {
   updateItem: (id: string, patch: ItemPatch) => request<ItemDetail>("PATCH", `/items/${id}`, patch),
   moveItem: (id: string, move: MoveInput) => request<ItemDetail>("POST", `/items/${id}/move`, move),
   deleteItem: (id: string) => request<{ ok: true }>("DELETE", `/items/${id}`),
+  itemCommits: (id: string) => request<ItemCommit[]>("GET", `/items/${id}/commits`),
 
   addRef: (itemId: string, body: { type: RefType; target: string; label?: string | null }) => request<Ref>("POST", `/items/${itemId}/refs`, body),
   removeRef: (itemId: string, refId: string) => request<{ ok: true }>("DELETE", `/items/${itemId}/refs/${refId}`),

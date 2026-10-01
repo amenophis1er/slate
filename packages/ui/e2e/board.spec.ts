@@ -3,8 +3,8 @@
  * seeds it over REST and drives the UI in Chromium. Run with `pnpm --filter @roadboard/ui e2e`;
  * once per machine: `pnpm dlx playwright install chromium`.
  */
-import { type ChildProcess, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -31,6 +31,27 @@ async function api<T = Record<string, unknown>>(method: string, route: string, b
   if (!res.ok) throw new Error(`${method} ${route}: ${res.status} ${await res.text()}`);
   return (await res.json()) as T;
 }
+// Fixture commits are made with the git binary from the test; the server reads them in-process.
+const GIT_ENV = {
+  ...process.env,
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_AUTHOR_NAME: "Ada Tester",
+  GIT_AUTHOR_EMAIL: "ada@example.invalid",
+  GIT_COMMITTER_NAME: "Ada Tester",
+  GIT_COMMITTER_EMAIL: "ada@example.invalid",
+};
+let tick = 0;
+function gitCommit(dir: string, message: string): string {
+  const git = (...args: string[]) => execFileSync("git", ["-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main", ...args], { cwd: dir, env: GIT_ENV, encoding: "utf8" }).trim();
+  tick++;
+  writeFileSync(path.join(dir, "f.txt"), String(tick));
+  git("add", "f.txt");
+  const date = new Date(Date.UTC(2026, 8, 1 + tick, 12)).toISOString();
+  execFileSync("git", ["-c", "commit.gpgsign=false", "commit", "-q", "-m", message], { cwd: dir, env: { ...GIT_ENV, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } });
+  return git("rev-parse", "HEAD");
+}
+
 const statusOf = async (id: string) => (await api<{ status: string }>("GET", `/items/${id}`)).status;
 const columnOf = (page: Page, id: string) => page.locator(`[data-card-id="${id}"]`).evaluate((el) => el.closest<HTMLElement>("[data-column]")?.dataset.column);
 
@@ -190,4 +211,38 @@ test("Home lists every workspace and a project row opens its board", async ({ pa
   await row.click();
   await expect(page).toHaveURL(new RegExp(`project=${ids.lib}`));
   await expect(page.locator('[data-column="in_motion"] [data-card-id]')).toHaveText(["Ship the lib", "Arrives live"]);
+});
+
+test("the drawer lists commits that mention an item and attaches one as a ref", async ({ page }) => {
+  const repo = path.join(home, "ws", "gitapp");
+  mkdirSync(repo, { recursive: true });
+  execFileSync("git", ["-c", "init.defaultBranch=main", "init", "-q"], { cwd: repo, env: GIT_ENV });
+  const gitProject = (await api<{ id: string }>("POST", "/projects", { name: "gitapp", path: repo })).id;
+  const item = (await api<{ id: string }>("POST", "/items", { projectId: gitProject, title: "Show commits in the drawer", status: "in_motion" })).id;
+  const subject = "feat(ui): lists discovered commits in the drawer with subject, sha, date";
+  expect(subject).toHaveLength(72);
+  const first = gitCommit(repo, `fix(core): resolve abbreviated shas\n\nroadboard: ${item}`);
+  const second = gitCommit(repo, `${subject}\n\nroadboard: ${item}`);
+  gitCommit(repo, "chore: unrelated");
+
+  await page.goto(`${base}/?project=${gitProject}&item=${item}`);
+  const drawer = page.locator("aside[aria-label=Item]");
+  const commits = drawer.getByRole("region", { name: "Commits" });
+  await expect(commits.locator("[data-commit]")).toHaveCount(2);
+  await expect(commits.locator("[data-commit]").nth(0)).toContainText(second.slice(0, 7));
+  await expect(commits.locator("[data-commit]").nth(0)).toContainText(subject);
+  await expect(commits.locator("[data-commit]").nth(1)).toContainText("fix(core): resolve abbreviated shas");
+  await expect(commits.locator("[data-commit]").nth(0)).toContainText("discovered");
+
+  const body = drawer.locator("[class*=body]");
+  const overflow = () => body.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(await overflow()).toBeLessThanOrEqual(0);
+
+  await commits.getByRole("button", { name: `Attach commit ${first.slice(0, 7)}` }).click();
+  await expect(commits.locator("[data-commit]")).toHaveCount(1);
+  const refRow = drawer.locator("section", { has: page.locator(".label", { hasText: /^Refs$/ }) }).getByRole("button", { name: /resolve abbreviated shas/ });
+  await expect(refRow).toContainText(first.slice(0, 7));
+  const refs = await api<{ refs: { type: string; target: string; commit: { subject: string } | null }[] }>("GET", `/items/${item}`);
+  expect(refs.refs).toEqual([expect.objectContaining({ type: "commit", target: first, commit: expect.objectContaining({ subject: "fix(core): resolve abbreviated shas" }) })]);
+  expect(await overflow()).toBeLessThanOrEqual(0);
 });

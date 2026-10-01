@@ -10,6 +10,8 @@ export const keys = {
   project: (id: string) => ["project", id] as const,
   board: (projectId: string) => ["board", projectId] as const,
   item: (id: string) => ["item", id] as const,
+  /** Under the item's key, so invalidating an item (SSE, refresh) refetches its commits too. */
+  itemCommits: (id: string) => ["item", id, "commits"] as const,
   search: (workspaceId: string, q: string) => ["items", workspaceId, q] as const,
   workspaceStatuses: (id: string) => ["statuses", id] as const,
   health: ["health"] as const,
@@ -32,6 +34,8 @@ export const useBoards = (projectIds: string[]) =>
   useQueries({ queries: projectIds.map((id) => ({ queryKey: keys.board(id), queryFn: () => api.board(id) })) });
 
 export const useItem = (id: string | null) => useQuery({ queryKey: keys.item(id ?? ""), queryFn: () => api.item(id!), enabled: !!id });
+
+export const useItemCommits = (id: string) => useQuery({ queryKey: keys.itemCommits(id), queryFn: () => api.itemCommits(id) });
 
 export const useSearch = (workspaceId: string | null, q: string) =>
   useQuery({
@@ -82,7 +86,7 @@ export function useUpdateItem() {
   return useMutation({
     mutationFn: ({ id, projectId: _, ...patch }: UpdateVars) => api.updateItem(id, patch),
     onMutate: async ({ id, projectId, expectedRevision: _, ...patch }) => {
-      await qc.cancelQueries({ queryKey: keys.item(id) });
+      await qc.cancelQueries({ queryKey: keys.item(id), exact: true });
       const before = qc.getQueryData<ItemDetail>(keys.item(id));
       if (before) qc.setQueryData(keys.item(id), { ...before, ...patch });
       const { details: _d, ...summary } = patch;
