@@ -1,0 +1,86 @@
+<!-- @dsCard group="Views" height=600 width=560 subtitle="Item detail with status row, details, refs, links, footer" -->
+<div class="root">
+  <aside class="drawer">
+    <div class="conflict">Changed elsewhere. Reload to see the latest.<button>Reload</button></div>
+    <div class="body">
+      <h2 class="title" contenteditable="false">Fractional ordering for the board</h2>
+      <div class="statusrow">
+        <button class="inline">In motion<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button class="inline"><span class="mono">v1</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button class="inline"><span class="pri">▲</span>High<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="sec">
+        <div class="label">Tags</div>
+        <div class="tags">core · ordering <span class="add">+ tag</span></div>
+      </div>
+      <div class="sec">
+        <div class="lab-row"><div class="label">Details</div><div class="seg"><button class="on">Write</button><button>Preview</button></div></div>
+        <pre class="md">Use the `fractional-indexing` package. Keys are scoped to
+(project_id, status). Insert between two items without
+touching other rows.
+
+- [ ] unique index on (project_id, status, sort_key)
+- [ ] retry once on collision
+- [x] placement args are mutually exclusive</pre>
+      </div>
+      <div class="sec">
+        <div class="label">Refs</div>
+        <div class="list">
+          <a class="ref" href="#"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg><span class="mono">docs/plans/ordering.md</span><span class="lbl">plan</span></a>
+          <a class="ref" href="#"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M3 12h6"/><path d="M15 12h6"/></svg><span class="mono">7a0edb9</span><span class="lbl">spec 0.2</span></a>
+          <span class="add">+ ref</span>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="label">Blocks</div>
+        <div class="list">
+          <a class="ref" href="#"><span class="dash"></span><span>Board view with drag and drop between columns</span><span class="lbl">Planned</span></a>
+          <span class="add">+ link</span>
+        </div>
+      </div>
+    </div>
+    <footer>
+      <span class="mono-sm">V1StGXR8_Z</span>
+      <span class="mono-sm">created 2026-10-01 · updated 12:04</span>
+      <span class="grow"></span>
+      <button class="danger">Delete item</button>
+    </footer>
+  </aside>
+</div>
+<style>
+  .root{font-family:var(--font-sans);color:var(--fg);padding:16px;background:var(--bg)}
+  .drawer{width:520px;height:560px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius-lg);display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box}
+  .conflict{display:flex;align-items:center;gap:8px;padding:6px 20px;font-size:12px;line-height:16px;color:var(--danger);border-bottom:1px solid var(--border)}
+  .conflict button{font:inherit;font-weight:500;height:22px;padding:0 8px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--bg-elevated);color:var(--fg);cursor:pointer;margin-left:auto}
+  .body{padding:16px 20px;display:grid;gap:16px;overflow:auto;flex:1;align-content:start}
+  .title{margin:0;font-size:18px;line-height:24px;font-weight:600;letter-spacing:-.01em}
+  .statusrow{display:flex;gap:4px;flex-wrap:wrap;margin:-8px 0 0 -8px}
+  .inline{font:inherit;font-size:13px;line-height:19px;font-weight:500;height:28px;padding:0 8px;border-radius:var(--radius-sm);border:1px solid transparent;background:transparent;color:var(--fg);display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+  .inline:hover{border-color:var(--border)}
+  .inline svg{color:var(--fg-subtle)}
+  .mono{font-family:var(--font-mono);font-size:12px}
+  .mono-sm{font-family:var(--font-mono);font-size:11px;line-height:14px;color:var(--fg-subtle)}
+  .pri{color:var(--danger);font-size:10px}
+  .sec{display:grid;gap:6px}
+  .label{font-size:11px;line-height:14px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-muted)}
+  .lab-row{display:flex;align-items:center;justify-content:space-between}
+  .seg{display:inline-flex;gap:2px;padding:2px;border-radius:var(--radius-sm);background:var(--bg-subtle)}
+  .seg button{font:inherit;font-size:12px;font-weight:500;height:20px;padding:0 8px;border-radius:3px;border:1px solid transparent;background:transparent;color:var(--fg-muted);cursor:pointer}
+  .seg button.on{background:var(--bg-elevated);border-color:var(--border);color:var(--fg)}
+  .tags{font-size:13px;line-height:19px;color:var(--fg-subtle)}
+  .add{color:var(--fg-subtle);font-size:12px;cursor:pointer;padding:2px 6px;margin-left:-6px;border-radius:var(--radius-xs)}
+  .add:hover{background:var(--bg-hover);color:var(--fg)}
+  .md{margin:0;font-family:var(--font-mono);font-size:12px;line-height:18px;color:var(--fg);background:var(--bg-subtle);border-radius:var(--radius-sm);padding:10px 12px;white-space:pre-wrap;border:1px solid transparent}
+  .md:hover{border-color:var(--border)}
+  .list{display:grid;gap:2px}
+  .ref{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;margin:0 -8px;border-radius:var(--radius-sm);color:var(--fg);text-decoration:none;font-size:13px;line-height:19px}
+  .ref:hover{background:var(--bg-hover)}
+  .ref svg{color:var(--fg-muted);flex:none}
+  .ref .lbl{margin-left:auto;font-size:12px;color:var(--fg-subtle)}
+  .dash{width:14px;height:0;border-top:2px dashed var(--warning);flex:none}
+  footer{display:flex;align-items:center;gap:12px;padding:10px 20px;border-top:1px solid var(--border)}
+  .grow{flex:1}
+  .danger{font:inherit;font-size:13px;font-weight:500;height:24px;padding:0 6px;border:0;background:transparent;color:var(--danger);border-radius:var(--radius-sm);cursor:pointer}
+  .danger:hover{background:var(--bg-hover)}
+</style>
+<script></script>

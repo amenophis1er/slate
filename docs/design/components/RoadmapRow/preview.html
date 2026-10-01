@@ -1,0 +1,29 @@
+<!-- @dsCard group="Views" height=232 width=720 subtitle="Milestone heading with progress, done, blocked, in motion" -->
+<div class="root">
+  <section>
+    <h3><span>v1</span><span class="prog">3/8 done</span></h3>
+    <div class="rows">
+      <div class="row done"><svg class="ic ok" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span class="t">Monorepo skeleton and migrations</span><span class="st">Done</span></div>
+      <div class="row done"><svg class="ic ok" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span class="t">Workspace and project services</span><span class="st">Done</span></div>
+      <div class="row"><span class="ic"></span><span class="t">Fractional ordering for the board</span><span class="pri">▲</span><span class="st">In motion</span></div>
+      <div class="row"><span class="ic"></span><span class="t">Status replacement with remap</span><span class="st">In motion</span></div>
+      <div class="row blocked"><svg class="ic lock" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span class="t">Board view with drag and drop between columns</span><span class="st">Planned</span></div>
+    </div>
+  </section>
+</div>
+<style>
+  .root{font-family:var(--font-sans);color:var(--fg);padding:16px}
+  h3{margin:0 0 8px;display:flex;align-items:baseline;gap:12px;font-size:15px;line-height:20px;font-weight:600;letter-spacing:-.01em}
+  .prog{font-family:var(--font-mono);font-size:12px;font-weight:500;color:var(--fg-subtle);font-variant-numeric:tabular-nums}
+  .rows{display:grid}
+  .row{display:flex;align-items:center;gap:10px;height:32px;padding:0 8px;border-top:1px solid var(--border);font-size:13px;line-height:19px}
+  .row:first-child{border-top:0}
+  .row:hover{background:var(--bg-hover)}
+  .ic{width:14px;height:14px;flex:none}
+  .ok{color:var(--success)}.lock{color:var(--warning)}
+  .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .done .t{color:var(--fg-subtle)}
+  .pri{font-size:10px;color:var(--danger)}
+  .st{font-size:12px;color:var(--fg-muted);width:72px;text-align:right}
+</style>
+<script></script>

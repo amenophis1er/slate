@@ -1,0 +1,35 @@
+<!-- @dsCard group="Board" height=312 subtitle="Header with count, drop indicator, collapsed Done" -->
+<div class="root">
+  <section class="col">
+    <header><span class="label">In motion</span><span class="count">2</span></header>
+    <div class="cards">
+      <div class="card"><div class="title">Fractional ordering for the board</div><div class="meta"><span class="chip">v1</span><span class="pri">▲</span><span class="tags">core · ordering</span></div></div>
+      <div class="drop"></div>
+      <div class="card"><div class="title">Status replacement with remap</div><div class="meta"><span class="chip">v1</span><span class="tags">core</span></div></div>
+    </div>
+  </section>
+  <section class="col">
+    <header><span class="label">To test</span><span class="count">0</span></header>
+  </section>
+  <section class="col collapsed">
+    <header><span class="label">Done</span><span class="count">14</span><svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></header>
+  </section>
+</div>
+<style>
+  .root{font-family:var(--font-sans);color:var(--fg);padding:16px;display:flex;gap:12px;align-items:flex-start}
+  .col{width:272px;background:var(--bg-subtle);border-radius:var(--radius-md);padding:12px 12px 16px;display:grid;gap:12px;box-sizing:border-box;min-height:56px}
+  .col.collapsed{width:auto;padding:12px}
+  header{display:flex;align-items:center;gap:8px;padding:0 4px}
+  .label{font-size:11px;line-height:14px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-muted)}
+  .count{font-family:var(--font-mono);font-size:12px;line-height:16px;font-weight:500;color:var(--fg-subtle);font-variant-numeric:tabular-nums}
+  .chev{color:var(--fg-subtle);margin-left:4px}
+  .cards{display:grid;gap:8px}
+  .card{background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius-md);padding:8px 12px;display:grid;gap:6px}
+  .title{font-size:13px;line-height:19px}
+  .meta{display:flex;align-items:center;gap:8px}
+  .chip{font-family:var(--font-mono);font-size:12px;line-height:16px;padding:0 6px;border-radius:var(--radius-xs);background:var(--bg-subtle);color:var(--fg-muted)}
+  .pri{font-size:10px;color:var(--danger)}
+  .tags{font-size:12px;color:var(--fg-subtle)}
+  .drop{height:2px;background:var(--accent);border-radius:1px;margin:-5px 0}
+</style>
+<script></script>

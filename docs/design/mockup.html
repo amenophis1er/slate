@@ -1,0 +1,316 @@
+<title>roadboard Board</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* layout: full-bleed app shell — 40px header, 220px sidebar, horizontally scrolling board, 520px drawer overlay */
+:root{
+  --bg:#f6f7f8;--bg-subtle:#eef0f2;--bg-elevated:#ffffff;--bg-hover:#e8eaed;
+  --border:#dfe2e6;--border-strong:#b8bec6;
+  --fg:#1a1d21;--fg-muted:#4b545e;--fg-subtle:#626c76;
+  --accent:#0e7490;--accent-fg:#ffffff;--accent-subtle:#e0f2f7;
+  --danger:#b42318;--warning:#a15c07;--success:#047857;
+  --shadow-drag:0 2px 8px rgba(0,0,0,.12);--shadow-popover:0 4px 16px rgba(0,0,0,.10);
+  --font-sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --radius-xs:3px;--radius-sm:4px;--radius-md:6px;--radius-lg:8px;
+  --header-height:40px;--sidebar-width:220px;--column-width:272px;--drawer-width:520px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#121417;--bg-subtle:#191c20;--bg-elevated:#1f2328;--bg-hover:#262b31;
+  --border:#2c3138;--border-strong:#444b54;
+  --fg:#e6e8eb;--fg-muted:#9aa3ad;--fg-subtle:#848d98;
+  --accent:#3cc0d3;--accent-fg:#0b1215;--accent-subtle:#11333a;
+  --danger:#f28b7d;--warning:#e0a63f;--success:#4fc98a;
+  --shadow-drag:0 2px 8px rgba(0,0,0,.5);--shadow-popover:0 4px 16px rgba(0,0,0,.55);color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121417;--bg-subtle:#191c20;--bg-elevated:#1f2328;--bg-hover:#262b31;
+  --border:#2c3138;--border-strong:#444b54;
+  --fg:#e6e8eb;--fg-muted:#9aa3ad;--fg-subtle:#848d98;
+  --accent:#3cc0d3;--accent-fg:#0b1215;--accent-subtle:#11333a;
+  --danger:#f28b7d;--warning:#e0a63f;--success:#4fc98a;
+  --shadow-drag:0 2px 8px rgba(0,0,0,.5);--shadow-popover:0 4px 16px rgba(0,0,0,.55);color-scheme:dark}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-sans);font-size:13px;line-height:19px;-webkit-font-smoothing:antialiased;overflow:hidden}
+*{box-sizing:border-box}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{height:100%;display:grid;grid-template-rows:var(--header-height) 1fr;grid-template-columns:var(--sidebar-width) 1fr;grid-template-areas:"hdr hdr" "side main"}
+.label{font-size:11px;line-height:14px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-muted)}
+.mono{font-family:var(--font-mono);font-size:12px;line-height:16px;font-variant-numeric:tabular-nums}
+.mono-sm{font-family:var(--font-mono);font-size:11px;line-height:14px}
+kbd{font-family:var(--font-mono);font-size:11px;line-height:14px;padding:0 4px;border:1px solid var(--border);border-radius:var(--radius-xs);color:var(--fg-subtle)}
+svg{flex:none}
+
+/* header */
+.hdr{grid-area:hdr;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid var(--border)}
+.ws{font-weight:500;height:28px;padding:0 8px;border-radius:var(--radius-sm);display:inline-flex;align-items:center;gap:6px}
+.ws:hover{background:var(--bg-hover)}
+.ws svg{color:var(--fg-subtle)}
+.dot{width:8px;height:8px;border-radius:2px;background:var(--accent)}
+.sep{color:var(--fg-subtle)}
+.proj{font-weight:600;font-size:15px;letter-spacing:-.01em;margin-right:8px}
+.seg{display:inline-flex;gap:2px;padding:2px;border-radius:var(--radius-sm);background:var(--bg-subtle)}
+.seg button{font-weight:500;height:24px;padding:0 10px;border-radius:3px;border:1px solid transparent;color:var(--fg-muted)}
+.seg button[aria-selected="true"]{background:var(--bg-elevated);border-color:var(--border);color:var(--fg)}
+.grow{flex:1}
+.search{display:flex;align-items:center;gap:6px;height:28px;padding:0 8px;width:220px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--bg-elevated);color:var(--fg-subtle)}
+.search span{flex:1}
+.ghost{width:28px;height:28px;color:var(--fg-muted);border-radius:var(--radius-sm);display:inline-flex;align-items:center;justify-content:center}
+.ghost:hover{background:var(--bg-hover);color:var(--fg)}
+
+/* sidebar */
+.side{grid-area:side;padding:12px 8px;display:grid;gap:2px;align-content:start;border-right:1px solid var(--border);min-width:0}
+.side .label{padding:6px 8px 8px}
+.row{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:var(--radius-sm);text-align:left;width:100%}
+.row:hover{background:var(--bg-hover)}
+.row[aria-current="true"]{background:var(--accent-subtle);font-weight:500}
+.row .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .n{color:var(--fg-subtle);display:inline-flex;align-items:center;gap:3px}
+.row .n.warn{color:var(--warning)}
+.row.muted{color:var(--fg-subtle);margin-top:8px}
+
+/* main */
+.main{grid-area:main;position:relative;min-width:0;min-height:0;overflow:hidden}
+.view{height:100%;overflow:auto;padding:24px;display:none}
+.view.on{display:block}
+.board{display:flex;gap:12px;align-items:flex-start;min-height:100%}
+.col{width:var(--column-width);flex:none;background:var(--bg-subtle);border-radius:var(--radius-md);padding:12px 12px 16px;display:grid;gap:12px;min-height:56px;align-content:start}
+.col.collapsed{width:auto;padding:12px}
+.col header{display:flex;align-items:center;gap:8px;padding:0 4px}
+.col header .mono{color:var(--fg-subtle);font-weight:500}
+.col header .chev{color:var(--fg-subtle);margin-left:auto}
+.cards{display:grid;gap:8px}
+.card{background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius-md);padding:8px 12px;display:grid;gap:6px;text-align:left;width:100%;cursor:grab;transition:border-color .15s ease-out,box-shadow .15s ease-out,transform .15s ease-out}
+.card:hover{border-color:var(--border-strong)}
+.card[aria-selected="true"]{background:var(--accent-subtle);border-color:var(--accent)}
+.card.blocked{border-left:2px dashed var(--warning);padding-left:11px}
+.card .title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.meta{display:flex;align-items:center;gap:8px;min-height:16px}
+.chip{font-family:var(--font-mono);font-size:12px;line-height:16px;padding:0 6px;border-radius:var(--radius-xs);background:var(--bg-subtle);color:var(--fg-muted)}
+.card[aria-selected="true"] .chip{background:var(--bg-elevated)}
+.pri{font-size:10px;line-height:16px}.pri.high{color:var(--danger)}.pri.med{color:var(--fg-muted)}
+.tags{font-size:12px;line-height:16px;color:var(--fg-subtle);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.n{display:inline-flex;align-items:center;gap:3px;font-family:var(--font-mono);font-size:12px;color:var(--fg-subtle);font-variant-numeric:tabular-nums}
+.meta .n{margin-left:auto}
+.n.lock{color:var(--warning)}
+.empty{color:var(--fg-subtle);font-size:12px;padding:0 4px}
+
+/* roadmap */
+.rm{display:grid;gap:24px;max-width:860px}
+.rm h3{margin:0 0 8px;display:flex;align-items:baseline;gap:12px;font-size:15px;line-height:20px;font-weight:600;letter-spacing:-.01em}
+.rm h3 .mono{color:var(--fg-subtle);font-weight:500}
+.rrow{display:flex;align-items:center;gap:10px;height:32px;padding:0 8px;border-top:1px solid var(--border);width:100%;text-align:left}
+.rrow:first-of-type{border-top:0}
+.rrow:hover{background:var(--bg-hover)}
+.rrow .ic{width:14px;height:14px;color:var(--fg-subtle)}
+.rrow .ic.ok{color:var(--success)}.rrow .ic.lock{color:var(--warning)}
+.rrow .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rrow.done .t{color:var(--fg-subtle)}
+.rrow .st{font-size:12px;color:var(--fg-muted);width:80px;text-align:right}
+
+/* drawer */
+.drawer{position:absolute;top:0;right:0;bottom:0;width:var(--drawer-width);max-width:100%;background:var(--bg-elevated);border-left:1px solid var(--border);display:flex;flex-direction:column;transform:translateX(100%);transition:transform .2s ease-out;visibility:hidden}
+.drawer.open{transform:none;visibility:visible}
+.dbody{padding:16px 20px;display:grid;gap:16px;overflow:auto;flex:1;align-content:start}
+.dtop{display:flex;align-items:flex-start;gap:8px}
+.dtitle{margin:0;font-size:18px;line-height:24px;font-weight:600;letter-spacing:-.01em;flex:1}
+.statusrow{display:flex;gap:4px;flex-wrap:wrap;margin:-8px 0 0 -8px}
+.inline{font-weight:500;height:28px;padding:0 8px;border-radius:var(--radius-sm);border:1px solid transparent;display:inline-flex;align-items:center;gap:6px}
+.inline:hover{border-color:var(--border)}
+.inline svg{color:var(--fg-subtle)}
+.sec{display:grid;gap:6px}
+.labrow{display:flex;align-items:center;justify-content:space-between}
+.seg.small button{font-size:12px;height:20px;padding:0 8px}
+.md{margin:0;font-family:var(--font-mono);font-size:12px;line-height:18px;background:var(--bg-subtle);border-radius:var(--radius-sm);padding:10px 12px;white-space:pre-wrap;border:1px solid transparent;overflow-wrap:anywhere}
+.md:hover{border-color:var(--border)}
+.list{display:grid;gap:2px}
+.ref{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;margin:0 -8px;border-radius:var(--radius-sm);text-align:left;width:calc(100% + 16px)}
+.ref:hover{background:var(--bg-hover)}
+.ref svg{color:var(--fg-muted)}
+.ref .lbl{margin-left:auto;font-size:12px;color:var(--fg-subtle)}
+.ref .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dash{width:14px;height:0;border-top:2px dashed var(--warning)}
+.add{color:var(--fg-subtle);font-size:12px;padding:2px 6px;margin-left:-6px;border-radius:var(--radius-xs);justify-self:start}
+.add:hover{background:var(--bg-hover);color:var(--fg)}
+.dfoot{display:flex;align-items:center;gap:12px;padding:10px 20px;border-top:1px solid var(--border);color:var(--fg-subtle);flex-wrap:wrap}
+.danger{font-weight:500;height:24px;padding:0 6px;color:var(--danger);border-radius:var(--radius-sm)}
+.danger:hover{background:var(--bg-hover)}
+.hint{position:absolute;left:24px;bottom:16px;display:flex;gap:12px;color:var(--fg-subtle);font-size:12px;align-items:center;flex-wrap:wrap}
+
+@media (max-width: 900px){
+  .app{grid-template-columns:1fr;grid-template-areas:"hdr" "main"}
+  .side{display:none}
+  .search{width:auto}.search span{display:none}
+  .proj{display:none}.sep{display:none}
+  .hint{display:none}
+}
+@media (max-width: 640px){
+  .view{padding:16px}
+  .seg button{padding:0 8px}
+}
+@media (prefers-reduced-motion: reduce){.card,.drawer{transition:none}}
+</style>
+
+<div class="app">
+  <header class="hdr">
+    <button class="ws" id="ws-btn"><span class="dot"></span>personal<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+    <span class="sep">/</span>
+    <span class="proj">roadboard</span>
+    <div class="seg" role="tablist" id="views">
+      <button role="tab" data-view="board" aria-selected="true">Board</button>
+      <button role="tab" data-view="roadmap" aria-selected="false">Roadmap</button>
+      <button role="tab" data-view="workspace" aria-selected="false">Workspace</button>
+    </div>
+    <div class="grow"></div>
+    <div class="search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span>Search</span><kbd>/</kbd></div>
+    <button class="ghost" id="theme" aria-label="Toggle theme" title="Toggle theme"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg></button>
+    <button class="ghost" aria-label="Settings" title="Settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  </header>
+
+  <nav class="side" aria-label="Projects">
+    <div class="label">Projects</div>
+    <button class="row" aria-current="true"><span class="name">roadboard</span><span class="n mono">3</span></button>
+    <button class="row"><span class="name">dotfiles</span><span class="n mono">1</span></button>
+    <button class="row"><span class="name">homelab</span><span class="n mono warn"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>2</span><span class="n mono">4</span></button>
+    <button class="row"><span class="name">notes-cli</span><span class="n mono" style="opacity:.6">0</span></button>
+    <button class="row muted"><span class="name">Show archived</span><span class="n mono" style="opacity:.6">2</span></button>
+  </nav>
+
+  <main class="main">
+    <section class="view on" id="view-board"><div class="board" id="board"></div></section>
+    <section class="view" id="view-roadmap"><div class="rm" id="roadmap"></div></section>
+    <section class="view" id="view-workspace"><div class="rm" id="workspace"></div></section>
+    <div class="hint"><span><kbd>n</kbd> new</span><span><kbd>/</kbd> search</span><span><kbd>j</kbd><kbd>k</kbd> move</span><span><kbd>e</kbd> edit</span><span><kbd>1</kbd>…<kbd>5</kbd> column</span><span><kbd>b</kbd> blocker</span></div>
+
+    <aside class="drawer" id="drawer" aria-label="Item">
+      <div class="dbody">
+        <div class="dtop"><h2 class="dtitle" id="d-title"></h2><button class="ghost" id="d-close" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+        <div class="statusrow" id="d-status"></div>
+        <div class="sec"><div class="label">Tags</div><div class="tags" id="d-tags" style="font-size:13px;white-space:normal"></div></div>
+        <div class="sec">
+          <div class="labrow"><div class="label">Details</div><div class="seg small"><button aria-selected="true">Write</button><button aria-selected="false">Preview</button></div></div>
+          <pre class="md" id="d-details"></pre>
+        </div>
+        <div class="sec"><div class="label">Refs</div><div class="list" id="d-refs"></div></div>
+        <div class="sec" id="d-blockedby-sec"><div class="label">Blocked by</div><div class="list" id="d-blockedby"></div></div>
+        <div class="sec" id="d-blocks-sec"><div class="label">Blocks</div><div class="list" id="d-blocks"></div></div>
+      </div>
+      <footer class="dfoot"><span class="mono-sm" id="d-id"></span><span class="mono-sm">created 2026-10-01 · updated 12:04</span><span class="grow"></span><button class="danger">Delete item</button></footer>
+    </aside>
+  </main>
+</div>
+
+<script>
+const statuses=[
+  {key:'backlog',label:'Backlog',kind:'backlog'},
+  {key:'planned',label:'Planned',kind:'backlog'},
+  {key:'in_motion',label:'In motion',kind:'active'},
+  {key:'to_test',label:'To test',kind:'review'},
+  {key:'done',label:'Done',kind:'done'},
+];
+const items=[
+  {id:'k3Jd9QzL1a',title:'Monorepo skeleton and SQL-file migrations',status:'done',ms:'M0',pri:0,tags:['core'],refs:[{t:'file',v:'docs/SPEC.md',l:'spec'}],details:'pnpm workspaces, node:sqlite, migrations tracked in meta.schema_version.'},
+  {id:'p0WqT7nRb2',title:'Workspace and project services with cwd resolution',status:'done',ms:'M0',pri:0,tags:['core'],refs:[],details:'Walk up from cwd; handle git worktree .git files.'},
+  {id:'V1StGXR8_Z',title:'Fractional ordering for the board',status:'in_motion',ms:'M0',pri:3,tags:['core','ordering'],refs:[{t:'file',v:'docs/plans/ordering.md',l:'plan'},{t:'commit',v:'7a0edb9',l:'spec 0.2'}],details:'Use the `fractional-indexing` package. Keys are scoped to\n(project_id, status). Insert between two items without\ntouching other rows.\n\n- [ ] unique index on (project_id, status, sort_key)\n- [ ] retry once on collision\n- [x] placement args are mutually exclusive'},
+  {id:'a8HcN2mE4r',title:'Status replacement with remap',status:'in_motion',ms:'M0',pri:0,tags:['core'],refs:[{t:'file',v:'docs/SPEC.md#status-replacement',l:'spec'}],details:'Require a remap for keys still in use. One transaction. status_in_use lists stranded keys and counts.'},
+  {id:'zR5tY6uI7o',title:'get_next skips blocked items',status:'to_test',ms:'M0',pri:2,tags:['core','mcp'],refs:[],details:'Active columns by position, then backlog. Return skipped_blocked.'},
+  {id:'Lm2Nb3Vc4x',title:'All MCP tools over the in-memory transport',status:'planned',ms:'M1',pri:3,tags:['mcp'],refs:[{t:'url',v:'https://modelcontextprotocol.io/specification',l:'MCP spec'}],details:''},
+  {id:'Qw9Er8Ty7u',title:'Streamable HTTP transport on the same port',status:'planned',ms:'M1',pri:2,tags:['mcp','server'],refs:[],details:''},
+  {id:'Hj6Gf5Ds4a',title:'stdio entry as client with auto-start',status:'planned',ms:'M1',pri:0,tags:['cli','mcp'],refs:[],details:'Never opens the database. Spawns `roadboard start --daemon` and waits for /health.'},
+  {id:'Bn1Vm2Cx3z',title:'Board view with drag and drop between columns',status:'planned',ms:'M2',pri:0,tags:['ui'],refs:[{t:'file',v:'docs/UI.md',l:'brief'}],details:'@dnd-kit. Drop target is a 2px accent line, never a ghost.'},
+  {id:'Fg7Hj8Kl9q',title:'Item drawer with conflict handling',status:'backlog',ms:'M2',pri:0,tags:['ui'],refs:[],details:''},
+  {id:'Xc4Vb5Nm6w',title:'SSE events trigger refetch of the visible project',status:'backlog',ms:'M2',pri:0,tags:['ui','server'],refs:[],details:''},
+  {id:'Rt3Yu4Io5p',title:'Service install on launchd and systemd',status:'backlog',ms:'M3',pri:0,tags:['cli'],refs:[],details:''},
+  {id:'Ui8Op9As0d',title:'roadboard upgrade with backup and migration',status:'backlog',ms:'M3',pri:0,tags:['cli'],refs:[],details:''},
+  {id:'Df2Gh3Jk4l',title:'Roadmap view ordered by project milestones',status:'backlog',ms:'M4',pri:0,tags:['ui'],refs:[],details:''},
+  {id:'Sd5Fg6Hj7k',title:'Write the status_report prompt',status:'backlog',ms:'',pri:0,tags:[],refs:[],details:''},
+];
+const links=[
+  {from:'V1StGXR8_Z',to:'Bn1Vm2Cx3z',kind:'blocks'},
+  {from:'Lm2Nb3Vc4x',to:'Qw9Er8Ty7u',kind:'blocks'},
+  {from:'Lm2Nb3Vc4x',to:'Hj6Gf5Ds4a',kind:'blocks'},
+];
+const byId=Object.fromEntries(items.map(i=>[i.id,i]));
+const isDone=i=>statuses.find(s=>s.key===i.status).kind==='done';
+const blockers=i=>links.filter(l=>l.kind==='blocks'&&l.to===i.id&&!isDone(byId[l.from])).map(l=>byId[l.from]);
+const blocks=i=>links.filter(l=>l.kind==='blocks'&&l.from===i.id).map(l=>byId[l.to]);
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const I={
+  clip:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>',
+  lock:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+  chev:'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+  right:'<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>',
+  check:'<svg class="ic ok" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+  file:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>',
+  commit:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M3 12h6"/><path d="M15 12h6"/></svg>',
+  url:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>',
+};
+let selected='V1StGXR8_Z', doneOpen=false;
+
+function cardHtml(i){
+  const b=blockers(i);
+  const pri=i.pri===3?'<span class="pri high" title="High">▲</span>':i.pri===2?'<span class="pri med" title="Medium">▲</span>':'';
+  const meta=[i.ms?`<span class="chip">${esc(i.ms)}</span>`:'',pri,i.tags.length?`<span class="tags">${esc(i.tags.join(' · '))}</span>`:'<span class="tags"></span>',
+    b.length?`<span class="n lock">${I.lock}${b.length}</span>`:(i.refs.length?`<span class="n">${I.clip}${i.refs.length}</span>`:'')].join('');
+  const hasMeta=i.ms||pri||i.tags.length||b.length||i.refs.length;
+  return `<button class="card${b.length?' blocked':''}" data-id="${i.id}" aria-selected="${i.id===selected}" ${b.length?`title="Blocked by: ${esc(b.map(x=>x.title).join(', '))}"`:''}><div class="title">${esc(i.title)}</div>${hasMeta?`<div class="meta">${meta}</div>`:''}</button>`;
+}
+function renderBoard(){
+  const el=document.getElementById('board');
+  el.innerHTML=statuses.map(s=>{
+    const list=items.filter(i=>i.status===s.key);
+    if(s.kind==='done'&&!doneOpen) return `<section class="col collapsed"><header><button class="label" data-toggle-done style="display:flex;gap:8px;align-items:center">${esc(s.label)}<span class="mono">${list.length}</span>${I.right}</button></header></section>`;
+    return `<section class="col"><header><span class="label">${esc(s.label)}</span><span class="mono">${list.length}</span>${s.kind==='done'?`<button class="ghost" data-toggle-done aria-label="Collapse" style="width:20px;height:20px;margin-left:auto">${I.chev}</button>`:''}</header>${list.length?`<div class="cards">${list.map(cardHtml).join('')}</div>`:''}</section>`;
+  }).join('');
+}
+function rowHtml(i,withProject){
+  const b=blockers(i), d=isDone(i);
+  const ic=d?I.check:b.length?I.lock.replace('width="13" height="13"','class="ic lock" width="14" height="14"'):'<span class="ic"></span>';
+  const st=statuses.find(s=>s.key===i.status).label;
+  return `<button class="rrow${d?' done':''}" data-id="${i.id}">${ic}${withProject?`<span class="mono" style="color:var(--fg-subtle);width:88px">roadboard</span>`:''}<span class="t">${esc(i.title)}</span>${i.pri===3?'<span class="pri high">▲</span>':''}<span class="st">${esc(st)}</span></button>`;
+}
+function renderRoadmap(){
+  const order=['M0','M1','M2','M3','M4',''];
+  const kindRank={done:0,review:1,active:2,backlog:3};
+  document.getElementById('roadmap').innerHTML=order.map(ms=>{
+    const list=items.filter(i=>i.ms===ms).sort((a,b)=>kindRank[statuses.find(s=>s.key===a.status).kind]-kindRank[statuses.find(s=>s.key===b.status).kind]);
+    if(!list.length) return '';
+    const done=list.filter(isDone).length;
+    return `<section><h3><span>${ms?esc(ms):'Unscheduled'}</span><span class="mono">${done}/${list.length} done</span></h3><div>${list.map(i=>rowHtml(i,false)).join('')}</div></section>`;
+  }).join('');
+  const act=items.filter(i=>['active','review'].includes(statuses.find(s=>s.key===i.status).kind));
+  document.getElementById('workspace').innerHTML=`<section><h3><span>In motion and to test</span><span class="mono">${act.length} across 1 project</span></h3><div>${act.map(i=>rowHtml(i,true)).join('')}</div></section>`;
+}
+function renderDrawer(){
+  const i=byId[selected]; const d=document.getElementById('drawer');
+  if(!i){d.classList.remove('open');return;}
+  d.classList.add('open');
+  document.getElementById('d-title').textContent=i.title;
+  const st=statuses.find(s=>s.key===i.status).label;
+  const pri=['None','Low','Medium','High'][i.pri];
+  document.getElementById('d-status').innerHTML=`<button class="inline">${esc(st)}${I.chev}</button><button class="inline"><span class="mono">${i.ms?esc(i.ms):'No milestone'}</span>${I.chev}</button><button class="inline">${i.pri===3?'<span class="pri high">▲</span>':i.pri===2?'<span class="pri med">▲</span>':''}${pri}${I.chev}</button>`;
+  document.getElementById('d-tags').innerHTML=(i.tags.length?esc(i.tags.join(' · '))+' ':'')+'<button class="add">+ tag</button>';
+  document.getElementById('d-details').textContent=i.details||'Add details…';
+  document.getElementById('d-refs').innerHTML=i.refs.map(r=>`<button class="ref">${I[r.t]}<span class="mono t">${esc(r.v)}</span><span class="lbl">${esc(r.l)}</span></button>`).join('')+'<button class="add">+ ref</button>';
+  const bb=blockers(i), bl=blocks(i);
+  document.getElementById('d-blockedby-sec').hidden=!bb.length;
+  document.getElementById('d-blockedby').innerHTML=bb.map(x=>`<button class="ref" data-id="${x.id}"><span class="dash"></span><span class="t">${esc(x.title)}</span><span class="lbl">${esc(statuses.find(s=>s.key===x.status).label)}</span></button>`).join('');
+  document.getElementById('d-blocks').innerHTML=bl.map(x=>`<button class="ref" data-id="${x.id}"><span class="dash"></span><span class="t">${esc(x.title)}</span><span class="lbl">${esc(statuses.find(s=>s.key===x.status).label)}</span></button>`).join('')+'<button class="add">+ link</button>';
+  document.getElementById('d-id').textContent=i.id;
+}
+function render(){renderBoard();renderRoadmap();renderDrawer();}
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-toggle-done]'); if(t){doneOpen=!doneOpen;renderBoard();return;}
+  const c=e.target.closest('[data-id]'); if(c){selected=c.dataset.id===selected&&c.classList.contains('card')?null:c.dataset.id;render();return;}
+  if(e.target.closest('#d-close')){selected=null;render();return;}
+  const v=e.target.closest('#views [data-view]'); if(v){
+    document.querySelectorAll('#views [data-view]').forEach(b=>b.setAttribute('aria-selected',b===v));
+    document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='view-'+v.dataset.view));
+  }
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&selected){selected=null;render();}});
+document.getElementById('theme').addEventListener('click',()=>{
+  const r=document.documentElement; const dark=r.dataset.theme==='dark'||(!r.dataset.theme&&matchMedia('(prefers-color-scheme: dark)').matches);
+  r.dataset.theme=dark?'light':'dark';
+});
+render();
+</script>
