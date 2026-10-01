@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ApiError, type Board as BoardData, type Item } from "../api";
+import { useExit } from "../flip";
 import { useKeys } from "../keys";
 import { useLiveEvents } from "../live";
 import type { Command } from "../commands";
@@ -98,6 +99,7 @@ export function App() {
   const statusLabel = (projectId: string, key: string) =>
     boards.get(projectId)?.columns.find((c) => c.key === key)?.label ?? key.replace(/_/g, " ");
   const commands = paletteCommands();
+  const [drawerId, drawerLeaving] = useExit(url.item && workspaceId && view !== "settings" ? url.item : null, 200);
 
   function paletteCommands(): Command[] {
     const list: Command[] = [];
@@ -193,9 +195,10 @@ export function App() {
             />
           )}
         </div>
-        {url.item && workspaceId && view !== "settings" && (
+        {drawerId && workspaceId && (
           <Drawer
-            itemId={url.item}
+            itemId={drawerId}
+            leaving={drawerLeaving}
             workspaceId={workspaceId}
             projects={projectList}
             blockerRequest={blockerRequest}
