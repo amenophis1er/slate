@@ -27,6 +27,9 @@ import { NewItem } from "./NewItem";
 interface Props {
   board: BoardData;
   selectedId: string | null;
+  /** The command palette asked for the new item input. */
+  createPending?: boolean;
+  onCreateStarted?: () => void;
   onSelect: (id: string) => void;
   onOpen: (id: string, options?: { blocker?: boolean }) => void;
 }
@@ -43,7 +46,7 @@ const collision: CollisionDetection = (args) => {
   return closestCorners(args);
 };
 
-export function Board({ board, selectedId, onSelect, onOpen }: Props) {
+export function Board({ board, selectedId, createPending = false, onCreateStarted, onSelect, onOpen }: Props) {
   const [doneOpen, setDoneOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -68,6 +71,12 @@ export function Board({ board, selectedId, onSelect, onOpen }: Props) {
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+
+  useEffect(() => {
+    if (!createPending) return;
+    setCreating(true);
+    onCreateStarted?.();
+  }, [createPending, onCreateStarted]);
 
   useEffect(() => {
     if (!selectedId) return;

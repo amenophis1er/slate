@@ -43,6 +43,10 @@
 .grow {
   flex: 1;
 }
+.palette {
+  width: auto;
+  padding: 0 var(--space-1);
+}
 .header :global(.btn-ghost)[aria-pressed="true"] {
   color: var(--fg);
   background: var(--bg-hover);
@@ -50,7 +54,8 @@
 
 @media (max-width: 900px) {
   .sep,
-  .project {
+  .project,
+  .palette {
     display: none;
   }
 }
