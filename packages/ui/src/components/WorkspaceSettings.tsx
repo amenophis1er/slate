@@ -1,6 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, type ScanCandidate, type WorkspaceWithCounts, api } from "../api";
+import { ConfirmDelete } from "./ConfirmDelete";
+import { LineField } from "./LineField";
 import styles from "./Settings.module.css";
 
 interface Props {
@@ -37,6 +39,16 @@ export function WorkspaceSettings({ workspaces, currentId, onSelect }: Props) {
     await refresh();
     onSelect(ws.id);
   };
+  const rename = async (newName: string) => {
+    if (current && (await run(() => api.updateWorkspace(current.id, { name: newName })))) await refresh();
+  };
+  const remove = async () => {
+    if (!current || !(await run(() => api.deleteWorkspace(current.id)))) return;
+    setCandidates(null);
+    const next = workspaces.find((w) => w.id !== current.id);
+    await refresh();
+    if (next) onSelect(next.id);
+  };
   const scan = async () => {
     if (current) setCandidates((await run(() => api.scanWorkspace(current.id))) ?? null);
   };
@@ -66,6 +78,18 @@ export function WorkspaceSettings({ workspaces, currentId, onSelect }: Props) {
 
       {current && (
         <div className={styles.stack}>
+          <div className={styles.form}>
+            <div className="label">Workspace name</div>
+            <LineField key={current.id} value={current.name} label="Workspace name" onSave={(n) => void rename(n)} />
+          </div>
+          <div className={styles.form}>
+            <div className={styles.inline}>
+              <ConfirmDelete label="Delete workspace" onConfirm={() => void remove()} />
+            </div>
+            <p className="caption">
+              Deleting a workspace removes its projects and items from roadboard; <span className="mono">{current.rootPath}</span> is untouched.
+            </p>
+          </div>
           <div className={styles.inline}>
             <button type="button" className="btn" onClick={() => void scan()}>
               Scan {current.name} for repositories

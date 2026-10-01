@@ -105,6 +105,10 @@
   display: grid;
   gap: 6px;
 }
+.lineInput {
+  flex: 1 1 240px;
+  max-width: 420px;
+}
 .nameInput {
   flex: 1 1 140px;
 }

@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
 import { ApiError, type Board as BoardData, type Item } from "../api";
+import { useExit } from "../flip";
 import { useKeys } from "../keys";
 import { useLiveEvents } from "../live";
-import { useBoard, useBoards, useProject, useProjects, useWorkspaces } from "../queries";
+import type { Command } from "../commands";
+import { useBoard, useBoards, useMoveItem, useProject, useProjects, useWorkspaces } from "../queries";
 import { load, save } from "../storage";
-import { useUrlState } from "../url";
+import { useTheme } from "../theme";
+import { type View, useUrlState } from "../url";
 import styles from "./App.module.css";
 import { Board } from "./Board";
+import { CommandPalette } from "./CommandPalette";
 import { Drawer } from "./Drawer";
 import { Header } from "./Header";
 import { Roadmap } from "./Roadmap";
@@ -21,6 +25,10 @@ export function App() {
   const [storedWorkspace, setStoredWorkspace] = useState(() => load("workspace"));
   const [selectedId, setSelectedId] = useState<string | null>(url.item);
   const [blockerRequest, setBlockerRequest] = useState(0);
+  const [palette, setPalette] = useState(false);
+  const [createPending, setCreatePending] = useState(false);
+  const theme = useTheme();
+  const move = useMoveItem();
 
   const known = (id: string | null) => (id && workspaces.data?.some((w) => w.id === id) ? id : null);
   const workspaceId = project.data?.workspaceId ?? known(storedWorkspace) ?? workspaces.data?.[0]?.id ?? null;
@@ -53,6 +61,16 @@ export function App() {
     if (url.item) setSelectedId(url.item);
   }, [url.item]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "k") return;
+      e.preventDefault();
+      setPalette((open) => !open);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   useKeys((e) => {
     if (e.key !== "Escape") return false;
     if (url.item) go({ item: null });
@@ -77,6 +95,49 @@ export function App() {
 
   const noWorkspaces = workspaces.data?.length === 0;
   const view = noWorkspaces ? "settings" : url.view;
+  const selectProject = (id: string) => go({ project: id, item: null, view: view === "settings" || view === "workspace" ? "board" : view });
+  const statusLabel = (projectId: string, key: string) =>
+    boards.get(projectId)?.columns.find((c) => c.key === key)?.label ?? key.replace(/_/g, " ");
+  const commands = paletteCommands();
+  const [drawerId, drawerLeaving] = useExit(url.item && workspaceId && view !== "settings" ? url.item : null, 200);
+
+  function paletteCommands(): Command[] {
+    const list: Command[] = [];
+    if (project.data) {
+      list.push({
+        id: "new",
+        label: "New item",
+        hint: "n",
+        run: () => {
+          go({ view: "board" });
+          setCreatePending(true);
+        },
+      });
+    }
+    const columns = board.data?.columns ?? [];
+    const selected = columns.flatMap((c) => c.items).find((i) => i.id === selectedId);
+    if (selected && board.data) {
+      const projectId = board.data.project.id;
+      columns.forEach((c, i) => {
+        if (c.key === selected.status) return;
+        list.push({
+          id: `move:${c.key}`,
+          label: `Move selected card to ${c.label}`,
+          ...(i < 9 ? { hint: String(i + 1) } : {}),
+          run: () => move.mutate({ id: selected.id, projectId, status: c.key, position: "bottom" }),
+        });
+      });
+    }
+    for (const [id, label] of [["board", "Board"], ["roadmap", "Roadmap"], ["workspace", "Workspace"]] as [View, string][]) {
+      if (id !== view) list.push({ id: `view:${id}`, label: `Switch to ${label} view`, run: () => go({ view: id }) });
+    }
+    for (const p of projectList) {
+      if (!p.archived && p.id !== url.project) list.push({ id: `project:${p.id}`, label: "Switch to project", detail: p.name, run: () => selectProject(p.id) });
+    }
+    list.push({ id: "theme", label: "Toggle theme", detail: theme.dark ? "light" : "dark", run: theme.toggle });
+    if (view !== "settings") list.push({ id: "settings", label: "Open settings", run: () => go({ view: "settings" }) });
+    return list;
+  }
 
   return (
     <div className={styles.app}>
@@ -89,16 +150,26 @@ export function App() {
         onView={(v) => go({ view: v })}
         onWorkspace={selectWorkspace}
         onOpenItem={openFound}
+        onPalette={() => setPalette(true)}
       />
       <Sidebar
         projects={projectList}
         boards={boards}
         currentId={url.project}
-        onSelect={(id) => go({ project: id, item: null, view: view === "settings" || view === "workspace" ? "board" : view })}
+        onSelect={selectProject}
       />
       <main className={styles.main}>
         <div className={styles.view}>
-          {view === "board" && board.data && <Board board={board.data} selectedId={selectedId} onSelect={setSelectedId} onOpen={openItem} />}
+          {view === "board" && board.data && (
+            <Board
+              board={board.data}
+              selectedId={selectedId}
+              createPending={createPending}
+              onCreateStarted={() => setCreatePending(false)}
+              onSelect={setSelectedId}
+              onOpen={openItem}
+            />
+          )}
           {view === "board" && !url.project && projects.data?.length === 0 && (
             <p className="caption">No projects in this workspace. Scan it for repositories in settings.</p>
           )}
@@ -121,12 +192,14 @@ export function App() {
               workspaceId={workspaceId}
               project={project.data ?? null}
               onWorkspace={selectWorkspace}
+              onProjectDeleted={() => go({ project: null, item: null }, { replace: true })}
             />
           )}
         </div>
-        {url.item && workspaceId && view !== "settings" && (
+        {drawerId && workspaceId && (
           <Drawer
-            itemId={url.item}
+            itemId={drawerId}
+            leaving={drawerLeaving}
             workspaceId={workspaceId}
             projects={projectList}
             blockerRequest={blockerRequest}
@@ -135,6 +208,16 @@ export function App() {
           />
         )}
       </main>
+      {palette && (
+        <CommandPalette
+          commands={commands}
+          workspaceId={workspaceId}
+          projects={projectList}
+          statusLabel={statusLabel}
+          onOpenItem={openFound}
+          onClose={() => setPalette(false)}
+        />
+      )}
     </div>
   );
 }

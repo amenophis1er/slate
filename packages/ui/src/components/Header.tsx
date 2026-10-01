@@ -21,9 +21,12 @@ interface HeaderProps {
   onView: (view: View) => void;
   onWorkspace: (id: string) => void;
   onOpenItem: (item: Item) => void;
+  onPalette: () => void;
 }
 
-export function Header({ workspaces, workspaceId, project, projects, view, onView, onWorkspace, onOpenItem }: HeaderProps) {
+const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl ";
+
+export function Header({ workspaces, workspaceId, project, projects, view, onView, onWorkspace, onOpenItem, onPalette }: HeaderProps) {
   const theme = useTheme();
   return (
     <header className={styles.header}>
@@ -43,6 +46,9 @@ export function Header({ workspaces, workspaceId, project, projects, view, onVie
       </div>
       <div className={styles.grow} />
       <SearchField workspaceId={workspaceId} projects={projects} onOpen={onOpenItem} />
+      <button type="button" className={`btn btn-ghost ${styles.palette}`} aria-label="Command palette" title="Command palette" onClick={onPalette}>
+        <kbd>{MOD}K</kbd>
+      </button>
       <button type="button" className="btn btn-ghost" aria-label="Toggle theme" title="Toggle theme" onClick={theme.toggle}>
         {theme.dark ? <Moon size={16} strokeWidth={1.5} /> : <Sun size={16} strokeWidth={1.5} />}
       </button>

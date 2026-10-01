@@ -3,6 +3,7 @@ import { useState } from "react";
 import { type ProjectDetail, type Status, type StatusInput, type WorkspaceWithCounts, api } from "../api";
 import { keys } from "../queries";
 import { MilestonesEditor } from "./MilestonesEditor";
+import { ProjectSettings } from "./ProjectSettings";
 import styles from "./Settings.module.css";
 import { StatusesEditor } from "./StatusesEditor";
 import { WorkspaceSettings } from "./WorkspaceSettings";
@@ -12,6 +13,7 @@ interface Props {
   workspaceId: string | null;
   project: ProjectDetail | null;
   onWorkspace: (id: string) => void;
+  onProjectDeleted: () => void;
 }
 
 function uptime(seconds: number): string {
@@ -23,7 +25,7 @@ function uptime(seconds: number): string {
 
 const signature = (statuses: Status[]) => statuses.map((s) => `${s.key}:${s.label}:${s.kind}:${s.isDefault}`).join("|");
 
-export function Settings({ workspaces, workspaceId, project, onWorkspace }: Props) {
+export function Settings({ workspaces, workspaceId, project, onWorkspace, onProjectDeleted }: Props) {
   const qc = useQueryClient();
   const [scope, setScope] = useState<"project" | "workspace">(project ? "project" : "workspace");
   const workspace = workspaces.find((w) => w.id === workspaceId);
@@ -95,6 +97,13 @@ export function Settings({ workspaces, workspaceId, project, onWorkspace }: Prop
         </section>
       )}
 
+      {project && (
+        <section className={styles.section}>
+          <h2 className={styles.heading}>Project</h2>
+          <ProjectSettings project={project} onDeleted={onProjectDeleted} />
+        </section>
+      )}
+
       <section className={styles.section}>
         <h2 className={styles.heading}>Workspaces</h2>
         {workspaces.length === 0 && <p className="caption">No workspaces yet. Create one for a directory that holds your repositories.</p>}
@@ -110,9 +119,17 @@ export function Settings({ workspaces, workspaceId, project, onWorkspace }: Prop
               <span className={styles.statusDot} /> Running
             </dd>
             <dt>Version</dt>
-            <dd className="mono">{health.data.version}</dd>
+            <dd className="mono">{health.data.version ?? "unknown"}</dd>
+            {health.data.updateAvailable === true && typeof health.data.latestVersion === "string" && (
+              <>
+                <dt>Update</dt>
+                <dd>
+                  Update available: <span className="mono">{health.data.latestVersion}</span>
+                </dd>
+              </>
+            )}
             <dt>Uptime</dt>
-            <dd className="mono">{uptime(health.data.uptime)}</dd>
+            <dd className="mono">{typeof health.data.uptime === "number" ? uptime(Math.floor(health.data.uptime)) : "unknown"}</dd>
             <dt>Process</dt>
             <dd className="mono">pid {health.data.pid}</dd>
             <dt>Schema</dt>

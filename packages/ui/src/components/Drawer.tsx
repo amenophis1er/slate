@@ -19,6 +19,8 @@ interface Props {
   workspaceId: string;
   projects: Project[];
   blockerRequest: number;
+  /** Playing the exit animation; the drawer no longer takes input. */
+  leaving?: boolean;
   onOpen: (id: string) => void;
   onClose: () => void;
 }
@@ -32,11 +34,13 @@ function stamp(iso: string, withTime: boolean): string {
   return today ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : date;
 }
 
-export function Drawer({ itemId, workspaceId, projects, blockerRequest, onOpen, onClose }: Props) {
+export function Drawer({ itemId, workspaceId, projects, blockerRequest, leaving = false, onOpen, onClose }: Props) {
   const item = useItem(itemId);
+  const className = `${styles.drawer} ${leaving ? styles.leaving : ""}`;
+  if (leaving && !item.data) return null;
   if (item.error) {
     return (
-      <aside className={styles.drawer} aria-label="Item">
+      <aside className={className} aria-label="Item">
         <div className={styles.body}>
           <div className={styles.top}>
             <p className="caption">{item.error instanceof ApiError && item.error.status === 404 ? "This item no longer exists." : item.error.message}</p>
@@ -56,13 +60,24 @@ export function Drawer({ itemId, workspaceId, projects, blockerRequest, onOpen, 
       workspaceId={workspaceId}
       projects={projects}
       blockerRequest={blockerRequest}
+      className={className}
+      leaving={leaving}
       onOpen={onOpen}
       onClose={onClose}
     />
   );
 }
 
-function DrawerBody({ item, workspaceId, projects, blockerRequest, onOpen, onClose }: Omit<Props, "itemId"> & { item: ItemDetail }) {
+function DrawerBody({
+  item,
+  workspaceId,
+  projects,
+  blockerRequest,
+  className,
+  leaving,
+  onOpen,
+  onClose,
+}: Omit<Props, "itemId"> & { item: ItemDetail; className: string }) {
   const qc = useQueryClient();
   const project = useProject(item.projectId).data;
   const update = useUpdateItem();
@@ -106,7 +121,7 @@ function DrawerBody({ item, workspaceId, projects, blockerRequest, onOpen, onClo
   };
 
   return (
-    <aside className={styles.drawer} aria-label="Item">
+    <aside className={className} aria-label="Item" aria-hidden={leaving || undefined}>
       {conflict && (
         <div className={styles.bar} role="alert">
           Changed elsewhere. Reload to see the latest.

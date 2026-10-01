@@ -17,6 +17,15 @@
     transform: translateX(100%);
   }
 }
+.leaving {
+  animation: slide-out 200ms ease-out forwards;
+  pointer-events: none;
+}
+@keyframes slide-out {
+  to {
+    transform: translateX(100%);
+  }
+}
 .bar {
   display: flex;
   align-items: center;
