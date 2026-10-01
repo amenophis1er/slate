@@ -15,7 +15,9 @@ export function toSnake(value: unknown): unknown {
   return value;
 }
 
+/** Tool results are snake_case JSON; a string result (a document such as a board file) is returned as is. */
 export function ok(value: unknown): CallToolResult {
+  if (typeof value === "string") return { content: [{ type: "text", text: value }] };
   return { content: [{ type: "text", text: JSON.stringify(toSnake(value), null, 2) }] };
 }
 

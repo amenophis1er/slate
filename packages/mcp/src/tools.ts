@@ -214,6 +214,28 @@ export function registerTools(server: McpServer, services: Services): void {
   );
 
   tool(
+    "export_board",
+    "Return the project's board as a board file: markdown with YAML frontmatter for the columns and milestones, one '## Column' section per column, and one '- [ ] Title' checklist line per item carrying its metadata, refs and details. The same text `slate export` writes. Edit it and pass it to import_board to apply changes in bulk. Read-only.",
+    { project_id: projectId },
+    READ,
+    (a) => services.export.project(project(a).id),
+  );
+
+  tool(
+    "import_board",
+    "Apply a board file (the export_board format) to the project in one transaction. Items with an id comment are updated, moved and reordered to match; lines without one ('- [ ] New title') create items; ticking a box moves the item to the first done column. Items the file lacks are kept unless prune is true. An item changed on the board since the file was exported is reported under conflicts and skipped unless force is true. Use dry_run first to see the plan.",
+    {
+      project_id: projectId,
+      markdown: z.string().min(1).describe("The board file's full text."),
+      dry_run: z.boolean().optional().describe("Report what would change without changing anything."),
+      prune: z.boolean().optional().describe("Delete items, columns and milestones the file does not have. Deleted items are gone for good."),
+      force: z.boolean().optional().describe("Apply items that changed on the board since the export instead of reporting conflicts."),
+    },
+    WRITE,
+    (a) => services.import.project(project(a).id, a.markdown, { dryRun: a.dry_run, prune: a.prune, force: a.force }),
+  );
+
+  tool(
     "add_item",
     `Add one roadmap item (feature or task) to a project. Lands at the bottom of its column unless position/after/before is given (pass at most one). Use refs to attach its spec or plan and blocked_by to record dependencies. To add several related items, prefer add_items. ${CONVENTION}`,
     { project_id: projectId, ...addItemShape },

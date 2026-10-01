@@ -44,7 +44,7 @@ export function registerResources(server: McpServer, services: Services): void {
     }),
     {
       title: "Project board",
-      description: "The whole picture for one project as markdown: columns, items, milestones, refs, blockers.",
+      description: "The whole picture for one project as a board file (the export_board format): columns, items, milestones, refs, blockers.",
       mimeType: "text/markdown",
     },
     (uri, vars) => markdown(uri, services.export.project(variable(vars.id))),

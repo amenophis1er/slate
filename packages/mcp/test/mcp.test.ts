@@ -69,7 +69,7 @@ describe("mcp surface", () => {
       [
         "list_workspaces", "create_workspace", "update_workspace", "delete_workspace", "scan_workspace",
         "list_projects", "create_project", "update_project", "delete_project", "resolve_context",
-        "get_board", "add_item", "add_items", "get_item", "get_item_commits", "update_item", "move_item", "delete_item",
+        "get_board", "export_board", "import_board", "add_item", "add_items", "get_item", "get_item_commits", "update_item", "move_item", "delete_item",
         "get_next", "get_overview", "attach_ref", "remove_ref", "read_ref", "link_items", "unlink_items", "search_items", "set_statuses",
       ].sort(),
     );
@@ -107,6 +107,22 @@ describe("mcp surface", () => {
 });
 
 describe("mcp tools", () => {
+  it("export_board returns the board file as text and import_board applies an edited one", async () => {
+    const { project } = await seed();
+    const item = await call("add_item", { project_id: project.id, title: "first" });
+    const md = textOf((await client.callTool({ name: "export_board", arguments: { project_id: project.id } })) as Json);
+    expect(md).toMatch(/^---\nslate: 1\n/);
+    expect(md).toContain(`- [ ] \`${item.id}\` first <!-- slate id:${item.id} rev:1 -->`);
+
+    const edited = md.replace("first <!--", "renamed <!--").replace("## Planned\n", "## Planned\n\n- [ ] second\n");
+    const dry = await call("import_board", { project_id: project.id, markdown: edited, dry_run: true });
+    expect(dry).toMatchObject({ dry_run: true, updated: [{ id: item.id, fields: ["title"] }], created: [{ title: "second" }] });
+    expect((await call("get_item", { item_id: item.id })).title).toBe("first");
+    await call("import_board", { project_id: project.id, markdown: edited });
+    expect((await call("get_item", { item_id: item.id })).title).toBe("renamed");
+    expect((await callError("import_board", { project_id: project.id, markdown: "nope" })).message).toMatch(/^line 1:/);
+  });
+
   it("get_overview summarizes workspaces, projects, counts and the next item", async () => {
     const { ws, project } = await seed();
     const first = await call("add_item", { project_id: project.id, title: "first" });
@@ -314,7 +330,7 @@ describe("mcp resources and prompts", () => {
     expect((index.contents[0] as Json).text).toContain("**app**");
     const board = await client.readResource({ uri: `slate://project/${project.id}` });
     expect(board.contents[0]).toMatchObject({ mimeType: "text/markdown" });
-    expect((board.contents[0] as Json).text).toContain("### Write spec");
+    expect((board.contents[0] as Json).text).toContain(`- [ ] \`${item.id}\` Write spec <!-- slate id:${item.id} rev:1 -->`);
     const one = await client.readResource({ uri: `slate://project/${project.id}/item/${item.id}` });
     expect((one.contents[0] as Json).text).toMatch(/^# Write spec/);
     expect((one.contents[0] as Json).text).toContain("Body text");
