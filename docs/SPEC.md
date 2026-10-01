@@ -1,8 +1,14 @@
 # roadboard — Specification
 
-Version: 0.1 (draft)
+Version: 0.2 (draft)
 Date: 2026-10-01
 Status: design, pre-implementation
+
+Changes from 0.1: server is the sole database writer; status replacement rules;
+`get_next` and completion rules; ordering rules; item links promoted to v1;
+optimistic concurrency via `revision`; ordered milestones; service install,
+stop, restart, upgrade; tighter local-access security; operation matrix as the
+single contract for REST, MCP and CLI.
 
 ## 1. Overview
 
@@ -10,15 +16,17 @@ roadboard is a local, single-user roadmap board for developers. It serves a web 
 and an MCP server over the same core, so a human and an AI agent (Claude Code or any
 MCP client) read and write the same board as equals.
 
-The board answers three questions for every project on the machine:
+The board answers four questions for every project on the machine:
 
 - What is planned, in what order?
 - What is in motion right now, and what needs testing?
+- What is blocked, and by what?
 - Where is the spec or implementation plan for each item?
 
 ### Goals
 
 - Zero-setup: one command starts the server, UI and MCP endpoint.
+- Always on: installs as a user service, survives reboots, upgrades in one command.
 - Agent-native: every UI action has an MCP tool with the same semantics.
 - Global: one store covers every workspace and project on the machine.
 - Context-aware: the agent can act without naming a project when run inside one.
@@ -30,24 +38,27 @@ The board answers three questions for every project on the machine:
 - Comments, activity feed, notifications.
 - Time tracking, estimates, burndown charts.
 - Sync with Linear, GitHub Projects, Jira.
+- Windows service install (the server runs on Windows; `service install` is macOS and Linux only).
 
 ## 2. Concepts
 
 ```
 Workspace  (root directory + name, e.g. "personal" -> ~/Projects/personal)
-  └── Project  (repo path, inherits workspace statuses, may override)
-        └── Item  (feature / task card: status, order, milestone, details, refs)
-              └── Ref  (typed link: file, url, commit, pr)
+  └── Project  (repo path, inherits workspace statuses, may override; ordered milestones)
+        └── Item  (feature / task card: status, sort key, milestone, details, refs, links)
+              ├── Ref   (typed link out: file, url, commit, pr)
+              └── Link  (typed link to another item: blocks, relates)
 ```
 
 | Concept   | Definition |
 |-----------|------------|
 | Workspace | A named root directory. Owns default workflow statuses and tags. |
-| Project   | A codebase, identified by its absolute path. Belongs to one workspace. |
+| Project   | A codebase, identified by its absolute path. Belongs to one workspace. Owns an ordered milestone list. |
 | Item      | A unit of roadmap work. Has a workflow `status` and an optional `milestone`. |
 | Ref       | A link from an item to a spec, plan, URL, commit or PR. |
+| Link      | A directed relation between two items: `blocks` or `relates`. |
 | Status    | A workflow column. Configurable per workspace, overridable per project. |
-| Milestone | A free-text phase label on an item ("v1", "Q4", "MVP"). Drives the roadmap view. |
+| Milestone | A phase label on an item ("v1", "Q4", "MVP"). Ordered per project. Drives the roadmap view. |
 
 Status answers "where in the workflow". Milestone answers "which phase". Both are
 views over the same items. There is no separate Roadmap entity.
@@ -55,10 +66,16 @@ views over the same items. There is no separate Roadmap entity.
 ## 3. Data model
 
 Storage is a single SQLite database. Default path: `~/.roadboard/roadboard.db`
-(override with `ROADBOARD_HOME`). IDs are short, URL-safe strings (nanoid, 10 chars).
-Timestamps are ISO-8601 UTC strings.
+(override with `ROADBOARD_HOME`, which also relocates logs, backups and the pid
+file). WAL mode, `foreign_keys = ON`, `busy_timeout = 5000`. IDs are short,
+URL-safe strings (nanoid, 10 chars). Timestamps are ISO-8601 UTC strings.
 
 ```sql
+CREATE TABLE meta (
+  key   TEXT PRIMARY KEY,                   -- 'schema_version', 'created_by_version'
+  value TEXT NOT NULL
+);
+
 CREATE TABLE workspaces (
   id          TEXT PRIMARY KEY,
   name        TEXT NOT NULL UNIQUE,
@@ -71,8 +88,9 @@ CREATE TABLE projects (
   id            TEXT PRIMARY KEY,
   workspace_id  TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   name          TEXT NOT NULL,
-  path          TEXT NOT NULL UNIQUE,       -- absolute, normalized; drives cwd resolution
+  path          TEXT NOT NULL UNIQUE,       -- absolute, normalized; must be inside workspace.root_path
   description   TEXT,
+  milestones    TEXT NOT NULL DEFAULT '[]', -- JSON array of strings, ordered; roadmap view order
   archived      INTEGER NOT NULL DEFAULT 0,
   created_at    TEXT NOT NULL,
   updated_at    TEXT NOT NULL,
@@ -81,6 +99,7 @@ CREATE TABLE projects (
 
 -- Workflow columns. scope_type/scope_id point at a workspace or a project.
 -- A project with zero rows inherits its workspace's rows.
+-- Exactly one row per scope has is_default = 1.
 CREATE TABLE statuses (
   id          TEXT PRIMARY KEY,
   scope_type  TEXT NOT NULL CHECK (scope_type IN ('workspace','project')),
@@ -89,24 +108,27 @@ CREATE TABLE statuses (
   label       TEXT NOT NULL,                -- display: 'In motion'
   position    INTEGER NOT NULL,             -- column order
   kind        TEXT NOT NULL CHECK (kind IN ('backlog','active','review','done')),
-  UNIQUE (scope_type, scope_id, key)
+  is_default  INTEGER NOT NULL DEFAULT 0,   -- where new items land when status is omitted
+  UNIQUE (scope_type, scope_id, key),
+  UNIQUE (scope_type, scope_id, position)
 );
 
 CREATE TABLE items (
-  id          TEXT PRIMARY KEY,
-  project_id  TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-  title       TEXT NOT NULL,
-  details     TEXT,                         -- markdown
-  status      TEXT NOT NULL,                -- status.key
-  "order"     TEXT NOT NULL,                -- fractional index, sorts lexicographically
-  milestone   TEXT,
-  priority    INTEGER NOT NULL DEFAULT 0,   -- 0 none, 1 low, 2 medium, 3 high
-  tags        TEXT NOT NULL DEFAULT '[]',   -- JSON array of strings
-  created_at  TEXT NOT NULL,
-  updated_at  TEXT NOT NULL,
-  completed_at TEXT
+  id           TEXT PRIMARY KEY,
+  project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  title        TEXT NOT NULL,
+  details      TEXT,                        -- markdown
+  status       TEXT NOT NULL,               -- status.key of the project's effective statuses
+  sort_key     TEXT NOT NULL,               -- fractional index, sorts lexicographically within (project, status)
+  milestone    TEXT,
+  priority     INTEGER NOT NULL DEFAULT 0,  -- 0 none, 1 low, 2 medium, 3 high
+  tags         TEXT NOT NULL DEFAULT '[]',  -- JSON array of strings
+  revision     INTEGER NOT NULL DEFAULT 1,  -- incremented on every write to this row
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL,
+  completed_at TEXT,
+  UNIQUE (project_id, status, sort_key)
 );
-CREATE INDEX items_board ON items(project_id, status, "order");
 
 CREATE TABLE refs (
   id          TEXT PRIMARY KEY,
@@ -117,50 +139,140 @@ CREATE TABLE refs (
   created_at  TEXT NOT NULL
 );
 
--- Item-to-item dependencies (optional in v1, table reserved).
+-- Directed item-to-item links. Both items must belong to the same workspace.
 CREATE TABLE item_links (
-  from_id   TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
-  to_id     TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
-  kind      TEXT NOT NULL CHECK (kind IN ('blocks','relates')),
-  PRIMARY KEY (from_id, to_id, kind)
+  from_id     TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  to_id       TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL CHECK (kind IN ('blocks','relates')),
+  created_at  TEXT NOT NULL,
+  PRIMARY KEY (from_id, to_id, kind),
+  CHECK (from_id <> to_id)
 );
+CREATE INDEX item_links_to ON item_links(to_id, kind);
 ```
+
+Statuses have no foreign key from `items.status` because a project may inherit
+its workspace's rows. The service layer enforces that every item's status exists
+in its project's effective status list (section 3, "Status replacement").
 
 ### Default statuses
 
 Created for every new workspace:
 
-| key        | label      | kind    |
-|------------|------------|---------|
-| backlog    | Backlog    | backlog |
-| planned    | Planned    | backlog |
-| in_motion  | In motion  | active  |
-| to_test    | To test    | review  |
-| done       | Done       | done    |
+| key        | label      | kind    | default |
+|------------|------------|---------|---------|
+| backlog    | Backlog    | backlog | yes     |
+| planned    | Planned    | backlog |         |
+| in_motion  | In motion  | active  |         |
+| to_test    | To test    | review  |         |
+| done       | Done       | done    |         |
 
-`kind` lets the system reason about columns without knowing their names:
-`get_next` picks from `active` first then `backlog`; moving into a `done` status
-sets `completed_at`.
+`kind` lets the system reason about columns without knowing their names. A scope
+must have at least one status and exactly one default. Kinds may repeat (two
+`active` columns is fine). A scope with no `done` kind simply never completes items.
+
+### Status replacement
+
+`statuses.setForScope(scope, statuses[], remap?)` replaces the full list in one
+transaction:
+
+1. Validate: non-empty, unique keys, unique positions, exactly one default.
+2. Compute the set of projects affected (the project itself, or every
+   non-overriding project in the workspace).
+3. For every item in those projects whose status key is not in the new list,
+   require an entry in `remap: { [oldKey]: newKey }`. Missing entries fail the
+   whole call with `status_in_use` and the list of stranded keys and counts.
+4. Remapped items keep their relative order and are appended to the bottom of
+   the new column. Moving into a `done` kind sets `completed_at`; moving out
+   clears it.
+
+Setting a project's list to empty means "inherit" and runs the same remap
+check against the workspace list. Deleting a workspace or project cascades to
+its status rows.
+
+### Completion
+
+- Moving an item into a `done` kind sets `completed_at = now` if it is null.
+- Moving between two `done` columns preserves `completed_at`.
+- Moving out of a `done` kind clears `completed_at`.
+- Creating an item directly in a `done` column sets `completed_at = now`.
 
 ### Ordering
 
-`items.order` is a fractional index string (as in the `fractional-indexing`
-package). Inserting between two items generates a key between their keys and
-never touches other rows. The API accepts `after` / `before` item ids, or
-`position: 'top' | 'bottom'`, and computes the key server-side.
+`items.sort_key` is a fractional index string (as in the `fractional-indexing`
+package), scoped to `(project_id, status)`. Placement is expressed as exactly one of:
+
+| Argument    | Meaning |
+|-------------|---------|
+| `position`  | `'top'` or `'bottom'` of the destination column |
+| `after`     | id of an item that must already be in the destination column |
+| `before`    | id of an item that must already be in the destination column |
+
+Rules:
+
+- Passing more than one placement argument is `invalid_argument`.
+- An anchor outside the destination project or column is `invalid_anchor`.
+- A move that changes status without a placement argument lands at the bottom.
+- A move that keeps the status and has no placement argument is a no-op for ordering.
+- Placement computation and the write happen in one transaction. The unique
+  index on `(project_id, status, sort_key)` turns a race into a constraint
+  error, which the service retries once with a fresh key.
+
+### Milestones
+
+`projects.milestones` is the ordered list of milestone names for the roadmap
+view. Setting `item.milestone` to a name not in the list appends it. Removing a
+name from the list is allowed only when no item uses it, unless `remap` is given.
+Items with no milestone appear last under "Unscheduled".
+
+### Links
+
+| kind      | Direction | Semantics |
+|-----------|-----------|-----------|
+| `blocks`  | `from` blocks `to` | `to` is blocked while `from` is not in a `done` kind. |
+| `relates` | symmetric | Informational. Stored once with `from_id < to_id`. |
+
+- Both items must be in the same workspace. Cross-project links are allowed.
+- `blocks` links are checked for cycles at insert time (`link_cycle` error).
+- An item is **blocked** when at least one `blocks` link points at it from an
+  item that is not done. Blocked is derived, never stored.
+- `get_next` skips blocked items. The board marks blocked cards.
+- Deleting an item deletes its links in both directions.
+
+### Optimistic concurrency
+
+Every write to an item increments `revision`. `update_item` and `move_item`
+accept an optional `expected_revision`. When provided and stale, the call fails
+with `conflict` and returns the current item. The UI sends it from the drawer;
+agents usually omit it.
 
 ### Path normalization and resolution
 
-All paths are stored absolute, with `~` expanded and symlinks resolved.
+All paths are stored absolute, with `~` expanded and symlinks resolved via
+`realpath`. A project's path must be inside its workspace's root (`containment`
+error otherwise). Workspaces may not nest. A path that no longer exists is kept
+and flagged `missing: true` in reads; nothing is auto-deleted.
 
 Resolution of "current project" from a working directory:
 
 1. Walk up from `cwd`. The first ancestor (or `cwd` itself) that equals a
    `projects.path` wins.
-2. Otherwise, the first ancestor equal to a `workspaces.root_path` yields a
-   workspace with no project. Tools that need a project then return an error
-   that lists the workspace's projects and suggests `create_project`.
-3. Otherwise, no context. Tools require explicit ids.
+2. If step 1 fails and `cwd` or an ancestor contains a `.git` *file* (a git
+   worktree), read its `gitdir`, derive the main repository path, and retry
+   step 1 with that path.
+3. Otherwise, the first ancestor equal to a `workspaces.root_path` yields a
+   workspace with no project. Tools that need a project then return
+   `no_project` with the workspace's projects and a suggestion to `create_project`.
+4. Otherwise, no context. Tools require explicit ids (`no_context`).
+
+### Scanning
+
+`workspaces.scan(id)` is read-only. It walks `root_path` to depth 3, skips
+`node_modules`, `.git` internals and hidden directories, does not follow
+symlinks, and returns every directory containing a `.git` directory or file.
+Each candidate reports `path`, suggested `name` (basename), and `registered`
+(already a project). Registration is a separate call (`projects.create`) and is
+idempotent on `path`. Name collisions within a workspace get a numeric suffix.
 
 ## 4. Architecture
 
@@ -168,81 +280,155 @@ Resolution of "current project" from a working directory:
 packages/
   core/      domain: store (SQLite), services, validation (zod), events
   server/    Hono app: REST API + SSE + static UI + MCP streamable HTTP
-  mcp/       MCP server definition (tools, resources, prompts) over core; stdio entry
+  mcp/       MCP server definition (tools, resources, prompts); stdio entry is a client of server
   ui/        React + Vite board UI
-  cli/       `roadboard` binary: start server, add workspace, scan, export
+  cli/       `roadboard` binary: start, service, mcp, ws, add, next, export, upgrade, doctor
 ```
 
-Rule: `server` and `mcp` contain no business logic. Both call `core` services.
-Every mutation in `core` emits a typed event on an in-process bus. The SSE
-endpoint and any future integrations subscribe to that bus.
+### Process model
+
+**The server process is the only writer to the database.** The stdio MCP entry,
+the CLI and the UI are all HTTP clients of it. This is what keeps the UI live
+and makes `revision` meaningful.
+
+- `roadboard mcp` (stdio) connects to the running server. If none is listening,
+  it starts one detached (`roadboard start --daemon`), waits for `/health`, then
+  connects. It never opens the database itself.
+- CLI commands behave the same way, except read-only commands (`export`,
+  `doctor`) may open the database directly in read-only mode when no server is
+  running.
+- Startup takes an exclusive lock file at `$ROADBOARD_HOME/server.lock`
+  containing pid and port. A second start detects it, verifies the pid is
+  alive, and exits with the existing server's URL. A stale lock is replaced.
+- Port conflict with a foreign process is a hard error naming the port and the
+  `--port` flag.
+
+### Events
+
+Every mutation in `core` runs in a transaction and emits a typed event **after
+commit** on an in-process bus. The SSE endpoint subscribes to that bus. Events
+are invalidation signals, not a replayable log: a client that misses events
+refetches what it shows on reconnect.
+
+```
+{ type, workspaceId, projectId?, id, revision?, at }
+
+type ∈ item.created | item.updated | item.moved | item.deleted
+     | ref.added | ref.removed | link.added | link.removed
+     | statuses.changed | project.created | project.updated | project.deleted
+     | workspace.created | workspace.updated | workspace.deleted
+```
 
 ### Service layer (core)
 
-```ts
-workspaces: list, get, create({name, rootPath}), update, remove, scan(id)  // scan registers git repos under root
-projects:   list({workspaceId?}), get, create({workspaceId, name, path}), update, archive, resolve(cwd)
-statuses:   forProject(projectId), setForScope(scope, statuses[])
-items:      list(filter), get, create, update, move({id, status?, after?, before?, position?}), remove, next(projectId)
-refs:       add({itemId, type, target, label}), remove, read(refId)        // read: file type only, sandboxed
-export:     projectMarkdown(projectId), workspaceMarkdown(workspaceId)
-```
+The service layer is the single contract. REST, MCP and CLI map onto it one to
+one and add no behavior. The table doubles as the operation matrix.
 
-`refs.read` resolves `project.path + target`, rejects anything that escapes the
-project's workspace root, and returns at most 256 KB.
+| Operation | Inputs | Effect / notes | Events |
+|-----------|--------|----------------|--------|
+| `workspaces.list` | — | with project counts | |
+| `workspaces.get` | id | | |
+| `workspaces.create` | name, rootPath | normalizes path, creates default statuses | workspace.created |
+| `workspaces.update` | id, name? | | workspace.updated |
+| `workspaces.remove` | id | cascades projects, items, statuses | workspace.deleted |
+| `workspaces.scan` | id | read-only discovery (section 3) | |
+| `projects.list` | workspaceId?, includeArchived? | | |
+| `projects.get` | id | includes effective statuses and milestones | |
+| `projects.create` | workspaceId?, name, path, description? | workspaceId inferred from path when omitted; containment check; idempotent on path | project.created |
+| `projects.update` | id, name?, description?, milestones?, remap? | milestone removal rules (section 3) | project.updated |
+| `projects.archive` | id, archived | | project.updated |
+| `projects.remove` | id | cascades items | project.deleted |
+| `projects.resolve` | cwd | section 3 resolution | |
+| `statuses.forProject` | projectId | effective list | |
+| `statuses.setForScope` | scope, statuses[], remap? | section 3 replacement | statuses.changed, item.moved per remapped item |
+| `items.list` | projectId?, workspaceId?, status?, milestone?, tag?, q?, includeDone?, limit (default 200, max 1000) | `q` matches title and details, case-insensitive | |
+| `items.board` | projectId, includeDone? | columns in order with ordered items and `blocked` flag | |
+| `items.get` | id | with refs, links (both directions), `blocked` | |
+| `items.create` | projectId, title, details?, status? (default status), milestone?, priority?, tags?, placement?, refs? | atomic with refs; appends unknown milestone | item.created, ref.added |
+| `items.createMany` | projectId, items[] | one transaction; all or nothing; appended in given order | item.created each |
+| `items.update` | id, title?, details?, milestone?, priority?, tags?, expectedRevision? | `null` clears a nullable field; omitted leaves it | item.updated |
+| `items.move` | id, status?, placement?, expectedRevision? | section 3 ordering and completion | item.moved |
+| `items.remove` | id | hard delete; refs and links cascade | item.deleted |
+| `items.next` | projectId | section 6 `get_next` rule | |
+| `refs.add` | itemId, type, target, label? | file targets validated against sandbox | ref.added |
+| `refs.remove` | refId | | ref.removed |
+| `refs.read` | refId | file refs only; sandboxed to project root; max 256 KB; distinguishes `missing`, `binary`, `too_large` | |
+| `links.add` | fromId, toId, kind | same-workspace check; cycle check for blocks | link.added |
+| `links.remove` | fromId, toId, kind | | link.removed |
+| `export.project` | projectId | markdown | |
+| `export.workspace` | workspaceId | markdown | |
+
+Error codes: `not_found`, `invalid_argument`, `invalid_anchor`, `conflict`,
+`containment`, `status_in_use`, `milestone_in_use`, `link_cycle`, `no_project`,
+`no_context`, `sandbox`, `too_large`.
 
 ## 5. HTTP API
 
-Base: `http://127.0.0.1:4848/api`. JSON in, JSON out. Errors: `{ error: { code, message } }`.
+Base: `http://127.0.0.1:4848/api`. JSON in, JSON out. Errors:
+`{ error: { code, message, data? } }` with 404 for `not_found`, 409 for
+`conflict` / `status_in_use` / `milestone_in_use` / `link_cycle`, 400 otherwise.
 
 ```
+GET    /health                        { ok, version, schemaVersion, pid, uptime }
+GET    /context?cwd=                  -> { workspace, project } | 404 { error: no_project | no_context }
+GET    /events?workspaceId=|projectId=   SSE stream of core events
+
 GET    /workspaces                    list
 POST   /workspaces                    { name, rootPath }
 GET    /workspaces/:id
-PATCH  /workspaces/:id
+PATCH  /workspaces/:id                { name? }
 DELETE /workspaces/:id
-POST   /workspaces/:id/scan           discover git repos, returns candidates (no side effects)
+POST   /workspaces/:id/scan           read-only discovery, returns candidates
 GET    /workspaces/:id/statuses
-PUT    /workspaces/:id/statuses       replace list
+PUT    /workspaces/:id/statuses       { statuses, remap? }
+GET    /workspaces/:id/export.md
 
-GET    /projects?workspaceId=         list
-POST   /projects                      { workspaceId, name, path, description? }
+GET    /projects?workspaceId=&includeArchived=
+POST   /projects                      { workspaceId?, name, path, description? }
 GET    /projects/:id
-PATCH  /projects/:id
+PATCH  /projects/:id                  { name?, description?, milestones?, remap?, archived? }
 DELETE /projects/:id
-GET    /projects/:id/board            statuses + items grouped by status, ordered
+GET    /projects/:id/board?includeDone=
 GET    /projects/:id/statuses
-PUT    /projects/:id/statuses         override (empty list = inherit)
+PUT    /projects/:id/statuses         { statuses, remap? }   empty list = inherit
+GET    /projects/:id/next
 GET    /projects/:id/export.md
-GET    /projects/resolve?cwd=         -> { workspace, project } | 404
 
-GET    /items?projectId=&status=&milestone=&tag=&q=
-POST   /items                         { projectId, title, details?, status?, milestone?, priority?, tags?, position?|after?|before? }
-GET    /items/:id                     includes refs
-PATCH  /items/:id
+GET    /items?projectId=&workspaceId=&status=&milestone=&tag=&q=&includeDone=&limit=
+POST   /items                         single item or { items: [...] } for createMany
+GET    /items/:id                     includes refs, links, blocked
+PATCH  /items/:id                     { ..., expectedRevision? }
 DELETE /items/:id
-POST   /items/:id/move                { status?, after?, before?, position? }
+POST   /items/:id/move                { status?, position?|after?|before?, expectedRevision? }
 POST   /items/:id/refs                { type, target, label? }
 DELETE /items/:id/refs/:refId
 GET    /items/:id/refs/:refId/content file refs only
-
-GET    /events?workspaceId=|projectId=   SSE stream of core events
-GET    /health
+POST   /items/:id/links               { toId, kind }
+DELETE /items/:id/links/:toId/:kind
 ```
 
-Event payloads: `{ type: 'item.created' | 'item.updated' | 'item.moved' | 'item.deleted' | 'project.*' | 'workspace.*', id, projectId, workspaceId, data }`.
+Local-access protection (section 10): requests must carry a `Host` of
+`127.0.0.1:<port>` or `localhost:<port>`, and any `Origin` present must match
+the server's own origin. Otherwise 403. No CORS headers are emitted.
 
 ## 6. MCP server
+
+MCP is a first-class interface, not an adapter. Every tool, resource and prompt
+is implemented against the service layer in section 4 and tested in M1 before
+any UI exists.
 
 Transports:
 
 - Streamable HTTP at `http://127.0.0.1:4848/mcp` (served by the running server).
-- stdio via `roadboard mcp`, which connects to the running server or, if none,
-  opens the database directly. Claude Code config:
+- stdio via `roadboard mcp`, a thin client of the server (section 4, process
+  model). Claude Code config:
 
 ```json
-{ "mcpServers": { "roadboard": { "command": "npx", "args": ["roadboard", "mcp"] } } }
+{ "mcpServers": { "roadboard": { "command": "roadboard", "args": ["mcp"] } } }
 ```
+
+`npx roadboard mcp` also works but adds startup latency on every Claude Code
+launch; the global install from section 8 is the recommended path.
 
 Every tool accepts an optional `cwd`. When omitted, the stdio transport uses the
 process cwd; HTTP clients should pass it. `project_id` is optional wherever
@@ -254,32 +440,47 @@ context can resolve it.
 |------|-------|---------|
 | `list_workspaces` | — | workspaces with project counts |
 | `create_workspace` | name, root_path | workspace |
-| `scan_workspace` | workspace_id, register?: boolean | discovered repos; registers them when `register` is true |
-| `list_projects` | workspace_id? | projects |
-| `create_project` | name, path, workspace_id? (inferred from path when omitted), description? | project |
+| `update_workspace` | workspace_id, name | workspace |
+| `delete_workspace` | workspace_id, confirm: true | ok |
+| `scan_workspace` | workspace_id | candidates with `registered` flag; no side effects |
+| `list_projects` | workspace_id?, include_archived? | projects |
+| `create_project` | name, path, workspace_id?, description? | project |
+| `update_project` | project_id, name?, description?, milestones?, remap?, archived? | project |
+| `delete_project` | project_id, confirm: true | ok |
 | `resolve_context` | cwd? | { workspace, project } |
-| `get_board` | project_id?, cwd?, include_done?: boolean | columns in order, each with ordered items (id, title, milestone, priority, tags, ref count) |
-| `add_item` | project_id?, title, details?, status?, milestone?, priority?, tags?, position?/after?/before?, refs?: Ref[] | item |
-| `add_items` | project_id?, items: AddItem[] | items, inserted in given order at the end of their column |
-| `get_item` | item_id | item with details and refs |
-| `update_item` | item_id, title?, details?, milestone?, priority?, tags? | item |
-| `move_item` | item_id, status?, after?/before?/position? | item |
+| `get_board` | project_id?, cwd?, include_done? | columns in order, each with ordered items (id, title, milestone, priority, tags, ref count, blocked) |
+| `add_item` | project_id?, title, details?, status?, milestone?, priority?, tags?, position?/after?/before?, refs?, blocked_by?: item_id[] | item |
+| `add_items` | project_id?, items: AddItem[] | items, one transaction |
+| `get_item` | item_id | item with details, refs, links, blocked |
+| `update_item` | item_id, title?, details?, milestone?, priority?, tags?, expected_revision? | item |
+| `move_item` | item_id, status?, after?/before?/position?, expected_revision? | item |
 | `delete_item` | item_id | ok |
-| `get_next` | project_id?, cwd? | the top item in the first `active` column, else top of first `backlog` column, with refs; null if empty |
+| `get_next` | project_id?, cwd? | next item (rule below) with refs and blockers, or null |
 | `attach_ref` | item_id, type, target, label? | ref |
+| `remove_ref` | ref_id | ok |
 | `read_ref` | ref_id | file content (file refs only) |
-| `search_items` | query, workspace_id?, project_id?, status?, milestone?, tag? | items |
-| `set_statuses` | project_id? or workspace_id, statuses: {key,label,kind}[] | statuses |
+| `link_items` | from_id, to_id, kind | link |
+| `unlink_items` | from_id, to_id, kind | ok |
+| `search_items` | query, workspace_id?, project_id?, status?, milestone?, tag?, include_done?, limit? | items |
+| `set_statuses` | project_id? or workspace_id, statuses: {key,label,kind,is_default?}[], remap? | statuses |
+
+`get_next` rule: walk the project's effective columns in position order,
+`active` kinds first, then `backlog` kinds. Within each column walk items by
+`sort_key`. Return the first item that is not blocked. Priority does not affect
+selection; it is a display hint. The response includes `skipped_blocked: n`
+so the agent can say why it skipped.
 
 Tool descriptions are written for an agent: each states when to use it, what the
-side effects are, and that `move_item` to a `done` column marks completion.
+side effects are, that `move_item` to a `done` column marks completion, and that
+`delete_*` tools are irreversible. `confirm: true` on the destructive tools is a
+speed bump, not a security control.
 
 ### Resources
 
 ```
 roadboard://workspaces                        markdown index of workspaces and projects
-roadboard://project/{id}                      markdown board: columns, items, milestones, refs
-roadboard://project/{id}/item/{itemId}        markdown item: details + refs
+roadboard://project/{id}                      markdown board: columns, items, milestones, refs, blockers
+roadboard://project/{id}/item/{itemId}        markdown item: details, refs, links
 ```
 
 The project resource is the "load the whole picture" entry point and mirrors
@@ -288,91 +489,185 @@ the `export.md` endpoint.
 ### Prompts
 
 - `plan_phase` (project_id, milestone): asks the agent to review backlog and
-  propose an ordered set of items for the milestone, then add them with `add_items`.
-- `status_report` (workspace_id?): summarizes what is in motion, to test, and done
-  since a given date across projects.
+  propose an ordered set of items for the milestone with dependencies, then add
+  them with `add_items` and `link_items`.
+- `status_report` (workspace_id?, since: date): summarizes what is in motion, to
+  test, blocked, and done since `since` across projects.
 
 ## 7. UI
 
 Single-page app at `http://127.0.0.1:4848`.
 
 - **Workspace switcher** in the header. Remembers last choice.
-- **Project list** sidebar per workspace, with counts of active items.
+- **Project list** sidebar per workspace, with counts of active and blocked items.
 - **Board view** (default): one column per status, drag and drop between and
-  within columns. Card shows title, milestone chip, priority, tags, ref count.
-- **Roadmap view**: same items grouped by milestone, ordered by status kind then order.
-- **Workspace view**: all `active` and `review` items across the workspace's projects.
-- **Item drawer**: title, details (markdown editor with preview), status, milestone,
-  priority, tags, refs list. File refs open in a read-only viewer via `read_ref`.
-- **Live**: subscribes to `/events`; a card moved by an agent animates into place.
-- **Keyboard**: `n` new item, `/` search, `j`/`k` navigate, `e` edit, `1..5` move to column.
+  within columns. Done column collapsed by default. Card shows title, milestone
+  chip, priority, tags, ref count, and a blocked marker with blocker titles on hover.
+- **Roadmap view**: items grouped by milestone in the project's milestone order,
+  then by status kind (done, review, active, backlog), then column position,
+  then `sort_key`. Unscheduled last.
+- **Workspace view**: all `active` and `review` items across the workspace's
+  projects, blocked items flagged.
+- **Item drawer**: title, details (markdown editor with preview, rendered HTML
+  sanitized), status, milestone, priority, tags, refs list, links list with
+  "blocked by" and "blocks" sections and an item picker to add links. File refs
+  open in a read-only viewer via `read_ref`. Saves send `expectedRevision`;
+  a `conflict` shows a "changed elsewhere, reload?" bar.
+- **Live**: subscribes to `/events`; on any event for the visible project the
+  view refetches the board, and a card whose column changed animates into place.
+  On reconnect it refetches everything visible.
+- **Keyboard**: `n` new item, `/` search, `j`/`k` navigate, `e` edit, `1..9`
+  move to the nth column, `b` add blocker.
+- **Settings**: statuses (with remap dialog when a key in use is removed),
+  milestones order, workspace management, service status (version, uptime, update available).
 
-No login, no settings page beyond statuses and workspace management.
+No login.
 
 ## 8. CLI
 
+Install: `npm i -g roadboard` (recommended, gives the service a stable binary)
+or `npx roadboard` for a one-off foreground run.
+
 ```
-roadboard                      start server + UI (default port 4848), opens browser
-roadboard mcp                  stdio MCP server
-roadboard ws add <name> <path> create workspace
-roadboard ws scan <name>       discover and register repos
-roadboard add "title" [--status planned] [--milestone v1]   add item to project resolved from cwd
-roadboard next                 print next item
-roadboard export [project]     markdown to stdout
+roadboard                        start server + UI in the foreground (port 4848), opens browser
+roadboard start [--daemon]       start; --daemon detaches and writes the lock file
+roadboard stop                   stop the running server (service or detached)
+roadboard restart
+roadboard status                 version, pid, port, uptime, db path, schema version, service state, update available
+
+roadboard service install        register as a user service that starts at login (macOS launchd, Linux systemd --user)
+roadboard service uninstall
+roadboard service start|stop|restart|status
+
+roadboard upgrade [--check]      update the package, migrate the database, restart (section 8, Upgrade)
+
+roadboard mcp                    stdio MCP server (client of the running server; starts it if needed)
+roadboard ws add <name> <path>   create workspace
+roadboard ws scan <name> [--register]   discover repos; --register creates projects for them
+roadboard add "title" [--status planned] [--milestone v1] [--blocked-by <id>]   add item to project resolved from cwd
+roadboard next                   print next item with refs and blockers
+roadboard export [project]       markdown to stdout
+roadboard doctor                 checks: db readable, schema version, lock file, service unit, port, missing project paths
 ```
 
-The CLI is a thin client over the HTTP API, falling back to direct core access
-when the server is not running.
+The CLI is a thin client over the HTTP API. Only `export` and `doctor` fall back
+to direct read-only database access when no server is running.
+
+### Service management
+
+`roadboard service install` writes a user-level unit and enables it:
+
+| Platform | Unit | Logs |
+|----------|------|------|
+| macOS | `~/Library/LaunchAgents/com.roadboard.server.plist`, `RunAtLoad`, `KeepAlive` | `$ROADBOARD_HOME/logs/server.log` |
+| Linux | `~/.config/systemd/user/roadboard.service`, `Restart=on-failure`, enabled with `systemctl --user enable --now` | journald, plus the same log file |
+
+The unit runs `roadboard start --service` with the absolute path of the
+installed binary and the resolved `ROADBOARD_HOME`. `--service` disables browser
+opening and daemonizing (the init system owns the process). `service status`
+queries launchctl / systemctl and `/health`. `stop`, `restart` and `start`
+outside the `service` subcommand detect whether a service is installed and
+delegate to it, so users need only remember `roadboard stop`.
+
+No `sudo` is ever required; everything is user-scoped.
+
+### Upgrade
+
+`roadboard upgrade`:
+
+1. Detect install method: global npm (`npm root -g` contains the running
+   binary), pnpm, or Homebrew tap (future). Unknown method prints manual steps.
+2. `--check` only: compare the running version to the registry's latest and exit.
+3. Back up the database to `$ROADBOARD_HOME/backups/roadboard-<version>-<timestamp>.db`
+   using the SQLite backup API. Keep the last 5.
+4. Stop the server or service.
+5. Install the new version with the detected package manager.
+6. Start the server. On boot the server runs pending migrations inside a
+   transaction; on failure it restores the backup and exits non-zero with the
+   migration name.
+7. Print old and new version and `/health`.
+
+Migrations are plain SQL files in `core/migrations`, applied in order, tracked
+in `meta.schema_version`. Only the server runs migrations. A server that finds a
+database with a newer schema than it understands refuses to start
+(`schema_too_new`). `roadboard status` and the UI settings page show when a
+newer package version is available (checked at most once a day).
 
 ## 9. Stack
 
 | Layer | Choice | Why |
 |-------|--------|-----|
-| Language | TypeScript, Node 20+ | MCP SDK and ecosystem are strongest here |
+| Language | TypeScript, Node 22+ | MCP SDK and ecosystem are strongest here; Node 22 LTS ships `node:sqlite` |
 | MCP | `@modelcontextprotocol/sdk` | official, supports stdio + streamable HTTP |
 | HTTP | Hono | small, fast, serves static + SSE easily |
-| DB | better-sqlite3 + Drizzle | sync, single file, typed schema and migrations |
+| DB | `node:sqlite`, hand-written SQL, SQL-file migrations | no native build step, so global install and upgrade never compile; schema is seven tables |
 | Validation | zod | shared schemas between REST, MCP tool inputs and UI |
 | Ordering | fractional-indexing | proven keys for reorder without renumber |
 | UI | React 18, Vite, @dnd-kit, Tailwind | drag and drop, fast dev loop |
-| Monorepo | pnpm workspaces + turborepo | package boundaries enforce the core rule |
-| Tests | vitest | core services get the bulk of tests |
+| Monorepo | pnpm workspaces | package boundaries enforce the core rule; no build orchestrator needed at this size |
+| Tests | vitest | core services get the bulk of tests; MCP tools tested through the SDK's in-memory transport |
+
+Fallback: if `node:sqlite` lacks something needed (unlikely for this schema),
+swap in better-sqlite3 behind the same `store` interface.
 
 ## 10. Security
 
-- Server binds to `127.0.0.1` only. A `--host` flag exists but warns.
-- `read_ref` and file refs are sandboxed to the project's workspace root; path
-  traversal and symlink escapes are rejected after `realpath`.
+- Server binds to `127.0.0.1` only. No `--host` flag in v1.
+- `Host` and `Origin` validation on every API and MCP request (section 5), so a
+  web page in the user's browser cannot drive the board via DNS rebinding or
+  cross-origin fetch.
+- `read_ref` and file refs are sandboxed to the owning project's root; path
+  traversal and symlink escapes are rejected after `realpath`. Reads are capped
+  at 256 KB and binary content is reported, not returned.
+- Markdown rendered in the UI is sanitized; no raw HTML passes through.
 - No shell execution. `scan_workspace` only reads directories looking for `.git`.
-- Database file is created with mode 0600.
+- Database, backups and logs are created with mode 0600 inside `$ROADBOARD_HOME` (0700).
+- Destructive MCP tools require `confirm: true`.
 
 ## 11. Milestones
 
-### M0 — Skeleton
-Monorepo, core schema + migrations, workspace/project/item services with tests,
-fractional ordering, cwd resolution.
+### M0 — Core
+Monorepo, store with migrations and backup, workspace/project/item/ref/link
+services with tests, status replacement with remap, fractional ordering rules,
+completion rules, `get_next` with blocking, cwd resolution including worktrees,
+event bus.
 
 ### M1 — MCP first
-All tools, resources and prompts over core. stdio transport. Manual test from
-Claude Code: create workspace, scan, add items, move, get_next, read_ref.
+All tools, resources and prompts over core, served by a minimal Hono process
+with `/health` and `/mcp`. stdio entry as client with auto-start. Manual test
+from Claude Code: create workspace, scan, register, add items with links, move,
+`get_next` skipping a blocked item, `read_ref`.
 
 ### M2 — Server + UI
-Hono API, SSE, board view with drag and drop, item drawer, workspace switcher.
-MCP over streamable HTTP on the same port.
+Full REST API, SSE, Host/Origin checks, board view with drag and drop, item
+drawer with links and conflict handling, workspace switcher, live refetch.
 
-### M3 — Polish
-Roadmap and workspace views, keyboard shortcuts, markdown export, CLI commands,
-`npx roadboard` packaging.
+### M3 — Service and packaging
+`npm i -g roadboard`, `start/stop/restart/status`, lock file, `service
+install|uninstall` on macOS and Linux, `upgrade` with backup and migration,
+`doctor`, log files.
 
-Done means: open a terminal in any registered project, run Claude Code, ask
-"what is next on the board", watch it pick the item, read the linked plan,
-and move the card, with the browser updating live.
+### M4 — Polish
+Roadmap and workspace views, milestone ordering UI, keyboard shortcuts,
+markdown export, remaining CLI commands, update-available indicator.
 
-## 12. Open questions
+Done means: install once, reboot, open a terminal in any registered project,
+run Claude Code, ask "what is next on the board", watch it skip a blocked item,
+pick the next one, read the linked plan, and move the card, with the browser
+updating live. Then run `roadboard upgrade` and have everything still there.
 
-- Should `details` support front-matter style fields the agent can parse, or is
-  structured columns plus markdown enough? (Leaning: enough.)
-- Export format: one `ROADMAP.md` per project checked into the repo, regenerated on
-  change, or export-on-demand only? (Leaning: on-demand in v1, auto-write opt-in later.)
-- Item dependencies (`item_links`): expose in v1 or reserve the table and skip the UI?
-  (Leaning: reserve, skip.)
+## 12. Decisions and open questions
+
+Decided in 0.2:
+
+- `details` stays plain markdown. Structured fields cover what the agent needs.
+- Export is on demand. Auto-written `ROADMAP.md` is a later opt-in.
+- Item links ship in v1 with `blocks` affecting `get_next` and the board.
+- The server is the only database writer.
+
+Open:
+
+- Should `relates` links carry a free-text note? (Leaning: no, use `details`.)
+- Should `get_next` optionally take a `milestone` filter so an agent can stay
+  inside a phase? (Leaning: yes, cheap to add.)
+- Homebrew tap for install and upgrade on macOS, in addition to npm?
