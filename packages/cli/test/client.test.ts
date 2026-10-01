@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { start } from "@slate/server";
 import { describe, expect, it } from "vitest";
-import { addItem, exportProject, formatNext, nextItem, wsAdd, wsScan } from "../src/client.js";
+import { addItem, exportProject, formatImport, formatNext, importProject, nextItem, wsAdd, wsScan } from "../src/client.js";
 import { cleanups, freePort, tempDir } from "./helpers.js";
 
 async function setup() {
@@ -42,9 +42,25 @@ describe("cli over the REST API", () => {
 
     expect((await nextItem(port, app))[0]).toBe(`Foundation  [backlog]  ${firstId}`);
 
+    const exported = await exportProject(port, home, app);
+    const edited = exported.replace("Walls <!--", "Walls and roof <!--").replace("## To test\n", "## To test\n\n- [ ] Inspect\n");
+    const flags = { dryRun: true, prune: false, force: false };
+    const dry = await importProject(port, app, edited, flags);
+    expect(formatImport("ROADMAP.md", dry.project, dry.result).at(-1)).toBe(
+      "dry run of ROADMAP.md into app (nothing changed): 1 created, 1 updated, 0 moved, 0 reordered, 0 deleted, 0 link changes",
+    );
+    const { project, result } = await importProject(port, "/", edited, { ...flags, dryRun: false, project: "app" });
+    expect(formatImport("ROADMAP.md", project, result)).toEqual([
+      expect.stringMatching(/^ {2}created {5}\S+ {2}Inspect$/),
+      expect.stringMatching(/^ {2}updated {5}\S+ {2}Walls and roof \(title\)$/),
+      "imported ROADMAP.md into app: 1 created, 1 updated, 0 moved, 0 reordered, 0 deleted, 0 link changes",
+    ]);
+    const stale = await importProject(port, app, exported, flags);
+    expect(formatImport("ROADMAP.md", stale.project, stale.result).at(-1)).toMatch(/^1 conflict skipped; export again/);
+
     const online = await exportProject(port, home, app);
     expect(online).toContain("# app");
-    expect(online).toContain("Walls");
+    expect(online).toContain("Walls and roof");
     expect(await exportProject(port, home, "/", "lib")).toContain("# lib");
 
     await stop();

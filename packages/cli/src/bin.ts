@@ -17,7 +17,10 @@ Usage:
   slate ws scan <name> [--register]  find git repositories; --register adds them as projects
   slate add "title" [--status <key>] [--milestone <name>] [--blocked-by <id>]...
   slate next                         the next unblocked item for the project in this directory
-  slate export [project]             project markdown to stdout
+  slate export [project] [-o <file>] the project as a board file (markdown) to stdout or a file
+  slate import <file> [--project <p>] [--dry-run] [--prune] [--force]
+                                     apply a board file; --dry-run shows the plan, --prune deletes
+                                     what the file lacks, --force overwrites items changed since export
 
 Every command that talks to the server takes --port <n> (default 4848, or SLATE_PORT).
 Data lives in $SLATE_HOME (default ~/.slate).
@@ -87,7 +90,14 @@ async function execute(cmd: Command): Promise<number> {
     }
     case "export": {
       const { exportProject } = await import("./client.js");
-      process.stdout.write(await exportProject(port, home(), process.cwd(), cmd.project));
+      const markdown = await exportProject(port, home(), process.cwd(), cmd.project);
+      if (!cmd.output) {
+        process.stdout.write(markdown);
+        return 0;
+      }
+      const { writeFileSync } = await import("node:fs");
+      writeFileSync(cmd.output, markdown);
+      console.log(`wrote ${cmd.output}`);
       return 0;
     }
   }
@@ -104,6 +114,12 @@ async function execute(cmd: Command): Promise<number> {
       return print(await client.addItem(port, process.cwd(), cmd));
     case "next":
       return print(await client.nextItem(port, process.cwd()));
+    case "import": {
+      const { readFileSync } = await import("node:fs");
+      const { project, result } = await client.importProject(port, process.cwd(), readFileSync(cmd.file, "utf8"), cmd);
+      print(client.formatImport(cmd.file, project, result));
+      return result.conflicts.length > 0 ? 1 : 0;
+    }
   }
 }
 

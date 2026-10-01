@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { Context, ItemDetail, NextResult, Project, ScanCandidate, Workspace, WorkspaceWithCounts } from "@slate/core";
+import type { Context, ImportResult, ItemDetail, NextResult, Project, ScanCandidate, Workspace, WorkspaceWithCounts } from "@slate/core";
 import { ApiError, api, apiText } from "./http.js";
 import { health } from "./local.js";
 import { withSnapshot } from "./readonly.js";
@@ -92,6 +92,55 @@ export async function exportProject(port: number, home: string, cwd: string, key
     const project = key ? byNameOrId(services.projects.list({ includeArchived: true }), key, "project") : services.projects.require({ cwd });
     return services.export.project(project.id);
   });
+}
+
+export interface ImportFlags {
+  project?: string;
+  dryRun: boolean;
+  prune: boolean;
+  force: boolean;
+}
+
+/** Applies a board file to one project: by name or id, else the project containing `cwd`. */
+export async function importProject(port: number, cwd: string, markdown: string, flags: ImportFlags): Promise<{ project: Project; result: ImportResult }> {
+  const project = flags.project
+    ? byNameOrId(await api<Project[]>(port, "GET", "/projects?includeArchived=true"), flags.project, "project")
+    : await contextProject(port, cwd);
+  const result = await api<ImportResult>(port, "POST", `/projects/${q(project.id)}/import`, {
+    markdown,
+    dryRun: flags.dryRun,
+    prune: flags.prune,
+    force: flags.force,
+  });
+  return { project, result };
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+export function formatImport(file: string, project: Project, r: ImportResult): string[] {
+  const lines: string[] = [];
+  for (const i of r.created) lines.push(`  created     ${i.id}  ${i.title}`);
+  for (const i of r.updated) lines.push(`  updated     ${i.id}  ${i.title} (${i.fields.join(", ")})`);
+  for (const i of r.moved) lines.push(`  moved       ${i.id}  ${i.title} (${i.from} -> ${i.to})`);
+  for (const i of r.deleted) lines.push(`  deleted     ${i.id}  ${i.title}`);
+  for (const i of r.conflicts) {
+    lines.push(`  conflict    ${i.id}  ${i.title} (line ${i.line}): changed on the board since the file was exported (revision ${i.boardRevision}, file has ${i.fileRevision})`);
+  }
+  for (const w of r.warnings) lines.push(`  warning     ${w}`);
+  const board = [r.columnsChanged && "columns", r.milestonesChanged && "milestones", r.descriptionChanged && "description"].filter(Boolean);
+  if (board.length > 0) lines.push(`  project     ${board.join(", ")} updated`);
+  const counts = [
+    `${r.created.length} created`,
+    `${r.updated.length} updated`,
+    `${r.moved.length} moved`,
+    `${r.reordered} reordered`,
+    `${r.deleted.length} deleted`,
+    plural(r.linksAdded + r.linksRemoved, "link change"),
+  ].join(", ");
+  const head = r.dryRun ? `dry run of ${file} into ${project.name} (nothing changed)` : `imported ${file} into ${project.name}`;
+  lines.push(`${head}: ${counts}`);
+  if (r.conflicts.length > 0) lines.push(`${plural(r.conflicts.length, "conflict")} skipped; export again and redo the edit, or pass --force to overwrite the board`);
+  return lines;
 }
 
 export { ApiError };

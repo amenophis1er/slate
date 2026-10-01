@@ -53,6 +53,17 @@ describe("parseCommand", () => {
     expect(parseCommand(["export"])).toEqual({ name: "export" });
     expect(parseCommand(["export", "app", "--port", "4900"])).toEqual({ name: "export", project: "app", port: "4900" });
     expect(() => parseCommand(["export", "a", "b"])).toThrow(UsageError);
+    expect(parseCommand(["export", "-o", "docs/ROADMAP.md"])).toEqual({ name: "export", output: "docs/ROADMAP.md" });
+    expect(parseCommand(["import", "docs/ROADMAP.md"])).toEqual({ name: "import", file: "docs/ROADMAP.md", dryRun: false, prune: false, force: false });
+    expect(parseCommand(["import", "f.md", "--project", "app", "--dry-run", "--prune", "--force"])).toEqual({
+      name: "import",
+      file: "f.md",
+      project: "app",
+      dryRun: true,
+      prune: true,
+      force: true,
+    });
+    expect(() => parseCommand(["import"])).toThrow(UsageError);
   });
 
   it("knows version and help, rejects unknown commands", () => {

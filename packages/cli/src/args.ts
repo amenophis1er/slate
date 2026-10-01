@@ -18,7 +18,8 @@ export type Command =
   | { name: "ws-scan"; workspace: string; register: boolean; port?: string }
   | { name: "add"; title: string; status?: string; milestone?: string; blockedBy: string[]; port?: string }
   | { name: "next"; port?: string }
-  | { name: "export"; project?: string; port?: string }
+  | { name: "export"; project?: string; output?: string; port?: string }
+  | { name: "import"; file: string; project?: string; dryRun: boolean; prune: boolean; force: boolean; port?: string }
   | { name: "version" }
   | { name: "help" };
 
@@ -103,8 +104,30 @@ export function parseCommand(argv: string[]): Command {
       };
     }
     case "export": {
-      const { values, positionals } = parse(rest, port, [0, 1], "slate export [project] [--port <n>]");
-      return { name: "export", ...(positionals[0] ? { project: positionals[0] } : {}), ...withPort(values) };
+      const { values, positionals } = parse(rest, { output: { type: "string", short: "o" }, ...port }, [0, 1], "slate export [project] [-o <file>] [--port <n>]");
+      return {
+        name: "export",
+        ...(positionals[0] ? { project: positionals[0] } : {}),
+        ...(str(values.output) ? { output: str(values.output)! } : {}),
+        ...withPort(values),
+      };
+    }
+    case "import": {
+      const { values, positionals } = parse(
+        rest,
+        { project: { type: "string" }, "dry-run": { type: "boolean" }, prune: { type: "boolean" }, force: { type: "boolean" }, ...port },
+        1,
+        "slate import <file> [--project <name|id>] [--dry-run] [--prune] [--force]",
+      );
+      return {
+        name: "import",
+        file: positionals[0]!,
+        ...(str(values.project) ? { project: str(values.project)! } : {}),
+        dryRun: values["dry-run"] === true,
+        prune: values.prune === true,
+        force: values.force === true,
+        ...withPort(values),
+      };
     }
     case "--version":
     case "-v":
