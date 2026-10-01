@@ -1,0 +1,128 @@
+import { readdirSync, statSync } from "node:fs";
+import path from "node:path";
+import { RoadboardError, invalid } from "../errors.js";
+import { isInside, normalizePath } from "../paths.js";
+import { idSchema, workspaceCreateSchema, workspaceUpdateSchema } from "../schemas.js";
+import type { WorkspaceCreateInput, WorkspaceUpdateInput } from "../schemas.js";
+import type { ScanCandidate, Workspace, WorkspaceWithCounts } from "../types.js";
+import { type Ctx, parse } from "./context.js";
+import { type WorkspaceRow, toWorkspace, workspaceRow } from "./rows.js";
+
+export const DEFAULT_STATUSES = [
+  { key: "backlog", label: "Backlog", kind: "backlog", isDefault: true },
+  { key: "planned", label: "Planned", kind: "backlog", isDefault: false },
+  { key: "in_motion", label: "In motion", kind: "active", isDefault: false },
+  { key: "to_test", label: "To test", kind: "review", isDefault: false },
+  { key: "done", label: "Done", kind: "done", isDefault: false },
+] as const;
+
+const SCAN_DEPTH = 3;
+
+export function requireDirectory(p: string): void {
+  let isDir = false;
+  try {
+    isDir = statSync(p).isDirectory();
+  } catch {
+    throw invalid(`path does not exist: ${p}`, { path: p });
+  }
+  if (!isDir) throw invalid(`path is not a directory: ${p}`, { path: p });
+}
+
+export function createWorkspaceService(ctx: Ctx) {
+  const { store } = ctx;
+  const db = store.db;
+
+  function get(id: string): Workspace {
+    return toWorkspace(workspaceRow(store, parse(idSchema, id)));
+  }
+
+  function list(): WorkspaceWithCounts[] {
+    const rows = db
+      .prepare(
+        `SELECT w.*, (SELECT count(*) FROM projects p WHERE p.workspace_id = w.id AND p.archived = 0) AS project_count
+         FROM workspaces w ORDER BY w.name`,
+      )
+      .all() as unknown as (WorkspaceRow & { project_count: number })[];
+    return rows.map((r) => ({ ...toWorkspace(r), projectCount: r.project_count }));
+  }
+
+  function create(input: WorkspaceCreateInput): Workspace {
+    const { name, rootPath } = parse(workspaceCreateSchema, input);
+    const root = normalizePath(rootPath);
+    requireDirectory(root);
+    return store.tx(() => {
+      const all = db.prepare("SELECT * FROM workspaces").all() as unknown as WorkspaceRow[];
+      for (const other of all) {
+        if (other.name === name) throw invalid(`workspace '${name}' already exists`, { workspaceId: other.id });
+        if (other.root_path === root) throw invalid(`a workspace already uses ${root}`, { workspaceId: other.id });
+        if (isInside(root, other.root_path) || isInside(other.root_path, root)) {
+          throw new RoadboardError("containment", `workspaces may not nest: ${root} overlaps workspace '${other.name}' (${other.root_path})`, {
+            workspaceId: other.id,
+          });
+        }
+      }
+      const id = ctx.newId();
+      const now = ctx.now();
+      db.prepare("INSERT INTO workspaces (id, name, root_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(id, name, root, now, now);
+      const insert = db.prepare(
+        "INSERT INTO statuses (id, scope_type, scope_id, key, label, position, kind, is_default) VALUES (?, 'workspace', ?, ?, ?, ?, ?, ?)",
+      );
+      DEFAULT_STATUSES.forEach((s, position) => insert.run(ctx.newId(), id, s.key, s.label, position, s.kind, s.isDefault ? 1 : 0));
+      ctx.emit("workspace.created", { workspaceId: id, id });
+      return get(id);
+    });
+  }
+
+  function update(input: WorkspaceUpdateInput): Workspace {
+    const { id, name } = parse(workspaceUpdateSchema, input);
+    return store.tx(() => {
+      const row = workspaceRow(store, id);
+      if (name !== undefined && name !== row.name) {
+        const clash = db.prepare("SELECT id FROM workspaces WHERE name = ?").get(name);
+        if (clash) throw invalid(`workspace '${name}' already exists`);
+        db.prepare("UPDATE workspaces SET name = ?, updated_at = ? WHERE id = ?").run(name, ctx.now(), id);
+        ctx.emit("workspace.updated", { workspaceId: id, id });
+      }
+      return get(id);
+    });
+  }
+
+  function remove(id: string): void {
+    parse(idSchema, id);
+    store.tx(() => {
+      workspaceRow(store, id);
+      db.prepare("DELETE FROM statuses WHERE scope_type = 'project' AND scope_id IN (SELECT id FROM projects WHERE workspace_id = ?)").run(id);
+      db.prepare("DELETE FROM statuses WHERE scope_type = 'workspace' AND scope_id = ?").run(id);
+      db.prepare("DELETE FROM workspaces WHERE id = ?").run(id);
+      ctx.emit("workspace.deleted", { workspaceId: id, id });
+    });
+  }
+
+  function scan(id: string): ScanCandidate[] {
+    const ws = get(id);
+    const registered = new Set(
+      (db.prepare("SELECT path FROM projects").all() as { path: string }[]).map((r) => r.path),
+    );
+    const found: string[] = [];
+    const walk = (dir: string, depth: number) => {
+      let entries;
+      try {
+        entries = readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      if (entries.some((e) => e.name === ".git" && (e.isDirectory() || e.isFile()))) found.push(dir);
+      if (depth >= SCAN_DEPTH) return;
+      for (const e of entries) {
+        if (!e.isDirectory() || e.name.startsWith(".") || e.name === "node_modules") continue;
+        walk(path.join(dir, e.name), depth + 1);
+      }
+    };
+    walk(ws.rootPath, 0);
+    return found.sort().map((p) => ({ path: p, name: path.basename(p), registered: registered.has(p) }));
+  }
+
+  return { list, get, create, update, remove, scan };
+}
+
+export type WorkspaceService = ReturnType<typeof createWorkspaceService>;

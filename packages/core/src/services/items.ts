@@ -1,0 +1,277 @@
+import type { z } from "zod";
+import { RoadboardError } from "../errors.js";
+import {
+  DEFAULT_LIST_LIMIT,
+  idSchema,
+  itemBoardSchema,
+  itemCreateManySchema,
+  itemCreateSchema,
+  itemFieldsSchema,
+  itemListSchema,
+  itemMoveSchema,
+  itemUpdateSchema,
+} from "../schemas.js";
+import type {
+  ItemBoardInput,
+  ItemCreateInput,
+  ItemCreateManyInput,
+  ItemListInput,
+  ItemMoveInput,
+  ItemUpdateInput,
+} from "../schemas.js";
+import type { Board, Item, ItemDetail, ItemSummary, NextResult } from "../types.js";
+import { type Ctx, parse } from "./context.js";
+import type { LinkService } from "./links.js";
+import { keyFor, toPlace, writeWithKey } from "./ordering.js";
+import type { RefService } from "./refs.js";
+import {
+  type ItemRow,
+  type ProjectRow,
+  effectiveStatuses,
+  isBlocked,
+  itemRow,
+  projectRow,
+  requireStatus,
+  toItem,
+  toProject,
+} from "./rows.js";
+
+export function createItemService(ctx: Ctx, refs: RefService, links: LinkService) {
+  const { store } = ctx;
+  const db = store.db;
+
+  function detail(row: ItemRow): ItemDetail {
+    return { ...toItem(row), refs: refs.forItem(row.id), links: links.forItem(row.id), blocked: isBlocked(store, row.id) };
+  }
+
+  function get(id: string): ItemDetail {
+    return detail(itemRow(store, parse(idSchema, id)));
+  }
+
+  function summary(row: ItemRow): ItemSummary {
+    const refCount = (db.prepare("SELECT count(*) AS n FROM refs WHERE item_id = ?").get(row.id) as { n: number }).n;
+    return {
+      id: row.id,
+      title: row.title,
+      status: row.status,
+      milestone: row.milestone,
+      priority: row.priority,
+      tags: JSON.parse(row.tags) as string[],
+      refCount,
+      blocked: isBlocked(store, row.id),
+      revision: row.revision,
+    };
+  }
+
+  /** Appends a milestone to the project's ordered list if it is not there yet. */
+  function useMilestone(project: ProjectRow, milestone: string | null | undefined): void {
+    if (!milestone) return;
+    const current = db.prepare("SELECT milestones FROM projects WHERE id = ?").get(project.id) as { milestones: string };
+    const list = JSON.parse(current.milestones) as string[];
+    if (list.includes(milestone)) return;
+    db.prepare("UPDATE projects SET milestones = ?, updated_at = ? WHERE id = ?").run(JSON.stringify([...list, milestone]), ctx.now(), project.id);
+    ctx.emit("project.updated", { workspaceId: project.workspace_id, projectId: project.id, id: project.id });
+  }
+
+  function conflict(row: ItemRow, expected: number): RoadboardError {
+    return new RoadboardError("conflict", `item ${row.id} is at revision ${row.revision}, not ${expected}; reload and retry`, {
+      item: detail(row),
+    });
+  }
+
+  function insert(project: ProjectRow, fields: z.output<typeof itemFieldsSchema>): string {
+    const statuses = effectiveStatuses(store, project.id);
+    const status = fields.status ? requireStatus(statuses, fields.status) : statuses.find((s) => s.isDefault)!;
+    const place = toPlace(fields.placement) ?? { position: "bottom" as const };
+    useMilestone(project, fields.milestone);
+    const id = ctx.newId();
+    const now = ctx.now();
+    const stmt = db.prepare(
+      `INSERT INTO items (id, project_id, title, details, status, sort_key, milestone, priority, tags, created_at, updated_at, completed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    writeWithKey(
+      ctx,
+      project.id,
+      status.key,
+      () => keyFor(ctx, project.id, status.key, place, null),
+      (key) =>
+        stmt.run(
+          id,
+          project.id,
+          fields.title,
+          fields.details ?? null,
+          status.key,
+          key,
+          fields.milestone ?? null,
+          fields.priority ?? 0,
+          JSON.stringify(fields.tags ?? []),
+          now,
+          now,
+          status.kind === "done" ? now : null,
+        ),
+    );
+    ctx.emit("item.created", { workspaceId: project.workspace_id, projectId: project.id, id, revision: 1 });
+    for (const ref of fields.refs ?? []) refs.add({ itemId: id, ...ref });
+    for (const blocker of fields.blockedBy ?? []) links.add({ fromId: blocker, toId: id, kind: "blocks" });
+    return id;
+  }
+
+  function create(input: ItemCreateInput): ItemDetail {
+    const fields = parse(itemCreateSchema, input);
+    return store.tx(() => get(insert(projectRow(store, fields.projectId), fields)));
+  }
+
+  function createMany(input: ItemCreateManyInput): ItemDetail[] {
+    const { projectId, items } = parse(itemCreateManySchema, input);
+    return store.tx(() => {
+      const project = projectRow(store, projectId);
+      return items.map((fields) => insert(project, fields)).map(get);
+    });
+  }
+
+  function update(input: ItemUpdateInput): ItemDetail {
+    const parsed = parse(itemUpdateSchema, input);
+    return store.tx(() => {
+      const row = itemRow(store, parsed.id);
+      if (parsed.expectedRevision !== undefined && parsed.expectedRevision !== row.revision) throw conflict(row, parsed.expectedRevision);
+      const sets: string[] = [];
+      const params: (string | number | null)[] = [];
+      const set = (column: string, value: string | number | null) => {
+        sets.push(`${column} = ?`);
+        params.push(value);
+      };
+      if (parsed.title !== undefined) set("title", parsed.title);
+      if (parsed.details !== undefined) set("details", parsed.details);
+      if (parsed.priority !== undefined) set("priority", parsed.priority);
+      if (parsed.tags !== undefined) set("tags", JSON.stringify(parsed.tags));
+      if (parsed.milestone !== undefined) {
+        set("milestone", parsed.milestone);
+        useMilestone(projectRow(store, row.project_id), parsed.milestone);
+      }
+      if (sets.length === 0) return detail(row);
+      const { revision } = db
+        .prepare(`UPDATE items SET ${sets.join(", ")}, revision = revision + 1, updated_at = ? WHERE id = ? RETURNING revision`)
+        .get(...params, ctx.now(), row.id) as { revision: number };
+      const project = projectRow(store, row.project_id);
+      ctx.emit("item.updated", { workspaceId: project.workspace_id, projectId: project.id, id: row.id, revision });
+      return get(row.id);
+    });
+  }
+
+  function move(input: ItemMoveInput): ItemDetail {
+    const parsed = parse(itemMoveSchema, input);
+    const place = toPlace(parsed.placement);
+    return store.tx(() => {
+      const row = itemRow(store, parsed.id);
+      if (parsed.expectedRevision !== undefined && parsed.expectedRevision !== row.revision) throw conflict(row, parsed.expectedRevision);
+      const target = requireStatus(effectiveStatuses(store, row.project_id), parsed.status ?? row.status);
+      const changesStatus = target.key !== row.status;
+      if (!changesStatus && !place) return detail(row);
+      const now = ctx.now();
+      const completedAt = target.kind === "done" ? (row.completed_at ?? now) : null;
+      const stmt = db.prepare(
+        "UPDATE items SET status = ?, sort_key = ?, completed_at = ?, revision = revision + 1, updated_at = ? WHERE id = ? RETURNING revision",
+      );
+      let revision = 0;
+      writeWithKey(
+        ctx,
+        row.project_id,
+        target.key,
+        () => keyFor(ctx, row.project_id, target.key, place ?? { position: "bottom" }, row.id),
+        (key) => {
+          revision = (stmt.get(target.key, key, completedAt, now, row.id) as { revision: number }).revision;
+        },
+      );
+      const project = projectRow(store, row.project_id);
+      ctx.emit("item.moved", { workspaceId: project.workspace_id, projectId: project.id, id: row.id, revision });
+      return get(row.id);
+    });
+  }
+
+  function remove(id: string): void {
+    parse(idSchema, id);
+    store.tx(() => {
+      const row = itemRow(store, id);
+      const project = projectRow(store, row.project_id);
+      db.prepare("DELETE FROM items WHERE id = ?").run(id);
+      ctx.emit("item.deleted", { workspaceId: project.workspace_id, projectId: project.id, id });
+    });
+  }
+
+  function list(input: ItemListInput = {}): Item[] {
+    const f = parse(itemListSchema, input);
+    const where: string[] = [];
+    const params: (string | number)[] = [];
+    if (f.projectId) {
+      projectRow(store, f.projectId);
+      where.push("i.project_id = ?");
+      params.push(f.projectId);
+    }
+    if (f.workspaceId) {
+      where.push("p.workspace_id = ?");
+      params.push(f.workspaceId);
+    }
+    if (f.status) {
+      where.push("i.status = ?");
+      params.push(f.status);
+    }
+    if (f.milestone) {
+      where.push("i.milestone = ?");
+      params.push(f.milestone);
+    }
+    if (f.tag) {
+      where.push("EXISTS (SELECT 1 FROM json_each(i.tags) WHERE value = ?)");
+      params.push(f.tag);
+    }
+    if (f.q) {
+      const like = `%${f.q.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+      where.push("(lower(i.title) LIKE ? ESCAPE '\\' OR lower(coalesce(i.details, '')) LIKE ? ESCAPE '\\')");
+      params.push(like, like);
+    }
+    if (!f.includeDone && !f.status) where.push("i.completed_at IS NULL");
+    const sql = `SELECT i.* FROM items i JOIN projects p ON p.id = i.project_id
+      ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+      ORDER BY i.updated_at DESC, i.id LIMIT ?`;
+    params.push(f.limit ?? DEFAULT_LIST_LIMIT);
+    return (db.prepare(sql).all(...params) as unknown as ItemRow[]).map(toItem);
+  }
+
+  function columnRows(projectId: string, status: string): ItemRow[] {
+    return db.prepare("SELECT * FROM items WHERE project_id = ? AND status = ? ORDER BY sort_key").all(projectId, status) as unknown as ItemRow[];
+  }
+
+  function board(input: ItemBoardInput): Board {
+    const { projectId, includeDone } = parse(itemBoardSchema, input);
+    const project = projectRow(store, projectId);
+    const columns = effectiveStatuses(store, projectId).map((status) => {
+      const rows = columnRows(projectId, status.key);
+      const visible = status.kind === "done" && !includeDone ? [] : rows;
+      return { ...status, count: rows.length, items: visible.map(summary) };
+    });
+    return { project: toProject(project), columns };
+  }
+
+  /** Active columns by position, then backlog columns; first unblocked item by sort_key. */
+  function next(projectId: string): NextResult {
+    parse(idSchema, projectId);
+    projectRow(store, projectId);
+    const statuses = effectiveStatuses(store, projectId);
+    const ordered = [...statuses.filter((s) => s.kind === "active"), ...statuses.filter((s) => s.kind === "backlog")];
+    let skippedBlocked = 0;
+    for (const status of ordered) {
+      for (const row of columnRows(projectId, status.key)) {
+        if (isBlocked(store, row.id)) {
+          skippedBlocked++;
+          continue;
+        }
+        return { item: detail(row), skippedBlocked };
+      }
+    }
+    return { item: null, skippedBlocked };
+  }
+
+  return { list, board, get, create, createMany, update, move, remove, next };
+}
+
+export type ItemService = ReturnType<typeof createItemService>;

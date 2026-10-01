@@ -1,0 +1,140 @@
+import { z } from "zod";
+
+export const MAX_LIST_LIMIT = 1000;
+export const DEFAULT_LIST_LIMIT = 200;
+
+export const idSchema = z.string().min(1);
+export const nameSchema = z.string().trim().min(1).max(200);
+export const pathSchema = z.string().min(1);
+export const statusKindSchema = z.enum(["backlog", "active", "review", "done"]);
+export const statusKeySchema = z
+  .string()
+  .regex(/^[a-z][a-z0-9_-]*$/, "status keys are lowercase letters, digits, '_' or '-', starting with a letter")
+  .max(64);
+export const refTypeSchema = z.enum(["file", "url", "commit", "pr"]);
+export const linkKindSchema = z.enum(["blocks", "relates"]);
+export const prioritySchema = z.int().min(0).max(3);
+export const tagsSchema = z.array(z.string().trim().min(1).max(64)).max(50);
+export const milestoneSchema = z.string().trim().min(1).max(100);
+export const positionSchema = z.enum(["top", "bottom"]);
+export const titleSchema = z.string().trim().min(1).max(500);
+export const detailsSchema = z.string().max(200_000);
+
+export const placementSchema = z.object({
+  position: positionSchema.optional(),
+  after: idSchema.optional(),
+  before: idSchema.optional(),
+});
+
+export const workspaceCreateSchema = z.object({ name: nameSchema, rootPath: pathSchema });
+export const workspaceUpdateSchema = z.object({ id: idSchema, name: nameSchema.optional() });
+
+export const projectListSchema = z.object({
+  workspaceId: idSchema.optional(),
+  includeArchived: z.boolean().optional(),
+});
+export const projectCreateSchema = z.object({
+  workspaceId: idSchema.optional(),
+  name: nameSchema,
+  path: pathSchema,
+  description: z.string().max(10_000).nullable().optional(),
+});
+export const projectUpdateSchema = z.object({
+  id: idSchema,
+  name: nameSchema.optional(),
+  description: z.string().max(10_000).nullable().optional(),
+  milestones: z.array(milestoneSchema).optional(),
+  remap: z.record(z.string(), milestoneSchema.nullable()).optional(),
+});
+export const projectArchiveSchema = z.object({ id: idSchema, archived: z.boolean() });
+export const resolveSchema = z.object({ cwd: pathSchema });
+
+export const statusInputSchema = z.object({
+  key: statusKeySchema,
+  label: z.string().trim().min(1).max(100),
+  kind: statusKindSchema,
+  isDefault: z.boolean().optional(),
+  position: z.int().min(0).optional(),
+});
+export const statusScopeSchema = z.object({ type: z.enum(["workspace", "project"]), id: idSchema });
+export const setStatusesSchema = z.object({
+  scope: statusScopeSchema,
+  statuses: z.array(statusInputSchema),
+  remap: z.record(z.string(), statusKeySchema).optional(),
+});
+
+export const refInputSchema = z.object({
+  type: refTypeSchema,
+  target: z.string().trim().min(1).max(2000),
+  label: z.string().trim().max(200).nullable().optional(),
+});
+
+export const itemFieldsSchema = z.object({
+  title: titleSchema,
+  details: detailsSchema.nullable().optional(),
+  status: statusKeySchema.optional(),
+  milestone: milestoneSchema.nullable().optional(),
+  priority: prioritySchema.optional(),
+  tags: tagsSchema.optional(),
+  placement: placementSchema.optional(),
+  refs: z.array(refInputSchema).max(50).optional(),
+  blockedBy: z.array(idSchema).max(50).optional(),
+});
+export const itemCreateSchema = itemFieldsSchema.extend({ projectId: idSchema });
+export const itemCreateManySchema = z.object({
+  projectId: idSchema,
+  items: z.array(itemFieldsSchema).min(1).max(500),
+});
+export const itemUpdateSchema = z.object({
+  id: idSchema,
+  title: titleSchema.optional(),
+  details: detailsSchema.nullable().optional(),
+  milestone: milestoneSchema.nullable().optional(),
+  priority: prioritySchema.optional(),
+  tags: tagsSchema.optional(),
+  expectedRevision: z.int().min(1).optional(),
+});
+export const itemMoveSchema = z.object({
+  id: idSchema,
+  status: statusKeySchema.optional(),
+  placement: placementSchema.optional(),
+  expectedRevision: z.int().min(1).optional(),
+});
+export const itemListSchema = z.object({
+  projectId: idSchema.optional(),
+  workspaceId: idSchema.optional(),
+  status: statusKeySchema.optional(),
+  milestone: milestoneSchema.optional(),
+  tag: z.string().min(1).optional(),
+  q: z.string().min(1).optional(),
+  includeDone: z.boolean().optional(),
+  limit: z.int().min(1).max(MAX_LIST_LIMIT).optional(),
+});
+export const itemBoardSchema = z.object({ projectId: idSchema, includeDone: z.boolean().optional() });
+
+export const refAddSchema = refInputSchema.extend({ itemId: idSchema });
+export const linkSchema = z.object({ fromId: idSchema, toId: idSchema, kind: linkKindSchema });
+
+export type StatusKind = z.infer<typeof statusKindSchema>;
+export type RefType = z.infer<typeof refTypeSchema>;
+export type LinkKind = z.infer<typeof linkKindSchema>;
+export type Placement = z.infer<typeof placementSchema>;
+export type WorkspaceCreateInput = z.input<typeof workspaceCreateSchema>;
+export type WorkspaceUpdateInput = z.input<typeof workspaceUpdateSchema>;
+export type ProjectListInput = z.input<typeof projectListSchema>;
+export type ProjectCreateInput = z.input<typeof projectCreateSchema>;
+export type ProjectUpdateInput = z.input<typeof projectUpdateSchema>;
+export type ProjectArchiveInput = z.input<typeof projectArchiveSchema>;
+export type StatusInput = z.input<typeof statusInputSchema>;
+export type StatusScope = z.input<typeof statusScopeSchema>;
+export type SetStatusesInput = z.input<typeof setStatusesSchema>;
+export type RefInput = z.input<typeof refInputSchema>;
+export type ItemFieldsInput = z.input<typeof itemFieldsSchema>;
+export type ItemCreateInput = z.input<typeof itemCreateSchema>;
+export type ItemCreateManyInput = z.input<typeof itemCreateManySchema>;
+export type ItemUpdateInput = z.input<typeof itemUpdateSchema>;
+export type ItemMoveInput = z.input<typeof itemMoveSchema>;
+export type ItemListInput = z.input<typeof itemListSchema>;
+export type ItemBoardInput = z.input<typeof itemBoardSchema>;
+export type RefAddInput = z.input<typeof refAddSchema>;
+export type LinkInput = z.input<typeof linkSchema>;

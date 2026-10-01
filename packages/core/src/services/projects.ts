@@ -1,0 +1,246 @@
+import { existsSync, lstatSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { RoadboardError, invalid } from "../errors.js";
+import { ancestors, isInside, normalizePath } from "../paths.js";
+import { idSchema, projectArchiveSchema, projectCreateSchema, projectListSchema, projectUpdateSchema } from "../schemas.js";
+import type { ProjectArchiveInput, ProjectCreateInput, ProjectListInput, ProjectUpdateInput } from "../schemas.js";
+import type { Context, Project, ProjectDetail } from "../types.js";
+import { type Ctx, parse } from "./context.js";
+import {
+  type ProjectRow,
+  type WorkspaceRow,
+  effectiveStatuses,
+  hasOwnStatuses,
+  projectRow,
+  toProject,
+  toWorkspace,
+  workspaceRow,
+} from "./rows.js";
+import { requireDirectory } from "./workspaces.js";
+
+/**
+ * For a git worktree (a `.git` file), returns the main repository's working
+ * directory. Stops at the first `.git` entry found walking up from `dir`.
+ */
+export function worktreeMainRepo(dir: string): string | null {
+  for (const candidate of ancestors(dir)) {
+    const gitPath = path.join(candidate, ".git");
+    let stat;
+    try {
+      stat = lstatSync(gitPath);
+    } catch {
+      continue;
+    }
+    if (!stat.isFile()) return null;
+    const match = /^gitdir:\s*(.+?)\s*$/m.exec(readFileSync(gitPath, "utf8"));
+    if (!match?.[1]) return null;
+    const gitdir = path.resolve(candidate, match[1]);
+    let common: string | null = null;
+    const commondirFile = path.join(gitdir, "commondir");
+    if (existsSync(commondirFile)) {
+      common = path.resolve(gitdir, readFileSync(commondirFile, "utf8").trim());
+    } else {
+      const m = /^(.*)[/\\]worktrees[/\\][^/\\]+[/\\]?$/.exec(gitdir);
+      if (m?.[1]) common = m[1];
+    }
+    if (!common) return null;
+    return normalizePath(path.basename(common) === ".git" ? path.dirname(common) : common);
+  }
+  return null;
+}
+
+export function createProjectService(ctx: Ctx) {
+  const { store } = ctx;
+  const db = store.db;
+
+  function get(id: string): ProjectDetail {
+    const project = toProject(projectRow(store, parse(idSchema, id)));
+    return { ...project, statuses: effectiveStatuses(store, project.id), inheritsStatuses: !hasOwnStatuses(store, project.id) };
+  }
+
+  function list(input: ProjectListInput = {}): Project[] {
+    const { workspaceId, includeArchived } = parse(projectListSchema, input);
+    const where: string[] = [];
+    const params: string[] = [];
+    if (workspaceId) {
+      workspaceRow(store, workspaceId);
+      where.push("workspace_id = ?");
+      params.push(workspaceId);
+    }
+    if (!includeArchived) where.push("archived = 0");
+    const sql = `SELECT * FROM projects ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY name`;
+    return (db.prepare(sql).all(...params) as unknown as ProjectRow[]).map(toProject);
+  }
+
+  function uniqueName(workspaceId: string, name: string, exceptId?: string): string {
+    const taken = new Set(
+      (db.prepare("SELECT name FROM projects WHERE workspace_id = ? AND id IS NOT ?").all(workspaceId, exceptId ?? null) as { name: string }[]).map(
+        (r) => r.name,
+      ),
+    );
+    if (!taken.has(name)) return name;
+    for (let n = 2; ; n++) if (!taken.has(`${name}-${n}`)) return `${name}-${n}`;
+  }
+
+  function workspaceContaining(p: string): WorkspaceRow | undefined {
+    const all = db.prepare("SELECT * FROM workspaces").all() as unknown as WorkspaceRow[];
+    return all.find((w) => isInside(p, w.root_path));
+  }
+
+  function create(input: ProjectCreateInput): ProjectDetail {
+    const parsed = parse(projectCreateSchema, input);
+    const projectPath = normalizePath(parsed.path);
+    return store.tx(() => {
+      const existing = db.prepare("SELECT id FROM projects WHERE path = ?").get(projectPath) as { id: string } | undefined;
+      if (existing) return get(existing.id);
+      requireDirectory(projectPath);
+      const ws = parsed.workspaceId ? workspaceRow(store, parsed.workspaceId) : workspaceContaining(projectPath);
+      if (!ws) throw new RoadboardError("containment", `${projectPath} is not inside any workspace; create a workspace for a parent directory first`);
+      if (!isInside(projectPath, ws.root_path)) {
+        throw new RoadboardError("containment", `${projectPath} is not inside workspace '${ws.name}' (${ws.root_path})`, { workspaceId: ws.id });
+      }
+      const id = ctx.newId();
+      const now = ctx.now();
+      db.prepare(
+        "INSERT INTO projects (id, workspace_id, name, path, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      ).run(id, ws.id, uniqueName(ws.id, parsed.name), projectPath, parsed.description ?? null, now, now);
+      ctx.emit("project.created", { workspaceId: ws.id, projectId: id, id });
+      return get(id);
+    });
+  }
+
+  function update(input: ProjectUpdateInput): ProjectDetail {
+    const parsed = parse(projectUpdateSchema, input);
+    return store.tx(() => {
+      const row = projectRow(store, parsed.id);
+      const sets: string[] = [];
+      const params: (string | null)[] = [];
+      if (parsed.name !== undefined && parsed.name !== row.name) {
+        if (uniqueName(row.workspace_id, parsed.name, row.id) !== parsed.name) {
+          throw invalid(`a project named '${parsed.name}' already exists in this workspace`);
+        }
+        sets.push("name = ?");
+        params.push(parsed.name);
+      }
+      if (parsed.description !== undefined) {
+        sets.push("description = ?");
+        params.push(parsed.description);
+      }
+      if (parsed.milestones !== undefined) {
+        sets.push("milestones = ?");
+        params.push(JSON.stringify(applyMilestones(row, parsed.milestones, parsed.remap ?? {})));
+      }
+      if (sets.length > 0) {
+        db.prepare(`UPDATE projects SET ${sets.join(", ")}, updated_at = ? WHERE id = ?`).run(...params, ctx.now(), row.id);
+        ctx.emit("project.updated", { workspaceId: row.workspace_id, projectId: row.id, id: row.id });
+      }
+      return get(row.id);
+    });
+  }
+
+  function applyMilestones(row: ProjectRow, next: string[], remap: Record<string, string | null>): string[] {
+    if (new Set(next).size !== next.length) throw invalid("milestones must be unique");
+    const result = [...next];
+    const inUse = (
+      db.prepare("SELECT milestone AS name, count(*) AS count FROM items WHERE project_id = ? AND milestone IS NOT NULL GROUP BY milestone").all(
+        row.id,
+      ) as { name: string; count: number }[]
+    ).filter((r) => !next.includes(r.name));
+    const unmapped = inUse.filter((r) => !(r.name in remap));
+    if (unmapped.length > 0) {
+      throw new RoadboardError(
+        "milestone_in_use",
+        `milestones still used by items: ${unmapped.map((r) => `${r.name} (${r.count})`).join(", ")}; pass remap to move them`,
+        { milestones: unmapped },
+      );
+    }
+    for (const { name } of inUse) {
+      const target = remap[name] ?? null;
+      if (target !== null && !result.includes(target)) result.push(target);
+      const ids = db.prepare("SELECT id FROM items WHERE project_id = ? AND milestone = ?").all(row.id, name) as { id: string }[];
+      const now = ctx.now();
+      for (const { id } of ids) {
+        const { revision } = db
+          .prepare("UPDATE items SET milestone = ?, revision = revision + 1, updated_at = ? WHERE id = ? RETURNING revision")
+          .get(target, now, id) as { revision: number };
+        ctx.emit("item.updated", { workspaceId: row.workspace_id, projectId: row.id, id, revision });
+      }
+    }
+    return result;
+  }
+
+  function archive(input: ProjectArchiveInput): ProjectDetail {
+    const { id, archived } = parse(projectArchiveSchema, input);
+    return store.tx(() => {
+      const row = projectRow(store, id);
+      if ((row.archived === 1) !== archived) {
+        db.prepare("UPDATE projects SET archived = ?, updated_at = ? WHERE id = ?").run(archived ? 1 : 0, ctx.now(), id);
+        ctx.emit("project.updated", { workspaceId: row.workspace_id, projectId: id, id });
+      }
+      return get(id);
+    });
+  }
+
+  function remove(id: string): void {
+    parse(idSchema, id);
+    store.tx(() => {
+      const row = projectRow(store, id);
+      db.prepare("DELETE FROM statuses WHERE scope_type = 'project' AND scope_id = ?").run(id);
+      db.prepare("DELETE FROM projects WHERE id = ?").run(id);
+      ctx.emit("project.deleted", { workspaceId: row.workspace_id, projectId: id, id });
+    });
+  }
+
+  function projectAt(dir: string): ProjectRow | undefined {
+    const stmt = db.prepare("SELECT * FROM projects WHERE path = ?");
+    for (const candidate of ancestors(dir)) {
+      const row = stmt.get(candidate) as ProjectRow | undefined;
+      if (row) return row;
+    }
+    return undefined;
+  }
+
+  function workspaceAt(dir: string): WorkspaceRow | undefined {
+    const stmt = db.prepare("SELECT * FROM workspaces WHERE root_path = ?");
+    for (const candidate of ancestors(dir)) {
+      const row = stmt.get(candidate) as WorkspaceRow | undefined;
+      if (row) return row;
+    }
+    return undefined;
+  }
+
+  function resolve(cwd: string): Context {
+    const dir = normalizePath(cwd);
+    let project = projectAt(dir);
+    const mainRepo = project ? null : worktreeMainRepo(dir);
+    if (!project && mainRepo) project = projectAt(mainRepo);
+    if (project) return { workspace: toWorkspace(workspaceRow(store, project.workspace_id)), project: toProject(project) };
+    const ws = workspaceAt(dir) ?? (mainRepo ? workspaceAt(mainRepo) : undefined);
+    return { workspace: ws ? toWorkspace(ws) : null, project: null };
+  }
+
+  /** The project named by id, or resolved from cwd. Throws no_project / no_context when neither yields one. */
+  function require(ref: { projectId?: string | undefined; cwd?: string | undefined }): ProjectDetail {
+    if (ref.projectId) return get(ref.projectId);
+    if (!ref.cwd) throw new RoadboardError("no_context", "no project_id given and no cwd to resolve one from");
+    const context = resolve(ref.cwd);
+    if (context.project) return get(context.project.id);
+    if (context.workspace) {
+      const projects = list({ workspaceId: context.workspace.id });
+      throw new RoadboardError(
+        "no_project",
+        `${ref.cwd} is inside workspace '${context.workspace.name}' but not inside a registered project; register it with create_project or pass project_id`,
+        {
+          workspace: context.workspace,
+          projects: projects.map((p) => ({ id: p.id, name: p.name, path: p.path })),
+          suggestion: { tool: "create_project", path: normalizePath(ref.cwd), workspaceId: context.workspace.id },
+        },
+      );
+    }
+    throw new RoadboardError("no_context", `${ref.cwd} is not inside any registered workspace or project; pass explicit ids`);
+  }
+
+  return { list, get, create, update, archive, remove, resolve, require };
+}
+
+export type ProjectService = ReturnType<typeof createProjectService>;

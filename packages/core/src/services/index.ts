@@ -1,0 +1,27 @@
+import { EventBus } from "../events.js";
+import type { Store } from "../store.js";
+import { type ServiceOptions, createCtx } from "./context.js";
+import { createExportService } from "./export.js";
+import { createItemService } from "./items.js";
+import { createLinkService } from "./links.js";
+import { createProjectService } from "./projects.js";
+import { createRefService } from "./refs.js";
+import { createStatusService } from "./statuses.js";
+import { createWorkspaceService } from "./workspaces.js";
+
+export function createServices(store: Store, options: ServiceOptions = {}) {
+  const ctx = createCtx(store, options);
+  const events = new EventBus();
+  store.attachBus(events);
+  const workspaces = createWorkspaceService(ctx);
+  const projects = createProjectService(ctx);
+  const statuses = createStatusService(ctx);
+  const refs = createRefService(ctx);
+  const links = createLinkService(ctx);
+  const items = createItemService(ctx, refs, links);
+  const exporter = createExportService(ctx, workspaces, projects, items);
+  return { store, events, workspaces, projects, statuses, items, refs, links, export: exporter };
+}
+
+export type Services = ReturnType<typeof createServices>;
+export type { ServiceOptions } from "./context.js";

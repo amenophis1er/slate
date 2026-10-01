@@ -1,0 +1,170 @@
+import { existsSync } from "node:fs";
+import { RoadboardError, notFound } from "../errors.js";
+import type { StatusKind } from "../schemas.js";
+import type { Store } from "../store.js";
+import type { Item, Project, Ref, Status, Workspace } from "../types.js";
+
+export interface WorkspaceRow {
+  id: string;
+  name: string;
+  root_path: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectRow {
+  id: string;
+  workspace_id: string;
+  name: string;
+  path: string;
+  description: string | null;
+  milestones: string;
+  archived: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StatusRow {
+  key: string;
+  label: string;
+  position: number;
+  kind: StatusKind;
+  is_default: number;
+}
+
+export interface ItemRow {
+  id: string;
+  project_id: string;
+  title: string;
+  details: string | null;
+  status: string;
+  sort_key: string;
+  milestone: string | null;
+  priority: number;
+  tags: string;
+  revision: number;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+}
+
+export interface RefRow {
+  id: string;
+  item_id: string;
+  type: Ref["type"];
+  target: string;
+  label: string | null;
+  created_at: string;
+}
+
+export function toWorkspace(row: WorkspaceRow): Workspace {
+  return {
+    id: row.id,
+    name: row.name,
+    rootPath: row.root_path,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    missing: !existsSync(row.root_path),
+  };
+}
+
+export function toProject(row: ProjectRow): Project {
+  return {
+    id: row.id,
+    workspaceId: row.workspace_id,
+    name: row.name,
+    path: row.path,
+    description: row.description,
+    milestones: JSON.parse(row.milestones) as string[],
+    archived: row.archived === 1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    missing: !existsSync(row.path),
+  };
+}
+
+export function toStatus(row: StatusRow): Status {
+  return { key: row.key, label: row.label, position: row.position, kind: row.kind, isDefault: row.is_default === 1 };
+}
+
+export function toItem(row: ItemRow): Item {
+  return {
+    id: row.id,
+    projectId: row.project_id,
+    title: row.title,
+    details: row.details,
+    status: row.status,
+    sortKey: row.sort_key,
+    milestone: row.milestone,
+    priority: row.priority,
+    tags: JSON.parse(row.tags) as string[],
+    revision: row.revision,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    completedAt: row.completed_at,
+  };
+}
+
+export function toRef(row: RefRow): Ref {
+  return { id: row.id, itemId: row.item_id, type: row.type, target: row.target, label: row.label, createdAt: row.created_at };
+}
+
+export function workspaceRow(store: Store, id: string): WorkspaceRow {
+  const row = store.db.prepare("SELECT * FROM workspaces WHERE id = ?").get(id) as WorkspaceRow | undefined;
+  if (!row) throw notFound("workspace", id);
+  return row;
+}
+
+export function projectRow(store: Store, id: string): ProjectRow {
+  const row = store.db.prepare("SELECT * FROM projects WHERE id = ?").get(id) as ProjectRow | undefined;
+  if (!row) throw notFound("project", id);
+  return row;
+}
+
+export function itemRow(store: Store, id: string): ItemRow {
+  const row = store.db.prepare("SELECT * FROM items WHERE id = ?").get(id) as ItemRow | undefined;
+  if (!row) throw notFound("item", id);
+  return row;
+}
+
+export function refRow(store: Store, id: string): RefRow {
+  const row = store.db.prepare("SELECT * FROM refs WHERE id = ?").get(id) as RefRow | undefined;
+  if (!row) throw notFound("ref", id);
+  return row;
+}
+
+export function hasOwnStatuses(store: Store, projectId: string): boolean {
+  return store.db.prepare("SELECT 1 FROM statuses WHERE scope_type = 'project' AND scope_id = ? LIMIT 1").get(projectId) !== undefined;
+}
+
+export function scopeStatuses(store: Store, scopeType: "workspace" | "project", scopeId: string): Status[] {
+  const rows = store.db
+    .prepare("SELECT key, label, position, kind, is_default FROM statuses WHERE scope_type = ? AND scope_id = ? ORDER BY position")
+    .all(scopeType, scopeId) as unknown as StatusRow[];
+  return rows.map(toStatus);
+}
+
+export function effectiveStatuses(store: Store, projectId: string): Status[] {
+  const own = scopeStatuses(store, "project", projectId);
+  if (own.length > 0) return own;
+  return scopeStatuses(store, "workspace", projectRow(store, projectId).workspace_id);
+}
+
+export function requireStatus(statuses: Status[], key: string): Status {
+  const status = statuses.find((s) => s.key === key);
+  if (!status) {
+    throw new RoadboardError("invalid_argument", `unknown status '${key}'`, { valid: statuses.map((s) => s.key) });
+  }
+  return status;
+}
+
+export function isBlocked(store: Store, itemId: string): boolean {
+  return (
+    store.db
+      .prepare(
+        `SELECT 1 FROM item_links l JOIN items b ON b.id = l.from_id
+         WHERE l.to_id = ? AND l.kind = 'blocks' AND b.completed_at IS NULL LIMIT 1`,
+      )
+      .get(itemId) !== undefined
+  );
+}
