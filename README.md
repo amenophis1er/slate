@@ -102,13 +102,19 @@ pnpm -r build                          # builds core, mcp, server, the UI, then 
 node packages/cli/dist/bin.js start    # serves UI, REST API and MCP at http://127.0.0.1:4848
 ```
 
-For Claude Code against a source checkout, point the MCP config at
-`node /path/to/roadboard/packages/cli/dist/bin.js mcp`.
-
-To try the package as it would be published (nothing is uploaded):
+Until the package is on npm, `roadboard` is not on your PATH, so `claude mcp add roadboard --
+roadboard mcp` fails with ENOENT. Install the local build globally first:
 
 ```sh
-cd packages/cli && npm pack            # builds and writes roadboard-<version>.tgz
+cd packages/cli && npm pack && npm i -g ./roadboard-*.tgz   # puts `roadboard` on PATH
+claude mcp add roadboard -- roadboard mcp                     # then register it with Claude Code
+```
+
+`roadboard mcp` is only a proxy to the running server, so a global snapshot keeps working while
+the server itself runs from source under `pnpm dev`. Re-run the two `npm` commands after
+changing the cli package. To try the package without touching your global prefix:
+
+```sh
 npm i -g --prefix /tmp/rb ./roadboard-*.tgz && /tmp/rb/bin/roadboard --version
 ```
 
