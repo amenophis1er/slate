@@ -5,6 +5,7 @@ import {
   DEFAULT_LIST_LIMIT,
   idSchema,
   itemBoardSchema,
+  itemCommitsSchema,
   itemCreateManySchema,
   itemCreateSchema,
   itemFieldsSchema,
@@ -67,6 +68,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
    * Commit refs whose sha is not in the repository are left out; `getResolved` reports them.
    */
   async function commits(id: string, options: FindOptions = {}): Promise<ItemCommit[]> {
+    const { limit } = parse(itemCommitsSchema, { id, limit: options.limit });
     const item = get(id);
     const project = projectRow(store, item.projectId);
     const attached = (await refs.resolve(project.path, item.refs)).filter((r) => r.type === "commit");
@@ -77,7 +79,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
       seen.add(ref.commit.sha);
       out.push({ ...ref.commit, source: "ref", refId: ref.id });
     }
-    for (const { itemId: _, ...c } of await findCommitsMentioning(project.path, [item.id], options)) {
+    for (const { itemId: _, ...c } of await findCommitsMentioning(project.path, [item.id], limit === undefined ? {} : { limit })) {
       if (seen.has(c.sha)) continue;
       seen.add(c.sha);
       out.push({ ...c, source: "discovered", refId: null });

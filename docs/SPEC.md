@@ -430,10 +430,11 @@ GET    /projects/:id/export.md
 
 GET    /items?projectId=&workspaceId=&status=&milestone=&tag=&q=&includeDone=&limit=
 POST   /items                         single item or { items: [...] } for createMany
-GET    /items/:id                     includes refs, links, blocked
+GET    /items/:id                     includes refs (commit refs resolved: commit | null), links, blocked
+GET    /items/:id/commits?limit=      commit refs that resolve + commits mentioning the id, newest first, source: ref | discovered
 PATCH  /items/:id                     { ..., expectedRevision? }
 DELETE /items/:id
-POST   /items/:id/move                { status?, position?|after?|before?, expectedRevision? }
+POST   /items/:id/move                { status?, position?|after?|before?, expectedRevision?, commit? }   commit needs a done status
 POST   /items/:id/refs                { type, target, label? }
 DELETE /items/:id/refs/:refId
 GET    /items/:id/refs/:refId/content file refs only

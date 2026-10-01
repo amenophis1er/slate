@@ -18,11 +18,12 @@ describe("commit refs", () => {
     const sha = commit(project.path, "feat: resolved subject");
     const item = add("x", { refs: [{ type: "commit", target: sha.slice(0, 9) }, { type: "commit", target: "deadbeef" }, { type: "url", target: "https://example.com" }] });
     const refs = (await services.items.getResolved(item.id)).refs;
-    expect(refs[0]!.commit).toMatchObject({ sha, shortSha: sha.slice(0, 7), subject: "feat: resolved subject", author: "Ada Tester" });
-    expect(refs[1]!.commit).toBeNull();
-    expect(refs[2]).not.toHaveProperty("commit");
+    const by = (target: string) => refs.find((r) => r.target === target)!;
+    expect(by(sha.slice(0, 9)).commit).toMatchObject({ sha, shortSha: sha.slice(0, 7), subject: "feat: resolved subject", author: "Ada Tester" });
+    expect(by("deadbeef").commit).toBeNull();
+    expect(by("https://example.com/")).not.toHaveProperty("commit");
     expect(await services.refs.resolveForItem(item.id)).toEqual(refs);
-    expect(services.items.get(item.id).refs[0]).not.toHaveProperty("commit");
+    expect(services.items.get(item.id).refs.every((r) => !("commit" in r))).toBe(true);
   });
 
   it("resolves to null when the project is not a git repository", async () => {

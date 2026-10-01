@@ -138,19 +138,23 @@ export function createApi(services: Services): Hono {
       const list = (b.items as Json[]).map((i) => ({ ...i, placement: placementOf(i) }));
       return c.json(items.createMany({ projectId: b.projectId as string, items: list }), 201);
     }
-    return c.json(items.create({ ...b, placement: placementOf(b) }), 201);
+    return c.json(await items.withCommits(items.create({ ...b, placement: placementOf(b) })), 201);
   });
-  api.get("/items/:id", (c) => c.json(items.get(c.req.param("id"))));
-  api.patch("/items/:id", async (c) => c.json(items.update({ ...(await body(c.req)), id: c.req.param("id") })));
+  // Item detail responses resolve commit refs, so a client caching the result of a write keeps the commit info.
+  api.get("/items/:id", async (c) => c.json(await items.getResolved(c.req.param("id"))));
+  api.get("/items/:id/commits", async (c) => {
+    const { limit } = query(c.req.query());
+    return c.json(await items.commits(c.req.param("id"), limit === undefined ? {} : { limit: limit as number }));
+  });
+  api.patch("/items/:id", async (c) => c.json(await items.withCommits(items.update({ ...(await body(c.req)), id: c.req.param("id") }))));
   api.delete("/items/:id", (c) => {
     items.remove(c.req.param("id"));
     return c.json({ ok: true });
   });
   api.post("/items/:id/move", async (c) => {
     const b = await body(c.req);
-    return c.json(
-      items.move({ id: c.req.param("id"), status: b.status, placement: placementOf(b), expectedRevision: b.expectedRevision }),
-    );
+    const moved = await items.move({ id: c.req.param("id"), status: b.status, placement: placementOf(b), expectedRevision: b.expectedRevision, commit: b.commit });
+    return c.json(await items.withCommits(moved));
   });
 
   /** A ref is addressed under its item; one that belongs to another item is as missing as one that does not exist. */
