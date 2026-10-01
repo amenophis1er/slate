@@ -1,5 +1,6 @@
 .slot {
   position: relative;
+  min-width: 0;
   border-radius: var(--radius-md);
   cursor: grab;
   touch-action: manipulation;
@@ -17,6 +18,8 @@
   border-radius: var(--radius-md);
   padding: var(--space-2) var(--space-3);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 6px;
   transition:
     border-color 150ms ease-out,
@@ -58,6 +61,13 @@
   align-items: center;
   gap: var(--space-2);
   min-height: 16px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* Only the tags give way; the chip, glyph and count keep their size. */
+.meta > * {
+  flex: none;
 }
 .chip {
   font: var(--type-mono);
@@ -66,6 +76,10 @@
   background: var(--bg-subtle);
   color: var(--fg-muted);
   white-space: nowrap;
+  /* Never shrinks for tags; only a milestone longer than most of the card is cut. */
+  max-width: 75%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .card[aria-selected="true"] .chip {
   background: var(--bg-elevated);
@@ -73,7 +87,7 @@
 .tags {
   font: var(--type-caption);
   color: var(--fg-subtle);
-  flex: 1;
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

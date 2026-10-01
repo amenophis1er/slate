@@ -6,6 +6,7 @@
   padding: 0 var(--space-2);
   border-top: var(--hairline) solid var(--border);
   width: 100%;
+  min-width: 0;
 }
 .row:first-child {
   border-top: 0;
@@ -48,6 +49,7 @@
 .milestone {
   color: var(--fg-muted);
   white-space: nowrap;
+  flex: none;
 }
 .status {
   font: var(--type-caption);

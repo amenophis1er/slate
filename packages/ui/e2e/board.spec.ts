@@ -51,6 +51,17 @@ test.beforeAll(async () => {
   for (const [key, title, status] of seed) {
     ids[key] = (await api<{ id: string }>("POST", "/items", { projectId, title, status })).id;
   }
+  const tags = ["prod", "sip", "waiting-on-amen", "tracker-15", "carrier", "failover", "rtp", "codec-negotiation", "ivr", "on-call"];
+  ids.wide = (
+    await api<{ id: string }>("POST", "/items", {
+      projectId,
+      status: "to_test",
+      title: "Failover route when the primary carrier drops registrations for more than thirty seconds at a time",
+      milestone: "Production push",
+      tags,
+      refs: [{ type: "url", target: "https://example.com/runbook" }],
+    })
+  ).id;
 });
 
 test.afterAll(() => {
@@ -67,6 +78,30 @@ test("board renders the workflow columns", async ({ page }) => {
   const columns = await page.locator("[data-column]").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.column));
   expect(columns).toEqual(["backlog", "planned", "in_motion", "to_test", "done"]);
   await expect(page.locator('[data-column="backlog"] [data-card-id]')).toHaveCount(2);
+});
+
+test("a card with a long milestone and ten tags stays inside its column", async ({ page }) => {
+  const card = page.locator(`[data-card-id="${ids.wide}"]`);
+  const { width, inner, metaLines, titleLines } = await card.evaluate((el) => {
+    const column = el.closest<HTMLElement>("[data-column]")!;
+    const cs = getComputedStyle(column);
+    const meta = el.querySelector<HTMLElement>("[class*=meta]")!;
+    const title = el.querySelector<HTMLElement>("[class*=title]")!;
+    const line = (e: HTMLElement) => parseFloat(getComputedStyle(e).lineHeight);
+    return {
+      width: el.offsetWidth,
+      inner: column.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+      metaLines: Math.round(meta.clientHeight / line(meta.querySelector<HTMLElement>("[class*=tags]")!)),
+      titleLines: Math.round(title.clientHeight / line(title)),
+    };
+  });
+  expect(width).toBeLessThanOrEqual(inner);
+  expect(metaLines).toBe(1);
+  expect(titleLines).toBe(2);
+  await page.goto(`${base}/?project=${projectId}&view=roadmap`);
+  const view = page.locator("main > div");
+  await expect(page.getByRole("button", { name: /Failover route/ })).toBeVisible();
+  expect(await view.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
 test("dragging a card to another column persists", async ({ page }) => {

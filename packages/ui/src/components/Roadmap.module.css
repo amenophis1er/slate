@@ -1,5 +1,7 @@
 .roadmap {
   display: grid;
+  /* minmax(0, 1fr) and min-width: 0 so a long nowrap title truncates instead of widening the row. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
   max-width: 860px;
   padding-bottom: var(--space-8);
@@ -16,6 +18,10 @@
   font: var(--type-mono-medium);
   color: var(--fg-subtle);
 }
+.roadmap > section {
+  min-width: 0;
+}
 .rows {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
