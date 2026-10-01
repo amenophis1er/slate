@@ -2,3 +2,31 @@ export { createApp, type AppOptions } from "./app.js";
 export { start, serverUrl, DEFAULT_PORT, HOST, type StartOptions, type RunningServer, type AlreadyRunning } from "./start.js";
 export { acquireLock, releaseLock, readLock, isAlive, lockPath, type LockInfo } from "./lock.js";
 export { VERSION } from "./version.js";
+export { resolveUiDir } from "./static.js";
+export {
+  backupDatabase,
+  backupFileName,
+  backupsDir,
+  clearUpgradeMarker,
+  listBackups,
+  pruneBackups,
+  readUpgradeMarker,
+  restoreBackup,
+  upgradeMarkerPath,
+  writeUpgradeMarker,
+  KEEP_BACKUPS,
+  type UpgradeMarker,
+} from "./backups.js";
+export {
+  compareVersions,
+  createUpdateChecker,
+  readUpdateCache,
+  registryFetcher,
+  updateCachePath,
+  updateStatus,
+  writeUpdateCache,
+  type LatestVersionFetcher,
+  type UpdateCache,
+  type UpdateChecker,
+  type UpdateStatus,
+} from "./update-check.js";

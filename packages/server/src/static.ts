@@ -4,8 +4,16 @@ import { fileURLToPath } from "node:url";
 import { serveStatic } from "@hono/node-server/serve-static";
 import type { Hono } from "hono";
 
-/** The built UI, from packages/ui/dist next to this package in the monorepo. */
-export const DEFAULT_UI_DIR = fileURLToPath(new URL("../../ui/dist", import.meta.url));
+/**
+ * The built UI. In the published package the bundle lives in dist/ with the UI
+ * copied to dist/ui; in the monorepo it is packages/ui/dist next to this package.
+ */
+export function resolveUiDir(candidates = [new URL("./ui", import.meta.url), new URL("../../ui/dist", import.meta.url)]): string {
+  const dirs = candidates.map((u) => fileURLToPath(u));
+  return dirs.find((d) => existsSync(path.join(d, "index.html"))) ?? dirs.at(-1)!;
+}
+
+export const DEFAULT_UI_DIR = resolveUiDir();
 
 const API_PREFIXES = ["/api", "/mcp", "/events", "/health"];
 

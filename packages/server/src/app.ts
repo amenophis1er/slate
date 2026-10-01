@@ -5,21 +5,24 @@ import { Hono } from "hono";
 import { createApi, handleError } from "./api.js";
 import { eventStream } from "./events.js";
 import { DEFAULT_UI_DIR, serveUi } from "./static.js";
+import type { UpdateChecker } from "./update-check.js";
 
 export interface AppOptions {
   services: Services;
   port: number;
   version: string;
   startedAt?: number;
-  /** Directory of the built UI; defaults to packages/ui/dist. */
+  /** Directory of the built UI; defaults to the packaged dist/ui or packages/ui/dist in the monorepo. */
   uiDir?: string;
+  /** Daily update check; health reports no update when absent. */
+  updates?: UpdateChecker;
 }
 
 function forbidden(message: string) {
   return { error: { code: "forbidden", message } };
 }
 
-export function createApp({ services, port, version, startedAt = Date.now(), uiDir = DEFAULT_UI_DIR }: AppOptions): Hono {
+export function createApp({ services, port, version, startedAt = Date.now(), uiDir = DEFAULT_UI_DIR, updates }: AppOptions): Hono {
   const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
   const origins = new Set([...hosts].map((h) => `http://${h}`));
   const app = new Hono();
@@ -39,6 +42,7 @@ export function createApp({ services, port, version, startedAt = Date.now(), uiD
     schemaVersion: services.store.schemaVersion,
     pid: process.pid,
     uptime: Math.round((Date.now() - startedAt) / 1000),
+    ...(updates?.status() ?? { latestVersion: null, updateAvailable: false }),
   });
   app.get("/health", (c) => c.json(health()));
   app.get("/api/health", (c) => c.json(health()));

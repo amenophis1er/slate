@@ -3,7 +3,9 @@ import type { Server } from "node:http";
 import { createAdaptorServer } from "@hono/node-server";
 import { Store, createServices, roadboardHome } from "@roadboard/core";
 import { createApp } from "./app.js";
+import { clearUpgradeMarker, migrationFailure } from "./backups.js";
 import { acquireLock, releaseLock } from "./lock.js";
+import { type LatestVersionFetcher, createUpdateChecker, registryFetcher } from "./update-check.js";
 import { VERSION } from "./version.js";
 
 export const DEFAULT_PORT = 4848;
@@ -13,6 +15,10 @@ export interface StartOptions {
   port?: number;
   home?: string;
   version?: string;
+  /** Overrides core's migrations directory (tests). */
+  migrationsDir?: string;
+  /** Latest-version lookup for the daily update check; null disables it. Defaults to the npm registry unless ROADBOARD_NO_UPDATE_CHECK is set. */
+  fetchLatest?: LatestVersionFetcher | null;
 }
 
 export interface RunningServer {
@@ -64,11 +70,19 @@ export async function start(options: StartOptions = {}): Promise<RunningServer |
 
   let store: Store | null = null;
   try {
-    store = Store.open({ home, appVersion: version });
+    try {
+      store = Store.open({ home, appVersion: version, ...(options.migrationsDir ? { migrationsDir: options.migrationsDir } : {}) });
+    } catch (err) {
+      throw migrationFailure(home, err);
+    }
+    clearUpgradeMarker(home);
     const services = createServices(store);
-    const app = createApp({ services, port, version });
+    const fetchLatest = options.fetchLatest !== undefined ? options.fetchLatest : process.env.ROADBOARD_NO_UPDATE_CHECK ? null : registryFetcher;
+    const updates = createUpdateChecker({ home, version, fetchLatest });
+    const app = createApp({ services, port, version, updates });
     const server = createAdaptorServer({ fetch: app.fetch }) as Server;
     await listen(server, port);
+    updates.status(); // first check in the background; never delays startup
     const opened = store;
     let closing: Promise<void> | null = null;
     return {
