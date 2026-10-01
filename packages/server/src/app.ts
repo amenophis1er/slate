@@ -2,19 +2,24 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import type { Services } from "@roadboard/core";
 import { createMcpServer } from "@roadboard/mcp";
 import { Hono } from "hono";
+import { createApi, handleError } from "./api.js";
+import { eventStream } from "./events.js";
+import { DEFAULT_UI_DIR, serveUi } from "./static.js";
 
 export interface AppOptions {
   services: Services;
   port: number;
   version: string;
   startedAt?: number;
+  /** Directory of the built UI; defaults to packages/ui/dist. */
+  uiDir?: string;
 }
 
 function forbidden(message: string) {
   return { error: { code: "forbidden", message } };
 }
 
-export function createApp({ services, port, version, startedAt = Date.now() }: AppOptions): Hono {
+export function createApp({ services, port, version, startedAt = Date.now(), uiDir = DEFAULT_UI_DIR }: AppOptions): Hono {
   const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
   const origins = new Set([...hosts].map((h) => `http://${h}`));
   const app = new Hono();
@@ -28,15 +33,19 @@ export function createApp({ services, port, version, startedAt = Date.now() }: A
     await next();
   });
 
-  app.get("/health", (c) =>
-    c.json({
-      ok: true,
-      version,
-      schemaVersion: services.store.schemaVersion,
-      pid: process.pid,
-      uptime: Math.round((Date.now() - startedAt) / 1000),
-    }),
-  );
+  const health = () => ({
+    ok: true,
+    version,
+    schemaVersion: services.store.schemaVersion,
+    pid: process.pid,
+    uptime: Math.round((Date.now() - startedAt) / 1000),
+  });
+  app.get("/health", (c) => c.json(health()));
+  app.get("/api/health", (c) => c.json(health()));
+
+  const api = createApi(services);
+  app.route("/api", api);
+  app.get("/events", (c) => eventStream(c, services));
 
   // Stateless streamable HTTP: a fresh MCP server per request over the shared services.
   // No server-initiated messages exist in stateless mode, so there is no GET stream and no session to DELETE.
@@ -54,5 +63,7 @@ export function createApp({ services, port, version, startedAt = Date.now() }: A
     }
   });
 
+  app.onError(handleError);
+  serveUi(app, uiDir);
   return app;
 }

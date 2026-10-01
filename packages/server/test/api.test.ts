@@ -1,0 +1,412 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { Store, createServices } from "@roadboard/core";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createApp } from "../src/index.js";
+
+const HOST = "127.0.0.1:4848";
+const cleanups: (() => unknown)[] = [];
+afterEach(async () => {
+  while (cleanups.length) await cleanups.pop()!();
+});
+
+function tempDir(): string {
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "roadboard-api-")));
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function repo(root: string, name: string): string {
+  const dir = path.join(root, name);
+  mkdirSync(path.join(dir, ".git"), { recursive: true });
+  return dir;
+}
+
+function setup(uiDir?: string) {
+  const store = Store.open({ memory: true });
+  cleanups.push(() => store.close());
+  const services = createServices(store);
+  const app = createApp({ services, port: 4848, version: "1.0.0", uiDir: uiDir ?? tempDir() });
+  async function call(method: string, url: string, body?: unknown) {
+    const res = await app.request(url, {
+      method,
+      headers: { host: HOST, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      ...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }),
+    });
+    const type = res.headers.get("content-type") ?? "";
+    const data: any = type.includes("json") ? await res.json() : await res.text();
+    return { status: res.status, data, type };
+  }
+  return { app, services, call };
+}
+
+type Api = ReturnType<typeof setup>;
+
+async function seed(api: Api) {
+  const root = tempDir();
+  const alpha = repo(root, "alpha");
+  const beta = repo(root, "beta");
+  writeFileSync(path.join(alpha, "PLAN.md"), "# Plan\n");
+  const ws = (await api.call("POST", "/api/workspaces", { name: "personal", rootPath: root })).data;
+  const a = (await api.call("POST", "/api/projects", { name: "alpha", path: alpha })).data;
+  const b = (await api.call("POST", "/api/projects", { workspaceId: ws.id, name: "beta", path: beta })).data;
+  return { root, alpha, beta, ws, a, b };
+}
+
+describe("errors", () => {
+  it("maps core error codes to HTTP statuses with the error shape", async () => {
+    const api = setup();
+    const missing = await api.call("GET", "/api/items/nope");
+    expect(missing.status).toBe(404);
+    expect(missing.data).toEqual({ error: { code: "not_found", message: "item nope not found", data: { id: "nope" } } });
+
+    const invalid = await api.call("POST", "/api/workspaces", { name: "" });
+    expect(invalid.status).toBe(400);
+    expect(invalid.data.error.code).toBe("invalid_argument");
+
+    const notJson = await api.call("POST", "/api/workspaces", "{nope");
+    expect(notJson.status).toBe(400);
+    expect(notJson.data.error).toMatchObject({ code: "invalid_argument", message: "request body must be JSON" });
+
+    const route = await api.call("GET", "/api/nothing/here");
+    expect(route.status).toBe(404);
+    expect(route.data.error.code).toBe("not_found");
+  });
+
+  it("applies host and origin checks to the API", async () => {
+    const api = setup();
+    const res = await api.app.request("/api/workspaces", { headers: { host: HOST, origin: "http://evil.com" } });
+    expect(res.status).toBe(403);
+    const rebound = await api.app.request("/api/workspaces", { headers: { host: "evil.com:4848" } });
+    expect(rebound.status).toBe(403);
+  });
+});
+
+describe("workspaces", () => {
+  it("creates, lists, gets, renames, scans, exports and deletes", async () => {
+    const api = setup();
+    const { ws, root } = await seed(api);
+    expect(ws).toMatchObject({ name: "personal", rootPath: root });
+
+    const list = await api.call("GET", "/api/workspaces");
+    expect(list.data).toEqual([expect.objectContaining({ id: ws.id, projectCount: 2 })]);
+    expect((await api.call("GET", `/api/workspaces/${ws.id}`)).data.name).toBe("personal");
+
+    const renamed = await api.call("PATCH", `/api/workspaces/${ws.id}`, { name: "home" });
+    expect(renamed.data.name).toBe("home");
+
+    repo(root, "gamma");
+    const scan = await api.call("POST", `/api/workspaces/${ws.id}/scan`);
+    expect(scan.data.map((c: { name: string; registered: boolean }) => [c.name, c.registered])).toEqual([
+      ["alpha", true],
+      ["beta", true],
+      ["gamma", false],
+    ]);
+
+    const md = await api.call("GET", `/api/workspaces/${ws.id}/export.md`);
+    expect(md.type).toContain("text/markdown");
+    expect(md.data).toContain("alpha");
+
+    expect((await api.call("DELETE", `/api/workspaces/${ws.id}`)).data).toEqual({ ok: true });
+    expect((await api.call("GET", `/api/workspaces/${ws.id}`)).status).toBe(404);
+  });
+
+  it("replaces workspace statuses and answers 409 status_in_use without a remap", async () => {
+    const api = setup();
+    const { ws, a } = await seed(api);
+    const before = (await api.call("GET", `/api/workspaces/${ws.id}/statuses`)).data;
+    expect(before.map((s: { key: string }) => s.key)).toEqual(["backlog", "planned", "in_motion", "to_test", "done"]);
+    await api.call("POST", "/api/items", { projectId: a.id, title: "x", status: "planned" });
+
+    const next = before.filter((s: { key: string }) => s.key !== "planned");
+    const refused = await api.call("PUT", `/api/workspaces/${ws.id}/statuses`, { statuses: next });
+    expect(refused.status).toBe(409);
+    expect(refused.data.error).toMatchObject({ code: "status_in_use", data: { stranded: [{ key: "planned", count: 1 }] } });
+
+    const ok = await api.call("PUT", `/api/workspaces/${ws.id}/statuses`, { statuses: next, remap: { planned: "backlog" } });
+    expect(ok.status).toBe(200);
+    expect(ok.data).toHaveLength(4);
+  });
+});
+
+describe("projects", () => {
+  it("lists, gets, updates milestones and archive state, and deletes", async () => {
+    const api = setup();
+    const { ws, a, b } = await seed(api);
+    expect((await api.call("GET", `/api/projects?workspaceId=${ws.id}`)).data.map((p: { name: string }) => p.name)).toEqual(["alpha", "beta"]);
+
+    const detail = (await api.call("GET", `/api/projects/${a.id}`)).data;
+    expect(detail).toMatchObject({ name: "alpha", inheritsStatuses: true });
+    expect(detail.statuses).toHaveLength(5);
+
+    const updated = await api.call("PATCH", `/api/projects/${a.id}`, { description: "first", milestones: ["v1", "v2"], archived: true });
+    expect(updated.data).toMatchObject({ description: "first", milestones: ["v1", "v2"], archived: true });
+    expect((await api.call("GET", `/api/projects?workspaceId=${ws.id}`)).data).toHaveLength(1);
+    expect((await api.call("GET", `/api/projects?workspaceId=${ws.id}&includeArchived=true`)).data).toHaveLength(2);
+
+    await api.call("POST", "/api/items", { projectId: a.id, title: "x", milestone: "v1" });
+    const inUse = await api.call("PATCH", `/api/projects/${a.id}`, { milestones: ["v2"] });
+    expect(inUse.status).toBe(409);
+    expect(inUse.data.error.code).toBe("milestone_in_use");
+
+    const md = await api.call("GET", `/api/projects/${a.id}/export.md`);
+    expect(md.data).toContain("# alpha");
+
+    expect((await api.call("DELETE", `/api/projects/${b.id}`)).data).toEqual({ ok: true });
+    expect((await api.call("GET", `/api/projects/${b.id}`)).status).toBe(404);
+  });
+
+  it("serves the board, statuses override and next", async () => {
+    const api = setup();
+    const { a } = await seed(api);
+    const first = (await api.call("POST", "/api/items", { projectId: a.id, title: "first", status: "in_motion" })).data;
+    const second = (await api.call("POST", "/api/items", { projectId: a.id, title: "second", status: "in_motion" })).data;
+    await api.call("POST", `/api/items/${second.id}/links`, { toId: first.id, kind: "blocks" });
+    await api.call("POST", "/api/items", { projectId: a.id, title: "finished", status: "done" });
+
+    const board = (await api.call("GET", `/api/projects/${a.id}/board`)).data;
+    const motion = board.columns.find((c: { key: string }) => c.key === "in_motion");
+    expect(motion.items.map((i: { title: string; blocked: boolean }) => [i.title, i.blocked])).toEqual([
+      ["first", true],
+      ["second", false],
+    ]);
+    const done = board.columns.find((c: { key: string }) => c.key === "done");
+    expect(done).toMatchObject({ count: 1, items: [] });
+    const withDone = (await api.call("GET", `/api/projects/${a.id}/board?includeDone=true`)).data;
+    expect(withDone.columns.at(-1).items).toHaveLength(1);
+
+    const next = (await api.call("GET", `/api/projects/${a.id}/next`)).data;
+    expect(next).toMatchObject({ item: { id: second.id }, skippedBlocked: 1 });
+
+    const own = [
+      { key: "todo", label: "To do", kind: "backlog", isDefault: true },
+      { key: "doing", label: "Doing", kind: "active" },
+      { key: "done", label: "Done", kind: "done" },
+    ];
+    const set = await api.call("PUT", `/api/projects/${a.id}/statuses`, { statuses: own, remap: { in_motion: "doing" } });
+    expect(set.data.map((s: { key: string }) => s.key)).toEqual(["todo", "doing", "done"]);
+    expect((await api.call("GET", `/api/projects/${a.id}/statuses`)).data).toHaveLength(3);
+    const inherit = await api.call("PUT", `/api/projects/${a.id}/statuses`, { statuses: [], remap: { todo: "backlog", doing: "in_motion" } });
+    expect(inherit.data).toHaveLength(5);
+  });
+
+  it("resolves context from cwd, with 404 no_project and no_context", async () => {
+    const api = setup();
+    const { alpha, root, a } = await seed(api);
+    const found = await api.call("GET", `/api/context?cwd=${encodeURIComponent(path.join(alpha, "src"))}`);
+    expect(found.status).toBe(200);
+    expect(found.data.project.id).toBe(a.id);
+
+    mkdirSync(path.join(root, "loose"));
+    const noProject = await api.call("GET", `/api/context?cwd=${encodeURIComponent(path.join(root, "loose"))}`);
+    expect(noProject.status).toBe(404);
+    expect(noProject.data.error.code).toBe("no_project");
+
+    const noContext = await api.call("GET", `/api/context?cwd=${encodeURIComponent(tmpdir())}`);
+    expect(noContext.status).toBe(404);
+    expect(noContext.data.error.code).toBe("no_context");
+
+    expect((await api.call("GET", "/api/context")).status).toBe(400);
+  });
+});
+
+describe("items", () => {
+  let api: Api;
+  let ctx: Awaited<ReturnType<typeof seed>>;
+  beforeEach(async () => {
+    api = setup();
+    ctx = await seed(api);
+  });
+
+  it("creates one or many, lists with filters, gets, updates and deletes", async () => {
+    const one = await api.call("POST", "/api/items", { projectId: ctx.a.id, title: "Ordering", milestone: "v1", tags: ["core"], priority: 3 });
+    expect(one.status).toBe(201);
+    expect(one.data).toMatchObject({ title: "Ordering", status: "backlog", revision: 1, refs: [], blocked: false });
+
+    const many = await api.call("POST", "/api/items", { projectId: ctx.a.id, items: [{ title: "b" }, { title: "a", position: "top" }] });
+    expect(many.data.map((i: { title: string }) => i.title)).toEqual(["b", "a"]);
+    const backlog = (await api.call("GET", `/api/projects/${ctx.a.id}/board`)).data.columns[0];
+    expect(backlog.items.map((i: { title: string }) => i.title)).toEqual(["a", "Ordering", "b"]);
+
+    expect((await api.call("GET", `/api/items?projectId=${ctx.a.id}&q=ORDER`)).data).toHaveLength(1);
+    expect((await api.call("GET", `/api/items?workspaceId=${ctx.ws.id}&tag=core`)).data).toHaveLength(1);
+    expect((await api.call("GET", `/api/items?projectId=${ctx.a.id}&limit=2`)).data).toHaveLength(2);
+    expect((await api.call("GET", `/api/items?projectId=${ctx.a.id}&limit=0`)).status).toBe(400);
+
+    const patched = await api.call("PATCH", `/api/items/${one.data.id}`, { details: "body", milestone: null, expectedRevision: 1 });
+    expect(patched.data).toMatchObject({ details: "body", milestone: null, revision: 2 });
+
+    expect((await api.call("DELETE", `/api/items/${one.data.id}`)).data).toEqual({ ok: true });
+    expect((await api.call("GET", `/api/items/${one.data.id}`)).status).toBe(404);
+  });
+
+  it("answers a stale expectedRevision with 409 conflict carrying the current item", async () => {
+    const item = (await api.call("POST", "/api/items", { projectId: ctx.a.id, title: "x" })).data;
+    await api.call("PATCH", `/api/items/${item.id}`, { title: "y" });
+    const stale = await api.call("PATCH", `/api/items/${item.id}`, { title: "z", expectedRevision: 1 });
+    expect(stale.status).toBe(409);
+    expect(stale.data.error).toMatchObject({ code: "conflict", data: { item: { title: "y", revision: 2 } } });
+    const staleMove = await api.call("POST", `/api/items/${item.id}/move`, { status: "done", expectedRevision: 1 });
+    expect(staleMove.status).toBe(409);
+  });
+
+  it("moves with status and placement, and rejects bad anchors", async () => {
+    const x = (await api.call("POST", "/api/items", { projectId: ctx.a.id, title: "x", status: "planned" })).data;
+    const y = (await api.call("POST", "/api/items", { projectId: ctx.a.id, title: "y", status: "planned" })).data;
+    const z = (await api.call("POST", "/api/items", { projectId: ctx.a.id, title: "z" })).data;
+
+    const moved = await api.call("POST", `/api/items/${z.id}/move`, { status: "planned", before: x.id, expectedRevision: 1 });
+    expect(moved.data).toMatchObject({ status: "planned", revision: 2 });
+    const planned = (await api.call("GET", `/api/projects/${ctx.a.id}/board`)).data.columns[1];
+    expect(planned.items.map((i: { title: string }) => i.title)).toEqual(["z", "x", "y"]);
+
+    const done = await api.call("POST", `/api/items/${y.id}/move`, { status: "done" });
+    expect(done.data.completedAt).not.toBeNull();
+
+    const twoPlacements = await api.call("POST", `/api/items/${x.id}/move`, { position: "top", after: z.id });
+    expect(twoPlacements.status).toBe(400);
+    const badAnchor = await api.call("POST", `/api/items/${x.id}/move`, { status: "backlog", after: z.id });
+    expect(badAnchor.status).toBe(400);
+    expect(badAnchor.data.error.code).toBe("invalid_anchor");
+  });
+
+  it("adds, reads and removes refs under their item", async () => {
+    const item = (await api.call("POST", "/api/items", { projectId: ctx.a.id, title: "x" })).data;
+    const other = (await api.call("POST", "/api/items", { projectId: ctx.a.id, title: "y" })).data;
+    const ref = await api.call("POST", `/api/items/${item.id}/refs`, { type: "file", target: "PLAN.md", label: "plan" });
+    expect(ref.status).toBe(201);
+    expect(ref.data).toMatchObject({ type: "file", target: "PLAN.md", label: "plan" });
+
+    const content = await api.call("GET", `/api/items/${item.id}/refs/${ref.data.id}/content`);
+    expect(content.data).toMatchObject({ state: "ok", content: "# Plan\n" });
+    expect((await api.call("GET", `/api/items/${other.id}/refs/${ref.data.id}/content`)).status).toBe(404);
+
+    const url = (await api.call("POST", `/api/items/${item.id}/refs`, { type: "url", target: "https://example.com" })).data;
+    expect((await api.call("GET", `/api/items/${item.id}/refs/${url.id}/content`)).status).toBe(400);
+    const escape = await api.call("POST", `/api/items/${item.id}/refs`, { type: "file", target: "../beta/x" });
+    expect(escape.status).toBe(400);
+    expect(escape.data.error.code).toBe("sandbox");
+
+    expect((await api.call("DELETE", `/api/items/${other.id}/refs/${ref.data.id}`)).status).toBe(404);
+    expect((await api.call("DELETE", `/api/items/${item.id}/refs/${ref.data.id}`)).data).toEqual({ ok: true });
+    expect((await api.call("GET", `/api/items/${item.id}`)).data.refs).toHaveLength(1);
+  });
+
+  it("links across projects, refuses cycles with 409 and unlinks", async () => {
+    const x = (await api.call("POST", "/api/items", { projectId: ctx.a.id, title: "x" })).data;
+    const y = (await api.call("POST", "/api/items", { projectId: ctx.b.id, title: "y" })).data;
+    const link = await api.call("POST", `/api/items/${x.id}/links`, { toId: y.id, kind: "blocks" });
+    expect(link.status).toBe(201);
+    expect(link.data).toMatchObject({ fromId: x.id, toId: y.id, kind: "blocks" });
+    expect((await api.call("GET", `/api/items/${y.id}`)).data).toMatchObject({ blocked: true, links: { blockedBy: [{ id: x.id }] } });
+
+    const cycle = await api.call("POST", `/api/items/${y.id}/links`, { toId: x.id, kind: "blocks" });
+    expect(cycle.status).toBe(409);
+    expect(cycle.data.error.code).toBe("link_cycle");
+
+    await api.call("POST", `/api/items/${y.id}/links`, { toId: x.id, kind: "relates" });
+    expect((await api.call("GET", `/api/items/${x.id}`)).data.links.relates).toHaveLength(1);
+    expect((await api.call("DELETE", `/api/items/${x.id}/links/${y.id}/relates`)).data).toEqual({ ok: true });
+    expect((await api.call("DELETE", `/api/items/${x.id}/links/${y.id}/blocks`)).data).toEqual({ ok: true });
+    expect((await api.call("DELETE", `/api/items/${x.id}/links/${y.id}/blocks`)).status).toBe(404);
+    expect((await api.call("GET", `/api/items/${y.id}`)).data.blocked).toBe(false);
+  });
+});
+
+describe("events", () => {
+  async function open(api: Api, url: string) {
+    const controller = new AbortController();
+    const res = await api.app.request(url, { headers: { host: HOST }, signal: controller.signal });
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    async function next(): Promise<{ event: string; data: { type: string; projectId?: string; id: string } }> {
+      for (;;) {
+        const end = buffer.indexOf("\n\n");
+        if (end >= 0) {
+          const chunk = buffer.slice(0, end);
+          buffer = buffer.slice(end + 2);
+          if (chunk.startsWith(":")) continue;
+          const event = /^event: (.*)$/m.exec(chunk)![1]!;
+          const data = JSON.parse(/^data: (.*)$/m.exec(chunk)![1]!);
+          return { event, data };
+        }
+        const { value, done } = await reader.read();
+        if (done) throw new Error("stream ended");
+        buffer += decoder.decode(value);
+      }
+    }
+    cleanups.push(() => reader.cancel());
+    return { res, next, close: () => reader.cancel() };
+  }
+
+  it("streams after-commit events for a project as event/data lines", async () => {
+    const api = setup();
+    const { a, b } = await seed(api);
+    const stream = await open(api, `/api/events?projectId=${a.id}`);
+    expect(stream.res.headers.get("content-type")).toBe("text/event-stream");
+
+    await api.call("POST", "/api/items", { projectId: b.id, title: "elsewhere" });
+    const item = (await api.call("POST", "/api/items", { projectId: a.id, title: "here" })).data;
+    await api.call("POST", `/api/items/${item.id}/move`, { status: "in_motion" });
+
+    const created = await stream.next();
+    expect(created).toMatchObject({ event: "item.created", data: { type: "item.created", projectId: a.id, id: item.id } });
+    const moved = await stream.next();
+    expect(moved).toMatchObject({ event: "item.moved", data: { id: item.id, revision: 2 } });
+  });
+
+  it("includes workspace-wide status changes on a project stream, filters by workspace, and stops on disconnect", async () => {
+    const api = setup();
+    const { ws, a } = await seed(api);
+    const project = await open(api, `/events?projectId=${a.id}`);
+    const workspace = await open(api, `/api/events?workspaceId=${ws.id}`);
+    const statuses = (await api.call("GET", `/api/workspaces/${ws.id}/statuses`)).data;
+    await api.call("PUT", `/api/workspaces/${ws.id}/statuses`, { statuses: statuses.map((s: { label: string }) => ({ ...s, label: `${s.label}!` })) });
+    expect((await project.next()).event).toBe("statuses.changed");
+    expect((await workspace.next()).event).toBe("statuses.changed");
+
+    const listeners = () => (api.services.events as unknown as { listeners: Set<unknown> }).listeners.size;
+    expect(listeners()).toBe(2);
+    await project.close();
+    await workspace.close();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(listeners()).toBe(0);
+  });
+
+  it("answers an unknown project with 404 before streaming", async () => {
+    const api = setup();
+    expect((await api.call("GET", "/api/events?projectId=nope")).status).toBe(404);
+  });
+});
+
+describe("static UI", () => {
+  it("serves built files, falls back to index.html for client routes, and leaves API paths alone", async () => {
+    const dir = tempDir();
+    writeFileSync(path.join(dir, "index.html"), "<!doctype html><title>roadboard</title>");
+    mkdirSync(path.join(dir, "assets"));
+    writeFileSync(path.join(dir, "assets", "app.js"), "console.log(1)");
+    const api = setup(dir);
+
+    const js = await api.call("GET", "/assets/app.js");
+    expect(js.status).toBe(200);
+    expect(js.type).toContain("javascript");
+    const route = await api.call("GET", "/some/client/route?view=roadmap");
+    expect(route.status).toBe(200);
+    expect(route.data).toContain("<title>roadboard</title>");
+    expect((await api.call("GET", "/")).data).toContain("<title>roadboard</title>");
+    expect((await api.call("GET", "/api/unknown")).data.error.code).toBe("not_found");
+    expect((await api.call("GET", "/mcp")).status).toBe(405);
+
+    const foreign = await api.app.request("/", { headers: { host: "evil.com" } });
+    expect(foreign.status).toBe(403);
+  });
+
+  it("says how to build when the UI is missing", async () => {
+    const api = setup(path.join(tempDir(), "missing"));
+    const res = await api.call("GET", "/");
+    expect(res.status).toBe(503);
+    expect(res.data).toContain("pnpm -r build");
+  });
+});

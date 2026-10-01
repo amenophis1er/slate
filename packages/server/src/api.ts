@@ -1,0 +1,183 @@
+import { type ErrorCode, type LinkKind, RoadboardError, type Services, isRoadboardError } from "@roadboard/core";
+import { type ErrorHandler, Hono } from "hono";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { eventStream } from "./events.js";
+
+const STATUS: Partial<Record<ErrorCode, ContentfulStatusCode>> = {
+  not_found: 404,
+  conflict: 409,
+  status_in_use: 409,
+  milestone_in_use: 409,
+  link_cycle: 409,
+};
+
+export function errorStatus(code: ErrorCode): ContentfulStatusCode {
+  return STATUS[code] ?? 400;
+}
+
+export function errorBody(err: RoadboardError) {
+  return { error: err.toJSON() };
+}
+
+export const handleError: ErrorHandler = (err, c) => {
+  if (isRoadboardError(err)) return c.json(errorBody(err), errorStatus(err.code));
+  console.error(err);
+  return c.json({ error: { code: "internal", message: err.message } }, 500);
+};
+
+const BOOLEAN_PARAMS = new Set(["includeDone", "includeArchived"]);
+const NUMBER_PARAMS = new Set(["limit"]);
+
+/** Query strings are all text; turn the known boolean and numeric params into values the core schemas accept. */
+function query(params: Record<string, string>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(params)) {
+    if (value === "") continue;
+    if (BOOLEAN_PARAMS.has(key)) out[key] = value === "true" || value === "1";
+    else if (NUMBER_PARAMS.has(key)) out[key] = Number(value);
+    else out[key] = value;
+  }
+  return out;
+}
+
+/** A parsed JSON object; the core schemas inside each service call validate it. */
+type Json = any;
+
+async function body(req: { json(): Promise<unknown> }): Promise<Json> {
+  let parsed: unknown;
+  try {
+    parsed = await req.json();
+  } catch {
+    throw new RoadboardError("invalid_argument", "request body must be JSON");
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new RoadboardError("invalid_argument", "request body must be a JSON object");
+  }
+  return parsed as Json;
+}
+
+/** REST accepts placement either nested or as top-level position/after/before, like the MCP tools. */
+function placementOf(b: Json): Json | undefined {
+  if (b.placement !== undefined) return b.placement;
+  const { position, after, before } = b;
+  if (position === undefined && after === undefined && before === undefined) return undefined;
+  return { position, after, before };
+}
+
+function markdown(text: string) {
+  return new Response(text, { headers: { "content-type": "text/markdown; charset=utf-8" } });
+}
+
+export function createApi(services: Services): Hono {
+  const { workspaces, projects, statuses, items, refs, links } = services;
+  const api = new Hono();
+
+  api.onError(handleError);
+
+  api.get("/context", (c) => {
+    const cwd = c.req.query("cwd");
+    if (!cwd) throw new RoadboardError("invalid_argument", "cwd is required");
+    const context = projects.resolve(cwd);
+    if (context.project) return c.json(context);
+    try {
+      projects.require({ cwd });
+    } catch (err) {
+      if (isRoadboardError(err)) return c.json(errorBody(err), 404);
+      throw err;
+    }
+    return c.json(context);
+  });
+
+  api.get("/events", (c) => eventStream(c, services));
+
+  api.get("/workspaces", (c) => c.json(workspaces.list()));
+  api.post("/workspaces", async (c) => c.json(workspaces.create(await body(c.req)), 201));
+  api.get("/workspaces/:id", (c) => c.json(workspaces.get(c.req.param("id"))));
+  api.patch("/workspaces/:id", async (c) => c.json(workspaces.update({ ...(await body(c.req)), id: c.req.param("id") })));
+  api.delete("/workspaces/:id", (c) => {
+    workspaces.remove(c.req.param("id"));
+    return c.json({ ok: true });
+  });
+  api.post("/workspaces/:id/scan", (c) => c.json(workspaces.scan(c.req.param("id"))));
+  api.get("/workspaces/:id/statuses", (c) => c.json(statuses.forWorkspace(c.req.param("id"))));
+  api.put("/workspaces/:id/statuses", async (c) => {
+    const b = await body(c.req);
+    return c.json(statuses.setForScope({ scope: { type: "workspace", id: c.req.param("id") }, statuses: b.statuses, remap: b.remap }));
+  });
+  api.get("/workspaces/:id/export.md", (c) => markdown(services.export.workspace(c.req.param("id"))));
+
+  api.get("/projects", (c) => c.json(projects.list(query(c.req.query()))));
+  api.post("/projects", async (c) => c.json(projects.create(await body(c.req)), 201));
+  api.get("/projects/:id", (c) => c.json(projects.get(c.req.param("id"))));
+  api.patch("/projects/:id", async (c) => {
+    const id = c.req.param("id");
+    const { archived, ...fields } = await body(c.req);
+    let project = Object.keys(fields).length > 0 ? projects.update({ ...fields, id }) : projects.get(id);
+    if (archived !== undefined) project = projects.archive({ id, archived });
+    return c.json(project);
+  });
+  api.delete("/projects/:id", (c) => {
+    projects.remove(c.req.param("id"));
+    return c.json({ ok: true });
+  });
+  api.get("/projects/:id/board", (c) => c.json(items.board({ ...query(c.req.query()), projectId: c.req.param("id") })));
+  api.get("/projects/:id/statuses", (c) => c.json(statuses.forProject(c.req.param("id"))));
+  api.put("/projects/:id/statuses", async (c) => {
+    const b = await body(c.req);
+    return c.json(statuses.setForScope({ scope: { type: "project", id: c.req.param("id") }, statuses: b.statuses, remap: b.remap }));
+  });
+  api.get("/projects/:id/next", (c) => c.json(items.next(c.req.param("id"))));
+  api.get("/projects/:id/export.md", (c) => markdown(services.export.project(c.req.param("id"))));
+
+  api.get("/items", (c) => c.json(items.list(query(c.req.query()))));
+  api.post("/items", async (c) => {
+    const b = await body(c.req);
+    if (Array.isArray(b.items)) {
+      const list = (b.items as Json[]).map((i) => ({ ...i, placement: placementOf(i) }));
+      return c.json(items.createMany({ projectId: b.projectId as string, items: list }), 201);
+    }
+    return c.json(items.create({ ...b, placement: placementOf(b) }), 201);
+  });
+  api.get("/items/:id", (c) => c.json(items.get(c.req.param("id"))));
+  api.patch("/items/:id", async (c) => c.json(items.update({ ...(await body(c.req)), id: c.req.param("id") })));
+  api.delete("/items/:id", (c) => {
+    items.remove(c.req.param("id"));
+    return c.json({ ok: true });
+  });
+  api.post("/items/:id/move", async (c) => {
+    const b = await body(c.req);
+    return c.json(
+      items.move({ id: c.req.param("id"), status: b.status, placement: placementOf(b), expectedRevision: b.expectedRevision }),
+    );
+  });
+
+  /** A ref is addressed under its item; one that belongs to another item is as missing as one that does not exist. */
+  function ownedRef(itemId: string, refId: string): void {
+    if (!items.get(itemId).refs.some((r) => r.id === refId)) {
+      throw new RoadboardError("not_found", `ref ${refId} not found on item ${itemId}`, { id: refId });
+    }
+  }
+
+  api.post("/items/:id/refs", async (c) => c.json(refs.add({ ...(await body(c.req)), itemId: c.req.param("id") }), 201));
+  api.delete("/items/:id/refs/:refId", (c) => {
+    ownedRef(c.req.param("id"), c.req.param("refId"));
+    refs.remove(c.req.param("refId"));
+    return c.json({ ok: true });
+  });
+  api.get("/items/:id/refs/:refId/content", (c) => {
+    ownedRef(c.req.param("id"), c.req.param("refId"));
+    return c.json(refs.read(c.req.param("refId")));
+  });
+
+  api.post("/items/:id/links", async (c) => {
+    const b = await body(c.req);
+    return c.json(links.add({ fromId: c.req.param("id"), toId: b.toId, kind: b.kind }), 201);
+  });
+  api.delete("/items/:id/links/:toId/:kind", (c) => {
+    links.remove({ fromId: c.req.param("id"), toId: c.req.param("toId"), kind: c.req.param("kind") as LinkKind });
+    return c.json({ ok: true });
+  });
+
+  api.all("*", (c) => c.json({ error: { code: "not_found", message: `no route for ${c.req.method} ${c.req.path}` } }, 404));
+  return api;
+}
