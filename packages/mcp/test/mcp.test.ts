@@ -69,7 +69,7 @@ describe("mcp surface", () => {
         "list_workspaces", "create_workspace", "update_workspace", "delete_workspace", "scan_workspace",
         "list_projects", "create_project", "update_project", "delete_project", "resolve_context",
         "get_board", "add_item", "add_items", "get_item", "update_item", "move_item", "delete_item",
-        "get_next", "attach_ref", "remove_ref", "read_ref", "link_items", "unlink_items", "search_items", "set_statuses",
+        "get_next", "get_overview", "attach_ref", "remove_ref", "read_ref", "link_items", "unlink_items", "search_items", "set_statuses",
       ].sort(),
     );
     for (const t of tools) {
@@ -96,6 +96,26 @@ describe("mcp surface", () => {
 });
 
 describe("mcp tools", () => {
+  it("get_overview summarizes workspaces, projects, counts and the next item", async () => {
+    const { ws, project } = await seed();
+    const first = await call("add_item", { project_id: project.id, title: "first" });
+    await call("add_item", { project_id: project.id, title: "doing", status: "in_motion", blocked_by: [first.id] });
+    await call("add_item", { project_id: project.id, title: "shipped", status: "done" });
+    const { tools } = await client.listTools();
+    expect(tools.find((t) => t.name === "get_overview")!.annotations).toMatchObject({ readOnlyHint: true });
+    const overview = await call("get_overview");
+    expect(overview.workspaces).toHaveLength(1);
+    expect(overview.workspaces[0]).toMatchObject({ id: ws.id, name: "personal" });
+    expect(overview.workspaces[0].projects[0]).toMatchObject({
+      id: project.id,
+      name: "app",
+      archived: false,
+      counts: { backlog: 1, active: 1, review: 0, done: 1 },
+      blocked: 1,
+      next: { id: first.id, title: "first" },
+    });
+  });
+
   it("workspace lifecycle: create, list, update, scan, delete with confirm", async () => {
     const ws = await call("create_workspace", { name: "personal", root_path: root });
     expect(ws).toMatchObject({ name: "personal", root_path: root, missing: false });

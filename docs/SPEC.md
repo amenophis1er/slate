@@ -357,6 +357,7 @@ one and add no behavior. The table doubles as the operation matrix.
 | `links.remove` | fromId, toId, kind | | link.removed |
 | `export.project` | projectId | markdown | |
 | `export.workspace` | workspaceId | markdown | |
+| `overview` | — | every workspace with all its projects (archived flagged), per project item counts by status kind, open blocked count, and the `items.next` pick (id, title) or null; set-based, one aggregate query | |
 
 Error codes: `not_found`, `invalid_argument`, `invalid_anchor`, `conflict`,
 `containment`, `status_in_use`, `milestone_in_use`, `link_cycle`, `no_project`,
@@ -372,6 +373,7 @@ Base: `http://127.0.0.1:4848/api`. JSON in, JSON out. Errors:
 GET    /health                        { ok, version, schemaVersion, pid, uptime, latestVersion, updateAvailable }
 GET    /context?cwd=                  -> { workspace, project } | 404 { error: no_project | no_context }
 GET    /events?workspaceId=|projectId=   SSE stream of core events
+GET    /overview                      { workspaces: [{ ...workspace, projects: [{ ...project, counts, blocked, next }] }] }
 
 GET    /workspaces                    list
 POST   /workspaces                    { name, rootPath }
@@ -443,6 +445,7 @@ context can resolve it.
 | `update_workspace` | workspace_id, name | workspace |
 | `delete_workspace` | workspace_id, confirm: true | ok |
 | `scan_workspace` | workspace_id | candidates with `registered` flag; no side effects |
+| `get_overview` | — | same payload as `GET /overview`: workspaces, projects, counts by kind, blocked, next item |
 | `list_projects` | workspace_id?, include_archived? | projects |
 | `create_project` | name, path, workspace_id?, description? | project |
 | `update_project` | project_id, name?, description?, milestones?, remap?, archived? | project |
@@ -498,6 +501,12 @@ the `export.md` endpoint.
 
 Single-page app at `http://127.0.0.1:4848`.
 
+- **Home** (the root URL, no project selected): one section per workspace with
+  its path and a summary, then a row per non-archived project with in motion,
+  to test, blocked and done/total counts, a progress rule and the next item.
+  A row opens the project's board; the workspace heading opens its Workspace
+  view. Data from `GET /overview`; live on the unfiltered `/events` stream.
+  Reached from the header mark, `g h`, or the palette's "Go home".
 - **Workspace switcher** in the header. Remembers last choice.
 - **Project list** sidebar per workspace, with counts of active and blocked items.
 - **Board view** (default): one column per status, drag and drop between and

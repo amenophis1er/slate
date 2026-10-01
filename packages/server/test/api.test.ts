@@ -83,6 +83,27 @@ describe("errors", () => {
   });
 });
 
+describe("overview", () => {
+  it("returns every workspace with its projects, counts by kind, blocked and next", async () => {
+    const api = setup();
+    const { ws, a, b } = await seed(api);
+    const other = tempDir();
+    const ws2 = (await api.call("POST", "/api/workspaces", { name: "work", rootPath: other })).data;
+    const blocker = (await api.call("POST", "/api/items", { projectId: a.id, title: "blocker", status: "in_motion" })).data;
+    await api.call("POST", "/api/items", { projectId: a.id, title: "waits", status: "to_test", blockedBy: [blocker.id] });
+    await api.call("POST", "/api/items", { projectId: a.id, title: "shipped", status: "done" });
+    await api.call("PATCH", `/api/projects/${b.id}`, { archived: true });
+
+    const res = await api.call("GET", "/api/overview");
+    expect(res.status).toBe(200);
+    expect(res.data.workspaces.map((w: any) => w.id)).toEqual([ws.id, ws2.id]);
+    const [alpha, beta] = res.data.workspaces[0].projects;
+    expect(alpha).toMatchObject({ id: a.id, counts: { backlog: 0, active: 1, review: 1, done: 1 }, blocked: 1, next: { id: blocker.id, title: "blocker" } });
+    expect(beta).toMatchObject({ id: b.id, archived: true, next: null });
+    expect(res.data.workspaces[1].projects).toEqual([]);
+  });
+});
+
 describe("workspaces", () => {
   it("creates, lists, gets, renames, scans, exports and deletes", async () => {
     const api = setup();

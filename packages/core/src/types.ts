@@ -129,6 +129,24 @@ export interface NextResult {
   skippedBlocked: number;
 }
 
+export interface OverviewProject extends Project {
+  /** Items per status kind. */
+  counts: Record<StatusKind, number>;
+  /** Items not in a done column that have an open blocker. */
+  blocked: number;
+  /** What get_next would return for this project, or null. */
+  next: { id: string; title: string } | null;
+}
+
+export interface OverviewWorkspace extends Workspace {
+  /** All projects, archived included (see `archived`), by name. */
+  projects: OverviewProject[];
+}
+
+export interface Overview {
+  workspaces: OverviewWorkspace[];
+}
+
 export type RefContent =
   | { ref: Ref; path: string; state: "ok"; size: number; content: string }
   | { ref: Ref; path: string; state: "binary"; size: number }

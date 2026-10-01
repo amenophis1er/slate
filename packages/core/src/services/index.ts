@@ -4,6 +4,7 @@ import { type ServiceOptions, createCtx } from "./context.js";
 import { createExportService } from "./export.js";
 import { createItemService } from "./items.js";
 import { createLinkService } from "./links.js";
+import { createOverviewService } from "./overview.js";
 import { createProjectService } from "./projects.js";
 import { createRefService } from "./refs.js";
 import { createStatusService } from "./statuses.js";
@@ -20,7 +21,8 @@ export function createServices(store: Store, options: ServiceOptions = {}) {
   const links = createLinkService(ctx);
   const items = createItemService(ctx, refs, links);
   const exporter = createExportService(workspaces, projects, items);
-  return { store, events, workspaces, projects, statuses, items, refs, links, export: exporter };
+  const overview = createOverviewService(ctx);
+  return { store, events, workspaces, projects, statuses, items, refs, links, export: exporter, overview };
 }
 
 export type Services = ReturnType<typeof createServices>;

@@ -90,6 +90,8 @@ export function createApi(services: Services): Hono {
 
   api.get("/events", (c) => eventStream(c, services));
 
+  api.get("/overview", (c) => c.json(services.overview()));
+
   api.get("/workspaces", (c) => c.json(workspaces.list()));
   api.post("/workspaces", async (c) => c.json(workspaces.create(await body(c.req)), 201));
   api.get("/workspaces/:id", (c) => c.json(workspaces.get(c.req.param("id"))));

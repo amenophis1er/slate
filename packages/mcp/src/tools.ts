@@ -136,6 +136,14 @@ export function registerTools(server: McpServer, services: Services): void {
   );
 
   tool(
+    "get_overview",
+    "Summarize everything at once: every workspace with all of its projects (archived ones flagged archived=true), each with item counts by status kind (backlog, active, review, done), the number of open blocked items, and next, the item get_next would pick ({id, title} or null). Read-only. Use it to answer 'what is going on across my projects' or to choose a project before get_board.",
+    {},
+    READ,
+    () => services.overview(),
+  );
+
+  tool(
     "list_projects",
     "List projects, optionally within one workspace. Archived projects are hidden unless include_archived is true. Read-only.",
     { workspace_id: idSchema.optional(), include_archived: z.boolean().optional() },
