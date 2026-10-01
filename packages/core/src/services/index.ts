@@ -19,7 +19,7 @@ export function createServices(store: Store, options: ServiceOptions = {}) {
   const refs = createRefService(ctx);
   const links = createLinkService(ctx);
   const items = createItemService(ctx, refs, links);
-  const exporter = createExportService(ctx, workspaces, projects, items);
+  const exporter = createExportService(workspaces, projects, items);
   return { store, events, workspaces, projects, statuses, items, refs, links, export: exporter };
 }
 

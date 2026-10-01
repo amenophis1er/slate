@@ -124,3 +124,16 @@ describe("start", () => {
     expect(existsSync(lockPath(home))).toBe(false);
   });
 });
+
+describe("mcp endpoint", () => {
+  it("answers GET and DELETE with 405 since the endpoint is stateless", async () => {
+    const store = Store.open({ memory: true });
+    const app = createApp({ services: createServices(store), port: 4848, version: "1.0.0" });
+    for (const method of ["GET", "DELETE"]) {
+      const res = await app.request("/mcp", { method, headers: { host: "127.0.0.1:4848", accept: "text/event-stream" } });
+      expect(res.status).toBe(405);
+      expect(res.headers.get("allow")).toBe("POST");
+    }
+    store.close();
+  });
+});

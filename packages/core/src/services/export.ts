@@ -1,6 +1,6 @@
 import { idSchema } from "../schemas.js";
 import type { ItemDetail, LinkedItem, Project, Ref } from "../types.js";
-import { type Ctx, parse } from "./context.js";
+import { parse } from "./context.js";
 import type { ItemService } from "./items.js";
 import type { ProjectService } from "./projects.js";
 import type { WorkspaceService } from "./workspaces.js";
@@ -39,7 +39,7 @@ export function itemMarkdown(item: ItemDetail, level = 1): string {
   return out.join("\n");
 }
 
-export function createExportService(_ctx: Ctx, workspaces: WorkspaceService, projects: ProjectService, items: ItemService) {
+export function createExportService(workspaces: WorkspaceService, projects: ProjectService, items: ItemService) {
   function projectBody(project: Project, level: number): string[] {
     const out = [heading(level, project.name), "", `Path: \`${project.path}\`${project.missing ? " (missing)" : ""}`];
     if (project.archived) out.push("", "Archived.");

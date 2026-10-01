@@ -39,7 +39,11 @@ export function createApp({ services, port, version, startedAt = Date.now() }: A
   );
 
   // Stateless streamable HTTP: a fresh MCP server per request over the shared services.
-  app.all("/mcp", async (c) => {
+  // No server-initiated messages exist in stateless mode, so there is no GET stream and no session to DELETE.
+  app.on(["GET", "DELETE"], "/mcp", (c) =>
+    c.json({ jsonrpc: "2.0", error: { code: -32000, message: "Method not allowed" }, id: null }, 405, { Allow: "POST" }),
+  );
+  app.post("/mcp", async (c) => {
     const server = createMcpServer(services, { version });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);
