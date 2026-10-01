@@ -260,8 +260,8 @@ export function registerTools(server: McpServer, services: Services): void {
 
   tool(
     "delete_item",
-    "Permanently delete an item with its refs and links. Irreversible. To finish an item, move it to a done column instead.",
-    { item_id: idSchema },
+    "Permanently delete an item with its refs and links. Irreversible. Requires confirm: true. To finish an item, move it to a done column instead; only delete when the user explicitly asks.",
+    { item_id: idSchema, confirm },
     DESTROY,
     (a) => {
       services.items.remove(a.item_id);

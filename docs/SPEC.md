@@ -454,7 +454,7 @@ context can resolve it.
 | `get_item` | item_id | item with details, refs, links, blocked |
 | `update_item` | item_id, title?, details?, milestone?, priority?, tags?, expected_revision? | item |
 | `move_item` | item_id, status?, after?/before?/position?, expected_revision? | item |
-| `delete_item` | item_id | ok |
+| `delete_item` | item_id, confirm: true | ok |
 | `get_next` | project_id?, cwd? | next item (rule below) with refs and blockers, or null |
 | `attach_ref` | item_id, type, target, label? | ref |
 | `remove_ref` | ref_id | ok |

@@ -79,6 +79,7 @@ describe("mcp surface", () => {
     const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
     expect(byName.delete_workspace!.inputSchema.required).toContain("confirm");
     expect(byName.delete_project!.inputSchema.required).toContain("confirm");
+    expect(byName.delete_item!.inputSchema.required).toContain("confirm");
     expect(byName.move_item!.description).toMatch(/done/);
     expect(byName.delete_item!.description).toMatch(/irreversible/i);
   });
@@ -189,7 +190,8 @@ describe("mcp tools", () => {
     const upd = await call("update_item", { item_id: ui.id, title: "UI shell", milestone: null, expected_revision: 2 });
     expect(upd).toMatchObject({ title: "UI shell", milestone: null, revision: 3 });
 
-    expect(await call("delete_item", { item_id: ui.id })).toEqual({ ok: true });
+    expect((await callError("delete_item", { item_id: ui.id })).code).toBe("schema");
+    expect(await call("delete_item", { item_id: ui.id, confirm: true })).toEqual({ ok: true });
     expect((await callError("get_item", { item_id: ui.id })).code).toBe("not_found");
   });
 
