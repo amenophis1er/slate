@@ -95,6 +95,9 @@ export interface Health {
   schemaVersion: number;
   pid: number;
   uptime: number;
+  /** Set by servers that check for releases; absent on older ones. */
+  updateAvailable?: boolean;
+  latestVersion?: string;
 }
 
 export const api = {
@@ -102,6 +105,8 @@ export const api = {
 
   workspaces: () => request<WorkspaceWithCounts[]>("GET", "/workspaces"),
   createWorkspace: (body: { name: string; rootPath: string }) => request<Workspace>("POST", "/workspaces", body),
+  updateWorkspace: (id: string, body: { name: string }) => request<Workspace>("PATCH", `/workspaces/${id}`, body),
+  deleteWorkspace: (id: string) => request<{ ok: true }>("DELETE", `/workspaces/${id}`),
   scanWorkspace: (id: string) => request<ScanCandidate[]>("POST", `/workspaces/${id}/scan`),
   workspaceStatuses: (id: string) => request<Status[]>("GET", `/workspaces/${id}/statuses`),
   setWorkspaceStatuses: (id: string, statuses: StatusInput[], remap?: Record<string, string>) =>
@@ -110,8 +115,11 @@ export const api = {
   projects: (workspaceId: string) => request<Project[]>("GET", `/projects${qs({ workspaceId, includeArchived: true })}`),
   project: (id: string) => request<ProjectDetail>("GET", `/projects/${id}`),
   createProject: (body: { workspaceId: string; name: string; path: string }) => request<ProjectDetail>("POST", "/projects", body),
-  updateProject: (id: string, body: { milestones?: string[]; remap?: Record<string, string | null>; archived?: boolean }) =>
-    request<ProjectDetail>("PATCH", `/projects/${id}`, body),
+  updateProject: (
+    id: string,
+    body: { name?: string; description?: string | null; milestones?: string[]; remap?: Record<string, string | null>; archived?: boolean },
+  ) => request<ProjectDetail>("PATCH", `/projects/${id}`, body),
+  deleteProject: (id: string) => request<{ ok: true }>("DELETE", `/projects/${id}`),
   setProjectStatuses: (id: string, statuses: StatusInput[], remap?: Record<string, string>) =>
     request<Status[]>("PUT", `/projects/${id}/statuses`, { statuses, remap }),
   board: (id: string) => request<Board>("GET", `/projects/${id}/board?includeDone=true`),

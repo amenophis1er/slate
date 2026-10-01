@@ -192,6 +192,7 @@ export function App() {
               workspaceId={workspaceId}
               project={project.data ?? null}
               onWorkspace={selectWorkspace}
+              onProjectDeleted={() => go({ project: null, item: null }, { replace: true })}
             />
           )}
         </div>
