@@ -15,6 +15,9 @@ const proxy: ProxyOptions = {
 };
 
 export default defineConfig({
+  // Relative asset paths so the built UI can be served from any directory of an installed package.
+  base: "./",
+  build: { outDir: "dist", emptyOutDir: true },
   plugins: [react()],
   server: { host: "127.0.0.1", port: 5173, proxy: { "/api": proxy, "/events": proxy, "/mcp": proxy } },
 });
