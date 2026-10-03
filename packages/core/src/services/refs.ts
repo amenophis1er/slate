@@ -1,15 +1,24 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { SlateError, invalid } from "../errors.js";
-import { resolveCommit } from "../git.js";
+import { locateRepo, resolveCommit } from "../git.js";
 import { expandHome, isInside, normalizePath } from "../paths.js";
 import { idSchema, refAddSchema } from "../schemas.js";
 import type { RefAddInput, RefType } from "../schemas.js";
-import type { Ref, RefContent } from "../types.js";
+import type { ProjectCommit, Ref, RefContent } from "../types.js";
 import { type Ctx, parse } from "./context.js";
-import { itemRow, projectRow, refRow, toRef } from "./rows.js";
+import { type ProjectRow, itemRow, projectRow, refRow, toRef } from "./rows.js";
 
 export const MAX_REF_BYTES = 256 * 1024;
+/** How many repositories commit resolution and discovery read per workspace (the item's project counts). */
+export const MAX_WORKSPACE_REPOS = 25;
+
+/** A project whose repository is read for commits. */
+export interface CommitSource {
+  id: string;
+  name: string;
+  path: string;
+}
 
 function sandboxError(target: string, root: string): SlateError {
   return new SlateError("sandbox", `${target} is outside the project root ${root}`, { target, root });
@@ -105,15 +114,55 @@ export function createRefService(ctx: Ctx) {
     return (db.prepare("SELECT * FROM refs WHERE item_id = ? ORDER BY created_at, id").all(itemId) as never[]).map(toRef);
   }
 
-  /** The item's refs with each commit ref resolved against the project's repository (`commit`, null when not found). */
-  async function resolveForItem(itemId: string): Promise<Ref[]> {
-    const { project } = owner(parse(idSchema, itemId));
-    return resolve(project.path, forItem(itemId));
+  /**
+   * The repositories commits are read from for an item of `project`: its own first, then the other
+   * projects of the workspace by name, one per repository (projects sharing a repository count once),
+   * skipping paths that are not repositories, at most MAX_WORKSPACE_REPOS. A workspace with one
+   * project reads only that project, as before.
+   */
+  function commitSources(project: ProjectRow): CommitSource[] {
+    const own: CommitSource = { id: project.id, name: project.name, path: project.path };
+    const others = db
+      .prepare("SELECT * FROM projects WHERE workspace_id = ? AND id <> ? ORDER BY name, id")
+      .all(project.workspace_id, project.id) as unknown as ProjectRow[];
+    if (others.length === 0) return [own];
+    const seen = new Set<string>();
+    const ownRepo = locateRepo(project.path);
+    if (ownRepo) seen.add(ownRepo.gitdir);
+    const out = [own];
+    for (const p of others) {
+      if (out.length >= MAX_WORKSPACE_REPOS) break;
+      const repo = locateRepo(p.path);
+      if (!repo || seen.has(repo.gitdir)) continue;
+      seen.add(repo.gitdir);
+      out.push({ id: p.id, name: p.name, path: p.path });
+    }
+    return out;
   }
 
-  /** Adds `commit` to each commit ref in `list`, read from the repository at `repoPath`. */
-  async function resolve(repoPath: string, list: Ref[]): Promise<Ref[]> {
-    return Promise.all(list.map(async (ref) => (ref.type === "commit" ? { ...ref, commit: await resolveCommit(repoPath, ref.target) } : ref)));
+  /** The sources for the project that owns `itemId`. */
+  function sourcesForItem(itemId: string): CommitSource[] {
+    return commitSources(owner(itemId).project);
+  }
+
+  /** Resolves `sha` in the first source whose repository has it (the item's own project first). */
+  async function findCommit(sources: CommitSource[], sha: string): Promise<ProjectCommit | null> {
+    for (const source of sources) {
+      const found = await resolveCommit(source.path, sha);
+      if (found) return { ...found, projectId: source.id, projectName: source.name, projectPath: source.path };
+    }
+    return null;
+  }
+
+  /** The item's refs with each commit ref resolved across the workspace's repositories (`commit`, null when not found). */
+  async function resolveForItem(itemId: string): Promise<Ref[]> {
+    parse(idSchema, itemId);
+    return resolve(sourcesForItem(itemId), forItem(itemId));
+  }
+
+  /** Adds `commit` to each commit ref in `list`, read from the first of `sources` that has the sha. */
+  async function resolve(sources: CommitSource[], list: Ref[]): Promise<Ref[]> {
+    return Promise.all(list.map(async (ref) => (ref.type === "commit" ? { ...ref, commit: await findCommit(sources, ref.target) } : ref)));
   }
 
   function read(refId: string): RefContent {
@@ -135,7 +184,7 @@ export function createRefService(ctx: Ctx) {
     return { ref, path: abs, state: "ok", size: buf.length, content: buf.toString("utf8") };
   }
 
-  return { add, remove, read, forItem, resolveForItem, resolve };
+  return { add, remove, read, forItem, resolveForItem, resolve, commitSources, sourcesForItem, findCommit };
 }
 
 export type RefService = ReturnType<typeof createRefService>;

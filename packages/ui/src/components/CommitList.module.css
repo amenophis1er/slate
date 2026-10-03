@@ -61,6 +61,12 @@
   color: var(--fg-subtle);
   white-space: nowrap;
 }
+/* The project whose repository holds the commit, when it is not the item's. */
+.project {
+  flex: none;
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
 .date {
   flex: none;
   margin-left: auto;
@@ -85,7 +91,13 @@
   opacity: 1;
 }
 .row:hover .date,
-.row:has(.attach:focus-visible) .date {
+.row:has(.attach:focus-visible) /* The project whose repository holds the commit, when it is not the item's. */
+.project {
+  flex: none;
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+.date {
   visibility: hidden;
 }
 .attach:hover {

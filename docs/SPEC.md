@@ -268,8 +268,16 @@ Resolution of "current project" from a working directory:
 ### Commits
 
 Commit refs store a sha (4 to 64 hex characters, lowercased). Nothing about a
-commit is copied into the database; it is read from the project's repository
+commit is copied into the database; it is read from the workspace's repositories
 when the item is read. No schema change: discovered commits are derived, never stored.
+
+- **Workspace repositories.** A planning board often ships its work in sibling
+  repositories, so an item's commits are read from every project repository in
+  its workspace: the item's own project first, then the others by name. Projects
+  that share one repository count once (the first wins); paths that are not
+  repositories are skipped; at most 25 repositories are read. A workspace with one
+  project reads only that project. Every resolved or discovered commit carries
+  the project it was read from: `projectId`, `projectName`, `projectPath`.
 
 - The repository is found from `projects.path`: a `.git` directory or file in it
   or an ancestor (a worktree's `.git` file is followed to its `gitdir`, and that
@@ -280,18 +288,21 @@ when the item is read. No schema change: discovered commits are derived, never s
   read-only. A missing path, a directory that is not a repository, or an unborn
   HEAD yields "nothing found", never an error.
 - **Resolution.** A commit ref read through `items.get` over REST or MCP carries
-  `commit: { sha, shortSha, subject, author, date } | null`; null means the sha is
-  not in the repository (unknown, ambiguous or not a commit). Abbreviated shas are
-  expanded.
-- **Discovery.** `items.commits` walks back from HEAD (500 commits by default) and
-  returns the commits whose message contains the item id as a whole token (for
-  example a trailing `slate: <item_id>` line), merged with the item's
-  resolvable commit refs, newest first, each flagged `source: 'ref' | 'discovered'`.
+  `commit: { sha, shortSha, subject, author, date, projectId, projectName, projectPath } | null`,
+  from the first workspace repository that has the sha (own project first); null
+  means none has it (unknown, ambiguous or not a commit). Abbreviated shas are
+  expanded. The project is derived on each read, not stored.
+- **Discovery.** `items.commits` walks back from each repository's HEAD (500
+  commits per repository by default) and returns the commits whose message
+  contains the item id as a whole token (for example a trailing `slate: <item_id>`
+  line), merged with the item's resolvable commit refs, newest first across
+  repositories, each flagged `source: 'ref' | 'discovered'`. A sha found in two
+  repositories (a clone) is listed once, under the first.
 - Walks and lookups are cached in memory per repository, keyed by the HEAD sha,
   for 15 s. A new commit moves HEAD, so it shows on the next read.
 - **Finishing with a commit.** `items.move` with `commit` requires a `done`
-  destination, resolves the sha (`invalid_argument` when it is not in the
-  repository), and attaches the full sha as a commit ref in the same transaction
+  destination, resolves the sha across the workspace's repositories (`invalid_argument`
+  when none has it), and attaches the full sha as a commit ref in the same transaction
   as the move. It is idempotent: a ref with that sha, or an abbreviation of it, is
   not added twice.
 
@@ -467,15 +478,15 @@ one and add no behavior. The table doubles as the operation matrix.
 | `items.list` | projectId?, workspaceId?, status?, milestone?, tag?, q?, includeDone?, limit (default 200, max 1000) | `q` matches title and details, case-insensitive | |
 | `items.board` | projectId, includeDone? | columns in order with ordered items and `blocked` flag | |
 | `items.get` | id | with refs, links (both directions), `blocked`; REST and MCP resolve commit refs (`commit`, section 3 "Commits") | |
-| `items.commits` | id, limit? (default 500 commits walked) | commit refs that resolve plus commits mentioning the id, newest first, `source: 'ref' \| 'discovered'`; read-only git access | |
+| `items.commits` | id, limit? (default 500 commits walked per repository) | commit refs that resolve plus commits mentioning the id, from every project repository in the workspace, newest first, `source: 'ref' \| 'discovered'`, with `projectId`, `projectName`, `projectPath`; read-only git access | |
 | `items.create` | projectId, title, details?, status? (default status), milestone?, priority?, tags?, placement?, refs? | atomic with refs; appends unknown milestone | item.created, ref.added |
 | `items.createMany` | projectId, items[] | one transaction; all or nothing; appended in given order | item.created each |
 | `items.update` | id, title?, details?, milestone?, priority?, tags?, expectedRevision? | `null` clears a nullable field; omitted leaves it | item.updated |
-| `items.move` | id, status?, placement?, expectedRevision?, commit? | section 3 ordering and completion; `commit` needs a `done` destination, must exist in the project's repository, and is attached as a commit ref in the same transaction (idempotent) | item.moved, ref.added |
+| `items.move` | id, status?, placement?, expectedRevision?, commit? | section 3 ordering and completion; `commit` needs a `done` destination, must exist in a repository of the workspace (own project first), and is attached as a commit ref in the same transaction (idempotent) | item.moved, ref.added |
 | `items.remove` | id | hard delete; refs and links cascade | item.deleted |
 | `items.next` | projectId | section 6 `get_next` rule | |
 | `refs.add` | itemId, type, target, label? | file targets validated against sandbox | ref.added |
-| `refs.resolveForItem` | itemId | the item's refs with commit refs resolved (section 3 "Commits") | |
+| `refs.resolveForItem` | itemId | the item's refs with commit refs resolved across the workspace's repositories (section 3 "Commits") | |
 | `refs.remove` | refId | | ref.removed |
 | `refs.read` | refId | file refs only; sandboxed to project root; max 256 KB; distinguishes `missing`, `binary`, `too_large` | |
 | `links.add` | fromId, toId, kind | same-workspace check; cycle check for blocks | link.added |
@@ -525,11 +536,11 @@ POST   /projects/:id/import           { markdown, dryRun?, prune?, force? } -> i
 
 GET    /items?projectId=&workspaceId=&status=&milestone=&tag=&q=&includeDone=&limit=
 POST   /items                         single item or { items: [...] } for createMany
-GET    /items/:id                     includes refs (commit refs resolved: commit | null), links, blocked
-GET    /items/:id/commits?limit=      commit refs that resolve + commits mentioning the id, newest first, source: ref | discovered
+GET    /items/:id                     includes refs (commit refs resolved across the workspace: commit | null), links, blocked
+GET    /items/:id/commits?limit=      commit refs that resolve + commits mentioning the id in any workspace repository, newest first, source: ref | discovered, projectId/Name/Path
 PATCH  /items/:id                     { ..., expectedRevision? }
 DELETE /items/:id
-POST   /items/:id/move                { status?, position?|after?|before?, expectedRevision?, commit? }   commit needs a done status
+POST   /items/:id/move                { status?, position?|after?|before?, expectedRevision?, commit? }   commit needs a done status; sha from any workspace repository
 POST   /items/:id/refs                { type, target, label? }
 DELETE /items/:id/refs/:refId
 GET    /items/:id/refs/:refId/content file refs only
@@ -584,10 +595,10 @@ context can resolve it.
 | `import_board` | project_id?, cwd?, markdown, dry_run?, prune?, force? | import report; conflicts are reported, not applied, unless `force` |
 | `add_item` | project_id?, title, details?, status?, milestone?, priority?, tags?, position?/after?/before?, refs?, blocked_by?: item_id[] | item |
 | `add_items` | project_id?, items: AddItem[] | items, one transaction |
-| `get_item` | item_id | item with details, refs (commit refs carry `commit` or null), links, blocked, and `discovered_commits` (mentioning commits not attached yet) |
-| `get_item_commits` | item_id, limit? | `items.commits`: attached commit refs that resolve plus discovered commits, newest first, with `source` |
+| `get_item` | item_id | item with details, refs (commit refs carry `commit` or null, with the project it was found in), links, blocked, and `discovered_commits` (mentioning commits not attached yet, from every workspace repository) |
+| `get_item_commits` | item_id, limit? | `items.commits`: attached commit refs that resolve plus discovered commits across the workspace, newest first, with `source` and `project_id`/`project_name`/`project_path`; `limit` is per repository |
 | `update_item` | item_id, title?, details?, milestone?, priority?, tags?, expected_revision? | item |
-| `move_item` | item_id, status?, after?/before?/position?, expected_revision?, commit? | item; `commit` (done destination only) is the sha that completed the item, verified and attached as a ref |
+| `move_item` | item_id, status?, after?/before?/position?, expected_revision?, commit? | item; `commit` (done destination only) is the sha that completed the item, looked up in the workspace's repositories (own project first) and attached as a ref |
 | `delete_item` | item_id, confirm: true | ok |
 | `get_next` | project_id?, cwd? | next item (rule below) with refs and blockers, or null |
 | `attach_ref` | item_id, type, target, label? | ref |
@@ -802,7 +813,7 @@ swap in better-sqlite3 behind the same `store` interface.
   at 256 KB and binary content is reported, not returned.
 - Markdown rendered in the UI is sanitized; no raw HTML passes through.
 - No shell execution. `scan_workspace` only reads directories looking for `.git`.
-  Commit resolution and discovery read the repository in-process with
+  Commit resolution and discovery read the workspace's repositories in-process with
   isomorphic-git over `node:fs`, read-only; `git` is never spawned.
 - Database, backups and logs are created with mode 0600 inside `$SLATE_HOME` (0700).
 - Destructive MCP tools require `confirm: true`.

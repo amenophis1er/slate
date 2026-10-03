@@ -181,6 +181,7 @@ function DrawerBody({
         <MarkdownField value={item.details ?? ""} revision={item.revision} onSave={(details, base) => save({ details: details || null }, base)} />
         <RefList
           refs={item.refs}
+          projectId={item.projectId}
           onOpenFile={setViewing}
           onAdd={async (ref) => {
             await api.addRef(item.id, ref);
@@ -190,6 +191,7 @@ function DrawerBody({
         />
         <CommitList
           commits={commits}
+          projectId={item.projectId}
           hasCommitRefs={item.refs.some((r) => r.type === "commit")}
           onAttach={(c) => api.addRef(item.id, { type: "commit", target: c.sha }).then(refresh, fail)}
         />

@@ -253,7 +253,7 @@ export function registerTools(server: McpServer, services: Services): void {
 
   tool(
     "get_item",
-    "Get one item with its details, refs, links (blocked_by, blocks, relates) and derived blocked flag. Commit refs carry commit ({sha, short_sha, subject, author, date}, or null when the sha is not in the project's repository). discovered_commits lists commits whose message mentions the item id but are not attached yet. Read-only.",
+    "Get one item with its details, refs, links (blocked_by, blocks, relates) and derived blocked flag. Commit refs carry commit ({sha, short_sha, subject, author, date, project_id, project_name, project_path}, or null when no repository of the workspace has the sha). discovered_commits lists commits whose message mentions the item id but are not attached yet, from every project repository in the workspace. Read-only.",
     { item_id: idSchema },
     READ,
     async (a) => {
@@ -264,8 +264,8 @@ export function registerTools(server: McpServer, services: Services): void {
 
   tool(
     "get_item_commits",
-    `List the commits related to an item, newest first: attached commit refs that exist in the project's git repository (source 'ref', with ref_id) and commits reachable from HEAD whose message mentions the item id (source 'discovered'). Each has sha, short_sha, subject, author and date. Walks at most limit commits back from HEAD (default 500). Read-only; git is read in-process, nothing is run. ${CONVENTION}`,
-    { item_id: idSchema, limit: z.int().min(1).max(5000).optional().describe("How many commits to walk back from HEAD. Default 500.") },
+    `List the commits related to an item, newest first: attached commit refs that exist in a git repository of the workspace (source 'ref', with ref_id) and commits reachable from HEAD whose message mentions the item id (source 'discovered'), searched in every project repository of the workspace, so a planning board finds commits made in sibling repositories. Each has sha, short_sha, subject, author, date and the project it came from (project_id, project_name, project_path). Walks at most limit commits back from each repository's HEAD (default 500). Read-only; git is read in-process, nothing is run. ${CONVENTION}`,
+    { item_id: idSchema, limit: z.int().min(1).max(5000).optional().describe("How many commits to walk back from HEAD, per repository. Default 500.") },
     READ,
     (a) => services.items.commits(a.item_id, a.limit === undefined ? {} : { limit: a.limit }),
   );
@@ -297,7 +297,7 @@ export function registerTools(server: McpServer, services: Services): void {
 
   tool(
     "move_item",
-    "Move an item to another column (status) and/or reorder it. Changing status without placement puts it at the bottom of the new column. Moving into a done column marks the item complete (sets completed_at) and unblocks items it blocks; moving out of done clears completion. Use this when you start work (an active column), finish it (review or done), or reprioritize. When finishing an item, pass the commit sha that completed it as commit: it is checked against the project's git repository and attached as a commit ref in the same step.",
+    "Move an item to another column (status) and/or reorder it. Changing status without placement puts it at the bottom of the new column. Moving into a done column marks the item complete (sets completed_at) and unblocks items it blocks; moving out of done clears completion. Use this when you start work (an active column), finish it (review or done), or reprioritize. When finishing an item, pass the commit sha that completed it as commit: it is looked up in the item's project repository, then the other project repositories of the workspace, and attached as a commit ref in the same step.",
     {
       item_id: idSchema,
       status: statusKeySchema.optional(),
@@ -306,7 +306,7 @@ export function registerTools(server: McpServer, services: Services): void {
       commit: commitShaSchema
         .optional()
         .describe(
-          "When finishing an item, pass the commit sha that completed it (full or abbreviated). Only accepted when the destination is a done column; fails with invalid_argument if the sha is not in the project's repository. Attaching the same commit twice is a no-op.",
+          "When finishing an item, pass the commit sha that completed it (full or abbreviated). Only accepted when the destination is a done column; fails with invalid_argument if no repository of the workspace has the sha. Attaching the same commit twice is a no-op.",
         ),
     },
     WRITE,

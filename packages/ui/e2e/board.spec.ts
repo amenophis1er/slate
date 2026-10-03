@@ -246,3 +246,19 @@ test("the drawer lists commits that mention an item and attaches one as a ref", 
   expect(refs.refs).toEqual([expect.objectContaining({ type: "commit", target: first, commit: expect.objectContaining({ subject: "fix(core): resolve abbreviated shas" }) })]);
   expect(await overflow()).toBeLessThanOrEqual(0);
 });
+
+test("the drawer lists commits from sibling repositories with their project name", async ({ page }) => {
+  const repo = path.join(home, "ws", "site");
+  mkdirSync(repo, { recursive: true });
+  execFileSync("git", ["-c", "init.defaultBranch=main", "init", "-q"], { cwd: repo, env: GIT_ENV });
+  await api("POST", "/projects", { name: "site", path: repo });
+  const item = (await api<{ id: string }>("POST", "/items", { projectId, title: "Planned here, shipped in site", status: "in_motion" })).id;
+  const sha = gitCommit(repo, `feat(site): the landing page\n\nslate: ${item}`);
+
+  await page.goto(`${base}/?project=${projectId}&item=${item}`);
+  const drawer = page.locator("aside[aria-label=Item]");
+  const row = drawer.getByRole("region", { name: "Commits" }).locator(`[data-commit="${sha}"]`);
+  await expect(row).toContainText("feat(site): the landing page");
+  await expect(row.locator("[data-commit-project]")).toHaveText("site");
+  expect(await drawer.locator("[class*=body]").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+});

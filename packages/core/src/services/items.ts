@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import { SlateError, invalid } from "../errors.js";
-import { type FindOptions, findCommitsMentioning, resolveCommit } from "../git.js";
+import { type FindOptions, findCommitsMentioning } from "../git.js";
 import {
   DEFAULT_LIST_LIMIT,
   idSchema,
@@ -57,7 +57,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     return detail(itemRow(store, parse(idSchema, id)));
   }
 
-  /** `get` with each commit ref resolved against the project's repository (see `Ref.commit`). */
+  /** `get` with each commit ref resolved across the workspace's repositories (see `Ref.commit`). */
   async function getResolved(id: string): Promise<ItemDetail> {
     return withCommits(get(id));
   }
@@ -65,32 +65,40 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
   /** Resolves the commit refs of an item detail that was just read. */
   async function withCommits(item: ItemDetail): Promise<ItemDetail> {
     if (!item.refs.some((r) => r.type === "commit")) return item;
-    const project = projectRow(store, item.projectId);
-    return { ...item, refs: await refs.resolve(project.path, item.refs) };
+    return { ...item, refs: await refs.resolve(refs.commitSources(projectRow(store, item.projectId)), item.refs) };
   }
 
   /**
    * Commits related to an item, newest first: its resolvable commit refs (source 'ref') and the
-   * commits whose message mentions the item id that are not attached yet (source 'discovered').
-   * Commit refs whose sha is not in the repository are left out; `getResolved` reports them.
+   * commits whose message mentions the item id that are not attached yet (source 'discovered'),
+   * read from every repository of the workspace (see `refs.commitSources`), each tagged with the
+   * project it came from. `limit` commits are walked per repository. Commit refs whose sha is in no
+   * repository are left out; `getResolved` reports them.
    */
   async function commits(id: string, options: FindOptions = {}): Promise<ItemCommit[]> {
     const { limit } = parse(itemCommitsSchema, { id, limit: options.limit });
     const item = get(id);
-    const project = projectRow(store, item.projectId);
-    const attached = (await refs.resolve(project.path, item.refs)).filter((r) => r.type === "commit");
+    const sources = refs.commitSources(projectRow(store, item.projectId));
+    const [attached, found] = await Promise.all([
+      refs.resolve(sources, item.refs),
+      Promise.all(sources.map((s) => findCommitsMentioning(s.path, [item.id], limit === undefined ? {} : { limit }))),
+    ]);
     const out: ItemCommit[] = [];
     const seen = new Set<string>();
     for (const ref of attached) {
-      if (!ref.commit || seen.has(ref.commit.sha)) continue;
+      if (ref.type !== "commit" || !ref.commit || seen.has(ref.commit.sha)) continue;
       seen.add(ref.commit.sha);
       out.push({ ...ref.commit, source: "ref", refId: ref.id });
     }
-    for (const { itemId: _, ...c } of await findCommitsMentioning(project.path, [item.id], limit === undefined ? {} : { limit })) {
-      if (seen.has(c.sha)) continue;
-      seen.add(c.sha);
-      out.push({ ...c, source: "discovered", refId: null });
-    }
+    found.forEach((list, i) => {
+      const { id: projectId, name: projectName, path: projectPath } = sources[i]!;
+      for (const { itemId: _, ...c } of list) {
+        if (seen.has(c.sha)) continue;
+        seen.add(c.sha);
+        out.push({ ...c, projectId, projectName, projectPath, source: "discovered", refId: null });
+      }
+    });
+    // Stable: equal dates keep the item's own project first.
     return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   }
 
@@ -224,8 +232,8 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
 
   /**
    * Moves an item (section 3 ordering and completion). With `commit` the destination must be a done
-   * kind: the sha is resolved in the project's repository first (async; `invalid_argument` when it is
-   * not there) and attached as a commit ref in the same transaction as the move, unless already attached.
+   * kind: the sha is resolved in the workspace's repositories first, the item's project first (async;
+   * `invalid_argument` when none has it), and attached as a commit ref in the same transaction as the move, unless already attached.
    */
   function move(input: ItemMoveInput & { commit?: undefined }): ItemDetail;
   function move(input: ItemMoveInput & { commit: string }): Promise<ItemDetail>;
@@ -245,8 +253,13 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
       throw invalid(`commit is only recorded when moving into a done column; '${target.key}' is a ${target.kind} column. Use attach_ref to attach a commit without finishing the item`);
     }
     const project = projectRow(store, row.project_id);
-    const found = await resolveCommit(project.path, sha);
-    if (!found) throw invalid(`commit ${sha} was not found in the git repository at ${project.path}`, { commit: sha, path: project.path });
+    const sources = refs.commitSources(project);
+    const found = await refs.findCommit(sources, sha);
+    if (!found) {
+      const paths = sources.map((s) => s.path);
+      const where = paths.length === 1 ? `the git repository at ${project.path}` : `any git repository of the workspace (${paths.join(", ")})`;
+      throw invalid(`commit ${sha} was not found in ${where}`, { commit: sha, path: project.path, paths });
+    }
     return withCommits(moveNow(parsed, found.sha));
   }
 

@@ -15,6 +15,8 @@ const PLACEHOLDER: Record<RefType, string> = {
 
 interface Props {
   refs: Ref[];
+  /** The item's project: commit refs found in another repository of the workspace name it. */
+  projectId: string;
   onOpenFile: (ref: Ref) => void;
   onAdd: (ref: { type: RefType; target: string; label: string | null }) => Promise<unknown>;
   onRemove: (ref: Ref) => void;
@@ -28,11 +30,11 @@ function externalUrl(ref: Ref): string | null {
 function refTitle(ref: Ref): string {
   if (ref.type === "file") return "View file";
   if (ref.type !== "commit") return "Open link";
-  if (ref.commit) return `${ref.commit.author} · ${ref.commit.sha}\nClick to copy the sha`;
-  return ref.commit === null ? `${ref.target} is not in this project's repository\nClick to copy the sha` : "Copy sha";
+  if (ref.commit) return `${ref.commit.author} · ${ref.commit.sha}\n${ref.commit.projectPath}\nClick to copy the sha`;
+  return ref.commit === null ? `${ref.target} is in no repository of this workspace\nClick to copy the sha` : "Copy sha";
 }
 
-export function RefList({ refs, onOpenFile, onAdd, onRemove }: Props) {
+export function RefList({ refs, projectId, onOpenFile, onAdd, onRemove }: Props) {
   const [adding, setAdding] = useState(false);
   const [type, setType] = useState<RefType>("file");
   const [target, setTarget] = useState("");
@@ -75,7 +77,7 @@ export function RefList({ refs, onOpenFile, onAdd, onRemove }: Props) {
               >
                 <Icon size={14} strokeWidth={1.5} />
                 {ref.type === "commit" && ref.commit !== undefined ? (
-                  <CommitLine sha={ref.target} commit={ref.commit} label={ref.label} />
+                  <CommitLine sha={ref.target} commit={ref.commit} projectId={projectId} label={ref.label} />
                 ) : (
                   <>
                     <span className={`mono ${styles.target}`}>{ref.target}</span>

@@ -403,7 +403,7 @@ describe("mcp git commits", () => {
 
     const got = await call("get_item", { item_id: item.id });
     const byTarget = (t: string) => got.refs.find((r: Json) => r.target === t);
-    expect(byTarget(c2.slice(0, 7)).commit).toMatchObject({ sha: c2, short_sha: c2.slice(0, 7), subject: "chore: attached", author: "Ada Tester" });
+    expect(byTarget(c2.slice(0, 7)).commit).toMatchObject({ sha: c2, short_sha: c2.slice(0, 7), subject: "chore: attached", author: "Ada Tester", project_id: item.project_id, project_name: expect.any(String) });
     expect(byTarget("deadbeef").commit).toBeNull();
     expect(got.discovered_commits).toEqual([expect.objectContaining({ sha: c1, subject: "feat: first", source: "discovered" })]);
 
