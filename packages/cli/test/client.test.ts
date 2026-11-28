@@ -175,7 +175,7 @@ describe("formatNext", () => {
       refs: [{ type: "file", target: "docs/plan.md", label: "plan" }],
       links: { blockedBy: [{ id: "b1", title: "Done before", status: "done", done: true }], blocks: [], relates: [] },
     } as unknown as NonNullable<Parameters<typeof formatNext>[1]["item"]>;
-    expect(formatNext(project, { item, skippedBlocked: 2 })).toEqual([
+    expect(formatNext(project, { item, skippedBlocked: 2, skippedClaimed: 0 })).toEqual([
       "Do it  [planned]  i1 (skipped 2 blocked)",
       "  milestone v1 · tags api",
       "",
@@ -185,7 +185,7 @@ describe("formatNext", () => {
       "  ref      file docs/plan.md (plan)",
       "  blocker  b1 Done before [done]",
     ]);
-    expect(formatNext(project, { item: null, skippedBlocked: 1 })).toEqual([
+    expect(formatNext(project, { item: null, skippedBlocked: 1, skippedClaimed: 0 })).toEqual([
       "nothing to pick up in app: no unblocked items in active or backlog columns (skipped 1 blocked)",
     ]);
   });

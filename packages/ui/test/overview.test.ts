@@ -5,6 +5,7 @@ import { percent, summarize } from "../src/overview";
 const card = (id: string, extra: Partial<ItemSummary> = {}): ItemSummary => ({
   id,
   key: null,
+  claim: null,
   title: id,
   status: "",
   milestone: null,
