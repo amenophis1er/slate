@@ -18,8 +18,10 @@ release.
 ## Set up once
 
 - **The first version, by hand.** npm offers trusted publishing only for a package that exists, so the very
-  first version is published from a logged-in machine: `npm login`, then in `packages/cli`
-  `pnpm -r build && npm publish --access public`. Check `npm view slateboard`.
+  first version is published from a logged-in machine: `npm login`, then `pnpm -r build`, and in
+  `packages/cli` `npm pack` and `npm publish slateboard-<version>.tgz --access public`. Publish the
+  tarball, as release.yml does: `npm publish` run on the directory drops the `slate` bin (npm 11 warns
+  "bin[slate] … was invalid and removed") while prepack rewrites package.json. Check `npm view slateboard`.
 - **Trusted publisher.** On npmjs.com: package `slateboard` → Settings → Trusted Publisher → GitHub Actions:
   user `amenophis1er`, repository `slate`, workflow filename `release.yml`, environment empty. Allow
   `npm publish`. No npm token is kept in the repository. (While the repository is private, npm makes no
