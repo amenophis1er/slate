@@ -1,5 +1,5 @@
 import { useSortable } from "@dnd-kit/sortable";
-import { Lock, Paperclip } from "lucide-react";
+import { Lock, Paperclip, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ItemSummary } from "../api";
 import styles from "./Card.module.css";
@@ -16,7 +16,7 @@ interface CardViewProps {
 
 export function CardView({ item, selected = false, dragging = false }: CardViewProps) {
   const commits = useCommitSummary(item.id);
-  const hasMeta = !!item.key || !!item.milestone || item.priority >= 2 || item.tags.length > 0 || item.blocked || item.refCount > 0 || !!commits;
+  const hasMeta = !!item.claim || !!item.key || !!item.milestone || item.priority >= 2 || item.tags.length > 0 || item.blocked || item.refCount > 0 || !!commits;
   return (
     <div className={`${styles.card} ${item.blocked ? styles.blocked : ""} ${dragging ? styles.dragging : ""}`} aria-selected={selected}>
       <div className={styles.title}>{item.title}</div>
@@ -31,6 +31,12 @@ export function CardView({ item, selected = false, dragging = false }: CardViewP
           <PriorityGlyph priority={item.priority} />
           <span className={styles.tags}>{item.tags.join(" · ")}</span>
           <CommitMark summary={commits} />
+          {item.claim && (
+            <span className={styles.claim} title={`Claimed by ${item.claim.by} until ${new Date(item.claim.until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}>
+              <UserRound size={13} strokeWidth={1.75} aria-hidden="true" />
+              {item.claim.by.split(/[\\/]/).filter(Boolean).at(-1) ?? item.claim.by}
+            </span>
+          )}
           {item.blocked ? (
             <span className={`${styles.count} ${styles.lock}`} aria-label="Blocked">
               <Lock size={13} strokeWidth={1.5} />

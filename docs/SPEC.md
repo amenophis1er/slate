@@ -331,6 +331,15 @@ Every item has a readable key, `SLT-42`: its project's key and its number.
   `GET /context`) returns the checked-out `branch` and the `item` a `slate/<key>…`
   branch names when it belongs to the project, worktrees included (each reads its
   own HEAD). `slate current` prints it.
+- **Claims:** `items.claim { id, by, minutes?, force? }` marks who works on an
+  item (a worktree path or session id) until a time (default 120 minutes;
+  claiming again renews); another live claim fails with `claimed` (409) unless
+  `force`. `items.release { id, by?, force? }` drops it. Claims do not bump the
+  revision. `items.next` skips items under someone else's live claim (`claimant`
+  names yours; MCP defaults it to cwd) and reports `skippedClaimed`. Items and
+  board summaries carry `claim: { by, until } | null` (expired → null). MCP
+  `claim_item` / `release_item`, REST `POST /items/:id/claim|release`.
+  `slate start` claims the item for the repository's top-level directory.
 - **Commit hook:** `slate hooks install` writes a `commit-msg` hook to the
   repository's hooks directory (`git rev-parse --git-path hooks`, so
   `core.hooksPath` and worktrees work). On a `slate/<key>…` branch it adds a

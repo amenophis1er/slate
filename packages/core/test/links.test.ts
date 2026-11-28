@@ -102,7 +102,7 @@ describe("get_next", () => {
         { key: "done", label: "Done", kind: "done" },
       ],
     });
-    expect(services.items.next(project.id)).toEqual({ item: null, skippedBlocked: 0 });
+    expect(services.items.next(project.id)).toEqual({ item: null, skippedBlocked: 0, skippedClaimed: 0 });
     add("review-1", { status: "review" });
     add("backlog-1");
     expect(services.items.next(project.id).item?.title).toBe("backlog-1");
@@ -139,7 +139,7 @@ describe("get_next", () => {
     expect(services.items.next(project.id, { milestone: "v1" })).toMatchObject({ item: { title: "v1-backlog" }, skippedBlocked: 1 });
     expect(services.items.next(project.id, { milestone: "v2" })).toMatchObject({ item: { title: "v2-first" }, skippedBlocked: 0 });
     expect(services.items.next(project.id, { milestone: null })).toMatchObject({ item: { title: "blocker" }, skippedBlocked: 0 });
-    expect(services.items.next(project.id, { milestone: "nope" })).toEqual({ item: null, skippedBlocked: 0 });
+    expect(services.items.next(project.id, { milestone: "nope" })).toEqual({ item: null, skippedBlocked: 0, skippedClaimed: 0 });
     expect(services.items.next(project.id, {})).toEqual(services.items.next(project.id));
     expect(codeOf(() => services.items.next(project.id, { milestone: " " }))).toBe("invalid_argument");
   });
@@ -148,7 +148,7 @@ describe("get_next", () => {
     const { add, services, project } = setup();
     const blocker = add("blocker", { status: "to_test" });
     add("only", { status: "in_motion", blockedBy: [blocker.id] });
-    expect(services.items.next(project.id)).toEqual({ item: null, skippedBlocked: 1 });
+    expect(services.items.next(project.id)).toEqual({ item: null, skippedBlocked: 1, skippedClaimed: 0 });
     const blocker2 = add("b2", { status: "done" });
     const x = add("x", { refs: [{ type: "url", target: "https://plan.dev" }], blockedBy: [blocker2.id] });
     const next = services.items.next(project.id);

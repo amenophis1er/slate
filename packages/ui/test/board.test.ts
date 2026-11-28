@@ -5,6 +5,7 @@ import { cardCounts, moveCard, placementAt, roadmap } from "../src/board";
 const card = (id: string, extra: Partial<ItemSummary> = {}): ItemSummary => ({
   id,
   key: null,
+  claim: null,
   title: id,
   status: "",
   milestone: null,

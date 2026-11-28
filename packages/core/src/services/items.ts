@@ -12,7 +12,10 @@ import {
   itemFieldsSchema,
   itemListSchema,
   itemMoveSchema,
+  itemClaimSchema,
   itemNextSchema,
+  itemReleaseSchema,
+  DEFAULT_CLAIM_MINUTES,
   itemUpdateSchema,
   projectCommitsSchema,
 } from "../schemas.js";
@@ -22,7 +25,9 @@ import type {
   ItemCreateManyInput,
   ItemListInput,
   ItemMoveInput,
+  ItemClaimInput,
   ItemNextOptions,
+  ItemReleaseInput,
   ItemUpdateInput,
 } from "../schemas.js";
 import type { Board, Item, ItemCommit, ItemCommitSummary, ItemDetail, ItemSummary, NextResult, ProjectCommits, ProjectRecentCommit } from "../types.js";
@@ -32,6 +37,7 @@ import { keyFor, toPlace, writeWithKey } from "./ordering.js";
 import type { RefService } from "./refs.js";
 import {
   ITEM_SELECT,
+  claimOf,
   type ItemRow,
   type ProjectRow,
   type RefRow,
@@ -57,7 +63,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
   const db = store.db;
 
   function detail(row: ItemRow): ItemDetail {
-    return { ...toItem(row), refs: refs.forItem(row.id), links: links.forItem(row.id), blocked: isBlocked(store, row.id) };
+    return { ...toItem(row), claim: claimOf(row, ctx.now()), refs: refs.forItem(row.id), links: links.forItem(row.id), blocked: isBlocked(store, row.id) };
   }
 
   function get(id: string): ItemDetail {
@@ -179,11 +185,12 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     return out;
   }
 
-  function summary(row: ItemRow, blockedBy: ItemSummary["blockedBy"]): ItemSummary {
+  function summary(row: ItemRow, blockedBy: ItemSummary["blockedBy"], now = ctx.now()): ItemSummary {
     const refCount = (db.prepare("SELECT count(*) AS n FROM refs WHERE item_id = ?").get(row.id) as { n: number }).n;
     return {
       id: row.id,
       key: itemKey(row.project_key ?? null, row.number),
+      claim: claimOf(row, now),
       title: row.title,
       status: row.status,
       milestone: row.milestone,
@@ -464,11 +471,13 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
    * milestone finds nothing.
    */
   function next(projectId: string, options: ItemNextOptions = {}): NextResult {
-    const { milestone } = parse(itemNextSchema, { projectId, ...options });
+    const { milestone, claimant } = parse(itemNextSchema, { projectId, ...options });
+    const now = ctx.now();
     projectRow(store, projectId);
     const statuses = effectiveStatuses(store, projectId);
     const ordered = [...statuses.filter((s) => s.kind === "active"), ...statuses.filter((s) => s.kind === "backlog")];
     let skippedBlocked = 0;
+    let skippedClaimed = 0;
     for (const status of ordered) {
       for (const row of columnRows(projectId, status.key)) {
         if (milestone !== undefined && row.milestone !== milestone) continue;
@@ -476,13 +485,58 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
           skippedBlocked++;
           continue;
         }
-        return { item: detail(row), skippedBlocked };
+        // Someone else's live claim: theirs to finish. Without a claimant, every live claim counts.
+        const claim = claimOf(row, now);
+        if (claim && claim.by !== claimant) {
+          skippedClaimed++;
+          continue;
+        }
+        return { item: detail(row), skippedBlocked, skippedClaimed };
       }
     }
-    return { item: null, skippedBlocked };
+    return { item: null, skippedBlocked, skippedClaimed };
   }
 
-  return { list, board, get, getResolved, withCommits, commits, projectCommits, create, createMany, restore, update, move, remove, next };
+  /**
+   * Claims an item for `by` (a worktree path, a session id) for `minutes` (default 120). Renewing your own
+   * claim extends it; another live claim fails with `claimed` unless `force`. Claims do not bump the
+   * revision: they are about who works on the item, not its content.
+   */
+  function claim(input: ItemClaimInput): ItemDetail {
+    const parsed = parse(itemClaimSchema, input);
+    return store.tx(() => {
+      const row = itemRow(store, parsed.id);
+      const held = claimOf(row, ctx.now());
+      if (held && held.by !== parsed.by && !parsed.force) {
+        throw new SlateError("claimed", `${itemKey(row.project_key ?? null, row.number) ?? row.id} is claimed by ${held.by} until ${held.until}`, { claim: held });
+      }
+      const until = new Date(Date.parse(ctx.now()) + (parsed.minutes ?? DEFAULT_CLAIM_MINUTES) * 60_000).toISOString();
+      db.prepare("UPDATE items SET claimed_by = ?, claimed_until = ? WHERE id = ?").run(parsed.by, until, row.id);
+      const project = projectRow(store, row.project_id);
+      ctx.emit("item.updated", { workspaceId: project.workspace_id, projectId: project.id, id: row.id, revision: row.revision });
+      return get(row.id);
+    });
+  }
+
+  /** Drops the claim; only its holder may, unless `force`. Releasing an unclaimed item is a no-op. */
+  function release(input: ItemReleaseInput): ItemDetail {
+    const parsed = parse(itemReleaseSchema, input);
+    return store.tx(() => {
+      const row = itemRow(store, parsed.id);
+      const held = claimOf(row, ctx.now());
+      if (held && parsed.by !== undefined && held.by !== parsed.by && !parsed.force) {
+        throw new SlateError("claimed", `the claim belongs to ${held.by}; pass force to drop it`, { claim: held });
+      }
+      if (row.claimed_by !== null) {
+        db.prepare("UPDATE items SET claimed_by = NULL, claimed_until = NULL WHERE id = ?").run(row.id);
+        const project = projectRow(store, row.project_id);
+        ctx.emit("item.updated", { workspaceId: project.workspace_id, projectId: project.id, id: row.id, revision: row.revision });
+      }
+      return get(row.id);
+    });
+  }
+
+  return { list, board, get, getResolved, withCommits, commits, projectCommits, create, createMany, restore, update, move, remove, next, claim, release };
 }
 
 export type ItemService = ReturnType<typeof createItemService>;
