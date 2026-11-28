@@ -16,6 +16,9 @@ Usage:
   slate ws add <name> <path>         create a workspace
   slate ws scan <name> [--register]  find git repositories; --register adds them as projects
   slate add "title" [--status <key>] [--milestone <name>] [--blocked-by <id>]...
+  slate start <item>                 branch slate/<key>-<title> for an item (key, number or id), checked
+                                     out, and the item moved to the first active column
+  slate current                      the item the current branch names
   slate next [--milestone <name>]    the next unblocked item for the project in this directory;
                                      --milestone none keeps to items without a milestone
   slate export [project] [-o <file>] the project as a board file (markdown) to stdout or a file
@@ -115,6 +118,13 @@ async function execute(cmd: Command): Promise<number> {
       return print(await client.addItem(port, process.cwd(), cmd));
     case "next":
       return print(await client.nextItem(port, process.cwd(), cmd.milestone));
+    case "start-item":
+      return print(await client.startItem(port, process.cwd(), cmd.item));
+    case "current": {
+      const lines = await client.currentItem(port, process.cwd());
+      print(lines);
+      return lines[0]?.startsWith("no current item") ? 1 : 0;
+    }
     case "import": {
       const { readFileSync } = await import("node:fs");
       const { project, result } = await client.importProject(port, process.cwd(), readFileSync(cmd.file, "utf8"), cmd);

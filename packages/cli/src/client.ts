@@ -1,5 +1,6 @@
 import path from "node:path";
-import type { Context, ImportResult, ItemDetail, NextResult, Project, ScanCandidate, Workspace, WorkspaceWithCounts } from "@slate/core";
+import type { Context, ImportResult, ItemDetail, NextResult, Project, ProjectDetail, ScanCandidate, Workspace, WorkspaceWithCounts } from "@slate/core";
+import { type Runner, run } from "./run.js";
 import { ApiError, api, apiText } from "./http.js";
 import { health } from "./local.js";
 import { withSnapshot } from "./readonly.js";
@@ -147,3 +148,56 @@ export function formatImport(file: string, project: Project, r: ImportResult): s
 }
 
 export { ApiError };
+
+/** `slate/SLT-42-ship-the-importer`: the key, then the title in lowercase ASCII words, 40 characters at most. */
+export function branchName(key: string, title: string): string {
+  const slug = title
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/, "");
+  return slug ? `slate/${key}-${slug}` : `slate/${key}`;
+}
+
+/**
+ * `slate start <item>`: creates and checks out `slate/<key>-<title>` in the project's repository and
+ * moves the item to the first active column. Refuses a dirty working tree (untracked files are fine)
+ * and a branch that already exists.
+ */
+export async function startItem(port: number, cwd: string, ref: string, git: Runner = run): Promise<string[]> {
+  const project = await api<ProjectDetail>(port, "GET", `/projects/${q((await contextProject(port, cwd)).id)}`);
+  const id = /^\d{1,9}$/.test(ref.trim()) && project.key ? `${project.key}-${ref.trim()}` : ref.trim();
+  const item = await api<ItemDetail>(port, "GET", `/items/${q(id)}`);
+  if (item.projectId !== project.id) throw new Error(`${item.key ?? item.id} is in another project; run slate start from that project's directory`);
+  const inRepo = (args: string[]) => git("git", ["-C", cwd, ...args]);
+  if ((await inRepo(["rev-parse", "--is-inside-work-tree"])).code !== 0) throw new Error(`${cwd} is not in a git repository`);
+  const dirty = await inRepo(["status", "--porcelain", "--untracked-files=no"]);
+  if (dirty.stdout.trim()) throw new Error("the working tree has uncommitted changes; commit or stash them first");
+  const branch = branchName(item.key ?? item.id, item.title);
+  if ((await inRepo(["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])).code === 0) {
+    throw new Error(`branch ${branch} already exists; switch to it with: git switch ${branch}`);
+  }
+  const created = await inRepo(["switch", "-c", branch]);
+  if (created.code !== 0) throw new Error(`git switch -c ${branch} failed: ${(created.stderr || created.stdout).trim().split("\n")[0]}`);
+  const active = project.statuses.find((s) => s.kind === "active");
+  const current = project.statuses.find((s) => s.key === item.status);
+  let moved = "";
+  if (active && current?.kind !== "active" && current?.kind !== "done") {
+    await api(port, "POST", `/items/${q(item.id)}/move`, { status: active.key, expectedRevision: item.revision });
+    moved = `, moved to ${active.label}`;
+  }
+  return [`started ${item.key ?? item.id} on ${branch}${moved}: ${item.title}`];
+}
+
+/** The item the cwd's branch names (`slate/<key>-…`), or a line saying there is none. */
+export async function currentItem(port: number, cwd: string): Promise<string[]> {
+  const ctx = await api<Context>(port, "GET", `/context?cwd=${q(cwd)}`);
+  if (!ctx.item) {
+    const where = ctx.branch ? `branch ${ctx.branch} names no item` : "not on a branch";
+    return [`no current item: ${where}${ctx.project ? "; start one with slate start <item>" : ""}`];
+  }
+  return [`${ctx.item.key ?? ctx.item.id}  ${ctx.item.title}  [${ctx.item.status}]`];
+}

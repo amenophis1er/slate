@@ -168,6 +168,10 @@ export interface Board {
 export interface Context {
   workspace: Workspace | null;
   project: Project | null;
+  /** The git branch checked out at the directory, when it is in a repository. */
+  branch: string | null;
+  /** The item the branch names (`slate/SLT-42-…`, made by `slate start`), when it is an item of the project. */
+  item: Item | null;
 }
 
 export interface ScanCandidate {

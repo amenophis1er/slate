@@ -133,3 +133,24 @@ describe("keys migration", () => {
     store.close();
   });
 });
+
+describe("current item from the branch", () => {
+  it("resolve names the branch and the item a slate/<key>-… branch points at, worktrees included", async () => {
+    const { services, project, add } = setup();
+    initRepo(project.path);
+    const item = add("Ship the importer");
+    commit(project.path, "init");
+    const { sh } = await import("./git-helpers.js");
+    expect(services.projects.resolve(project.path)).toMatchObject({ branch: expect.any(String), item: null });
+    sh(project.path, "checkout", "-q", "-b", `slate/${item.key}-ship-the-importer`);
+    expect(services.projects.resolve(project.path)).toMatchObject({ branch: `slate/${item.key}-ship-the-importer`, item: { id: item.id, key: item.key } });
+    sh(project.path, "checkout", "-q", "-b", `slate/${item.key!.toLowerCase()}`);
+    expect(services.projects.resolve(project.path).item?.id).toBe(item.id);
+    sh(project.path, "checkout", "-q", "-b", "slate/ZZ-9-unknown");
+    expect(services.projects.resolve(project.path).item).toBeNull();
+
+    const tree = path.join(tempDir(), "wt");
+    sh(project.path, "worktree", "add", "-q", "-b", `slate/${item.key}-in-a-worktree`, tree);
+    expect(services.projects.resolve(tree)).toMatchObject({ project: { id: project.id }, branch: `slate/${item.key}-in-a-worktree`, item: { id: item.id } });
+  });
+});

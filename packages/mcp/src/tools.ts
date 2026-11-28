@@ -214,7 +214,7 @@ export function registerTools(server: McpServer, services: Services): void {
 
   tool(
     "resolve_context",
-    "Find the workspace and project for a directory (cwd, its ancestors, or a git worktree's main repo). Returns nulls when nothing matches. Use first when unsure which project you are in.",
+    "Find the workspace and project for a directory (cwd, its ancestors, or a git worktree's main repo), the git branch checked out there, and the item that branch names (a `slate/SLT-42-…` branch from `slate start`, else null). Returns nulls when nothing matches. Use first when unsure which project or item you are on.",
     {},
     READ,
     (a) => {

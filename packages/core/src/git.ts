@@ -95,6 +95,23 @@ function fromGitFile(dotgit: string): Repo | null {
   return valid({ gitdir, headDir });
 }
 
+/** The branch checked out at `repoPath` (`slate/SLT-42-ship-importer`), or null when HEAD is detached or there is no repository. Worktrees read their own HEAD. */
+export function currentBranch(repoPath: string): string | null {
+  const repo = locateRepo(repoPath);
+  if (!repo) return null;
+  try {
+    const head = fs.readFileSync(path.join(repo.headDir, "HEAD"), "utf8").trim();
+    return /^ref: refs\/heads\/(.+)$/.exec(head)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The item key a `slate start` branch names: `slate/SLT-42-ship-importer` → `SLT-42`. */
+export function keyFromBranch(branch: string | null): string | null {
+  return (branch && /^slate\/([A-Za-z]{2,5}-\d{1,9})(?:-|$)/.exec(branch)?.[1]?.toUpperCase()) || null;
+}
+
 /** Finds the repository containing `repoPath`: a `.git` dir or file in it or an ancestor, or `repoPath` itself when bare. */
 export function locateRepo(repoPath: string): Repo | null {
   try {

@@ -19,6 +19,9 @@ export type Command =
   | { name: "add"; title: string; status?: string; milestone?: string; blockedBy: string[]; port?: string }
   /** `milestone: null` (from `--milestone none`) asks for items without a milestone. */
   | { name: "next"; milestone?: string | null; port?: string }
+  /** `slate start <item>`: a branch for the item, checked out, and the item moved to the first active column. */
+  | { name: "start-item"; item: string; port?: string }
+  | { name: "current"; port?: string }
   | { name: "export"; project?: string; output?: string; port?: string }
   | { name: "import"; file: string; project?: string; dryRun: boolean; prune: boolean; force: boolean; port?: string }
   | { name: "version" }
@@ -50,9 +53,22 @@ export function parseCommand(argv: string[]): Command {
     case undefined:
       return { name: "start", daemon: false, service: false, open: true };
     case "start": {
-      const { values } = parse(rest, { daemon: { type: "boolean" }, service: { type: "boolean" }, ...port }, 0, "slate start [--daemon | --service] [--port <n>]");
+      const { values, positionals } = parse(
+        rest,
+        { daemon: { type: "boolean" }, service: { type: "boolean" }, ...port },
+        [0, 1],
+        "slate start [--daemon | --service] [--port <n>]  or  slate start <item>",
+      );
+      if (positionals[0] !== undefined) {
+        if (values.daemon || values.service) throw new UsageError("slate start <item> takes no --daemon or --service");
+        return { name: "start-item", item: positionals[0], ...withPort(values) };
+      }
       if (values.daemon && values.service) throw new UsageError("--daemon and --service cannot be combined");
       return { name: "start", daemon: values.daemon === true, service: values.service === true, open: false, ...withPort(values) };
+    }
+    case "current": {
+      const { values } = parse(rest, port, 0, "slate current [--port <n>]");
+      return { name: "current", ...withPort(values) };
     }
     case "stop":
     case "restart":
