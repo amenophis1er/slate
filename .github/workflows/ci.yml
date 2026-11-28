@@ -1,0 +1,36 @@
+# The gate for pull requests, main, and releases (release.yml calls it): typecheck, unit tests in every
+# package, the build, and the Playwright end-to-end suite against the built CLI.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r typecheck
+      - run: pnpm -r test
+      - run: pnpm -r build
+      - run: npx playwright install --with-deps chromium
+        working-directory: packages/ui
+      # The e2e suite runs the built CLI (packages/cli/dist) on a throwaway SLATE_HOME and a free port.
+      - run: npx playwright test
+        working-directory: packages/ui
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: packages/ui/test-results
+          retention-days: 7

@@ -40,31 +40,6 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
   </details>
 
-- [ ] `Jecv2-22qi` Architecture fact extractor: TS import graph, packages, entry points, with evidence <!-- slate id:Jecv2-22qi rev:1 -->
-  - `Architecture map` · medium · #arch
-  <details><summary>Details</summary>
-
-  A script with no LLM. It writes a JSON graph of:
-  - modules and imports (TypeScript compiler API or dependency-cruiser)
-  - workspace packages
-  - entry points: CLI commands, HTTP routes, MCP tools, SSE events, database tables
-
-  Every edge carries file:line evidence. Run it on slate first.
-
-  </details>
-
-- [ ] `-G_GmrcbL4` System and package views (Mermaid, about 15 nodes each) <!-- slate id:-G_GmrcbL4 rev:1 -->
-  - `Architecture map` · medium · #arch · blocked by `Jecv2-22qi`
-  <details><summary>Details</summary>
-
-  Generate `docs/architecture/system.md` and `packages.md` from the fact graph and the agents' grouping.
-
-  - Every node links to its files with Mermaid `click` directives.
-  - No edge appears that isn't in the fact graph.
-  - Each view stays within its node limit.
-
-  </details>
-
 - [ ] `TBQd1JqJ01` Flow view: `move_item` with commit, from the proxy to the SSE update in the UI <!-- slate id:TBQd1JqJ01 rev:1 -->
   - `Architecture map` · medium · #arch · blocked by `Jecv2-22qi`
   <details><summary>Details</summary>
@@ -75,18 +50,8 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
   </details>
 
-- [ ] `1MwQB_qpL7` Stale check for architecture views (source globs + generation sha) <!-- slate id:1MwQB_qpL7 rev:1 -->
-  - `Architecture map` · medium · #arch #git · blocked by `-G_GmrcbL4`
-  <details><summary>Details</summary>
-
-  Each view records the globs it was built from and the git sha it was built at. Running `git diff <sha>..HEAD` on those globs, plus a structural diff of the fact graph, decides whether to rebuild it.
-
-  Changes inside a function don't count. A new package, a new import that crosses a component boundary, or a new route, tool or table does.
-
-  </details>
-
 - [ ] `KTkyJHumLL` Package as a reusable `/arch` skill with explorer, synthesizer and verifier agents <!-- slate id:KTkyJHumLL rev:1 -->
-  - `Architecture map` · low · #arch #plugin · blocked by `-G_GmrcbL4`, `TBQd1JqJ01`, `1MwQB_qpL7`
+  - `Architecture map` · low · #arch #plugin · blocked by `TBQd1JqJ01`, `-G_GmrcbL4`, `1MwQB_qpL7`
   <details><summary>Details</summary>
 
   - **Orchestrator skill:** runs the extractor and finds stale views.
@@ -618,5 +583,43 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
   - `slate doctor` warns when the file was edited by hand since it was last written, and suggests `slate import`.
 
   This replaces the v1 decision to export on demand only (SPEC §12).
+
+  </details>
+
+- [x] `Jecv2-22qi` Architecture fact extractor: TS import graph, packages, entry points, with evidence <!-- slate id:Jecv2-22qi rev:2 -->
+  - `Architecture map` · medium · #arch · done 2026-11-28
+  - commit `a58d3c8ddfaff15eaf70a4ee24f181e5ec18576f`
+  <details><summary>Details</summary>
+
+  A script with no LLM. It writes a JSON graph of:
+  - modules and imports (TypeScript compiler API or dependency-cruiser)
+  - workspace packages
+  - entry points: CLI commands, HTTP routes, MCP tools, SSE events, database tables
+
+  Every edge carries file:line evidence. Run it on slate first.
+
+  </details>
+
+- [x] `-G_GmrcbL4` System and package views (Mermaid, about 15 nodes each) <!-- slate id:-G_GmrcbL4 rev:2 -->
+  - `Architecture map` · medium · #arch · blocked by `Jecv2-22qi` · done 2026-11-28
+  - commit `cc794f10e91267270fcdd22fc551789407a7adcf`
+  <details><summary>Details</summary>
+
+  Generate `docs/architecture/system.md` and `packages.md` from the fact graph and the agents' grouping.
+
+  - Every node links to its files with Mermaid `click` directives.
+  - No edge appears that isn't in the fact graph.
+  - Each view stays within its node limit.
+
+  </details>
+
+- [x] `1MwQB_qpL7` Stale check for architecture views (source globs + generation sha) <!-- slate id:1MwQB_qpL7 rev:2 -->
+  - `Architecture map` · medium · #arch #git · blocked by `-G_GmrcbL4` · done 2026-11-28
+  - commit `a58d3c8ddfaff15eaf70a4ee24f181e5ec18576f`
+  <details><summary>Details</summary>
+
+  Each view records the globs it was built from and the git sha it was built at. Running `git diff <sha>..HEAD` on those globs, plus a structural diff of the fact graph, decides whether to rebuild it.
+
+  Changes inside a function don't count. A new package, a new import that crosses a component boundary, or a new route, tool or table does.
 
   </details>
