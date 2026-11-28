@@ -472,6 +472,17 @@ link changes, whether columns, milestones or the description changed, and
 `warnings`. Export, import into an empty store, export again gives the same
 bytes (tested).
 
+
+**Roadmap file (opt-in).** `projects.update { roadmapFile }` (a path inside the
+project, e.g. `docs/ROADMAP.md`; null turns it off; MCP `update_project roadmap_file`;
+a checkbox in project settings) makes the server keep that file in the board-file
+format, written about a second after each change to the project (debounced) and at
+startup. It writes only when the export differs from the file, and never over a hand
+edit: slate remembers the sha-256 of what it last wrote (`projects.roadmap_hash`,
+schema 5) and leaves a file with another hash alone. `GET /projects/:id/roadmap-file`
+reports `off | current | stale | edited | missing`; `slate doctor` warns on `edited`
+and suggests `slate import`. Nothing is committed. This replaces the v1 decision to
+export on demand only.
 ### Scanning
 
 `workspaces.scan(id)` is read-only. It walks `root_path` to depth 3, skips

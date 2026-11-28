@@ -61,6 +61,8 @@ function listen(server: Server, port: number): Promise<void> {
 
 /** How often projects with gitTransitions on are synced from git. */
 export const GIT_SYNC_MS = 60_000;
+/** How long after a change a project's roadmap file is written. */
+export const ROADMAP_DEBOUNCE_MS = 1_000;
 
 export async function start(options: StartOptions = {}): Promise<RunningServer | AlreadyRunning> {
   const home = options.home ?? slateHome();
@@ -102,6 +104,23 @@ export async function start(options: StartOptions = {}): Promise<RunningServer |
     const gitTimer = setInterval(() => void sync(), GIT_SYNC_MS);
     gitTimer.unref();
     void sync();
+    // Opt-in roadmap files follow the board a moment after each change (several changes, one write).
+    const pendingRoadmaps = new Map<string, NodeJS.Timeout>();
+    const writeRoadmap = (projectId: string) => {
+      clearTimeout(pendingRoadmaps.get(projectId));
+      const timer = setTimeout(() => {
+        pendingRoadmaps.delete(projectId);
+        try {
+          services.roadmapFile.sync(projectId);
+        } catch {}
+      }, ROADMAP_DEBOUNCE_MS);
+      timer.unref();
+      pendingRoadmaps.set(projectId, timer);
+    };
+    const unsubscribe = services.events.subscribe((event) => {
+      if (event.projectId && services.roadmapFile.enabled().includes(event.projectId)) writeRoadmap(event.projectId);
+    });
+    for (const id of services.roadmapFile.enabled()) writeRoadmap(id);
     const opened = store;
     let closing: Promise<void> | null = null;
     return {
@@ -111,6 +130,8 @@ export async function start(options: StartOptions = {}): Promise<RunningServer |
       close: () =>
         (closing ??= new Promise<void>((resolve) => {
           clearInterval(gitTimer);
+          unsubscribe();
+          for (const timer of pendingRoadmaps.values()) clearTimeout(timer);
           server.close(() => resolve());
           server.closeAllConnections();
         }).finally(() => {

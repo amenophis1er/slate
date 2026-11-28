@@ -20,6 +20,7 @@ import {
   toWorkspace,
   workspaceRow,
 } from "./rows.js";
+import { resolveInside } from "./refs.js";
 import { requireDirectory } from "./workspaces.js";
 
 /**
@@ -131,6 +132,12 @@ export function createProjectService(ctx: Ctx) {
         setProjectKey(store, row.id, parsed.key);
         sets.push("key = ?");
         params.push(parsed.key);
+      }
+      if (parsed.roadmapFile !== undefined && parsed.roadmapFile !== row.roadmap_file) {
+        // Inside the project only; a new file starts with no record of what slate wrote.
+        const file = parsed.roadmapFile === null ? null : path.relative(row.path, resolveInside(row.path, parsed.roadmapFile));
+        sets.push("roadmap_file = ?", "roadmap_hash = ?");
+        params.push(file, null);
       }
       if (parsed.gitTransitions !== undefined) {
         sets.push("git_transitions = ?");

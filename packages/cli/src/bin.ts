@@ -109,6 +109,10 @@ async function execute(cmd: Command): Promise<number> {
         expectedSchema: loadMigrations().at(-1)?.version ?? 0,
         health,
         projects: async (p) => (await api<{ name: string; path: string }[]>(p, "GET", "/projects")).map(({ name, path }) => ({ name, path })),
+        roadmaps: async (p) => {
+          const kept = (await api<{ id: string; name: string; roadmapFile: string | null }[]>(p, "GET", "/projects")).filter((x) => x.roadmapFile);
+          return Promise.all(kept.map(async (x) => ({ name: x.name, ...(await api<{ state: string; file: string }>(p, "GET", `/projects/${x.id}/roadmap-file`)) })));
+        },
       });
       for (const c of checks) console.log(formatCheck(c));
       return checks.some((c) => c.level === "fail") ? 1 : 0;

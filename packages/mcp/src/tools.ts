@@ -192,6 +192,11 @@ export function registerTools(server: McpServer, services: Services): void {
       remap: z.record(z.string(), milestoneSchema.nullable()).optional().describe("{ removedMilestone: newMilestone | null }"),
       archived: z.boolean().optional(),
       key: z.string().optional().describe("The project key, 2 to 5 letters: the prefix of item keys (SLT in SLT-42). Old keys keep resolving."),
+      roadmap_file: z
+        .string()
+        .nullable()
+        .optional()
+        .describe("Keep the board as a markdown file in the project (e.g. docs/ROADMAP.md), rewritten after each change but never over a hand edit; null stops it."),
       git_transitions: z
         .boolean()
         .optional()
@@ -200,7 +205,7 @@ export function registerTools(server: McpServer, services: Services): void {
     WRITE,
     (a) => {
       const { id } = project(a);
-      let result = services.projects.update({ id, name: a.name, key: a.key, description: a.description, milestones: a.milestones, remap: a.remap, gitTransitions: a.git_transitions });
+      let result = services.projects.update({ id, name: a.name, key: a.key, description: a.description, milestones: a.milestones, remap: a.remap, gitTransitions: a.git_transitions, roadmapFile: a.roadmap_file });
       if (a.archived !== undefined) result = services.projects.archive({ id, archived: a.archived });
       return result;
     },
