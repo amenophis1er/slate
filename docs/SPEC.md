@@ -773,6 +773,10 @@ esbuild into `dist/` together with server, mcp and core (`node:` builtins stay
 external, so `node:sqlite` comes from the runtime; Node 22.13+). It has no
 runtime dependencies. Core's SQL migrations ship in `migrations/` and the built
 UI in `dist/ui`, which the server prefers over the monorepo's `packages/ui/dist`.
+`npm pack` / `npm publish` run `scripts/pack.mjs`: `prepack` rebuilds when the
+monorepo is present (otherwise it only requires an existing `dist/`) and strips
+`devDependencies` (the bundled `workspace:*` packages) and `scripts` from the
+packed manifest; `postpack` restores the full `package.json`.
 
 ### Service management
 
