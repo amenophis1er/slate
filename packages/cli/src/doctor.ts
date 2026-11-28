@@ -26,6 +26,8 @@ export interface DoctorContext {
   health(port: number): Promise<Health | null>;
   /** Active projects from the running server's API. */
   projects(port: number): Promise<ProjectPath[]>;
+  /** The state of each opt-in roadmap file, from the running server's API. */
+  roadmaps?(port: number): Promise<{ name: string; state: string; file: string }[]>;
   portFree?(port: number): Promise<boolean>;
 }
 
@@ -134,6 +136,15 @@ export async function doctor(ctx: DoctorContext): Promise<Check[]> {
       const on = hooked.filter(Boolean).length;
       add("ok", "hooks", `commit-msg hook in ${on} of ${hooked.length} project repositor${hooked.length === 1 ? "y" : "ies"}${on < hooked.length ? " (slate hooks install in a project adds it)" : ""}`);
     }
+  }
+
+  // opt-in roadmap files: a hand edit is never overwritten, so say so
+  if (running && ctx.roadmaps) {
+    try {
+      for (const r of await ctx.roadmaps(port)) {
+        if (r.state === "edited") add("warn", "roadmap", `${r.name}: ${r.file} was edited by hand since slate wrote it; slate import it, or turn the roadmap file off and on to overwrite`);
+      }
+    } catch {}
   }
 
   // service unit

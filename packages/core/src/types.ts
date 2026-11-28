@@ -22,6 +22,8 @@ export interface Project {
   key: string | null;
   /** Items move from git activity: first commit → first active column, on the default branch → first review column. */
   gitTransitions: boolean;
+  /** The opt-in roadmap file slate keeps in the board-file format, relative to the project root; null when off. */
+  roadmapFile: string | null;
   workspaceId: string;
   name: string;
   path: string;

@@ -26,6 +26,8 @@ export interface ProjectRow {
   key: string | null;
   next_number: number;
   git_transitions: number;
+  roadmap_file: string | null;
+  roadmap_hash: string | null;
 }
 
 export interface StatusRow {
@@ -85,6 +87,7 @@ export function toProject(row: ProjectRow): Project {
     id: row.id,
     key: row.key,
     gitTransitions: row.git_transitions === 1,
+    roadmapFile: row.roadmap_file,
     workspaceId: row.workspace_id,
     name: row.name,
     path: row.path,

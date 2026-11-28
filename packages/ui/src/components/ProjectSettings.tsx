@@ -68,6 +68,23 @@ export function ProjectSettings({ project, onDeleted }: Props) {
           commit is on the default branch, to the first review column. Checked every minute; nothing moves backwards.
         </p>
       </div>
+      <div className={styles.form}>
+        <label className={styles.inline}>
+          <input
+            type="checkbox"
+            checked={project.roadmapFile !== null}
+            onChange={(e) => run(() => api.updateProject(project.id, { roadmapFile: e.target.checked ? "docs/ROADMAP.md" : null }))}
+          />
+          Keep the board as a file in the repository
+        </label>
+        {project.roadmapFile !== null && (
+          <LineField value={project.roadmapFile} label="Roadmap file" onSave={(file) => run(() => api.updateProject(project.id, { roadmapFile: file }))} />
+        )}
+        <p className="caption">
+          slate rewrites it in the board-file format after each change (slate import reads it back). It never commits, and never writes over a hand
+          edit: slate doctor tells you to import it.
+        </p>
+      </div>
       <div className={styles.inline}>
         <button type="button" className="btn" onClick={() => run(() => api.updateProject(project.id, { archived: !project.archived }))}>
           {project.archived ? "Unarchive project" : "Archive project"}

@@ -140,6 +140,7 @@ export function createApi(services: Services): Hono {
       }),
     );
   });
+  api.get("/projects/:id/roadmap-file", (c) => c.json(services.roadmapFile.status(c.req.param("id"))));
   api.get("/projects/:id/commits", async (c) => {
     const { limit, recent } = query(c.req.query());
     return c.json(
