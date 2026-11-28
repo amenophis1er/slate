@@ -77,17 +77,27 @@
   }
 }
 @media (max-width: 640px) {
+  /* The view tabs take a second row of their own: four tabs and three icons don't share 390px. */
   .header {
+    flex-wrap: wrap;
+    align-content: center;
     gap: var(--space-1);
-    padding: 0 var(--space-2);
+    min-height: var(--header-height);
+    padding: var(--space-1) var(--space-2);
   }
   .segmented {
-    flex: 0 1 auto;
+    order: 1;
+    flex: 1 0 100%;
     min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
   }
   .segmented button {
-    padding: 0 var(--space-2);
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: center;
+    text-align: center;
+    padding: 0 var(--space-1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }

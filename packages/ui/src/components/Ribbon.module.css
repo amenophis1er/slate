@@ -16,6 +16,9 @@
   .ribbon > li {
     flex: 1 0 160px;
   }
+  .ribbon > li:has([aria-current]) {
+    flex-basis: 248px;
+  }
 }
 .ribbon > li {
   min-width: 0;

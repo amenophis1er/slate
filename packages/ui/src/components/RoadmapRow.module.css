@@ -92,4 +92,14 @@
   .milestone {
     display: none;
   }
+  .row {
+    padding-block: var(--space-2);
+  }
+  .title {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow-wrap: anywhere;
+  }
 }
