@@ -19,6 +19,8 @@ Usage:
   slate start <item>                 branch slate/<key>-<title> for an item (key, number or id), checked
                                      out, and the item moved to the first active column
   slate current                      the item the current branch names
+  slate hooks install|uninstall|status
+                                     a git commit-msg hook adding "slate: <key>" on slate/<key> branches
   slate next [--milestone <name>]    the next unblocked item for the project in this directory;
                                      --milestone none keeps to items without a milestone
   slate export [project] [-o <file>] the project as a board file (markdown) to stdout or a file
@@ -67,6 +69,17 @@ async function execute(cmd: Command): Promise<number> {
     case "service": {
       const { serviceCommand } = await import("./service-command.js");
       return serviceCommand(cmd.action, service, cmd.port !== undefined ? port : undefined);
+    }
+    case "hooks": {
+      // Local to the repository: no server involved.
+      const hooks = await import("./hooks.js");
+      if (cmd.action === "status") {
+        const on = await hooks.hookInstalled(process.cwd());
+        console.log(on ? "slate commit-msg hook: installed" : "slate commit-msg hook: not installed (slate hooks install)");
+        return on ? 0 : 1;
+      }
+      for (const line of await (cmd.action === "install" ? hooks.installHook : hooks.uninstallHook)(process.cwd())) console.log(line);
+      return 0;
     }
     case "upgrade": {
       const { realUpgradeDeps, upgrade } = await import("./upgrade.js");

@@ -17,6 +17,10 @@ describe("parseCommand", () => {
     expect(() => parseCommand(["start", "42", "--daemon"])).toThrow(/takes no --daemon/);
     expect(() => parseCommand(["start", "1", "2"])).toThrow(UsageError);
     expect(parseCommand(["current"])).toEqual({ name: "current" });
+    expect(parseCommand(["hooks", "install"])).toEqual({ name: "hooks", action: "install" });
+    expect(parseCommand(["hooks", "status"])).toEqual({ name: "hooks", action: "status" });
+    expect(() => parseCommand(["hooks"])).toThrow(/usage: slate hooks/);
+    expect(() => parseCommand(["hooks", "install", "extra"])).toThrow(UsageError);
   });
 
   it("parses lifecycle, doctor and upgrade", () => {
