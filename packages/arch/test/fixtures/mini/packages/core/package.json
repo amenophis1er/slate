@@ -1,0 +1,10 @@
+{
+  "name": "@mini/core",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "default": "./dist/index.js"
+    }
+  }
+}
