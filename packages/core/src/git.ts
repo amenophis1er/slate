@@ -95,6 +95,41 @@ function fromGitFile(dotgit: string): Repo | null {
   return valid({ gitdir, headDir });
 }
 
+/** The branch checked out at `repoPath` (`slate/SLT-42-ship-importer`), or null when HEAD is detached or there is no repository. Worktrees read their own HEAD. */
+export function currentBranch(repoPath: string): string | null {
+  const repo = locateRepo(repoPath);
+  if (!repo) return null;
+  try {
+    const head = fs.readFileSync(path.join(repo.headDir, "HEAD"), "utf8").trim();
+    return /^ref: refs\/heads\/(.+)$/.exec(head)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Shas reachable from the repository's default branch (`origin/HEAD`, else `main`, else `master`),
+ * at most `limit` walked back. Empty when there is no repository or no such branch.
+ */
+export async function defaultBranchShas(repoPath: string, limit = DEFAULT_COMMIT_SCAN): Promise<Set<string>> {
+  const repo = locateRepo(repoPath);
+  if (!repo) return new Set();
+  const git = await lib();
+  for (const ref of ["refs/remotes/origin/HEAD", "refs/heads/main", "refs/heads/master"]) {
+    try {
+      const oid = await git.resolveRef({ fs, gitdir: repo.gitdir, ref });
+      const log = await git.log({ fs, gitdir: repo.gitdir, ref: oid, depth: Math.min(limit, MAX_COMMIT_SCAN) });
+      return new Set(log.map((c) => c.oid));
+    } catch {}
+  }
+  return new Set();
+}
+
+/** The item key a `slate start` branch names: `slate/SLT-42-ship-importer` → `SLT-42`. */
+export function keyFromBranch(branch: string | null): string | null {
+  return (branch && /^slate\/([A-Za-z]{2,5}-\d{1,9})(?:-|$)/.exec(branch)?.[1]?.toUpperCase()) || null;
+}
+
 /** Finds the repository containing `repoPath`: a `.git` dir or file in it or an ancestor, or `repoPath` itself when bare. */
 export function locateRepo(repoPath: string): Repo | null {
   try {

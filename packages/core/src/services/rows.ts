@@ -3,7 +3,7 @@ import { SlateError, notFound } from "../errors.js";
 import type { StatusKind } from "../schemas.js";
 import { itemKey, resolveItemId } from "../keys.js";
 import type { Store } from "../store.js";
-import type { Item, Project, Ref, Status, Workspace } from "../types.js";
+import type { Claim, Item, Project, Ref, Status, Workspace } from "../types.js";
 
 export interface WorkspaceRow {
   id: string;
@@ -25,6 +25,7 @@ export interface ProjectRow {
   updated_at: string;
   key: string | null;
   next_number: number;
+  git_transitions: number;
 }
 
 export interface StatusRow {
@@ -50,6 +51,8 @@ export interface ItemRow {
   updated_at: string;
   completed_at: string | null;
   number: number | null;
+  claimed_by: string | null;
+  claimed_until: string | null;
   /** The project's key, joined in by ITEM_SELECT. */
   project_key?: string | null;
 }
@@ -81,6 +84,7 @@ export function toProject(row: ProjectRow): Project {
   return {
     id: row.id,
     key: row.key,
+    gitTransitions: row.git_transitions === 1,
     workspaceId: row.workspace_id,
     name: row.name,
     path: row.path,
@@ -113,7 +117,13 @@ export function toItem(row: ItemRow): Item {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     completedAt: row.completed_at,
+    claim: claimOf(row),
   };
+}
+
+/** The row's claim, or null when there is none or it has expired. */
+export function claimOf(row: Pick<ItemRow, "claimed_by" | "claimed_until">, now = new Date().toISOString()): Claim | null {
+  return row.claimed_by && row.claimed_until && row.claimed_until > now ? { by: row.claimed_by, until: row.claimed_until } : null;
 }
 
 export function toRef(row: RefRow): Ref {

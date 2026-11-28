@@ -7,6 +7,7 @@ coverage/
 # build copies inside the published cli package
 packages/cli/migrations/
 packages/cli/README.md
+packages/cli/package.json.orig
 *.tgz
 
 # agent worktrees created by Claude Code

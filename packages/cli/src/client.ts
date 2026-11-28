@@ -1,5 +1,6 @@
 import path from "node:path";
-import type { Context, ImportResult, ItemDetail, NextResult, Project, ScanCandidate, TodoComment, TodoScan, Workspace, WorkspaceWithCounts } from "@slate/core";
+import type { Board, Context, ImportResult, ItemCommit, ItemDetail, NextResult, Project, ProjectDetail, ScanCandidate, Status, TodoComment, TodoScan, Workspace, WorkspaceWithCounts } from "@slate/core";
+import { type Runner, run } from "./run.js";
 import { ApiError, api, apiText } from "./http.js";
 import { health } from "./local.js";
 import { withSnapshot } from "./readonly.js";
@@ -63,7 +64,8 @@ export async function addItem(
 }
 
 export function formatNext(project: Project, next: NextResult, milestone?: string | null): string[] {
-  const skipped = next.skippedBlocked ? ` (skipped ${next.skippedBlocked} blocked)` : "";
+  const passed = [next.skippedBlocked && `${next.skippedBlocked} blocked`, next.skippedClaimed && `${next.skippedClaimed} claimed by others`].filter(Boolean);
+  const skipped = passed.length ? ` (skipped ${passed.join(", ")})` : "";
   const item = next.item;
   const scope = milestone === undefined ? "" : milestone === null ? " without a milestone" : ` in milestone ${milestone}`;
   if (!item) return [`nothing to pick up in ${project.name}: no unblocked items${scope} in active or backlog columns${skipped}`];
@@ -172,3 +174,148 @@ export function formatImport(file: string, project: Project, r: ImportResult): s
 }
 
 export { ApiError };
+
+/** `slate/SLT-42-ship-the-importer`: the key, then the title in lowercase ASCII words, 40 characters at most. */
+export function branchName(key: string, title: string): string {
+  const slug = title
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/, "");
+  return slug ? `slate/${key}-${slug}` : `slate/${key}`;
+}
+
+/**
+ * `slate start <item>`: creates and checks out `slate/<key>-<title>` in the project's repository and
+ * moves the item to the first active column. Refuses a dirty working tree (untracked files are fine)
+ * and a branch that already exists.
+ */
+export async function startItem(port: number, cwd: string, ref: string, git: Runner = run): Promise<string[]> {
+  const project = await api<ProjectDetail>(port, "GET", `/projects/${q((await contextProject(port, cwd)).id)}`);
+  const id = /^\d{1,9}$/.test(ref.trim()) && project.key ? `${project.key}-${ref.trim()}` : ref.trim();
+  const item = await api<ItemDetail>(port, "GET", `/items/${q(id)}`);
+  if (item.projectId !== project.id) throw new Error(`${item.key ?? item.id} is in another project; run slate start from that project's directory`);
+  const inRepo = (args: string[]) => git("git", ["-C", cwd, ...args]);
+  if ((await inRepo(["rev-parse", "--is-inside-work-tree"])).code !== 0) throw new Error(`${cwd} is not in a git repository`);
+  const dirty = await inRepo(["status", "--porcelain", "--untracked-files=no"]);
+  if (dirty.stdout.trim()) throw new Error("the working tree has uncommitted changes; commit or stash them first");
+  const branch = branchName(item.key ?? item.id, item.title);
+  if ((await inRepo(["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])).code === 0) {
+    throw new Error(`branch ${branch} already exists; switch to it with: git switch ${branch}`);
+  }
+  const created = await inRepo(["switch", "-c", branch]);
+  if (created.code !== 0) throw new Error(`git switch -c ${branch} failed: ${(created.stderr || created.stdout).trim().split("\n")[0]}`);
+  const active = project.statuses.find((s) => s.kind === "active");
+  const current = project.statuses.find((s) => s.key === item.status);
+  let moved = "";
+  if (active && current?.kind !== "active" && current?.kind !== "done") {
+    await api(port, "POST", `/items/${q(item.id)}/move`, { status: active.key, expectedRevision: item.revision });
+    moved = `, moved to ${active.label}`;
+  }
+  // Claimed for this worktree, so agents in other worktrees (get_next) leave it alone.
+  const top = (await inRepo(["rev-parse", "--show-toplevel"])).stdout.trim() || cwd;
+  await api(port, "POST", `/items/${q(item.id)}/claim`, { by: top, force: true });
+  return [`started ${item.key ?? item.id} on ${branch}${moved}: ${item.title}`];
+}
+
+/** The item the cwd's branch names (`slate/<key>-…`), or a line saying there is none. */
+export async function currentItem(port: number, cwd: string): Promise<string[]> {
+  const ctx = await api<Context>(port, "GET", `/context?cwd=${q(cwd)}`);
+  if (!ctx.item) {
+    const where = ctx.branch ? `branch ${ctx.branch} names no item` : "not on a branch";
+    return [`no current item: ${where}${ctx.project ? "; start one with slate start <item>" : ""}`];
+  }
+  return [`${ctx.item.key ?? ctx.item.id}  ${ctx.item.title}  [${ctx.item.status}]`];
+}
+
+/** The item `ref` names (key, bare number, id), or with no ref the item the cwd's branch names. */
+async function itemFor(port: number, cwd: string, ref?: string): Promise<{ item: ItemDetail; project: ProjectDetail }> {
+  const ctx = await api<Context>(port, "GET", `/context?cwd=${q(cwd)}`);
+  if (ref === undefined) {
+    if (!ctx.item) throw new Error(`no item given and ${ctx.branch ? `branch ${ctx.branch} names none` : "no branch"}; pass a key, or slate start <item>`);
+    ref = ctx.item.id;
+  }
+  const projectKey = ctx.project?.key;
+  const id = /^\d{1,9}$/.test(ref.trim()) && projectKey ? `${projectKey}-${ref.trim()}` : ref.trim();
+  const item = await api<ItemDetail>(port, "GET", `/items/${q(id)}`);
+  const project = await api<ProjectDetail>(port, "GET", `/projects/${q(item.projectId)}`);
+  return { item, project };
+}
+
+/** A column by key or label, any case. */
+function statusNamed(statuses: Status[], name: string): Status {
+  const wanted = name.trim().toLowerCase();
+  const found = statuses.find((s) => s.key === wanted || s.label.toLowerCase() === wanted);
+  if (!found) throw new Error(`no column '${name}'; columns: ${statuses.map((s) => s.key).join(", ")}`);
+  return found;
+}
+
+const label = (item: { key: string | null; id: string }) => item.key ?? item.id;
+
+/** `slate ls`: the cwd's project, column by column; done columns only with `all`. */
+export async function listItems(port: number, cwd: string, options: { all?: boolean; status?: string; milestone?: string } = {}): Promise<string[]> {
+  const project = await contextProject(port, cwd);
+  const board = await api<Board>(port, "GET", `/projects/${q(project.id)}/board?includeDone=${options.all ? "true" : "false"}`);
+  const columns = options.status ? [statusNamed(board.columns, options.status).key] : null;
+  const lines: string[] = [];
+  for (const column of board.columns) {
+    if (columns && !columns.includes(column.key)) continue;
+    if (column.kind === "done" && !options.all && !columns) {
+      lines.push(`${column.label} (${column.count})`);
+      continue;
+    }
+    const items = options.milestone ? column.items.filter((i) => (i.milestone ?? "").toLowerCase() === options.milestone!.toLowerCase()) : column.items;
+    lines.push(`${column.label} (${items.length})`);
+    for (const i of items) {
+      const meta = [i.milestone, i.blocked && "blocked", i.priority === 3 && "high"].filter(Boolean).join(" · ");
+      lines.push(`  ${label(i).padEnd(9)} ${i.title}${meta ? `  [${meta}]` : ""}`);
+    }
+  }
+  return lines;
+}
+
+/** `slate show [item]`: one item in full, its commits included. */
+export async function showItem(port: number, cwd: string, ref?: string): Promise<string[]> {
+  const { item, project } = await itemFor(port, cwd, ref);
+  const status = project.statuses.find((s) => s.key === item.status);
+  const commits = await api<ItemCommit[]>(port, "GET", `/items/${q(item.id)}/commits`);
+  const meta = [item.milestone && `milestone ${item.milestone}`, item.priority && `priority ${item.priority}`, item.tags.length && `tags ${item.tags.join(", ")}`].filter(Boolean);
+  const lines = [`${label(item)}  ${item.title}`, `  ${status?.label ?? item.status} · ${project.name}${meta.length ? ` · ${meta.join(" · ")}` : ""}`];
+  if (item.details) lines.push("", ...item.details.split("\n").map((l) => `  ${l}`));
+  const section = (name: string, rows: string[]) => rows.length && lines.push("", `  ${name}`, ...rows.map((r) => `    ${r}`));
+  section("refs", item.refs.filter((r) => r.type !== "commit").map((r) => `${r.type} ${r.target}${r.label ? ` (${r.label})` : ""}`));
+  section("blocked by", item.links.blockedBy.map((b) => `${label(b)} ${b.title}${b.done ? " (done)" : ""}`));
+  section("blocks", item.links.blocks.map((b) => `${label(b)} ${b.title}`));
+  section("related", item.links.relates.map((b) => `${label(b)} ${b.title}`));
+  section("commits", commits.map((c) => `${c.shortSha} ${c.subject} (${c.date.slice(0, 10)}${c.projectId === item.projectId ? "" : `, ${c.projectName}`})`));
+  return lines;
+}
+
+/** `slate mv <item> <column>`: a column by key or label; `top` puts it first there. */
+export async function moveItem(port: number, cwd: string, ref: string, column: string, top = false): Promise<string[]> {
+  const { item, project } = await itemFor(port, cwd, ref);
+  const to = statusNamed(project.statuses, column);
+  await api(port, "POST", `/items/${q(item.id)}/move`, { status: to.key, ...(top ? { position: "top" } : {}), expectedRevision: item.revision });
+  return [`moved ${label(item)} to ${to.label}: ${item.title}`];
+}
+
+/**
+ * `slate done [item] [--commit <sha>|HEAD]`: the item (else the branch's) to the first done column. With
+ * a commit, it is checked against the workspace's repositories and attached, as move_item's commit does.
+ */
+export async function doneItem(port: number, cwd: string, ref?: string, commit?: string, git: Runner = run): Promise<string[]> {
+  const { item, project } = await itemFor(port, cwd, ref);
+  const done = project.statuses.find((s) => s.kind === "done");
+  if (!done) throw new Error(`${project.name} has no done column`);
+  let sha = commit;
+  if (commit !== undefined && !/^[0-9a-f]{4,64}$/i.test(commit)) {
+    const resolved = await git("git", ["-C", cwd, "rev-parse", "--verify", "--quiet", `${commit}^{commit}`]);
+    if (resolved.code !== 0) throw new Error(`${commit} is not a commit in ${cwd}`);
+    sha = resolved.stdout.trim();
+  }
+  await api(port, "POST", `/items/${q(item.id)}/move`, { status: done.key, ...(sha ? { commit: sha } : {}), expectedRevision: item.revision });
+  return [`done ${label(item)}${sha ? ` with ${sha.slice(0, 7)}` : ""}: ${item.title}`];
+}

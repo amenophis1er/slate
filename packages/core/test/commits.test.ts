@@ -216,3 +216,40 @@ describe("items.projectCommits", () => {
     expect(await services.items.projectCommits(project.id)).toEqual({ items: {}, recent: [] });
   });
 });
+
+describe("items.syncFromGit", () => {
+  it("moves items from git activity only when the project opts in, and never backwards", async () => {
+    const { add, services, project } = withRepo();
+    const started = add("started");
+    const landed = add("landed", { status: "in_motion" });
+    const quiet = add("quiet");
+    const checking = add("checking", { status: "to_test" });
+    commit(project.path, "init");
+    sh(project.path, "branch", "-M", "main");
+    commit(project.path, `feat: landed on main\n\nslate: ${landed.key}`);
+    commit(project.path, `fix: checking ${checking.id}`);
+    sh(project.path, "checkout", "-q", "-b", "slate/feature");
+    commit(project.path, `wip: started\n\nslate: ${started.key}`);
+
+    expect(await services.items.syncFromGit(project.id)).toEqual([]);
+    expect(services.items.get(started.id).status).toBe("backlog");
+
+    services.projects.update({ id: project.id, gitTransitions: true });
+    const moved = await services.items.syncFromGit(project.id);
+    expect(moved.map((m) => [m.id, m.from, m.to]).sort()).toEqual(
+      [
+        [started.id, "backlog", "in_motion"],
+        [landed.id, "in_motion", "to_test"],
+      ].sort(),
+    );
+    expect(services.items.get(quiet.id).status).toBe("backlog");
+    expect(services.items.get(checking.id).status).toBe("to_test");
+    expect(await services.items.syncFromGit(project.id)).toEqual([]);
+
+    // Merging the feature into main moves `started` on to review.
+    sh(project.path, "checkout", "-q", "main");
+    sh(project.path, "merge", "-q", "--ff-only", "slate/feature");
+    clearGitCache();
+    expect((await services.items.syncFromGit(project.id)).map((m) => [m.id, m.to])).toEqual([[started.id, "to_test"]]);
+  });
+});

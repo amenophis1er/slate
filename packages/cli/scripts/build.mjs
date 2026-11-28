@@ -2,11 +2,18 @@
 // node:sqlite comes from the runtime), copies core's SQL migrations to
 // ./migrations (where core looks, relative to the bundle) and the built UI to
 // dist/ui (where the server looks first). The published package has no dependencies.
-import { chmodSync, cpSync, existsSync, rmSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, renameSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 const at = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
+
+// A pack that failed after prepack (scripts/pack.mjs) left the stripped manifest in place.
+if (existsSync(at("package.json.orig"))) {
+  renameSync(at("package.json.orig"), at("package.json"));
+  console.error("slate build: restored package.json from an interrupted npm pack");
+}
+
 const ui = at("../ui/dist");
 if (!existsSync(`${ui}/index.html`)) {
   console.error(`slate build: ${ui}/index.html is missing; build @slate/ui first (pnpm -r build)`);

@@ -6,6 +6,7 @@ import { eventStream } from "./events.js";
 const STATUS: Partial<Record<ErrorCode, ContentfulStatusCode>> = {
   not_found: 404,
   conflict: 409,
+  claimed: 409,
   status_in_use: 409,
   milestone_in_use: 409,
   link_cycle: 409,
@@ -131,7 +132,13 @@ export function createApi(services: Services): Hono {
   // `?milestone=v1` keeps to one milestone; an empty `?milestone=` asks for items without one.
   api.get("/projects/:id/next", (c) => {
     const milestone = c.req.query("milestone");
-    return c.json(items.next(c.req.param("id"), milestone === undefined ? {} : { milestone: milestone === "" ? null : milestone }));
+    const claimant = c.req.query("claimant");
+    return c.json(
+      items.next(c.req.param("id"), {
+        ...(milestone === undefined ? {} : { milestone: milestone === "" ? null : milestone }),
+        ...(claimant ? { claimant } : {}),
+      }),
+    );
   });
   api.get("/projects/:id/commits", async (c) => {
     const { limit, recent } = query(c.req.query());
@@ -179,6 +186,15 @@ export function createApi(services: Services): Hono {
     const b = await body(c.req);
     const moved = await items.move({ id: c.req.param("id"), status: b.status, placement: placementOf(b), expectedRevision: b.expectedRevision, commit: b.commit });
     return c.json(await items.withCommits(moved));
+  });
+
+  api.post("/items/:id/claim", async (c) => {
+    const b = await body(c.req);
+    return c.json(items.claim({ id: c.req.param("id"), by: b.by, minutes: b.minutes, force: b.force }));
+  });
+  api.post("/items/:id/release", async (c) => {
+    const b = await body(c.req);
+    return c.json(items.release({ id: c.req.param("id"), by: b.by, force: b.force }));
   });
 
   /** A ref is addressed under its item; one that belongs to another item is as missing as one that does not exist. */

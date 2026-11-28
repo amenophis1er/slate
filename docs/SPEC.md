@@ -343,6 +343,41 @@ Every item has a readable key, `SLT-42`: its project's key and its number.
   context. Item search matches a key or a number. The nanoid stays the primary key,
   and board files keep showing ids, so they round-trip between stores.
 - Items and board summaries carry `key`; projects carry `key`.
+- **Current item:** `slate start <item>` (a key, a bare number or an id) creates and
+  checks out `slate/<key>-<title words>` in the project's repository and moves the
+  item to the first active column; it refuses a dirty working tree (untracked files
+  are fine) and an existing branch. `projects.resolve` (`resolve_context`,
+  `GET /context`) returns the checked-out `branch` and the `item` a `slate/<key>…`
+  branch names when it belongs to the project, worktrees included (each reads its
+  own HEAD). `slate current` prints it.
+- **Claims:** `items.claim { id, by, minutes?, force? }` marks who works on an
+  item (a worktree path or session id) until a time (default 120 minutes;
+  claiming again renews); another live claim fails with `claimed` (409) unless
+  `force`. `items.release { id, by?, force? }` drops it. Claims do not bump the
+  revision. `items.next` skips items under someone else's live claim (`claimant`
+  names yours; MCP defaults it to cwd) and reports `skippedClaimed`. Items and
+  board summaries carry `claim: { by, until } | null` (expired → null). MCP
+  `claim_item` / `release_item`, REST `POST /items/:id/claim|release`.
+  `slate start` claims the item for the repository's top-level directory.
+- **Git-driven moves** (per project, off by default: `projects.update { gitTransitions }`,
+  MCP `update_project git_transitions`, a checkbox in project settings): every minute the
+  server runs `items.syncFromGit` for each such project. A not-started item with a
+  related commit (attached, or naming its id or key) moves to the first active column;
+  an active item with a related commit reachable from the project repository's default
+  branch (`origin/HEAD`, else `main`, else `master`) moves to the first review column; a
+  not-started item whose commit already landed goes straight to review. Review and done
+  items are left alone and nothing moves backwards. Schema 4 adds
+  `projects.git_transitions`.
+- **Commit hook:** `slate hooks install` writes a `commit-msg` hook to the
+  repository's hooks directory (`git rev-parse --git-path hooks`, so
+  `core.hooksPath` and worktrees work). On a `slate/<key>…` branch it adds a
+  `slate: <KEY>` trailer with `git interpret-trailers`, unless the message already
+  names the key as a whole token (any case). It reads the key from the branch, so
+  no server is involved. It leaves merges and empty messages alone (an empty
+  message still aborts the commit, which is why it is commit-msg and not
+  prepare-commit-msg, which runs before the editor). An existing hook is kept as
+  `commit-msg.slate-chained` and runs first; `slate hooks uninstall` puts it back.
+  `slate hooks status` and `slate doctor` report whether it is installed.
 
 ### Board files
 
@@ -790,6 +825,14 @@ slate ws scan <name> [--register]   discover repos; --register creates projects 
 slate add "title" [--status planned] [--milestone v1] [--blocked-by <id>]   add item to project resolved from cwd
 slate next [--milestone <name>|none]   print next item with refs and blockers; none: items without a milestone
 slate scan todos [--add]     TODO/FIXME comments in the project resolved from cwd (git-ignored files skipped); --add makes backlog items of the untracked ones
+slate start <item>                 branch slate/<key>-<title> for the item, checked out; item to the first active column
+slate current                      the item the current branch names (exit 1 when none)
+slate ls [--all] [--status <col>] [--milestone <m>]   the project's items by column; done columns only with --all
+slate show [item]                  one item in full with its commits; default: the branch's item
+slate mv <item> <column> [--top]   move to a column by key or label
+slate done [item] [--commit <sha>|HEAD]   to the first done column; --commit attaches the commit (HEAD resolved locally)
+slate hooks install|uninstall|status      the commit-msg hook that adds `slate: <KEY>` on slate/<key> branches
+                                   <item> is a key (SLT-42), a bare number inside the project, or an id
 slate export [project] [-o <file>]   board file to stdout or a file
 slate import <file> [--project <p>] [--dry-run] [--prune] [--force]   apply a board file; exits 1 when items conflict
 slate doctor                 checks: db readable, schema version, lock file, service unit, port, missing project paths
@@ -807,6 +850,10 @@ esbuild into `dist/` together with server, mcp and core (`node:` builtins stay
 external, so `node:sqlite` comes from the runtime; Node 22.13+). It has no
 runtime dependencies. Core's SQL migrations ship in `migrations/` and the built
 UI in `dist/ui`, which the server prefers over the monorepo's `packages/ui/dist`.
+`npm pack` / `npm publish` run `scripts/pack.mjs`: `prepack` rebuilds when the
+monorepo is present (otherwise it only requires an existing `dist/`) and strips
+`devDependencies` (the bundled `workspace:*` packages) and `scripts` from the
+packed manifest; `postpack` restores the full `package.json`.
 
 ### Service management
 

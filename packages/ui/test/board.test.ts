@@ -5,6 +5,7 @@ import { cardCounts, moveCard, placementAt, roadmap } from "../src/board";
 const card = (id: string, extra: Partial<ItemSummary> = {}): ItemSummary => ({
   id,
   key: null,
+  claim: null,
   title: id,
   status: "",
   milestone: null,
@@ -61,9 +62,9 @@ describe("moveCard", () => {
 });
 
 describe("cardCounts", () => {
-  it("counts active and review items, and blocked items that are not done", () => {
-    expect(cardCounts(board())).toEqual({ active: 2, blocked: 2 });
-    expect(cardCounts(undefined)).toEqual({ active: 0, blocked: 0 });
+  it("counts active and review items, open items, and blocked items that are not done", () => {
+    expect(cardCounts(board())).toEqual({ active: 2, open: 4, blocked: 2 });
+    expect(cardCounts(undefined)).toEqual({ active: 0, open: 0, blocked: 0 });
   });
 });
 

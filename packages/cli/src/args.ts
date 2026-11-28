@@ -20,6 +20,14 @@ export type Command =
   | { name: "add"; title: string; status?: string; milestone?: string; blockedBy: string[]; port?: string }
   /** `milestone: null` (from `--milestone none`) asks for items without a milestone. */
   | { name: "next"; milestone?: string | null; port?: string }
+  /** `slate start <item>`: a branch for the item, checked out, and the item moved to the first active column. */
+  | { name: "start-item"; item: string; port?: string }
+  | { name: "current"; port?: string }
+  | { name: "hooks"; action: "install" | "uninstall" | "status" }
+  | { name: "ls"; all: boolean; status?: string; milestone?: string; port?: string }
+  | { name: "show"; item?: string; port?: string }
+  | { name: "mv"; item: string; column: string; top: boolean; port?: string }
+  | { name: "done"; item?: string; commit?: string; port?: string }
   | { name: "export"; project?: string; output?: string; port?: string }
   | { name: "import"; file: string; project?: string; dryRun: boolean; prune: boolean; force: boolean; port?: string }
   | { name: "version" }
@@ -51,9 +59,44 @@ export function parseCommand(argv: string[]): Command {
     case undefined:
       return { name: "start", daemon: false, service: false, open: true };
     case "start": {
-      const { values } = parse(rest, { daemon: { type: "boolean" }, service: { type: "boolean" }, ...port }, 0, "slate start [--daemon | --service] [--port <n>]");
+      const { values, positionals } = parse(
+        rest,
+        { daemon: { type: "boolean" }, service: { type: "boolean" }, ...port },
+        [0, 1],
+        "slate start [--daemon | --service] [--port <n>]  or  slate start <item>",
+      );
+      if (positionals[0] !== undefined) {
+        if (values.daemon || values.service) throw new UsageError("slate start <item> takes no --daemon or --service");
+        return { name: "start-item", item: positionals[0], ...withPort(values) };
+      }
       if (values.daemon && values.service) throw new UsageError("--daemon and --service cannot be combined");
       return { name: "start", daemon: values.daemon === true, service: values.service === true, open: false, ...withPort(values) };
+    }
+    case "ls": {
+      const { values } = parse(rest, { all: { type: "boolean" }, status: { type: "string" }, milestone: { type: "string" }, ...port }, 0, "slate ls [--all] [--status <column>] [--milestone <name>]");
+      return {
+        name: "ls",
+        all: values.all === true,
+        ...(str(values.status) ? { status: str(values.status)! } : {}),
+        ...(str(values.milestone) ? { milestone: str(values.milestone)! } : {}),
+        ...withPort(values),
+      };
+    }
+    case "show": {
+      const { values, positionals } = parse(rest, port, [0, 1], "slate show [item]");
+      return { name: "show", ...(positionals[0] ? { item: positionals[0] } : {}), ...withPort(values) };
+    }
+    case "mv": {
+      const { values, positionals } = parse(rest, { top: { type: "boolean" }, ...port }, 2, "slate mv <item> <column> [--top]");
+      return { name: "mv", item: positionals[0]!, column: positionals[1]!, top: values.top === true, ...withPort(values) };
+    }
+    case "done": {
+      const { values, positionals } = parse(rest, { commit: { type: "string" }, ...port }, [0, 1], "slate done [item] [--commit <sha>|HEAD]");
+      return { name: "done", ...(positionals[0] ? { item: positionals[0] } : {}), ...(str(values.commit) ? { commit: str(values.commit)! } : {}), ...withPort(values) };
+    }
+    case "current": {
+      const { values } = parse(rest, port, 0, "slate current [--port <n>]");
+      return { name: "current", ...withPort(values) };
     }
     case "stop":
     case "restart":
@@ -75,6 +118,13 @@ export function parseCommand(argv: string[]): Command {
       if (!SERVICE_ACTIONS.includes(action as ServiceAction)) throw new UsageError(`usage: ${usage}`);
       const { values } = parse(more, action === "install" ? port : {}, 0, action === "install" ? "slate service install [--port <n>]" : usage);
       return { name: "service", action: action as ServiceAction, ...withPort(values) };
+    }
+    case "hooks": {
+      const [action, ...more] = rest;
+      const usage = "slate hooks install|uninstall|status";
+      if (action !== "install" && action !== "uninstall" && action !== "status") throw new UsageError(`usage: ${usage}`);
+      parse(more, {}, 0, usage);
+      return { name: "hooks", action };
     }
     case "upgrade": {
       const { values } = parse(rest, { check: { type: "boolean" } }, 0, "slate upgrade [--check]");

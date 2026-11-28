@@ -51,6 +51,7 @@ export const projectUpdateSchema = z.object({
   id: idSchema,
   name: nameSchema.optional(),
   key: projectKeySchema.optional(),
+  gitTransitions: z.boolean().optional(),
   description: z.string().max(10_000).nullable().optional(),
   milestones: z.array(milestoneSchema).optional(),
   remap: z.record(z.string(), milestoneSchema.nullable()).optional(),
@@ -127,7 +128,18 @@ export const itemListSchema = z.object({
 });
 export const itemBoardSchema = z.object({ projectId: idSchema, includeDone: z.boolean().optional() });
 /** `milestone: null` asks for items without a milestone; omitted means any. */
-export const itemNextSchema = z.object({ projectId: idSchema, milestone: milestoneSchema.nullable().optional() });
+/** Who holds a claim: a worktree path, a session id, a name. */
+export const claimantSchema = z.string().trim().min(1).max(500);
+export const itemNextSchema = z.object({ projectId: idSchema, milestone: milestoneSchema.nullable().optional(), claimant: claimantSchema.optional() });
+export const DEFAULT_CLAIM_MINUTES = 120;
+export const itemClaimSchema = z.object({
+  id: idSchema,
+  by: claimantSchema,
+  minutes: z.int().min(1).max(7 * 24 * 60).optional(),
+  /** Take the item over from another claimant. */
+  force: z.boolean().optional(),
+});
+export const itemReleaseSchema = z.object({ id: idSchema, by: claimantSchema.optional(), force: z.boolean().optional() });
 
 export const itemCommitsSchema = z.object({ id: idSchema, limit: z.int().min(1).max(5000).optional() });
 export const projectCommitsSchema = z.object({
@@ -161,5 +173,7 @@ export type ItemMoveInput = z.input<typeof itemMoveSchema>;
 export type ItemListInput = z.input<typeof itemListSchema>;
 export type ItemBoardInput = z.input<typeof itemBoardSchema>;
 export type ItemNextOptions = Omit<z.input<typeof itemNextSchema>, "projectId">;
+export type ItemClaimInput = z.input<typeof itemClaimSchema>;
+export type ItemReleaseInput = z.input<typeof itemReleaseSchema>;
 export type RefAddInput = z.input<typeof refAddSchema>;
 export type LinkInput = z.input<typeof linkSchema>;

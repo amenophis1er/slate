@@ -1,6 +1,7 @@
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 880px) 300px;
+  /* Main grows with the window up to a comfortable row length; beyond that the rest stays empty on the right. */
+  grid-template-columns: minmax(0, 1200px) 300px;
   gap: var(--space-8);
   align-items: start;
   padding-bottom: var(--space-8);

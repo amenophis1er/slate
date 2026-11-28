@@ -16,6 +16,16 @@ Usage:
   slate ws add <name> <path>         create a workspace
   slate ws scan <name> [--register]  find git repositories; --register adds them as projects
   slate add "title" [--status <key>] [--milestone <name>] [--blocked-by <id>]...
+  slate start <item>                 branch slate/<key>-<title> for an item (key, number or id), checked
+                                     out, and the item moved to the first active column
+  slate current                      the item the current branch names
+  slate ls [--all] [--status <col>] [--milestone <m>]
+                                     the project's items by column (done columns only with --all)
+  slate show [item]                  an item in full, with its commits (default: the branch's item)
+  slate mv <item> <column> [--top]   move an item to a column (key or label)
+  slate done [item] [--commit HEAD]  to the first done column; --commit attaches the sha (HEAD works)
+  slate hooks install|uninstall|status
+                                     a git commit-msg hook adding "slate: <key>" on slate/<key> branches
   slate next [--milestone <name>]    the next unblocked item for the project in this directory;
                                      --milestone none keeps to items without a milestone
   slate scan todos [--add]           TODO/FIXME comments in this directory's project (git-ignored files
@@ -26,7 +36,8 @@ Usage:
                                      what the file lacks, --force overwrites items changed since export
 
 Every command that talks to the server takes --port <n> (default 4848, or SLATE_PORT).
-Data lives in $SLATE_HOME (default ~/.slate).
+Data lives in $SLATE_HOME (default ~/.slate). With SLATE_NO_START=1, commands fail instead of
+starting a server when none is running.
 `;
 
 async function execute(cmd: Command): Promise<number> {
@@ -38,7 +49,7 @@ async function execute(cmd: Command): Promise<number> {
     process.stdout.write(USAGE);
     return 0;
   }
-  const { resolvePort, home } = await import("./local.js");
+  const { resolvePort, home, health } = await import("./local.js");
   const { serviceFor } = await import("./service.js");
   const service = serviceFor();
   const port = resolvePort("port" in cmd ? cmd.port : undefined, service?.unit()?.port);
@@ -66,6 +77,17 @@ async function execute(cmd: Command): Promise<number> {
     case "service": {
       const { serviceCommand } = await import("./service-command.js");
       return serviceCommand(cmd.action, service, cmd.port !== undefined ? port : undefined);
+    }
+    case "hooks": {
+      // Local to the repository: no server involved.
+      const hooks = await import("./hooks.js");
+      if (cmd.action === "status") {
+        const on = await hooks.hookInstalled(process.cwd());
+        console.log(on ? "slate commit-msg hook: installed" : "slate commit-msg hook: not installed (slate hooks install)");
+        return on ? 0 : 1;
+      }
+      for (const line of await (cmd.action === "install" ? hooks.installHook : hooks.uninstallHook)(process.cwd())) console.log(line);
+      return 0;
     }
     case "upgrade": {
       const { realUpgradeDeps, upgrade } = await import("./upgrade.js");
@@ -105,9 +127,12 @@ async function execute(cmd: Command): Promise<number> {
     }
   }
 
-  // The rest talk to the server, starting one like `slate mcp` does.
+  // The rest talk to the server, starting one like `slate mcp` does, unless SLATE_NO_START is set
+  // (the Claude Code plugin's hook and status line must never launch a daemon).
   const [{ ensureServer }, client] = await Promise.all([import("./commands.js"), import("./client.js")]);
-  await ensureServer(port);
+  if (process.env.SLATE_NO_START) {
+    if (!(await health(port))) throw new Error(`no slate server on port ${port} (SLATE_NO_START is set)`);
+  } else await ensureServer(port);
   switch (cmd.name) {
     case "ws-add":
       return print(await client.wsAdd(port, cmd.workspace, cmd.path));
@@ -119,6 +144,21 @@ async function execute(cmd: Command): Promise<number> {
       return print(await client.nextItem(port, process.cwd(), cmd.milestone));
     case "scan-todos":
       return print(await client.scanTodos(port, process.cwd(), cmd.add));
+    case "ls":
+      return print(await client.listItems(port, process.cwd(), cmd));
+    case "show":
+      return print(await client.showItem(port, process.cwd(), cmd.item));
+    case "mv":
+      return print(await client.moveItem(port, process.cwd(), cmd.item, cmd.column, cmd.top));
+    case "done":
+      return print(await client.doneItem(port, process.cwd(), cmd.item, cmd.commit));
+    case "start-item":
+      return print(await client.startItem(port, process.cwd(), cmd.item));
+    case "current": {
+      const lines = await client.currentItem(port, process.cwd());
+      print(lines);
+      return lines[0]?.startsWith("no current item") ? 1 : 0;
+    }
     case "import": {
       const { readFileSync } = await import("node:fs");
       const { project, result } = await client.importProject(port, process.cwd(), readFileSync(cmd.file, "utf8"), cmd);

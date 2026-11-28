@@ -174,7 +174,7 @@ describe("projects", () => {
 
     it("yields nothing outside every workspace", () => {
       const { services } = setup();
-      expect(services.projects.resolve(tempDir())).toEqual({ workspace: null, project: null });
+      expect(services.projects.resolve(tempDir())).toEqual({ workspace: null, project: null, branch: null, item: null });
     });
 
     it("require() distinguishes no_project and no_context", () => {

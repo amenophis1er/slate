@@ -70,7 +70,7 @@ describe("mcp surface", () => {
         "list_workspaces", "create_workspace", "update_workspace", "delete_workspace", "scan_workspace",
         "list_projects", "create_project", "update_project", "delete_project", "resolve_context",
         "get_board", "export_board", "import_board", "scan_todos", "add_item", "add_items", "get_item", "get_item_commits", "update_item", "move_item", "delete_item",
-        "get_next", "get_overview", "attach_ref", "remove_ref", "read_ref", "link_items", "unlink_items", "search_items", "set_statuses",
+        "get_next", "claim_item", "release_item", "get_overview", "attach_ref", "remove_ref", "read_ref", "link_items", "unlink_items", "search_items", "set_statuses",
       ].sort(),
     );
     for (const t of tools) {
@@ -219,7 +219,7 @@ describe("mcp tools", () => {
     expect(next).toMatchObject({ item: { id: schema.id }, skipped_blocked: 1 });
     expect(await call("get_next", { cwd: repo, milestone: "v1" })).toMatchObject({ item: { id: ui.id }, skipped_blocked: 0 });
     expect(await call("get_next", { cwd: repo, milestone: null })).toMatchObject({ item: { id: schema.id }, skipped_blocked: 1 });
-    expect(await call("get_next", { cwd: repo, milestone: "nope" })).toEqual({ item: null, skipped_blocked: 0 });
+    expect(await call("get_next", { cwd: repo, milestone: "nope" })).toEqual({ item: null, skipped_blocked: 0, skipped_claimed: 0 });
 
     const done = await call("move_item", { item_id: schema.id, status: "done" });
     expect(done.completed_at).not.toBeNull();
@@ -261,6 +261,19 @@ describe("mcp tools", () => {
     expect((await call("get_item", { cwd: repo, item_id: "2" })).id).toBe(second.id);
     expect((await call("move_item", { cwd: repo, item_id: "2", status: "in_motion" })).status).toBe("in_motion");
     expect((await callError("get_item", { cwd: repo, item_id: "99" })).code).toBe("not_found");
+  });
+
+  it("claim_item and release_item: get_next skips another worktree's claim, not your own", async () => {
+    const { repo } = await seed();
+    const first = await call("add_item", { cwd: repo, title: "First", status: "in_motion" });
+    const second = await call("add_item", { cwd: repo, title: "Second", status: "in_motion" });
+    const claimed = await call("claim_item", { item_id: first.key, by: "/worktrees/a", cwd: repo });
+    expect(claimed.claim).toMatchObject({ by: "/worktrees/a" });
+    expect(await call("get_next", { cwd: repo })).toMatchObject({ item: { id: second.id }, skipped_claimed: 1 });
+    expect(await call("get_next", { cwd: repo, claimant: "/worktrees/a" })).toMatchObject({ item: { id: first.id }, skipped_claimed: 0 });
+    expect((await callError("claim_item", { item_id: first.id, cwd: repo })).code).toBe("claimed");
+    expect((await call("release_item", { item_id: first.id, by: "/worktrees/a" })).claim).toBeNull();
+    expect((await call("claim_item", { item_id: first.id, cwd: repo })).claim.by).toBe(repo);
   });
 
   it("add_items is atomic", async () => {
