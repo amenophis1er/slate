@@ -28,6 +28,8 @@ Usage:
                                      a git commit-msg hook adding "slate: <key>" on slate/<key> branches
   slate next [--milestone <name>]    the next unblocked item for the project in this directory;
                                      --milestone none keeps to items without a milestone
+  slate scan todos [--add]           TODO/FIXME comments in this directory's project (git-ignored files
+                                     skipped); --add makes backlog items of the untracked ones
   slate export [project] [-o <file>] the project as a board file (markdown) to stdout or a file
   slate import <file> [--project <p>] [--dry-run] [--prune] [--force]
                                      apply a board file; --dry-run shows the plan, --prune deletes
@@ -140,6 +142,8 @@ async function execute(cmd: Command): Promise<number> {
       return print(await client.addItem(port, process.cwd(), cmd));
     case "next":
       return print(await client.nextItem(port, process.cwd(), cmd.milestone));
+    case "scan-todos":
+      return print(await client.scanTodos(port, process.cwd(), cmd.add));
     case "ls":
       return print(await client.listItems(port, process.cwd(), cmd));
     case "show":

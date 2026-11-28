@@ -332,6 +332,36 @@ describe("items", () => {
     expect((await api.call("GET", `/api/items/${item.id}`)).data.refs).toHaveLength(1);
   });
 
+  it("reads only a file ref's line range, or the whole file with ?full=true", async () => {
+    writeFileSync(path.join(ctx.a.path, "src.ts"), "one\ntwo\nthree\nfour\n");
+    const item = (await api.call("POST", "/api/items", { projectId: ctx.a.id, title: "x" })).data;
+    const ref = await api.call("POST", `/api/items/${item.id}/refs`, { type: "file", target: "./src.ts#L2-L3" });
+    expect(ref.data.target).toBe("src.ts#L2-3");
+    const route = `/api/items/${item.id}/refs/${ref.data.id}/content`;
+    expect((await api.call("GET", route)).data).toMatchObject({ state: "ok", content: "two\nthree\n", lines: { start: 2, end: 3, total: 4 } });
+    expect((await api.call("GET", `${route}?full=true`)).data).toMatchObject({ content: "one\ntwo\nthree\nfour\n", lines: { start: 2, end: 3, total: 4 } });
+    const bad = await api.call("POST", `/api/items/${item.id}/refs`, { type: "file", target: "src.ts#L3-2" });
+    expect(bad.status).toBe(400);
+    expect(bad.data.error.code).toBe("invalid_argument");
+  });
+
+  it("scans TODO comments and adds them once as backlog items", async () => {
+    writeFileSync(path.join(ctx.a.path, ".gitignore"), "out/\n");
+    mkdirSync(path.join(ctx.a.path, "out"));
+    writeFileSync(path.join(ctx.a.path, "out", "x.js"), "// TODO: built\n");
+    writeFileSync(path.join(ctx.a.path, "main.go"), "package main\n\n// TODO: handle signals\n");
+    const route = `/api/projects/${ctx.a.id}/scan-todos`;
+    const listed = await api.call("POST", route);
+    expect(listed.status).toBe(200);
+    expect(listed.data).toMatchObject({ created: 0, truncated: false, todos: [{ path: "main.go", line: 3, kind: "TODO", text: "handle signals", target: "main.go#L3", item: null }] });
+    const added = await api.call("POST", route, { add: true });
+    expect(added.data).toMatchObject({ created: 1, todos: [{ created: true, item: { title: "handle signals", status: "backlog" } }] });
+    const again = await api.call("POST", route, { add: true });
+    expect(again.data).toMatchObject({ created: 0, todos: [{ created: false, item: { id: added.data.todos[0].item.id } }] });
+    expect((await api.call("GET", `/api/items/${added.data.todos[0].item.id}`)).data.refs).toEqual([expect.objectContaining({ type: "file", target: "main.go#L3" })]);
+    expect((await api.call("POST", "/api/projects/nope/scan-todos")).status).toBe(404);
+  });
+
   it("links across projects, refuses cycles with 409 and unlinks", async () => {
     const x = (await api.call("POST", "/api/items", { projectId: ctx.a.id, title: "x" })).data;
     const y = (await api.call("POST", "/api/items", { projectId: ctx.b.id, title: "y" })).data;

@@ -236,6 +236,34 @@ async function walk(repo: Repo, entry: CacheEntry, limit: number): Promise<RawCo
   return pending;
 }
 
+/** Whether a path under a directory is git-ignored; `rel` is relative to that directory with `/` separators. */
+export type IgnoreCheck = (rel: string, isDirectory: boolean) => Promise<boolean>;
+
+/**
+ * Reads ignore rules for paths under `dir` as git does: the `.gitignore` files from the work tree
+ * root down and the repository's `info/exclude`. The work tree is the nearest ancestor with a `.git`
+ * directory or file (`dir` itself when there is none, so its own `.gitignore` still applies).
+ * Directories are checked with a trailing slash, so `dist/` rules match them; a rule for a directory
+ * in a nested `.gitignore` is caught on the files inside it. An unreadable rule file ignores nothing.
+ */
+export async function ignoreChecker(dir: string): Promise<IgnoreCheck> {
+  const git = await lib();
+  let workTree = path.resolve(dir);
+  for (let d = workTree; ; d = path.dirname(d)) {
+    if (fs.existsSync(path.join(d, ".git"))) {
+      workTree = d;
+      break;
+    }
+    if (path.dirname(d) === d) break;
+  }
+  const gitdir = locateRepo(workTree)?.gitdir ?? path.join(workTree, ".git");
+  const prefix = path.relative(workTree, path.resolve(dir)).split(path.sep).join("/");
+  return (rel, isDirectory) => {
+    const filepath = (prefix ? `${prefix}/${rel}` : rel) + (isDirectory ? "/" : "");
+    return git.isIgnored({ fs, dir: workTree, gitdir, filepath }).catch(() => false);
+  };
+}
+
 /** Whole tokens an item id can be: a mention is an id not touching another id character. */
 const TOKEN = /[A-Za-z0-9_-]+/g;
 /** Item keys match in any case (`slt-42`); ids are case-sensitive. */

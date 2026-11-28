@@ -493,3 +493,23 @@ test("at phone width no view scrolls the page sideways or clips the view tabs", 
     }
   }
 });
+
+test("a file ref with a line range shows the range and opens the file scrolled to it, highlighted", async ({ page }) => {
+  const repo = path.join(home, "ws", "viewer");
+  mkdirSync(path.join(repo, "src"), { recursive: true });
+  writeFileSync(path.join(repo, "src", "long.ts"), Array.from({ length: 200 }, (_, i) => `const line${i + 1} = ${i + 1};\n`).join(""));
+  const viewer = (await api<{ id: string }>("POST", "/projects", { name: "viewer", path: repo })).id;
+  const item = (await api<{ id: string }>("POST", "/items", { projectId: viewer, title: "Look at the loop", refs: [{ type: "file", target: "src/long.ts#L120-122" }] })).id;
+
+  await page.goto(`${base}/?project=${viewer}&item=${item}`);
+  const drawer = page.locator("aside[aria-label=Item]");
+  const ref = drawer.getByRole("button", { name: /^src\/long\.ts/ });
+  await expect(ref).toContainText("L120–122");
+  await ref.click();
+  const dialog = page.getByRole("dialog", { name: "src/long.ts#L120-122" });
+  await expect(dialog.locator("header")).toContainText("L120–122");
+  await expect(dialog.locator("[data-highlighted]")).toHaveText(["const line120 = 120;", "const line121 = 121;", "const line122 = 122;"]);
+  await expect(dialog.locator('[data-line="1"]')).toHaveCount(1);
+  await expect(dialog.locator('[data-line="120"]')).toBeInViewport();
+  await expect(dialog.locator('[data-line="1"]')).not.toBeInViewport();
+});

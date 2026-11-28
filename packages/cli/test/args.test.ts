@@ -65,6 +65,11 @@ describe("parseCommand", () => {
     expect(parseCommand(["add", "Plain"])).toEqual({ name: "add", title: "Plain", blockedBy: [] });
     expect(() => parseCommand(["add"])).toThrow(/usage: slate add "title"/);
     expect(() => parseCommand(["add", "  "])).toThrow(/cannot be empty/);
+    expect(parseCommand(["scan", "todos"])).toEqual({ name: "scan-todos", add: false });
+    expect(parseCommand(["scan", "todos", "--add", "--port", "4900"])).toEqual({ name: "scan-todos", add: true, port: "4900" });
+    expect(() => parseCommand(["scan"])).toThrow(/usage: slate scan todos/);
+    expect(() => parseCommand(["scan", "fixmes"])).toThrow(UsageError);
+    expect(() => parseCommand(["scan", "todos", "src"])).toThrow(/usage: slate scan todos/);
     expect(parseCommand(["next"])).toEqual({ name: "next" });
     expect(parseCommand(["next", "--milestone", "v1"])).toEqual({ name: "next", milestone: "v1" });
     expect(parseCommand(["next", "--milestone", "none", "--port", "4900"])).toEqual({ name: "next", milestone: null, port: "4900" });

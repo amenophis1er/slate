@@ -134,7 +134,7 @@ CREATE TABLE refs (
   id          TEXT PRIMARY KEY,
   item_id     TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
   type        TEXT NOT NULL CHECK (type IN ('file','url','commit','pr')),
-  target      TEXT NOT NULL,                -- file: path relative to project root; url: URL; commit: sha; pr: number or URL
+  target      TEXT NOT NULL,                -- file: path relative to project root, optionally #L40 or #L40-80; url: URL; commit: sha; pr: number or URL
   label       TEXT,
   created_at  TEXT NOT NULL
 );
@@ -264,6 +264,25 @@ Resolution of "current project" from a working directory:
    workspace with no project. Tools that need a project then return
    `no_project` with the workspace's projects and a suggestion to `create_project`.
 4. Otherwise, no context. Tools require explicit ids (`no_context`).
+
+### File refs
+
+A file ref's target is a path relative to the project root, stored with `/`
+separators after `~` expansion, `.`/`..` collapsing and the sandbox check
+(section 10). It may point at lines: `src/a.ts#L40` or `src/a.ts#L40-80`.
+
+- **Line ranges.** `#L40`, `#L40-80` and `#L40-L80` are accepted and stored as
+  `#L40` (one line, also for `#L40-40`) or `#L40-80`. Lines are 1-based and
+  inclusive: a start of 0 or an end before the start is `invalid_argument`, as is
+  a suffix that starts like one but is malformed (`#L4x`, `#L4-`). Any other `#`
+  is part of the path. The sandbox check applies to the path part.
+- **Reading.** `refs.read` on a ref with a range returns only those lines (with
+  their line endings) in `content` and `lines: { start, end, total }`, `total`
+  being the file's line count; a range that runs past the end returns the lines
+  there are (none when `start > total`). `full` returns the whole file and still
+  reports `lines` (the UI's viewer uses it). The 256 KB cap and the `binary` and
+  `missing` states apply to the whole file; `size` is the file's size.
+- Board files carry the target as is, so ranges round-trip.
 
 ### Commits
 
@@ -462,6 +481,41 @@ Each candidate reports `path`, suggested `name` (basename), and `registered`
 (already a project). Registration is a separate call (`projects.create`) and is
 idempotent on `path`. Name collisions within a workspace get a numeric suffix.
 
+### TODO comments
+
+`todos.scan({ projectId, add? })` lists the TODO and FIXME comments in a
+project's files and, with `add`, turns the untracked ones into backlog items.
+
+- **Files.** It walks the project root in path order without following
+  symlinks, and skips `node_modules` and `.git` directories, git-ignored paths,
+  files over 1 MB and binary files (a NUL byte or invalid UTF-8, as `refs.read`).
+  Ignore rules are read as git reads them, in-process with isomorphic-git's
+  `isIgnored` (no shell): every `.gitignore` from the work tree root down and the
+  repository's `info/exclude`. The work tree is the nearest ancestor with `.git`,
+  so a project inside a larger repository gets the repository's rules; without
+  one, the project's own `.gitignore` still applies. It stops after 20,000 files
+  or 1,000 comments and says `truncated`.
+- **Comments.** A line counts when `TODO` or `FIXME` (upper case, a whole word,
+  optionally `TODO(owner)`) follows a comment opener: `//`, `#`, `/*`, a block
+  comment's `*`, `<!--`, `--` or `;`. The `//` of a URL scheme and an opener right
+  after a quote (`"// TODO"`) do not count; in markdown files only `<!--` does.
+  The text is what follows, without `:`, a leading dash or
+  closing `*/` / `-->`.
+- **Result.** `{ todos, files, created, truncated }`; each comment has `path`,
+  `line`, `kind`, `text`, `title` (the text, capped at 200 characters, or
+  `TODO in <path>` when empty), `target` (`path#L<line>`), `item` (`{ id, key,
+  title, status }` of the item tracking it, or null) and `created`.
+- **Tracking and dedupe.** An item tracks a comment when it has a file ref with
+  the comment's target, or the comment's title and a file ref to the same path
+  (the comment moved lines). Items in every column count, done included. Each
+  item tracks at most one comment; matching tries same ref and title, then title
+  and path, then ref alone (the item was retitled). So running `add` again
+  creates nothing.
+- **Adding.** Each untracked comment becomes an item in the project's first
+  `backlog`-kind column (else its default), titled as above, tagged `todo` or
+  `fixme`, with details naming the comment and one file ref `path#L<line>`.
+  Items are created with `items.createMany`, 500 per transaction.
+
 ## 4. Architecture
 
 ```
@@ -540,15 +594,16 @@ one and add no behavior. The table doubles as the operation matrix.
 | `items.move` | id, status?, placement?, expectedRevision?, commit? | section 3 ordering and completion; `commit` needs a `done` destination, must exist in a repository of the workspace (own project first), and is attached as a commit ref in the same transaction (idempotent) | item.moved, ref.added |
 | `items.remove` | id | hard delete; refs and links cascade | item.deleted |
 | `items.next` | projectId, milestone? | section 6 `get_next` rule; `milestone` keeps to that milestone, `null` to items without one; an unknown milestone returns no item, not an error | |
-| `refs.add` | itemId, type, target, label? | file targets validated against sandbox | ref.added |
+| `refs.add` | itemId, type, target, label? | file targets validated against sandbox; `path#L40` / `path#L40-80` line ranges (section 3, "File refs") | ref.added |
 | `refs.resolveForItem` | itemId | the item's refs with commit refs resolved across the workspace's repositories (section 3 "Commits") | |
 | `refs.remove` | refId | | ref.removed |
-| `refs.read` | refId | file refs only; sandboxed to project root; max 256 KB; distinguishes `missing`, `binary`, `too_large` | |
+| `refs.read` | refId, full? | file refs only; sandboxed to project root; max 256 KB; distinguishes `missing`, `binary`, `too_large`; a ref with a line range returns only those lines and `lines: { start, end, total }` unless `full` | |
 | `links.add` | fromId, toId, kind | same-workspace check; cycle check for blocks | link.added |
 | `links.remove` | fromId, toId, kind | | link.removed |
 | `export.project` | projectId | board file (section 3, "Board files") | |
 | `import.project` | projectId, text, dryRun?, prune?, force? | section 3 "Board files"; one transaction; returns the import report | the events of each change |
 | `export.workspace` | workspaceId | markdown | |
+| `todos.scan` | projectId, add? | the project's TODO/FIXME comments, each with the item tracking it; `add` creates backlog items for the untracked ones, never twice (section 3, "TODO comments") | item.created, ref.added |
 | `overview` | — | every workspace with all its projects (archived flagged), per project item counts by status kind, open blocked count, and the `items.next` pick (id, title) or null; set-based, one aggregate query | |
 
 Error codes: `not_found`, `invalid_argument`, `invalid_anchor`, `conflict`,
@@ -588,6 +643,7 @@ PUT    /projects/:id/statuses         { statuses, remap? }   empty list = inheri
 GET    /projects/:id/next?milestone=   empty milestone= means items without one
 GET    /projects/:id/export.md        board file
 POST   /projects/:id/import           { markdown, dryRun?, prune?, force? } -> import report
+POST   /projects/:id/scan-todos       { add? } (body optional) -> { todos, files, created, truncated }
 
 GET    /items?projectId=&workspaceId=&status=&milestone=&tag=&q=&includeDone=&limit=
 POST   /items                         single item or { items: [...] } for createMany
@@ -599,7 +655,7 @@ DELETE /items/:id
 POST   /items/:id/move                { status?, position?|after?|before?, expectedRevision?, commit? }   commit needs a done status; sha from any workspace repository
 POST   /items/:id/refs                { type, target, label? }
 DELETE /items/:id/refs/:refId
-GET    /items/:id/refs/:refId/content file refs only
+GET    /items/:id/refs/:refId/content?full=   file refs only; a line range returns only its lines with lines: { start, end, total }; full=true the whole file
 POST   /items/:id/links               { toId, kind }
 DELETE /items/:id/links/:toId/:kind
 ```
@@ -649,6 +705,7 @@ context can resolve it.
 | `get_board` | project_id?, cwd?, include_done? | columns in order, each with ordered items (id, title, milestone, priority, tags, ref count, blocked, blocked_by: open blockers as {id, title}) |
 | `export_board` | project_id?, cwd? | the board file as plain text (section 3, "Board files") |
 | `import_board` | project_id?, cwd?, markdown, dry_run?, prune?, force? | import report; conflicts are reported, not applied, unless `force` |
+| `scan_todos` | project_id?, cwd?, add? | `todos.scan`: TODO/FIXME comments with path, line, kind, text, target and the tracking item or null; read-only unless `add`, which creates backlog items for the untracked ones (no duplicates on a second run) |
 | `add_item` | project_id?, title, details?, status?, milestone?, priority?, tags?, position?/after?/before?, refs?, blocked_by?: item_id[] | item |
 | `add_items` | project_id?, items: AddItem[] | items, one transaction |
 | `get_item` | item_id | item with details, refs (commit refs carry `commit` or null, with the project it was found in), links, blocked, and `discovered_commits` (mentioning commits not attached yet, from every workspace repository) |
@@ -657,9 +714,9 @@ context can resolve it.
 | `move_item` | item_id, status?, after?/before?/position?, expected_revision?, commit? | item; `commit` (done destination only) is the sha that completed the item, looked up in the workspace's repositories (own project first) and attached as a ref |
 | `delete_item` | item_id, confirm: true | ok |
 | `get_next` | project_id?, cwd?, milestone?: string \| null | next item (rule below) with refs and blockers, or null; `milestone` keeps to one phase, `null` to items without one |
-| `attach_ref` | item_id, type, target, label? | ref |
+| `attach_ref` | item_id, type, target, label? | ref; a file target may end in `#L40` or `#L40-80` |
 | `remove_ref` | ref_id | ok |
-| `read_ref` | ref_id | file content (file refs only) |
+| `read_ref` | ref_id | file content (file refs only); a ref with a line range returns only those lines and `lines: { start, end, total }` |
 | `link_items` | from_id, to_id, kind | link |
 | `unlink_items` | from_id, to_id, kind | ok |
 | `search_items` | query, workspace_id?, project_id?, status?, milestone?, tag?, include_done?, limit? | items |
@@ -731,7 +788,8 @@ Single-page app at `http://127.0.0.1:4848`.
 - **Item drawer**: title, details (markdown editor with preview, rendered HTML
   sanitized), status, milestone, priority, tags, refs list, links list with
   "blocked by" and "blocks" sections and an item picker to add links. File refs
-  open in a read-only viewer via `read_ref`. Saves send `expectedRevision`;
+  open in a read-only viewer via `read_ref`; a ref with a line range shows the range
+  next to its path and opens as numbered source scrolled to the range, highlighted. Saves send `expectedRevision`;
   a `conflict` shows a "changed elsewhere, reload?" bar.
 - **Live**: subscribes to `/events`; on any event for the visible project the
   view refetches the board, and a card whose column changed animates into place.
@@ -766,6 +824,7 @@ slate ws add <name> <path>   create workspace
 slate ws scan <name> [--register]   discover repos; --register creates projects for them
 slate add "title" [--status planned] [--milestone v1] [--blocked-by <id>]   add item to project resolved from cwd
 slate next [--milestone <name>|none]   print next item with refs and blockers; none: items without a milestone
+slate scan todos [--add]     TODO/FIXME comments in the project resolved from cwd (git-ignored files skipped); --add makes backlog items of the untracked ones
 slate start <item>                 branch slate/<key>-<title> for the item, checked out; item to the first active column
 slate current                      the item the current branch names (exit 1 when none)
 slate ls [--all] [--status <col>] [--milestone <m>]   the project's items by column; done columns only with --all
@@ -783,7 +842,7 @@ The CLI is a thin client over the HTTP API. Only `export` and `doctor` fall back
 to direct read-only database access when no server is running. `export` does so
 by copying the database through a read-only connection (`VACUUM INTO`) and
 reading the copy, so the real file is never opened for writing. `ws`, `add`,
-`next` and `import` start a server the way `slate mcp` does. Usage errors exit 2, other
+`next`, `scan` and `import` start a server the way `slate mcp` does. Usage errors exit 2, other
 failures exit 1 with a one-line message.
 
 Packaging: the published `slate` package is `packages/cli`, bundled with
@@ -887,7 +946,8 @@ swap in better-sqlite3 behind the same `store` interface.
   traversal and symlink escapes are rejected after `realpath`. Reads are capped
   at 256 KB and binary content is reported, not returned.
 - Markdown rendered in the UI is sanitized; no raw HTML passes through.
-- No shell execution. `scan_workspace` only reads directories looking for `.git`.
+- No shell execution. `scan_workspace` only reads directories looking for `.git`;
+  `scan_todos` reads the project's files and its ignore rules in-process.
   Commit resolution and discovery read the workspace's repositories in-process with
   isomorphic-git over `node:fs`, read-only; `git` is never spawned.
 - Database, backups and logs are created with mode 0600 inside `$SLATE_HOME` (0700).

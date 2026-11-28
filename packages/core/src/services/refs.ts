@@ -32,12 +32,51 @@ export function resolveInside(root: string, target: string): string {
   return abs;
 }
 
+/** Lines of a file ref, 1-based and inclusive: `#L40` is `{ start: 40, end: 40 }`. */
+export interface LineRange {
+  start: number;
+  end: number;
+}
+
+const LINE_SUFFIX = /#L(\d+)(?:-L?(\d+))?$/;
+/** Anything that starts like a line suffix; when LINE_SUFFIX does not match it, the suffix is malformed. */
+const LINE_LIKE = /#L\d[^#/]*$/;
+
+/**
+ * Splits a file ref target into its path and optional line range: `src/a.ts#L40-80`.
+ * Accepts `#L40`, `#L40-80` and `#L40-L80`; rejects line 0, an end before the start and a malformed suffix.
+ */
+export function splitFileTarget(target: string): { path: string; lines: LineRange | null } {
+  const m = LINE_SUFFIX.exec(target);
+  if (!m) {
+    if (LINE_LIKE.test(target)) throw invalid(`not a line range: ${target.slice(target.lastIndexOf("#"))}; use #L40 or #L40-80`);
+    return { path: target, lines: null };
+  }
+  const start = Number(m[1]);
+  const end = m[2] === undefined ? start : Number(m[2]);
+  if (start < 1) throw invalid(`line numbers start at 1: ${target}`);
+  if (end < start) throw invalid(`a line range ends at or after its start: ${target}`);
+  return { path: target.slice(0, m.index), lines: { start, end } };
+}
+
+/** The canonical suffix of a range: `#L40` for one line, `#L40-80` for several, nothing for none. */
+export function lineSuffix(lines: LineRange | null): string {
+  if (!lines) return "";
+  return lines.end === lines.start ? `#L${lines.start}` : `#L${lines.start}-${lines.end}`;
+}
+
+/** Lines with their endings kept, so a slice joins back to the exact text; a final newline ends the last line. */
+function splitLines(text: string): string[] {
+  return text === "" ? [] : text.split(/(?<=\n)/);
+}
+
 function normalizeTarget(type: RefType, target: string, root: string): string {
   switch (type) {
     case "file": {
-      const rel = path.relative(root, resolveInside(root, target));
+      const { path: file, lines } = splitFileTarget(target);
+      const rel = path.relative(root, resolveInside(root, file));
       if (rel === "") throw invalid("a file ref must point at a file inside the project, not the project root");
-      return rel.split(path.sep).join("/");
+      return rel.split(path.sep).join("/") + lineSuffix(lines);
     }
     case "url": {
       let url: URL;
@@ -61,7 +100,7 @@ function normalizeTarget(type: RefType, target: string, root: string): string {
   }
 }
 
-function looksBinary(buf: Buffer): boolean {
+export function looksBinary(buf: Buffer): boolean {
   if (buf.subarray(0, 8192).includes(0)) return true;
   try {
     new TextDecoder("utf-8", { fatal: true }).decode(buf);
@@ -166,23 +205,33 @@ export function createRefService(ctx: Ctx) {
     return Promise.all(list.map(async (ref) => (ref.type === "commit" ? { ...ref, commit: await findCommit(sources, ref.target) } : ref)));
   }
 
-  function read(refId: string): RefContent {
+  /**
+   * A file ref's content. A ref with a line range (`#L40-80`) returns only those lines and
+   * `lines: { start, end, total }`; `full` returns the whole file and still reports the range.
+   */
+  function read(refId: string, options: { full?: boolean } = {}): RefContent {
     const ref = toRef(refRow(store, parse(idSchema, refId)));
     if (ref.type !== "file") throw invalid(`ref ${refId} is a ${ref.type} ref; only file refs can be read`);
     const { project } = owner(ref.itemId);
-    const abs = resolveInside(project.path, ref.target);
+    const target = splitFileTarget(ref.target);
+    const abs = resolveInside(project.path, target.path);
     if (!existsSync(abs)) return { ref, path: abs, state: "missing" };
     const stat = statSync(abs);
-    if (!stat.isFile()) throw invalid(`${ref.target} is not a regular file`);
+    if (!stat.isFile()) throw invalid(`${target.path} is not a regular file`);
     if (stat.size > MAX_REF_BYTES) {
-      throw new SlateError("too_large", `${ref.target} is ${stat.size} bytes; the limit is ${MAX_REF_BYTES}`, {
+      throw new SlateError("too_large", `${target.path} is ${stat.size} bytes; the limit is ${MAX_REF_BYTES}`, {
         size: stat.size,
         limit: MAX_REF_BYTES,
       });
     }
     const buf = readFileSync(abs);
     if (looksBinary(buf)) return { ref, path: abs, state: "binary", size: buf.length };
-    return { ref, path: abs, state: "ok", size: buf.length, content: buf.toString("utf8") };
+    const content = buf.toString("utf8");
+    if (!target.lines) return { ref, path: abs, state: "ok", size: buf.length, content };
+    const all = splitLines(content);
+    const lines = { ...target.lines, total: all.length };
+    if (options.full) return { ref, path: abs, state: "ok", size: buf.length, content, lines };
+    return { ref, path: abs, state: "ok", size: buf.length, content: all.slice(lines.start - 1, lines.end).join(""), lines };
   }
 
   return { add, remove, read, forItem, resolveForItem, resolve, commitSources, sourcesForItem, findCommit };

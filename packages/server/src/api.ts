@@ -150,6 +150,11 @@ export function createApi(services: Services): Hono {
     );
   });
   api.get("/projects/:id/export.md", (c) => markdown(services.export.project(c.req.param("id"))));
+  // Lists the project's TODO/FIXME comments; `add: true` creates backlog items for the untracked ones. The body is optional.
+  api.post("/projects/:id/scan-todos", async (c) => {
+    const b = c.req.header("content-type") ? await body(c.req) : {};
+    return c.json(await services.todos.scan({ projectId: c.req.param("id"), add: b.add === true }));
+  });
   api.post("/projects/:id/import", async (c) => {
     const b = await body(c.req);
     if (typeof b.markdown !== "string") throw new SlateError("invalid_argument", "markdown is required: the board file's text");
@@ -205,9 +210,11 @@ export function createApi(services: Services): Hono {
     refs.remove(c.req.param("refId"));
     return c.json({ ok: true });
   });
+  // A ref with a line range returns only those lines; `?full=true` returns the whole file with the range (the UI's viewer).
   api.get("/items/:id/refs/:refId/content", (c) => {
     ownedRef(c.req.param("id"), c.req.param("refId"));
-    return c.json(refs.read(c.req.param("refId")));
+    const full = c.req.query("full");
+    return c.json(refs.read(c.req.param("refId"), { full: full === "true" || full === "1" }));
   });
 
   api.post("/items/:id/links", async (c) => {

@@ -16,6 +16,7 @@ export type Command =
   | { name: "mcp"; port?: string }
   | { name: "ws-add"; workspace: string; path: string; port?: string }
   | { name: "ws-scan"; workspace: string; register: boolean; port?: string }
+  | { name: "scan-todos"; add: boolean; port?: string }
   | { name: "add"; title: string; status?: string; milestone?: string; blockedBy: string[]; port?: string }
   /** `milestone: null` (from `--milestone none`) asks for items without a milestone. */
   | { name: "next"; milestone?: string | null; port?: string }
@@ -140,6 +141,12 @@ export function parseCommand(argv: string[]): Command {
         return { name: "ws-scan", workspace: positionals[0]!, register: values.register === true, ...withPort(values) };
       }
       throw new UsageError("usage: slate ws add <name> <path> | slate ws scan <name> [--register]");
+    }
+    case "scan": {
+      const [sub, ...more] = rest;
+      if (sub !== "todos") throw new UsageError("usage: slate scan todos [--add]");
+      const { values } = parse(more, { add: { type: "boolean" }, ...port }, 0, "slate scan todos [--add] [--port <n>]");
+      return { name: "scan-todos", add: values.add === true, ...withPort(values) };
     }
     case "add": {
       const { values, positionals } = parse(
