@@ -85,7 +85,9 @@ Height, Things 3, Raycast, GitHub's new project boards. Not a marketing site, no
   created/updated times, delete (text button in --danger, confirms inline, no modal).
   Conflict: a 1-line bar at the top "Changed elsewhere. Reload" with a button.
 - Roadmap view: milestone sections with a left-aligned heading and progress "3/8 done" in mono,
-  items as compact rows (not cards) grouped by status kind.
+  items as compact rows (not cards) grouped by status kind. The path grows with the window up to
+  1200px beside a 300px progress panel (left-aligned, like everything else); below 1100px the panel
+  moves under the path.
 - Workspace view: table-like rows across projects: project (mono), title, status, milestone.
 - Settings: statuses editor (drag to reorder, kind select, default radio, remap dialog when
   removing a key in use), milestones order, workspace management, service status.
