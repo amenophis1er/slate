@@ -55,8 +55,10 @@ Height, Things 3, Raycast, GitHub's new project boards. Not a marketing site, no
 ```
 
 - Header: workspace switcher (popover list), project name, view segmented control, search (/), settings.
-- Sidebar: project list, each row = name + small mono count of active items, blocked count in
-  --warning if > 0. Collapsible to icons at narrow widths (< 900px).
+- Sidebar: project list, each row = name + small mono count of open items (every column but done),
+  preceded by the count in motion (active and review columns) in --doing and a middot when it is
+  > 0: `24` for a quiet project, `2·24` for a busy one; the tooltip spells it out ("2 in motion,
+  24 open"). A project with nothing open reads a dimmed `0`. Blocked count in --warning if > 0. Collapsible to icons at narrow widths (< 900px).
 - Columns: header is the `label` style (13px, sentence case) in --fg-muted + count. Column background
   --bg-subtle, no border, 6px radius. Done column collapsed to a header by default; click expands.
 - Card: --bg-elevated, 1px --border, --radius-md. Title in `body` --fg, clamp 2.

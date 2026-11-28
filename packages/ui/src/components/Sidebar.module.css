@@ -46,6 +46,9 @@
   align-items: center;
   gap: 3px;
 }
+.active {
+  color: var(--doing);
+}
 .warn {
   color: var(--warning);
 }

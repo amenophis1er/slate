@@ -422,6 +422,24 @@ test.describe("Item panel next steps", () => {
   });
 });
 
+test("the sidebar counts open items, with the ones in motion first", async ({ page }) => {
+  const root = path.join(home, "side");
+  mkdirSync(path.join(root, "quiet"), { recursive: true });
+  mkdirSync(path.join(root, "busy"), { recursive: true });
+  const ws = await api<{ id: string }>("POST", "/workspaces", { name: "side", rootPath: root });
+  const quiet = (await api<{ id: string }>("POST", "/projects", { workspaceId: ws.id, name: "quiet", path: path.join(root, "quiet") })).id;
+  await api("POST", "/projects", { workspaceId: ws.id, name: "busy", path: path.join(root, "busy") });
+  const first = (await api<{ id: string }>("POST", "/items", { projectId: quiet, title: "One", status: "backlog" })).id;
+  await api("POST", "/items", { projectId: quiet, title: "Two", status: "planned" });
+  await api("POST", "/items", { projectId: quiet, title: "Finished", status: "done" });
+  await page.goto(`${base}/?project=${quiet}&view=board`);
+  const row = page.getByRole("navigation", { name: "Projects" }).getByRole("button", { name: /^quiet/ });
+  await expect(row.getByTitle("2 open")).toHaveText("2");
+  await expect(page.getByRole("navigation", { name: "Projects" }).getByRole("button", { name: /^busy/ }).getByTitle("0 open")).toHaveText("0");
+  await api("POST", `/items/${first}/move`, { status: "in_motion" });
+  await expect(row.getByTitle("1 in motion, 2 open")).toHaveText("1·2");
+});
+
 test("at phone width no view scrolls the page sideways or clips the view tabs", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const views: [string, string][] = [

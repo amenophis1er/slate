@@ -19,7 +19,7 @@ export function Sidebar({ projects, boards, currentId, onSelect }: Props) {
     <nav className={styles.sidebar} aria-label="Projects">
       <div className={`label ${styles.group}`}>Projects</div>
       {visible.map((p) => {
-        const { active, blocked } = cardCounts(boards.get(p.id));
+        const { active, open, blocked } = cardCounts(boards.get(p.id));
         return (
           <button
             key={p.id}
@@ -39,8 +39,17 @@ export function Sidebar({ projects, boards, currentId, onSelect }: Props) {
                 {blocked}
               </span>
             )}
-            <span className={`mono ${styles.count} ${active === 0 ? styles.dim : ""}`} title={`${active} active`}>
-              {active}
+            <span
+              className={`mono ${styles.count} ${open === 0 ? styles.dim : ""}`}
+              title={active > 0 ? `${active} in motion, ${open} open` : `${open} open`}
+            >
+              {active > 0 && (
+                <>
+                  <span className={styles.active}>{active}</span>
+                  <span aria-hidden>·</span>
+                </>
+              )}
+              {open}
             </span>
           </button>
         );
