@@ -8,7 +8,7 @@ columns:
   - { key: in_motion, label: In motion, kind: active }
   - { key: to_test, label: To test, kind: review }
   - { key: done, label: Done, kind: done }
-milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map]
+milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map, Redesign]
 ---
 
 # slate
@@ -16,133 +16,6 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 > Local roadmap board for developers: web UI and MCP server over one core, runs as a user service.
 
 ## Backlog
-
-- [ ] `nZPAaOiijQ` Readable item keys: project key + sequence number (`SLT-42`) <!-- slate id:nZPAaOiijQ rev:1 -->
-  - `Dev loop` · high · #core #mcp #ui #cli · relates `aNjQ8-SCA5`
-  <details><summary>Details</summary>
-
-  Give every item a short key people and agents can say, type and paste.
-
-  **Model**
-  - **Project key:** 2–5 uppercase letters, unique across the store, suggested from the name (`slate` → `SLT`) and editable in settings. Old keys stay as aliases after a rename.
-  - **Item number:** a per-project counter, assigned in the same transaction that creates the item and never reused. `(project_id, number)` is unique.
-  - The nanoid stays the primary key. The key is a readable alias for it.
-  - **Migration:** backfill existing items in creation order and suggest keys for existing projects.
-
-  **Lookup**
-  - Every MCP tool, REST route and CLI command accepts the nanoid, `SLT-42`, or a bare `42` when the cwd resolves to a project.
-  - Responses include `key`.
-
-  **Git**
-  - Commit discovery matches `SLT-42` as a whole token (not `SLT-420`), case-insensitive, along with the legacy nanoid.
-  - The trailer convention becomes `slate: SLT-42`. Update the MCP instructions, the README and SPEC §3.
-
-  **UI**
-  - The key in mono on cards (click to copy) and in the drawer header.
-  - The search and the command palette accept `SLT-42` or `42`.
-  - Opening `?item=SLT-42` goes straight to the item.
-  - Export shows keys.
-
-  **Out of scope:** numbering shared between colleagues. That needs a shared store, which is the multi-user non-goal.
-
-  </details>
-
-- [ ] `ryp4sRdsKH` Current item from the branch, and `slate start <key>` <!-- slate id:ryp4sRdsKH rev:3 -->
-  - `Dev loop` · high · #core #cli #mcp · blocked by `nZPAaOiijQ`
-  <details><summary>Details</summary>
-
-  `slate start <key>` creates a branch `slate/<key>-<slug>` (for example `slate/SLT-42-ship-importer`) and moves the item to the first active column.
-
-  The current item is read from the branch name. `resolve_context` and `slate status` return it alongside the project.
-
-  **Done when**
-  - `start` accepts a key, a bare number or a nanoid. It creates and checks out the branch, and fails cleanly when the working tree is dirty or the branch already exists.
-  - `resolve_context` returns `item` (or null) for the cwd's branch, worktrees included.
-  - `slate current` prints the key and title.
-
-  </details>
-
-- [ ] `Hmv3_dWb6l` `slate hooks install`: prepare-commit-msg adds the `slate: <key>` trailer <!-- slate id:Hmv3_dWb6l rev:2 -->
-  - `Dev loop` · medium · #cli #git · blocked by `nZPAaOiijQ`, `ryp4sRdsKH` · relates `WgjiCoAoc0`
-  <details><summary>Details</summary>
-
-  Install a `prepare-commit-msg` hook in the project's repository. When the branch maps to an item, the hook appends `slate: SLT-42` (the item's key), unless the message already mentions that key or the item's id.
-
-  **Done when**
-  - The hook is idempotent, leaves merge, squash and amend messages alone, and chains an existing hook instead of overwriting it.
-  - `slate hooks uninstall` removes it.
-  - `slate doctor` reports whether the hook is installed.
-
-  </details>
-
-- [ ] `TZCg_LnxrJ` Optional git-driven transitions (first commit → active, reaches default branch → review) <!-- slate id:TZCg_LnxrJ rev:1 -->
-  - `Dev loop` · low · #core #git · blocked by `ryp4sRdsKH`
-  <details><summary>Details</summary>
-
-  A per-project setting, off by default.
-
-  - The first commit that mentions an item in the backlog moves it to the first active column.
-  - When that commit is reachable from the default branch, the item moves to the first review column.
-
-  This reuses the commit discovery walk and also checks the default branch's ref. Moves are made as the system and emit SSE events as usual.
-
-  </details>
-
-- [ ] `WgjiCoAoc0` Claude Code plugin: `/slate:work` skill, SessionStart context hook, status line <!-- slate id:WgjiCoAoc0 rev:1 -->
-  - `Dev loop` · high · #plugin #mcp · blocked by `ryp4sRdsKH` · relates `Hmv3_dWb6l`, `zii73q-HpL`
-  <details><summary>Details</summary>
-
-  Bundle the MCP server with the habits agents need.
-
-  - **`/slate:work`** gets the next item (or a given one), starts its branch, reads its spec refs and implements it. It commits with the trailer, then moves the item to review with the sha.
-  - **SessionStart hook** adds the current item (title, details, spec refs) to the session context.
-  - **Status line** shows `slate: <id> · <title> · <column>`.
-
-  </details>
-
-- [ ] `zii73q-HpL` Item claims so parallel agents don't pick the same item <!-- slate id:zii73q-HpL rev:1 -->
-  - `Dev loop` · medium · #core #mcp #ui · relates `WgjiCoAoc0`
-  <details><summary>Details</summary>
-
-  `claim` and `release` on an item, storing a session or worktree id and a TTL.
-
-  - `get_next` skips items claimed by someone else.
-  - `start` claims the item.
-  - Cards show the claim.
-  - Expired claims are ignored.
-
-  This matters when agents run in several worktrees at once.
-
-  </details>
-
-- [ ] `_gC1WcYusc` CLI: `ls`, `show`, `mv`, `done [--commit HEAD]`, `current` <!-- slate id:_gC1WcYusc rev:1 -->
-  - `Dev loop` · medium · #cli · blocked by `ryp4sRdsKH`
-  <details><summary>Details</summary>
-
-  Enough commands to work from the terminal without opening the UI.
-
-  With no id, `done` acts on the item for the current branch. `--commit HEAD` resolves to the sha, as `move_item` with `commit` does.
-
-  </details>
-
-- [ ] `sPILANyPob` Line ranges on file refs (`path#L40-80`) <!-- slate id:sPILANyPob rev:1 -->
-  - `Dev loop` · low · #core #ui #mcp
-  <details><summary>Details</summary>
-
-  Accept `#L<n>` and `#L<n>-<m>` on file refs.
-
-  - `read_ref` returns only that range.
-  - The UI shows the range and opens the file at that line.
-
-  </details>
-
-- [ ] `1FIWsNWKlS` Import TODO/FIXME comments as backlog items with file refs <!-- slate id:1FIWsNWKlS rev:1 -->
-  - `Dev loop` · low · #cli #core · blocked by `sPILANyPob`
-  <details><summary>Details</summary>
-
-  `slate scan todos [--add]` lists the TODO and FIXME comments in the project, skipping ignored files. With `--add`, it creates backlog items with a file ref and line range for each. Running it again does not create duplicates.
-
-  </details>
 
 - [ ] `r7fywrCiMu` Decide: append-only agent progress log per item (touches the 'no comments' non-goal) <!-- slate id:r7fywrCiMu rev:1 -->
   - `Dev loop` · #decision
@@ -241,22 +114,6 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
   </details>
 
-- [ ] `Q8KuypMX7x` Batch blocker titles into the board payload <!-- slate id:Q8KuypMX7x rev:2 -->
-  - `Later` · low · #core #server #ui
-  <details><summary>Details</summary>
-
-  Board summary carries only `blocked: boolean`, so blocked cards fetch item detail for the tooltip. Add blocker ids/titles to items.board so the UI needs no per-card fetch.
-
-  </details>
-
-- [ ] `nz7qx9uhGr` get_next accepts an optional milestone filter <!-- slate id:nz7qx9uhGr rev:2 -->
-  - `Later` · low · #core #mcp
-  <details><summary>Details</summary>
-
-  Open question from SPEC section 12, leaning yes. Lets an agent stay inside a phase.
-
-  </details>
-
 - [ ] `3PipKtIG-L` Homebrew tap for install and upgrade on macOS <!-- slate id:3PipKtIG-L rev:2 -->
   - `Later` · #release · blocked by `LwuQ3WjIVK`
   <details><summary>Details</summary>
@@ -265,33 +122,7 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
   </details>
 
-- [ ] `IBpNi4TNVU` Auto-written ROADMAP.md per project (opt-in), in the round-trip format <!-- slate id:IBpNi4TNVU rev:3 -->
-  - `Later` · #core · blocked by `aNjQ8-SCA5`
-  <details><summary>Details</summary>
-
-  A project setting, off by default. When it's on, the server rewrites the project's roadmap file (default `docs/ROADMAP.md`, configurable) in the round-trip markdown format after each change, debounced.
-
-  - Writes only when the content changes, so `exported_at` alone doesn't produce a diff.
-  - Never commits. Committing stays your choice, or a hook's.
-  - `slate doctor` warns when the file was edited by hand since it was last written, and suggests `slate import`.
-
-  This replaces the v1 decision to export on demand only (SPEC §12).
-
-  </details>
-
 ## Planned
-
-- [ ] `TQvmrINE2W` Prepare package.json for publishing <!-- slate id:TQvmrINE2W rev:1 -->
-  - `v0.1 release` · high · #cli #release
-  - file `packages/cli/package.json`
-  <details><summary>Details</summary>
-
-  - replace `workspace:*` devDependencies or publish with `pnpm publish` which rewrites them
-  - drop or guard the `prepack` script
-  - add `license` (MIT?) and `repository`
-  - confirm `files` = dist + migrations and the README is included
-
-  </details>
 
 - [ ] `LwuQ3WjIVK` Publish roadboard 0.1.0 to npm <!-- slate id:LwuQ3WjIVK rev:1 -->
   - `v0.1 release` · high · #release · blocked by `TQvmrINE2W`
@@ -313,54 +144,113 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
 ## To test
 
-- [ ] `WTBzBb1LUC` Verify pnpm global-install detection against pnpm 11's real layout <!-- slate id:WTBzBb1LUC rev:1 -->
-  - `v0.1 release` · medium · #cli · relates `ZIQsrqNL84`
+- [ ] `3dS_6whm7t` Redesign: tokens, Atkinson Hyperlegible fonts and type scale <!-- slate id:3dS_6whm7t rev:1 -->
+  - `Redesign` · medium · #ui #design
   <details><summary>Details</summary>
 
-  `upgrade` detects npm vs pnpm globals. Only tested with a simulated layout. Check `pnpm root -g` symlink path on this machine and that the service unit points at it.
+  New design system on the `redesign` branch. `docs/design/tokens.json` keeps the old token names with the redesign's values; new status tokens (done, doing, check-fill, left, blocked-soft). Atkinson Hyperlegible Next/Mono replace IBM Plex. Type: title 28, display 20, heading 17, body 15, caption 13; labels are no longer uppercase. Radii 6/10/12/14 and pill.
+
+  Uncommitted on `redesign`; installed on the local daemon for testing.
 
   </details>
 
-- [ ] `ovqX4uw1SA` Run the systemd user-service path on a real Linux machine <!-- slate id:ovqX4uw1SA rev:1 -->
-  - `v0.1 release` · medium · #cli
+- [ ] `jB5okUpsm9` Project Overview view: ribbon, Doing now, Ready to check, Up next <!-- slate id:jB5okUpsm9 rev:1 -->
+  - `Redesign` · high · #ui
   <details><summary>Details</summary>
 
-  Unit generation, `systemctl --user enable --now`, `StandardOutput=append:` to the log file, stop/restart/uninstall. Currently unit-tested only.
+  Overview is the default project view. Summary line, milestone ribbon (equal segments in a grid, finished milestones before the current one fold into "N finished"), Doing now (left out when empty), Ready for you to check with Mark done and Send back, Up next in the current milestone (or the open work without a milestone), Where everything stands, Then in the next milestone.
+
+  Mark done moves to the first done column; Send back to the first active column, else the first backlog column.
 
   </details>
 
-- [ ] `aNjQ8-SCA5` Round-trip markdown format: `slate export` and `slate import` <!-- slate id:aNjQ8-SCA5 rev:4 -->
-  - `Dev loop` · medium · #core #cli #mcp · relates `nZPAaOiijQ`
+- [ ] `Ynqkb32Qae` Board and Roadmap restyle: milestone strip, kind dots, vertical roadmap path <!-- slate id:Ynqkb32Qae rev:1 -->
+  - `Redesign` · medium · #ui
   <details><summary>Details</summary>
 
-  One markdown file that people can read and edit, and that slate can load back in. It replaces the read-only export. The format and import rules are in SPEC §3, "Board files".
+  Compact milestone strip above Board and Roadmap; clicking a milestone opens the Roadmap at it, unfolded. Column headers and roadmap rows show a dot by status kind with the column's own label. Milestone chips are outlined with a flag so they never read as statuses. Roadmap is a vertical path (filled = finished, ring = current) with done items folded behind "Show N done" and an Overall / Closest to the finish aside.
 
-  **Shipped**
-  - **Format v1:**
-    - frontmatter with the project, description, columns and milestones
-    - one `## <label>` section per column
-    - item lines: ``- [ ] `id` Title <!-- slate id:… rev:… -->``
-    - a metadata sub-bullet: milestone, priority, tags, `blocked by`, `relates`, `done` date
-    - ref sub-bullets, and details in `<details>`
-  - **No timestamps or paths in the file**, so it only changes when the board does. `exported_at` was dropped.
-  - **Import** runs in one transaction:
-    - updates, moves and reorders items, moving as few as possible
-    - lines with no id create items, and a ticked box moves the item to done
-    - an unknown id is restored with its id and revision
-    - conflicts are reported unless `--force`; anything the file lacks is kept unless `--prune`
-    - `--dry-run` rolls back and emits no events
-  - **Surfaces:**
-    - CLI: `slate export [-o file]` and `slate import <file>`
-    - REST: `POST /projects/:id/import`
-    - MCP: `export_board` and `import_board` (not `import_markdown`)
-    - the `slate://project/{id}` resource returns the board file
+  </details>
 
-  **Verified**
-  - 255 tests pass, including a byte-identical round trip through an empty store.
-  - On a copy of the real database, the 38-item board re-imports as a no-op and round-trips into a fresh store byte for byte.
-  - Pandoc renders the file as a GitHub-style task list.
+- [ ] `6QbSFPUzPT` Item panel: next-step actions, labelled fields, click-to-edit details, one Add row <!-- slate id:6QbSFPUzPT rev:1 -->
+  - `Redesign` · medium · #ui
+  <details><summary>Details</summary>
 
-  **To test:** install the new build globally, restart the service, then edit `docs/ROADMAP.md` and run `slate import --dry-run`.
+  Buttons for the next step by status kind (Start; Ready to check / Mark done; Send back / Mark done; Reopen). Status, Milestone, Priority as labelled outlined selects. Details render as markdown by default; a click or Write edits in the body font. Empty refs, commits and link sections fold into one "Add: + ref + blocker + blocks + related" line. Delete is quiet until hovered.
+
+  </details>
+
+- [ ] `cwVtaSTzWR` Single-project workspaces: no sidebar, name once, no Workspace tab <!-- slate id:cwVtaSTzWR rev:1 -->
+  - `Redesign` · low · #ui
+
+- [ ] `SugZFskm89` Board: keyboard-hint bar overlaps the last card of a long column <!-- slate id:SugZFskm89 rev:2 -->
+  - medium · #bug #ui
+  - url `https://github.com/amenophis1er/slate/issues/1` — issue #1
+  <details><summary>Details</summary>
+
+  GitHub issue #1 (labeled `bug`).
+
+  **Confirmed.** `.main` (`packages/ui/src/components/App.module.css:10`) is `position: relative` and the hint (`Board.module.css:12`) is absolutely positioned at `bottom: var(--space-4)`. The scrolling region is `.view` (`overflow: auto`); its only bottom clearance is the board's `padding-bottom: var(--space-8)`. When the hint wraps to two lines it exceeds that and paints over the last card, so its title/metadata can't be read or clicked.
+
+  **Fix:** reserve the hint's height in the scroll container's bottom padding, or make the hint a static grid row so the scroll area ends above it.
+
+  **Tests:** e2e assertion in `packages/ui/e2e/board.spec.ts` (scroll a long column to the bottom, hint does not intersect the last card).
+
+  **Severity:** low (cosmetic, but blocks reading/clicking the last card). ~30 min.
+
+  </details>
+
+- [ ] `vKE0Ljggw2` Commit index: show linked commits on cards, roadmap rows and Overview <!-- slate id:vKE0Ljggw2 rev:2 -->
+  - `Redesign` · medium · #core #ui #git · relates `UGCLcTfJze`, `Hmv3_dWb6l`
+  <details><summary>Details</summary>
+
+  Today discovered commits only show in the item panel, computed per item by walking up to 500 commits per repository. Build a cached per-repository index (one git pass, keyed by item id, refreshed when HEAD moves) so the board payload can carry a commit count and latest commit date per item.
+
+  Then: a small commit mark on cards and roadmap rows, and a "Recently shipped" list on Overview.
+
+  Usage today: deputy 162/378 commits carry `slate:`, tally 143/233, Sideora 7/413, slate 6/53.
+
+  </details>
+
+- [ ] `nZPAaOiijQ` Readable item keys: project key + sequence number (`SLT-42`) <!-- slate id:nZPAaOiijQ rev:3 -->
+  - `Dev loop` · high · #core #mcp #ui #cli · relates `aNjQ8-SCA5`
+  <details><summary>Details</summary>
+
+  Give every item a short key people and agents can say, type and paste.
+
+  **Model**
+  - **Project key:** 2–5 uppercase letters, unique across the store, suggested from the name (`slate` → `SLT`) and editable in settings. Old keys stay as aliases after a rename.
+  - **Item number:** a per-project counter, assigned in the same transaction that creates the item and never reused. `(project_id, number)` is unique.
+  - The nanoid stays the primary key. The key is a readable alias for it.
+  - **Migration:** backfill existing items in creation order and suggest keys for existing projects.
+
+  **Lookup**
+  - Every MCP tool, REST route and CLI command accepts the nanoid, `SLT-42`, or a bare `42` when the cwd resolves to a project.
+  - Responses include `key`.
+
+  **Git**
+  - Commit discovery matches `SLT-42` as a whole token (not `SLT-420`), case-insensitive, along with the legacy nanoid.
+  - The trailer convention becomes `slate: SLT-42`. Update the MCP instructions, the README and SPEC §3.
+
+  **UI**
+  - The key in mono on cards (click to copy) and in the drawer header.
+  - The search and the command palette accept `SLT-42` or `42`.
+  - Opening `?item=SLT-42` goes straight to the item.
+  - Export shows keys.
+
+  **Out of scope:** numbering shared between colleagues. That needs a shared store, which is the multi-user non-goal.
+
+  </details>
+
+- [ ] `WgjiCoAoc0` Claude Code plugin: `/slate:work` skill, SessionStart context hook, status line <!-- slate id:WgjiCoAoc0 rev:2 -->
+  - `Dev loop` · high · #plugin #mcp · blocked by `ryp4sRdsKH` · relates `Hmv3_dWb6l`, `zii73q-HpL`
+  <details><summary>Details</summary>
+
+  Bundle the MCP server with the habits agents need.
+
+  - **`/slate:work`** gets the next item (or a given one), starts its branch, reads its spec refs and implements it. It commits with the trailer, then moves the item to review with the sha.
+  - **SessionStart hook** adds the current item (title, details, spec refs) to the session context.
+  - **Status line** shows `slate: <id> · <title> · <column>`.
 
   </details>
 
@@ -436,7 +326,7 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
   </details>
 
 - [x] `UGCLcTfJze` Git integration: resolve commit refs, discover commits by item id, record a commit on done <!-- slate id:UGCLcTfJze rev:2 -->
-  - `v0.1 release` · high · #core #server #mcp #ui · done 2026-10-01
+  - `v0.1 release` · high · #core #server #mcp #ui · relates `vKE0Ljggw2` · done 2026-10-01
   - commit `787e4eb8a615b138c2b3e4af3686af9e11d3579d`
   <details><summary>Details</summary>
 
@@ -462,5 +352,271 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
   <details><summary>Details</summary>
 
   Root route with no project shows Home instead of auto-selecting the last workspace. One section per workspace, one row per project with in-motion / to-test / blocked counts, done/total progress and the next item title. Click a row to open the board. Backed by `services.overview()`, `GET /api/overview` and an MCP `get_overview` tool. Live over /events.
+
+  </details>
+
+- [x] `aNjQ8-SCA5` Round-trip markdown format: `slate export` and `slate import` <!-- slate id:aNjQ8-SCA5 rev:5 -->
+  - `Dev loop` · medium · #core #cli #mcp · relates `nZPAaOiijQ` · done 2026-11-28
+  - commit `384e6155ece7a45ead05f36cb8d469400c981beb`
+  <details><summary>Details</summary>
+
+  One markdown file that people can read and edit, and that slate can load back in. It replaces the read-only export. The format and import rules are in SPEC §3, "Board files".
+
+  **Shipped**
+  - **Format v1:**
+    - frontmatter with the project, description, columns and milestones
+    - one `## <label>` section per column
+    - item lines: ``- [ ] `id` Title <!-- slate id:… rev:… -->``
+    - a metadata sub-bullet: milestone, priority, tags, `blocked by`, `relates`, `done` date
+    - ref sub-bullets, and details in `<details>`
+  - **No timestamps or paths in the file**, so it only changes when the board does. `exported_at` was dropped.
+  - **Import** runs in one transaction:
+    - updates, moves and reorders items, moving as few as possible
+    - lines with no id create items, and a ticked box moves the item to done
+    - an unknown id is restored with its id and revision
+    - conflicts are reported unless `--force`; anything the file lacks is kept unless `--prune`
+    - `--dry-run` rolls back and emits no events
+  - **Surfaces:**
+    - CLI: `slate export [-o file]` and `slate import <file>`
+    - REST: `POST /projects/:id/import`
+    - MCP: `export_board` and `import_board` (not `import_markdown`)
+    - the `slate://project/{id}` resource returns the board file
+
+  **Verified**
+  - 255 tests pass, including a byte-identical round trip through an empty store.
+  - On a copy of the real database, the 38-item board re-imports as a no-op and round-trips into a fresh store byte for byte.
+  - Pandoc renders the file as a GitHub-style task list.
+
+  **To test:** install the new build globally, restart the service, then edit `docs/ROADMAP.md` and run `slate import --dry-run`.
+
+  </details>
+
+- [x] `WTBzBb1LUC` Verify pnpm global-install detection against pnpm 11's real layout <!-- slate id:WTBzBb1LUC rev:3 -->
+  - `v0.1 release` · medium · #cli · relates `ZIQsrqNL84` · done 2026-11-28
+  - commit `bf7bd5262ea7c686e466ef533383369fc3075599`
+  <details><summary>Details</summary>
+
+  `upgrade` detects npm vs pnpm globals. Only tested with a simulated layout. Check `pnpm root -g` symlink path on this machine and that the service unit points at it.
+
+  **Tested 2026-11-28 with pnpm 11.17.0** (throwaway `PNPM_HOME`): **failed**, now fixed, uncommitted.
+  - pnpm 11 keeps the package in its store (`$PNPM_HOME/store/v11/links/…/slateboard`) and links it from `pnpm root -g` (`$PNPM_HOME/global/v11`) as `<hash>/node_modules/slateboard`. `detectInstall` compared real paths, so it returned `null`: `slate upgrade` would say it cannot upgrade itself.
+  - After installing, `upgrade` pointed the service unit at `<root>/slateboard/dist/bin.js`, which does not exist on pnpm 11.
+
+  **Fix** (`packages/cli/src/upgrade.ts`): `globalEntries(root)` lists `<root>/slateboard` and `<root>/<hash>/node_modules/slateboard`; detection matches the running bin against them, and the post-install bin is the first entry. Test with pnpm 11's layout in `test/upgrade.test.ts`; re-checked on the real pnpm 11 install (detects `pnpm`, entry found) and on the Homebrew npm install (still `npm`). cli tests: 55 pass.
+
+  Left: commit, and exercise a real `slate upgrade` from a pnpm install (see the related item).
+
+  </details>
+
+- [x] `RyPEcQAjwv` Home: Needs you, and project cards ordered by recent activity <!-- slate id:RyPEcQAjwv rev:2 -->
+  - `Redesign` · high · #ui #core · done 2026-11-28
+  - commit `a712243ca7636a344e8d9fc26cdd593b7a3281ab`
+  <details><summary>Details</summary>
+
+  Home has no sidebar. Needs you: one row per project with items to check or blocked, most waiting first. Projects: one grid, a card per project (description, progress by kind, counts that are not zero, next item, "updated … ago"), most recently changed first. Projects with no items fold into one line.
+
+  Core: `OverviewProject.lastActivity`, the latest `updated_at` of the project or any of its items (database activity, not git).
+
+  </details>
+
+- [x] `nYVUpejNQA` Logo, favicon, app icons and web manifest <!-- slate id:nYVUpejNQA rev:2 -->
+  - `Redesign` · low · #ui #design · done 2026-11-28
+  - commit `a712243ca7636a344e8d9fc26cdd593b7a3281ab`
+  <details><summary>Details</summary>
+
+  Mark: three milestones on a rising path in a done-blue tile, the last an orange ring (you are here). Source `packages/ui/public/favicon.svg`; `Logo.tsx` draws the same paths in the header. `node scripts/icons.mjs` regenerates favicon.ico, apple-touch-icon, 192/512 and maskable icons.
+
+  </details>
+
+- [x] `ovqX4uw1SA` Run the systemd user-service path on a real Linux machine <!-- slate id:ovqX4uw1SA rev:2 -->
+  - `v0.1 release` · medium · #cli · done 2026-11-28
+  - commit `668de2541d61426d08498dfb4d7c6525e688971d`
+  <details><summary>Details</summary>
+
+  Unit generation, `systemctl --user enable --now`, `StandardOutput=append:` to the log file, stop/restart/uninstall. Currently unit-tested only.
+
+  </details>
+
+- [x] `nz7qx9uhGr` get_next accepts an optional milestone filter <!-- slate id:nz7qx9uhGr rev:3 -->
+  - `Later` · low · #core #mcp · done 2026-11-28
+  - commit `84e8e3185b29de2a58fa1c281b8507f31b60a3a2`
+  <details><summary>Details</summary>
+
+  Open question from SPEC section 12, leaning yes. Lets an agent stay inside a phase.
+
+  </details>
+
+- [x] `Q8KuypMX7x` Batch blocker titles into the board payload <!-- slate id:Q8KuypMX7x rev:3 -->
+  - `Later` · low · #core #server #ui · done 2026-11-28
+  - commit `9d0d3e19bcf8b6e371adca3cd488f1bb7187df9a`
+  <details><summary>Details</summary>
+
+  Board summary carries only `blocked: boolean`, so blocked cards fetch item detail for the tooltip. Add blocker ids/titles to items.board so the UI needs no per-card fetch.
+
+  </details>
+
+- [x] `UUK_QFiCYR` e2e coverage for Overview Mark done / Send back and the panel's next-step buttons <!-- slate id:UUK_QFiCYR rev:2 -->
+  - `Redesign` · medium · #ui #test · done 2026-11-28
+  - commit `44d389b949fc85c853f87087bd86476549d84e73`
+
+- [x] `pqKWMetb_X` Check the redesigned screens at phone width <!-- slate id:pqKWMetb_X rev:2 -->
+  - `Redesign` · medium · #ui #mobile · done 2026-11-28
+  - commit `1a88c08edce17c40014a9573eaec39fdb3cb8241`
+  <details><summary>Details</summary>
+
+  Home and Overview were checked at 390px; Board, Roadmap and the item panel were not after the latest changes.
+
+  </details>
+
+- [x] `ryp4sRdsKH` Current item from the branch, and `slate start <key>` <!-- slate id:ryp4sRdsKH rev:5 -->
+  - `Dev loop` · high · #core #cli #mcp · blocked by `nZPAaOiijQ` · done 2026-11-28
+  - commit `4306ce1b4a1010317087012e7240774e86ac0c9e`
+  <details><summary>Details</summary>
+
+  `slate start <key>` creates a branch `slate/<key>-<slug>` (for example `slate/SLT-42-ship-importer`) and moves the item to the first active column.
+
+  The current item is read from the branch name. `resolve_context` and `slate status` return it alongside the project.
+
+  **Done when**
+  - `start` accepts a key, a bare number or a nanoid. It creates and checks out the branch, and fails cleanly when the working tree is dirty or the branch already exists.
+  - `resolve_context` returns `item` (or null) for the cwd's branch, worktrees included.
+  - `slate current` prints the key and title.
+
+  </details>
+
+- [x] `Hmv3_dWb6l` `slate hooks install`: prepare-commit-msg adds the `slate: <key>` trailer <!-- slate id:Hmv3_dWb6l rev:4 -->
+  - `Dev loop` · medium · #cli #git · blocked by `nZPAaOiijQ`, `ryp4sRdsKH` · relates `vKE0Ljggw2`, `WgjiCoAoc0` · done 2026-11-28
+  - commit `c7166ca28e88007dc14b1139b1e8c3ab24a6ec19`
+  <details><summary>Details</summary>
+
+  Install a `prepare-commit-msg` hook in the project's repository. When the branch maps to an item, the hook appends `slate: SLT-42` (the item's key), unless the message already mentions that key or the item's id.
+
+  **Done when**
+  - The hook is idempotent, leaves merge, squash and amend messages alone, and chains an existing hook instead of overwriting it.
+  - `slate hooks uninstall` removes it.
+  - `slate doctor` reports whether the hook is installed.
+
+  </details>
+
+- [x] `_gC1WcYusc` CLI: `ls`, `show`, `mv`, `done [--commit HEAD]`, `current` <!-- slate id:_gC1WcYusc rev:3 -->
+  - `Dev loop` · medium · #cli · blocked by `ryp4sRdsKH` · done 2026-11-28
+  - commit `6f8fd17e928ad25aa8fb10c661a206a03df01ed0`
+  <details><summary>Details</summary>
+
+  Enough commands to work from the terminal without opening the UI.
+
+  With no id, `done` acts on the item for the current branch. `--commit HEAD` resolves to the sha, as `move_item` with `commit` does.
+
+  </details>
+
+- [x] `zii73q-HpL` Item claims so parallel agents don't pick the same item <!-- slate id:zii73q-HpL rev:3 -->
+  - `Dev loop` · medium · #core #mcp #ui · relates `WgjiCoAoc0` · done 2026-11-28
+  - commit `a736468a886b727a4781a637ed862e6823ab5c35`
+  <details><summary>Details</summary>
+
+  `claim` and `release` on an item, storing a session or worktree id and a TTL.
+
+  - `get_next` skips items claimed by someone else.
+  - `start` claims the item.
+  - Cards show the claim.
+  - Expired claims are ignored.
+
+  This matters when agents run in several worktrees at once.
+
+  </details>
+
+- [x] `TQvmrINE2W` Prepare package.json for publishing <!-- slate id:TQvmrINE2W rev:2 -->
+  - `v0.1 release` · high · #cli #release · done 2026-11-28
+  - file `packages/cli/package.json`
+  - commit `4e12e6eabeb8ca79be09867b90917bac543ae8be`
+  <details><summary>Details</summary>
+
+  - replace `workspace:*` devDependencies or publish with `pnpm publish` which rewrites them
+  - drop or guard the `prepack` script
+  - add `license` (MIT?) and `repository`
+  - confirm `files` = dist + migrations and the README is included
+
+  </details>
+
+- [x] `gqqVBAF963` Sidebar: show the total item count next to the active count <!-- slate id:gqqVBAF963 rev:2 -->
+  - medium · #enhancement #ui · done 2026-11-28
+  - url `https://github.com/amenophis1er/slate/issues/2` — issue #2
+  - commit `5a86b78f77d2a8d619922ed671fa59a5037fd827`
+  <details><summary>Details</summary>
+
+  GitHub issue #2 (labeled `enhancement`).
+
+  **Valid, but not a bug:** `docs/UI.md:58` documents the sidebar count as active items only, so this is a deliberate UX change.
+
+  Every project reads `0` when nothing is in progress — even one with 24 open items — which reads as "empty".
+
+  **Fix:** show the open count, e.g. `0 · 24` (active · open), or show the open count when nothing is active. Prefer the simpler variant to keep the row narrow; add a tooltip explaining the numbers. Blocked count is unchanged.
+
+  **Files:** `packages/ui/src/components/Sidebar.tsx:42` and the `cardCounts` helper; update `docs/UI.md`.
+
+  **Severity:** low/medium (misleading signal, no data loss).
+
+  </details>
+
+- [x] `KZglAFtMOO` Roadmap: use the empty space on wide screens <!-- slate id:KZglAFtMOO rev:2 -->
+  - `Redesign` · low · #ui · done 2026-11-28
+  - commit `157ab184f1410ba915b0a964456b28bf1f3b637e`
+
+- [x] `Zh8lKrrAJu` Decide: Atkinson's slashed zero in body text <!-- slate id:Zh8lKrrAJu rev:2 -->
+  - `Redesign` · low · #ui #design · done 2026-11-28
+  - commit `dd77c27b3938aed75a862840f55d8a2714abe978`
+  <details><summary>Details</summary>
+
+  Atkinson Hyperlegible draws 0 with a slash everywhere ("0.3.0", "2026"). Fine in mono; odd in prose. Check whether the variable font has a plain-zero alternate, or keep it.
+
+  </details>
+
+- [x] `TZCg_LnxrJ` Optional git-driven transitions (first commit → active, reaches default branch → review) <!-- slate id:TZCg_LnxrJ rev:3 -->
+  - `Dev loop` · low · #core #git · blocked by `ryp4sRdsKH` · done 2026-11-28
+  - commit `1f48247c42898c303d741d2e92c5e6fb79cb1c02`
+  <details><summary>Details</summary>
+
+  A per-project setting, off by default.
+
+  - The first commit that mentions an item in the backlog moves it to the first active column.
+  - When that commit is reachable from the default branch, the item moves to the first review column.
+
+  This reuses the commit discovery walk and also checks the default branch's ref. Moves are made as the system and emit SSE events as usual.
+
+  </details>
+
+- [x] `sPILANyPob` Line ranges on file refs (`path#L40-80`) <!-- slate id:sPILANyPob rev:2 -->
+  - `Dev loop` · low · #core #ui #mcp · done 2026-11-28
+  - commit `7c1bf705181eb8e66bd33088563865aeca61458d`
+  <details><summary>Details</summary>
+
+  Accept `#L<n>` and `#L<n>-<m>` on file refs.
+
+  - `read_ref` returns only that range.
+  - The UI shows the range and opens the file at that line.
+
+  </details>
+
+- [x] `1FIWsNWKlS` Import TODO/FIXME comments as backlog items with file refs <!-- slate id:1FIWsNWKlS rev:2 -->
+  - `Dev loop` · low · #cli #core · blocked by `sPILANyPob` · done 2026-11-28
+  - commit `60bae83eed178a5561c310ab56b1c381873fb817`
+  <details><summary>Details</summary>
+
+  `slate scan todos [--add]` lists the TODO and FIXME comments in the project, skipping ignored files. With `--add`, it creates backlog items with a file ref and line range for each. Running it again does not create duplicates.
+
+  </details>
+
+- [x] `IBpNi4TNVU` Auto-written ROADMAP.md per project (opt-in), in the round-trip format <!-- slate id:IBpNi4TNVU rev:5 -->
+  - `Later` · #core · blocked by `aNjQ8-SCA5` · done 2026-11-28
+  - commit `fe158f1358fcc83925d42abd597263888cc1d591`
+  <details><summary>Details</summary>
+
+  A project setting, off by default. When it's on, the server rewrites the project's roadmap file (default `docs/ROADMAP.md`, configurable) in the round-trip markdown format after each change, debounced.
+
+  - Writes only when the content changes, so `exported_at` alone doesn't produce a diff.
+  - Never commits. Committing stays your choice, or a hook's.
+  - `slate doctor` warns when the file was edited by hand since it was last written, and suggests `slate import`.
+
+  This replaces the v1 decision to export on demand only (SPEC §12).
 
   </details>
