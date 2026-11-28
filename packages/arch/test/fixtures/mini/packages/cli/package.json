@@ -1,0 +1,11 @@
+{
+  "name": "mini-cli",
+  "type": "module",
+  "bin": {
+    "mini": "./dist/bin.js"
+  },
+  "devDependencies": {
+    "@mini/core": "workspace:*",
+    "@mini/server": "workspace:*"
+  }
+}

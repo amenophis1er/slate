@@ -1,0 +1,14 @@
+{
+  "name": "@mini/server",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/api.ts",
+      "default": "./dist/api.js"
+    }
+  },
+  "dependencies": {
+    "@mini/core": "workspace:*",
+    "left-pad": "^1.0.0"
+  }
+}

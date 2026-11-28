@@ -1,0 +1,13 @@
+{
+  "name": "@slate/arch",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Architecture fact extractor and generated views for this repository (dev tooling, not published)",
+  "type": "module",
+  "scripts": {
+    "arch": "tsx src/cli.ts generate",
+    "arch:check": "tsx src/cli.ts check",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  }
+}
