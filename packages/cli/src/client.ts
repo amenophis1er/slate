@@ -58,8 +58,8 @@ export async function addItem(
     ...(input.milestone ? { milestone: input.milestone } : {}),
     ...(input.blockedBy.length ? { blockedBy: input.blockedBy } : {}),
   });
-  const blocked = item.links?.blockedBy?.length ? `, blocked by ${item.links.blockedBy.map((b) => b.id).join(", ")}` : "";
-  return [`added ${item.id} to ${project.name} in ${item.status}${item.milestone ? ` (${item.milestone})` : ""}${blocked}: ${item.title}`];
+  const blocked = item.links?.blockedBy?.length ? `, blocked by ${item.links.blockedBy.map((b) => b.key ?? b.id).join(", ")}` : "";
+  return [`added ${item.key ?? item.id} to ${project.name} in ${item.status}${item.milestone ? ` (${item.milestone})` : ""}${blocked}: ${item.title}`];
 }
 
 export function formatNext(project: Project, next: NextResult, milestone?: string | null): string[] {
@@ -67,12 +67,12 @@ export function formatNext(project: Project, next: NextResult, milestone?: strin
   const item = next.item;
   const scope = milestone === undefined ? "" : milestone === null ? " without a milestone" : ` in milestone ${milestone}`;
   if (!item) return [`nothing to pick up in ${project.name}: no unblocked items${scope} in active or backlog columns${skipped}`];
-  const lines = [`${item.title}  [${item.status}]  ${item.id}${skipped}`];
+  const lines = [`${item.title}  [${item.status}]  ${item.key ?? item.id}${skipped}`];
   const meta = [item.milestone && `milestone ${item.milestone}`, item.priority && `priority ${item.priority}`, item.tags.length && `tags ${item.tags.join(", ")}`].filter(Boolean);
   if (meta.length) lines.push(`  ${meta.join(" · ")}`);
   if (item.details) lines.push("", ...item.details.split("\n").map((l) => `  ${l}`), "");
   for (const ref of item.refs) lines.push(`  ref      ${ref.type} ${ref.target}${ref.label ? ` (${ref.label})` : ""}`);
-  for (const b of item.links.blockedBy) lines.push(`  blocker  ${b.id} ${b.title} [${b.status}]`);
+  for (const b of item.links.blockedBy) lines.push(`  blocker  ${b.key ?? b.id} ${b.title} [${b.status}]`);
   return lines;
 }
 

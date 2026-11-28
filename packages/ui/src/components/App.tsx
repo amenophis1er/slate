@@ -4,7 +4,7 @@ import { useExit } from "../flip";
 import { useKeys } from "../keys";
 import { useLiveEvents } from "../live";
 import type { Command } from "../commands";
-import { useBoard, useBoards, useMoveItem, useOverview, useProject, useProjectCommits, useProjects, useWorkspaces } from "../queries";
+import { useBoard, useBoards, useItem, useMoveItem, useOverview, useProject, useProjectCommits, useProjects, useWorkspaces } from "../queries";
 import { load, save } from "../storage";
 import { useTheme } from "../theme";
 import { type View, useUrlState } from "../url";
@@ -72,6 +72,14 @@ export function App() {
   useEffect(() => {
     if (url.item) setSelectedId(url.item);
   }, [url.item]);
+
+  // ?item= may name the item by key (SLT-42); once it loads, the URL carries its id.
+  const opened = useItem(url.item);
+  useEffect(() => {
+    if (opened.data && url.item && opened.data.id !== url.item && opened.data.key?.toLowerCase() === url.item.toLowerCase()) {
+      go({ project: opened.data.projectId, item: opened.data.id }, { replace: true });
+    }
+  }, [opened.data, url.item, go]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

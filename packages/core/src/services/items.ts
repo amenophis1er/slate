@@ -167,7 +167,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
         `SELECT l.to_id, b.id, b.title FROM item_links l
          JOIN items t ON t.id = l.to_id JOIN items b ON b.id = l.from_id
          WHERE t.project_id = ? AND l.kind = 'blocks' AND b.completed_at IS NULL
-         ORDER BY l.created_at, b.id`,
+         ORDER BY l.created_at, l.rowid`,
       )
       .all(projectId) as { to_id: string; id: string; title: string }[];
     const out = new Map<string, ItemSummary["blockedBy"]>();

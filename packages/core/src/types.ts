@@ -121,6 +121,7 @@ export interface Link {
 
 export interface LinkedItem {
   id: string;
+  key: string | null;
   projectId: string;
   title: string;
   status: string;

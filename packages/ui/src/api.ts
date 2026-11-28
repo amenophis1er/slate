@@ -135,7 +135,7 @@ export const api = {
   createProject: (body: { workspaceId: string; name: string; path: string }) => request<ProjectDetail>("POST", "/projects", body),
   updateProject: (
     id: string,
-    body: { name?: string; description?: string | null; milestones?: string[]; remap?: Record<string, string | null>; archived?: boolean },
+    body: { name?: string; key?: string; description?: string | null; milestones?: string[]; remap?: Record<string, string | null>; archived?: boolean },
   ) => request<ProjectDetail>("PATCH", `/projects/${id}`, body),
   deleteProject: (id: string) => request<{ ok: true }>("DELETE", `/projects/${id}`),
   setProjectStatuses: (id: string, statuses: StatusInput[], remap?: Record<string, string>) =>

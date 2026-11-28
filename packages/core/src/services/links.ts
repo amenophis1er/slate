@@ -3,7 +3,7 @@ import { linkSchema } from "../schemas.js";
 import type { LinkInput } from "../schemas.js";
 import type { ItemLinks, Link, LinkedItem } from "../types.js";
 import { type Ctx, parse } from "./context.js";
-import { resolveItemId } from "../keys.js";
+import { itemKey, resolveItemId } from "../keys.js";
 import { itemRow, projectRow } from "./rows.js";
 
 export function createLinkService(ctx: Ctx) {
@@ -84,8 +84,9 @@ export function createLinkService(ctx: Ctx) {
   function forItem(itemId: string): ItemLinks {
     const rows = db
       .prepare(
-        `SELECT l.kind, l.from_id, l.to_id, i.id, i.project_id, i.title, i.status, i.completed_at
+        `SELECT l.kind, l.from_id, l.to_id, i.id, i.project_id, i.title, i.status, i.completed_at, i.number, p.key AS project_key
          FROM item_links l JOIN items i ON i.id = CASE WHEN l.from_id = ? THEN l.to_id ELSE l.from_id END
+         JOIN projects p ON p.id = i.project_id
          WHERE l.from_id = ? OR l.to_id = ? ORDER BY l.created_at, i.id`,
       )
       .all(itemId, itemId, itemId) as {
@@ -97,10 +98,19 @@ export function createLinkService(ctx: Ctx) {
       title: string;
       status: string;
       completed_at: string | null;
+      number: number | null;
+      project_key: string | null;
     }[];
     const links: ItemLinks = { blockedBy: [], blocks: [], relates: [] };
     for (const r of rows) {
-      const other: LinkedItem = { id: r.id, projectId: r.project_id, title: r.title, status: r.status, done: r.completed_at !== null };
+      const other: LinkedItem = {
+        id: r.id,
+        key: itemKey(r.project_key, r.number),
+        projectId: r.project_id,
+        title: r.title,
+        status: r.status,
+        done: r.completed_at !== null,
+      };
       if (r.kind === "relates") links.relates.push(other);
       else if (r.to_id === itemId) links.blockedBy.push(other);
       else links.blocks.push(other);

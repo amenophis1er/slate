@@ -12,10 +12,11 @@ describe("suggestKey", () => {
     const free = () => false;
     expect(suggestKey("slate", free)).toBe("SLT");
     expect(suggestKey("deputy", free)).toBe("DPT");
-    expect(suggestKey("Keel", free)).toBe("KLK");
+    expect(suggestKey("Keel", free)).toBe("KL");
+    expect(suggestKey("buddi", free)).toBe("BD");
     expect(suggestKey("buddi-plugins-private", free)).toBe("BPP");
     expect(suggestKey("withBuddiGithub", free)).toBe("WBG");
-    expect(suggestKey("web", free)).toBe("WBW");
+    expect(suggestKey("web", free)).toBe("WB");
     expect(suggestKey("42", free)).toMatch(/^[A-Z]{2,5}$/);
   });
 
