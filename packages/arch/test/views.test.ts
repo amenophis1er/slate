@@ -63,8 +63,9 @@ describe("packages view", () => {
   });
 
   it("is byte-identical when regenerated from the same facts", () => {
-    expect(renderView(packagesView(facts, 15), "docs/architecture")).toBe(out.files[PACKAGES]);
-    expect(renderView(systemView(facts, 15), "docs/architecture")).toBe(out.files[SYSTEM]);
+    const sources = (file: string) => readMeta(out.files[file]!)!.sources;
+    expect(renderView(packagesView(facts, 15), "docs/architecture", sources(PACKAGES))).toBe(out.files[PACKAGES]);
+    expect(renderView(systemView(facts, 15), "docs/architecture", sources(SYSTEM))).toBe(out.files[SYSTEM]);
   });
 });
 
