@@ -15,7 +15,7 @@ function ctx(over: Partial<DoctorContext> & { home: string }): DoctorContext {
     port: 1,
     service: null,
     bin: "/nowhere/bin.js",
-    expectedSchema: 1,
+    expectedSchema: 2,
     health,
     projects: async () => [],
     portFree: async () => true,
@@ -50,7 +50,7 @@ describe("doctor", () => {
     expect(levels(checks)).toMatchObject({ db: "ok", schema: "ok" });
     expect(checks.filter((c) => c.name === "project")).toEqual([{ level: "warn", name: "project", detail: `gone: ${path.join(root, "gone")} does not exist` }]);
 
-    expect(levels(await doctor(ctx({ home, expectedSchema: 2 }))).schema).toBe("warn");
+    expect(levels(await doctor(ctx({ home, expectedSchema: 3 }))).schema).toBe("warn");
     const tooNew = await doctor(ctx({ home, expectedSchema: 0 }));
     expect(tooNew.find((c) => c.name === "schema")).toMatchObject({ level: "fail", detail: expect.stringMatching(/newer than this slate/) });
   });

@@ -85,13 +85,13 @@ describe("mcp surface", () => {
     expect(byName.delete_item!.description).toMatch(/irreversible/i);
     expect(byName.move_item!.inputSchema.properties).toHaveProperty("commit");
     expect((byName.move_item!.inputSchema.properties as Json).commit.description).toMatch(/When finishing an item, pass the commit sha that completed it/);
-    for (const name of ["get_next", "add_item", "get_item_commits"]) expect(byName[name]!.description).toContain("`slate: <item_id>`");
+    for (const name of ["get_next", "add_item", "get_item_commits"]) expect(byName[name]!.description).toContain("`slate: SLT-42`");
     expect(byName.get_item_commits!.annotations?.readOnlyHint).toBe(true);
   });
 
   it("states the commit-message convention in the server instructions", () => {
     expect(client.getInstructions()).toContain(
-      "Put the item id in commit messages (for example a trailing `slate: <item_id>` line) so the board discovers the commits automatically.",
+      "Put the item key in commit messages (a trailing `slate: SLT-42` line) so the board discovers the commits automatically.",
     );
   });
 
@@ -240,6 +240,18 @@ describe("mcp tools", () => {
     expect((await callError("delete_item", { item_id: ui.id })).code).toBe("schema");
     expect(await call("delete_item", { item_id: ui.id, confirm: true })).toEqual({ ok: true });
     expect((await callError("get_item", { item_id: ui.id })).code).toBe("not_found");
+  });
+
+  it("takes item keys and, with cwd, bare numbers wherever an item id goes", async () => {
+    const { repo } = await seed();
+    const first = await call("add_item", { cwd: repo, title: "First" });
+    expect(first.key).toMatch(/^[A-Z]{2,5}-1$/);
+    const second = await call("add_item", { cwd: repo, title: "Second", blocked_by: ["1"] });
+    expect(second.links.blocked_by.map((l: Json) => l.id)).toEqual([first.id]);
+    expect((await call("get_item", { item_id: first.key.toLowerCase() })).id).toBe(first.id);
+    expect((await call("get_item", { cwd: repo, item_id: "2" })).id).toBe(second.id);
+    expect((await call("move_item", { cwd: repo, item_id: "2", status: "in_motion" })).status).toBe("in_motion");
+    expect((await callError("get_item", { cwd: repo, item_id: "99" })).code).toBe("not_found");
   });
 
   it("add_items is atomic", async () => {

@@ -43,7 +43,7 @@ describe("app", () => {
     for (const host of ["127.0.0.1:4848", "localhost:4848"]) {
       const res = await app.request("/health", { headers: { host } });
       expect(res.status).toBe(200);
-      expect(await res.json()).toMatchObject({ ok: true, version: "1.0.0", schemaVersion: 1, pid: process.pid });
+      expect(await res.json()).toMatchObject({ ok: true, version: "1.0.0", schemaVersion: 2, pid: process.pid });
     }
   });
 

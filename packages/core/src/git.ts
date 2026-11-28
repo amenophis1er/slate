@@ -203,10 +203,12 @@ async function walk(repo: Repo, entry: CacheEntry, limit: number): Promise<RawCo
 
 /** Whole tokens an item id can be: a mention is an id not touching another id character. */
 const TOKEN = /[A-Za-z0-9_-]+/g;
+/** Item keys match in any case (`slt-42`); ids are case-sensitive. */
+const KEY_TOKEN = /^[A-Za-z]{2,5}-\d{1,9}$/;
 
 /**
  * Commits reachable from HEAD (newest first, at most `limit` walked) whose message mentions any of
- * `ids` as a whole token. A commit mentioning two ids appears once per id. Shallow clones stop at
+ * `ids` as a whole token (item keys such as `SLT-42` in any case). A commit mentioning two ids appears once per id. Shallow clones stop at
  * their boundary. Each message is split into tokens once, so many ids cost no more than one.
  */
 export async function findCommitsMentioning(repoPath: string, ids: string[], options: FindOptions = {}): Promise<MentioningCommit[]> {
@@ -219,8 +221,11 @@ export async function findCommitsMentioning(repoPath: string, ids: string[], opt
   if (!entry) return [];
   const out: MentioningCommit[] = [];
   for (const c of await walk(repo, entry, limit)) {
-    const mentioned = new Set((c.message.match(TOKEN) ?? []).filter((token) => wanted.has(token)));
-    for (const id of mentioned) out.push({ itemId: id, ...info(c.sha, c.message, c.author, c.timestamp) });
+    const mentioned = new Set(
+      (c.message.match(TOKEN) ?? []).map((token) => (wanted.has(token) ? token : KEY_TOKEN.test(token) && wanted.has(token.toUpperCase()) ? token.toUpperCase() : null)),
+    );
+    mentioned.delete(null);
+    for (const id of mentioned as Set<string>) out.push({ itemId: id, ...info(c.sha, c.message, c.author, c.timestamp) });
   }
   return out;
 }

@@ -3,6 +3,7 @@ import { linkSchema } from "../schemas.js";
 import type { LinkInput } from "../schemas.js";
 import type { ItemLinks, Link, LinkedItem } from "../types.js";
 import { type Ctx, parse } from "./context.js";
+import { resolveItemId } from "../keys.js";
 import { itemRow, projectRow } from "./rows.js";
 
 export function createLinkService(ctx: Ctx) {
@@ -44,8 +45,14 @@ export function createLinkService(ctx: Ctx) {
     }
   }
 
-  function add(input: LinkInput): Link {
+  /** The link with both ends as ids, whether they were given as ids or keys. */
+  function byId(input: LinkInput) {
     const parsed = parse(linkSchema, input);
+    return { ...parsed, fromId: resolveItemId(store, parsed.fromId), toId: resolveItemId(store, parsed.toId) };
+  }
+
+  function add(input: LinkInput): Link {
+    const parsed = byId(input);
     if (parsed.fromId === parsed.toId) throw invalid("an item cannot link to itself");
     const link = canonical(parsed);
     return store.tx(() => {
@@ -65,7 +72,7 @@ export function createLinkService(ctx: Ctx) {
   }
 
   function remove(input: LinkInput): void {
-    const link = canonical(parse(linkSchema, input));
+    const link = canonical(byId(input));
     store.tx(() => {
       const projects = endpoints(link.fromId, link.toId);
       const result = db.prepare("DELETE FROM item_links WHERE from_id = ? AND to_id = ? AND kind = ?").run(link.fromId, link.toId, link.kind);

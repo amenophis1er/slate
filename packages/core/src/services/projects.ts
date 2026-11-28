@@ -2,6 +2,7 @@ import { existsSync, lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { SlateError, invalid } from "../errors.js";
 import { ancestors, isInside, normalizePath } from "../paths.js";
+import { keyTaken, setProjectKey, suggestKey } from "../keys.js";
 import { idSchema, projectArchiveSchema, projectCreateSchema, projectListSchema, projectUpdateSchema } from "../schemas.js";
 import type { ProjectArchiveInput, ProjectCreateInput, ProjectListInput, ProjectUpdateInput } from "../schemas.js";
 import type { Context, Project, ProjectDetail } from "../types.js";
@@ -104,6 +105,7 @@ export function createProjectService(ctx: Ctx) {
       db.prepare(
         "INSERT INTO projects (id, workspace_id, name, path, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
       ).run(id, ws.id, uniqueName(ws.id, parsed.name), projectPath, parsed.description ?? null, now, now);
+      setProjectKey(store, id, parsed.key ?? suggestKey(parsed.name, (k) => keyTaken(store, k)));
       ctx.emit("project.created", { workspaceId: ws.id, projectId: id, id });
       return get(id);
     });
@@ -121,6 +123,11 @@ export function createProjectService(ctx: Ctx) {
         }
         sets.push("name = ?");
         params.push(parsed.name);
+      }
+      if (parsed.key !== undefined && parsed.key !== row.key) {
+        setProjectKey(store, row.id, parsed.key);
+        sets.push("key = ?");
+        params.push(parsed.key);
       }
       if (parsed.description !== undefined) {
         sets.push("description = ?");
