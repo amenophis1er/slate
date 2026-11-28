@@ -12,4 +12,5 @@ export { BOARD_FORMAT_VERSION, parseBoard, renderBoard } from "./services/board-
 export type { BoardFileDocument, BoardFileItem, BoardFileColumn, BoardFileRef, BoardFileSection } from "./services/board-format.js";
 export type { ImportOptions, ImportResult } from "./services/import.js";
 export { worktreeMainRepo } from "./services/projects.js";
+export { PROJECT_KEY, resolveItemId, suggestKey } from "./keys.js";
 export { resolveCommit, findCommitsMentioning, clearGitCache, GIT_CACHE_TTL_MS, DEFAULT_COMMIT_SCAN } from "./git.js";

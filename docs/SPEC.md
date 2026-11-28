@@ -294,8 +294,8 @@ when the item is read. No schema change: discovered commits are derived, never s
   expanded. The project is derived on each read, not stored.
 - **Discovery.** `items.commits` walks back from each repository's HEAD (500
   commits per repository by default) and returns the commits whose message
-  contains the item id as a whole token (for example a trailing `slate: <item_id>`
-  line), merged with the item's resolvable commit refs, newest first across
+  contains the item id or the item key as a whole token (for example a trailing
+  `slate: SLT-42` line; keys match in any case, `SLT-42` never matches `SLT-420`), merged with the item's resolvable commit refs, newest first across
   repositories, each flagged `source: 'ref' | 'discovered'`. A sha found in two
   repositories (a clone) is listed once, under the first.
 - Walks and lookups are cached in memory per repository, keyed by the HEAD sha,
@@ -305,6 +305,25 @@ when the item is read. No schema change: discovered commits are derived, never s
   when none has it), and attaches the full sha as a commit ref in the same transaction
   as the move. It is idempotent: a ref with that sha, or an abbreviation of it, is
   not added twice.
+
+### Item keys
+
+Every item has a readable key, `SLT-42`: its project's key and its number.
+
+- **Project key:** 2 to 5 letters, stored upper case, unique across the store.
+  Suggested from the name when a project is created (`slate` → `SLT`, initials for
+  several words: `buddi-plugins` → `BPL`), editable (`projects.update { key }`).
+  `project_keys` keeps every key a project has had, so old keys keep resolving
+  and are never given to another project.
+- **Item number:** `projects.next_number`, taken in the transaction that creates
+  the item, never reused (deleting SLT-3 does not free 3). `(project_id, number)`
+  is unique. Migration 2 numbers existing items in creation order; projects get
+  keys when the store opens.
+- **Lookup:** every service call that takes an item id also takes its key, in any
+  case (`resolveItemId`); MCP and the CLI also take a bare number with a project
+  context. Item search matches a key or a number. The nanoid stays the primary key,
+  and board files keep showing ids, so they round-trip between stores.
+- Items and board summaries carry `key`; projects carry `key`.
 
 ### Board files
 
@@ -476,7 +495,7 @@ one and add no behavior. The table doubles as the operation matrix.
 | `statuses.forProject` | projectId | effective list | |
 | `statuses.setForScope` | scope, statuses[], remap? | section 3 replacement | statuses.changed, item.moved per remapped item |
 | `items.list` | projectId?, workspaceId?, status?, milestone?, tag?, q?, includeDone?, limit (default 200, max 1000) | `q` matches title and details, case-insensitive | |
-| `items.board` | projectId, includeDone? | columns in order with ordered items and `blocked` flag | |
+| `items.board` | projectId, includeDone? | columns in order with ordered items, `blocked` flag and `blockedBy` (open blockers as `{ id, title }`, in link order; one query for the whole board) | |
 | `items.get` | id | with refs, links (both directions), `blocked`; REST and MCP resolve commit refs (`commit`, section 3 "Commits") | |
 | `items.projectCommits` | projectId, limit? (per repository, default 500), recent? (default 5) | the commit index: `items` maps each item id with commits to `{ count, last: { sha, shortSha, date } }` (distinct attached refs that resolve plus mentioning commits), `recent` lists the project's newest related commits with their `itemIds`; one walk per repository matches every item id, cached until HEAD moves | |
 | `items.commits` | id, limit? (default 500 commits walked per repository) | commit refs that resolve plus commits mentioning the id, from every project repository in the workspace, newest first, `source: 'ref' \| 'discovered'`, with `projectId`, `projectName`, `projectPath`; read-only git access | |
@@ -485,7 +504,7 @@ one and add no behavior. The table doubles as the operation matrix.
 | `items.update` | id, title?, details?, milestone?, priority?, tags?, expectedRevision? | `null` clears a nullable field; omitted leaves it | item.updated |
 | `items.move` | id, status?, placement?, expectedRevision?, commit? | section 3 ordering and completion; `commit` needs a `done` destination, must exist in a repository of the workspace (own project first), and is attached as a commit ref in the same transaction (idempotent) | item.moved, ref.added |
 | `items.remove` | id | hard delete; refs and links cascade | item.deleted |
-| `items.next` | projectId | section 6 `get_next` rule | |
+| `items.next` | projectId, milestone? | section 6 `get_next` rule; `milestone` keeps to that milestone, `null` to items without one; an unknown milestone returns no item, not an error | |
 | `refs.add` | itemId, type, target, label? | file targets validated against sandbox | ref.added |
 | `refs.resolveForItem` | itemId | the item's refs with commit refs resolved across the workspace's repositories (section 3 "Commits") | |
 | `refs.remove` | refId | | ref.removed |
@@ -531,7 +550,7 @@ DELETE /projects/:id
 GET    /projects/:id/board?includeDone=
 GET    /projects/:id/statuses
 PUT    /projects/:id/statuses         { statuses, remap? }   empty list = inherit
-GET    /projects/:id/next
+GET    /projects/:id/next?milestone=   empty milestone= means items without one
 GET    /projects/:id/export.md        board file
 POST   /projects/:id/import           { markdown, dryRun?, prune?, force? } -> import report
 
@@ -592,7 +611,7 @@ context can resolve it.
 | `update_project` | project_id, name?, description?, milestones?, remap?, archived? | project |
 | `delete_project` | project_id, confirm: true | ok |
 | `resolve_context` | cwd? | { workspace, project } |
-| `get_board` | project_id?, cwd?, include_done? | columns in order, each with ordered items (id, title, milestone, priority, tags, ref count, blocked) |
+| `get_board` | project_id?, cwd?, include_done? | columns in order, each with ordered items (id, title, milestone, priority, tags, ref count, blocked, blocked_by: open blockers as {id, title}) |
 | `export_board` | project_id?, cwd? | the board file as plain text (section 3, "Board files") |
 | `import_board` | project_id?, cwd?, markdown, dry_run?, prune?, force? | import report; conflicts are reported, not applied, unless `force` |
 | `add_item` | project_id?, title, details?, status?, milestone?, priority?, tags?, position?/after?/before?, refs?, blocked_by?: item_id[] | item |
@@ -602,7 +621,7 @@ context can resolve it.
 | `update_item` | item_id, title?, details?, milestone?, priority?, tags?, expected_revision? | item |
 | `move_item` | item_id, status?, after?/before?/position?, expected_revision?, commit? | item; `commit` (done destination only) is the sha that completed the item, looked up in the workspace's repositories (own project first) and attached as a ref |
 | `delete_item` | item_id, confirm: true | ok |
-| `get_next` | project_id?, cwd? | next item (rule below) with refs and blockers, or null |
+| `get_next` | project_id?, cwd?, milestone?: string \| null | next item (rule below) with refs and blockers, or null; `milestone` keeps to one phase, `null` to items without one |
 | `attach_ref` | item_id, type, target, label? | ref |
 | `remove_ref` | ref_id | ok |
 | `read_ref` | ref_id | file content (file refs only) |
@@ -615,16 +634,19 @@ context can resolve it.
 `active` kinds first, then `backlog` kinds. Within each column walk items by
 `sort_key`. Return the first item that is not blocked. Priority does not affect
 selection; it is a display hint. The response includes `skipped_blocked: n`
-so the agent can say why it skipped.
+so the agent can say why it skipped. With `milestone`, items outside that
+milestone are passed over and not counted in `skipped_blocked`.
 
 Tool descriptions are written for an agent: each states when to use it, what the
 side effects are, that `move_item` to a `done` column marks completion, and that
 `delete_*` tools are irreversible.
 
 Commit convention. The server instructions and the `get_next`, `add_item` and
-`get_item_commits` descriptions say: "Put the item id in commit messages (for
-example a trailing `slate: <item_id>` line) so the board discovers the
-commits automatically." `move_item`'s `commit` argument says: when finishing an
+`get_item_commits` descriptions say: "Put the item key in commit messages (a
+trailing `slate: SLT-42` line, the item's `key`) so the board discovers the
+commits automatically; the item id works too." Every tool argument that names an
+item (`item_id`, `from_id`, `to_id`, `after`, `before`, `blocked_by`) takes the id,
+the key, or a bare number when `cwd` is inside the item's project. `move_item`'s `commit` argument says: when finishing an
 item, pass the commit sha that completed it. `confirm: true` on the destructive tools is a
 speed bump, not a security control.
 
@@ -708,7 +730,7 @@ slate mcp                    stdio MCP server (client of the running server; sta
 slate ws add <name> <path>   create workspace
 slate ws scan <name> [--register]   discover repos; --register creates projects for them
 slate add "title" [--status planned] [--milestone v1] [--blocked-by <id>]   add item to project resolved from cwd
-slate next                   print next item with refs and blockers
+slate next [--milestone <name>|none]   print next item with refs and blockers; none: items without a milestone
 slate export [project] [-o <file>]   board file to stdout or a file
 slate import <file> [--project <p>] [--dry-run] [--prune] [--force]   apply a board file; exits 1 when items conflict
 slate doctor                 checks: db readable, schema version, lock file, service unit, port, missing project paths
@@ -866,11 +888,11 @@ Decided in 0.2:
   round-trips (section 3). SQLite stays the source of truth; the file is a
   view of it that can be edited and applied, not a second store.
 - Item links ship in v1 with `blocks` affecting `get_next` and the board.
+- `get_next` takes an optional `milestone` filter so an agent can stay inside a
+  phase.
 - The server is the only database writer.
 
 Open:
 
 - Should `relates` links carry a free-text note? (Leaning: no, use `details`.)
-- Should `get_next` optionally take a `milestone` filter so an agent can stay
-  inside a phase? (Leaning: yes, cheap to add.)
 - Homebrew tap for install and upgrade on macOS, in addition to npm?

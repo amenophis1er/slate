@@ -17,7 +17,8 @@ export type Command =
   | { name: "ws-add"; workspace: string; path: string; port?: string }
   | { name: "ws-scan"; workspace: string; register: boolean; port?: string }
   | { name: "add"; title: string; status?: string; milestone?: string; blockedBy: string[]; port?: string }
-  | { name: "next"; port?: string }
+  /** `milestone: null` (from `--milestone none`) asks for items without a milestone. */
+  | { name: "next"; milestone?: string | null; port?: string }
   | { name: "export"; project?: string; output?: string; port?: string }
   | { name: "import"; file: string; project?: string; dryRun: boolean; prune: boolean; force: boolean; port?: string }
   | { name: "version" }
@@ -57,10 +58,15 @@ export function parseCommand(argv: string[]): Command {
     case "restart":
     case "status":
     case "doctor":
-    case "mcp":
-    case "next": {
+    case "mcp": {
       const { values } = parse(rest, port, 0, `slate ${command} [--port <n>]`);
       return { name: command, ...withPort(values) };
+    }
+    case "next": {
+      const { values } = parse(rest, { milestone: { type: "string" }, ...port }, 0, "slate next [--milestone <name>|none] [--port <n>]");
+      const milestone = str(values.milestone)?.trim();
+      if (milestone === "") throw new UsageError("the milestone cannot be empty; use --milestone none for items without one");
+      return { name: "next", ...(milestone === undefined ? {} : { milestone: milestone === "none" ? null : milestone }), ...withPort(values) };
     }
     case "service": {
       const [action, ...more] = rest;

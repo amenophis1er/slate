@@ -33,15 +33,24 @@ export const projectListSchema = z.object({
   workspaceId: idSchema.optional(),
   includeArchived: z.boolean().optional(),
 });
+/** A project key, the prefix of item keys: 2 to 5 letters, stored upper case. */
+export const projectKeySchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z]{2,5}$/, "a project key is 2 to 5 letters, A to Z")
+  .transform((k) => k.toUpperCase());
+
 export const projectCreateSchema = z.object({
   workspaceId: idSchema.optional(),
   name: nameSchema,
+  key: projectKeySchema.optional(),
   path: pathSchema,
   description: z.string().max(10_000).nullable().optional(),
 });
 export const projectUpdateSchema = z.object({
   id: idSchema,
   name: nameSchema.optional(),
+  key: projectKeySchema.optional(),
   description: z.string().max(10_000).nullable().optional(),
   milestones: z.array(milestoneSchema).optional(),
   remap: z.record(z.string(), milestoneSchema.nullable()).optional(),
@@ -117,6 +126,8 @@ export const itemListSchema = z.object({
   limit: z.int().min(1).max(MAX_LIST_LIMIT).optional(),
 });
 export const itemBoardSchema = z.object({ projectId: idSchema, includeDone: z.boolean().optional() });
+/** `milestone: null` asks for items without a milestone; omitted means any. */
+export const itemNextSchema = z.object({ projectId: idSchema, milestone: milestoneSchema.nullable().optional() });
 
 export const itemCommitsSchema = z.object({ id: idSchema, limit: z.int().min(1).max(5000).optional() });
 export const projectCommitsSchema = z.object({
@@ -149,5 +160,6 @@ export type ItemUpdateInput = z.input<typeof itemUpdateSchema>;
 export type ItemMoveInput = z.input<typeof itemMoveSchema>;
 export type ItemListInput = z.input<typeof itemListSchema>;
 export type ItemBoardInput = z.input<typeof itemBoardSchema>;
+export type ItemNextOptions = Omit<z.input<typeof itemNextSchema>, "projectId">;
 export type RefAddInput = z.input<typeof refAddSchema>;
 export type LinkInput = z.input<typeof linkSchema>;

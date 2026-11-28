@@ -12,6 +12,7 @@ import { InlineSelect } from "./InlineSelect";
 import { type LinkSection, LinkList } from "./LinkList";
 import { MarkdownField } from "./MarkdownField";
 import { PRIORITY_NAMES, PriorityGlyph } from "./PriorityGlyph";
+import { ItemKey } from "./ItemKey";
 import { KindDot } from "./Progress";
 import { RefList } from "./RefList";
 import { TagsField } from "./TagsField";
@@ -136,6 +137,7 @@ function DrawerBody({
         </div>
       )}
       <div className={styles.body} key={generation}>
+        <ItemKey value={item.key} className={styles.itemKey} />
         <div className={styles.top}>
           <TitleField value={item.title} revision={item.revision} onSave={(title, base) => save({ title }, base)} />
           <button type="button" className="btn btn-ghost" aria-label="Close" title="Close (Esc)" onClick={onClose}>

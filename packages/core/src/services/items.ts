@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import { SlateError, invalid } from "../errors.js";
 import { type FindOptions, findCommitsMentioning } from "../git.js";
+import { itemKey, resolveItemId, takeItemNumber } from "../keys.js";
 import {
   DEFAULT_LIST_LIMIT,
   idSchema,
@@ -11,6 +12,7 @@ import {
   itemFieldsSchema,
   itemListSchema,
   itemMoveSchema,
+  itemNextSchema,
   itemUpdateSchema,
   projectCommitsSchema,
 } from "../schemas.js";
@@ -20,6 +22,7 @@ import type {
   ItemCreateManyInput,
   ItemListInput,
   ItemMoveInput,
+  ItemNextOptions,
   ItemUpdateInput,
 } from "../schemas.js";
 import type { Board, Item, ItemCommit, ItemCommitSummary, ItemDetail, ItemSummary, NextResult, ProjectCommits, ProjectRecentCommit } from "../types.js";
@@ -28,6 +31,7 @@ import type { LinkService } from "./links.js";
 import { keyFor, toPlace, writeWithKey } from "./ordering.js";
 import type { RefService } from "./refs.js";
 import {
+  ITEM_SELECT,
   type ItemRow,
   type ProjectRow,
   type RefRow,
@@ -84,7 +88,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     const sources = refs.commitSources(projectRow(store, item.projectId));
     const [attached, found] = await Promise.all([
       refs.resolve(sources, item.refs),
-      Promise.all(sources.map((s) => findCommitsMentioning(s.path, [item.id], limit === undefined ? {} : { limit }))),
+      Promise.all(sources.map((s) => findCommitsMentioning(s.path, item.key ? [item.id, item.key] : [item.id], limit === undefined ? {} : { limit }))),
     ]);
     const out: ItemCommit[] = [];
     const seen = new Set<string>();
@@ -114,8 +118,15 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
   async function projectCommits(projectId: string, options: { limit?: number; recent?: number } = {}): Promise<ProjectCommits> {
     const { limit, recent = 5 } = parse(projectCommitsSchema, { projectId, ...options });
     const project = projectRow(store, projectId);
-    const ids = (db.prepare("SELECT id FROM items WHERE project_id = ?").all(projectId) as { id: string }[]).map((r) => r.id);
-    if (ids.length === 0) return { items: {}, recent: [] };
+    // Mentions by id or by key (SLT-42), both mapped back to the id.
+    const owners = new Map<string, string>();
+    for (const r of db.prepare(`${ITEM_SELECT} WHERE i.project_id = ?`).all(projectId) as unknown as ItemRow[]) {
+      owners.set(r.id, r.id);
+      const key = itemKey(r.project_key ?? null, r.number);
+      if (key) owners.set(key, r.id);
+    }
+    if (owners.size === 0) return { items: {}, recent: [] };
+    const ids = [...owners.keys()];
     const refRows = db
       .prepare("SELECT r.* FROM refs r JOIN items i ON i.id = r.item_id WHERE i.project_id = ? AND r.type = 'commit'")
       .all(projectId) as unknown as RefRow[];
@@ -134,7 +145,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     for (const ref of attached) if (ref.commit) add(ref.itemId, ref.commit);
     found.forEach((list, i) => {
       const { id: projectId, name: projectName, path: projectPath } = sources[i]!;
-      for (const { itemId, ...c } of list) add(itemId, { ...c, projectId, projectName, projectPath });
+      for (const { itemId, ...c } of list) add(owners.get(itemId)!, { ...c, projectId, projectName, projectPath });
     });
 
     const newest = [...commits.values()].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
@@ -149,17 +160,38 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     return { items, recent: newest.slice(0, recent) };
   }
 
-  function summary(row: ItemRow): ItemSummary {
+  /** Open blockers of every item in a project, in one query, keyed by the blocked item's id. */
+  function openBlockers(projectId: string): Map<string, ItemSummary["blockedBy"]> {
+    const rows = db
+      .prepare(
+        `SELECT l.to_id, b.id, b.title FROM item_links l
+         JOIN items t ON t.id = l.to_id JOIN items b ON b.id = l.from_id
+         WHERE t.project_id = ? AND l.kind = 'blocks' AND b.completed_at IS NULL
+         ORDER BY l.created_at, l.rowid`,
+      )
+      .all(projectId) as { to_id: string; id: string; title: string }[];
+    const out = new Map<string, ItemSummary["blockedBy"]>();
+    for (const r of rows) {
+      const list = out.get(r.to_id);
+      if (list) list.push({ id: r.id, title: r.title });
+      else out.set(r.to_id, [{ id: r.id, title: r.title }]);
+    }
+    return out;
+  }
+
+  function summary(row: ItemRow, blockedBy: ItemSummary["blockedBy"]): ItemSummary {
     const refCount = (db.prepare("SELECT count(*) AS n FROM refs WHERE item_id = ?").get(row.id) as { n: number }).n;
     return {
       id: row.id,
+      key: itemKey(row.project_key ?? null, row.number),
       title: row.title,
       status: row.status,
       milestone: row.milestone,
       priority: row.priority,
       tags: JSON.parse(row.tags) as string[],
       refCount,
-      blocked: isBlocked(store, row.id),
+      blocked: blockedBy.length > 0,
+      blockedBy,
       revision: row.revision,
     };
   }
@@ -189,9 +221,10 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     const revision = restored.revision ?? 1;
     const now = ctx.now();
     const stmt = db.prepare(
-      `INSERT INTO items (id, project_id, title, details, status, sort_key, milestone, priority, tags, revision, created_at, updated_at, completed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO items (id, project_id, title, details, status, sort_key, milestone, priority, tags, revision, created_at, updated_at, completed_at, number)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
+    const number = takeItemNumber(store, project.id);
     writeWithKey(
       ctx,
       project.id,
@@ -212,11 +245,12 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
           now,
           now,
           status.kind === "done" ? (restored.completedAt ?? now) : null,
+          number,
         ),
     );
     ctx.emit("item.created", { workspaceId: project.workspace_id, projectId: project.id, id, revision });
     for (const ref of fields.refs ?? []) refs.add({ itemId: id, ...ref });
-    for (const blocker of fields.blockedBy ?? []) links.add({ fromId: blocker, toId: id, kind: "blocks" });
+    for (const blocker of fields.blockedBy ?? []) links.add({ fromId: resolveItemId(store, blocker, project.id), toId: id, kind: "blocks" });
     return id;
   }
 
@@ -250,6 +284,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
 
   function update(input: ItemUpdateInput): ItemDetail {
     const parsed = parse(itemUpdateSchema, input);
+    parsed.id = resolveItemId(store, parsed.id);
     return store.tx(() => {
       const row = itemRow(store, parsed.id);
       if (parsed.expectedRevision !== undefined && parsed.expectedRevision !== row.revision) throw conflict(row, parsed.expectedRevision);
@@ -293,6 +328,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
 
   async function moveWithCommit(input: ItemMoveInput): Promise<ItemDetail> {
     const parsed = parse(itemMoveSchema, input);
+    parsed.id = resolveItemId(store, parsed.id);
     const sha = parsed.commit!;
     const row = itemRow(store, parsed.id);
     const target = requireStatus(effectiveStatuses(store, row.project_id), parsed.status ?? row.status);
@@ -311,7 +347,17 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
   }
 
   function moveNow(parsed: z.output<typeof itemMoveSchema>, commitSha: string | null): ItemDetail {
-    const place = toPlace(parsed.placement);
+    parsed.id = resolveItemId(store, parsed.id);
+    const given = toPlace(parsed.placement);
+    // after/before may name the neighbour by key too; an unknown one stays as given and fails as invalid_anchor.
+    const anchor = (ref: string) => {
+      try {
+        return resolveItemId(store, ref);
+      } catch {
+        return ref;
+      }
+    };
+    const place = given && "after" in given ? { after: anchor(given.after) } : given && "before" in given ? { before: anchor(given.before) } : given;
     return store.tx(() => {
       const row = itemRow(store, parsed.id);
       if (parsed.expectedRevision !== undefined && parsed.expectedRevision !== row.revision) throw conflict(row, parsed.expectedRevision);
@@ -352,8 +398,8 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     store.tx(() => {
       const row = itemRow(store, id);
       const project = projectRow(store, row.project_id);
-      db.prepare("DELETE FROM items WHERE id = ?").run(id);
-      ctx.emit("item.deleted", { workspaceId: project.workspace_id, projectId: project.id, id });
+      db.prepare("DELETE FROM items WHERE id = ?").run(row.id);
+      ctx.emit("item.deleted", { workspaceId: project.workspace_id, projectId: project.id, id: row.id });
     });
   }
 
@@ -384,11 +430,12 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     }
     if (f.q) {
       const like = `%${f.q.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-      where.push("(lower(i.title) LIKE ? ESCAPE '\\' OR lower(coalesce(i.details, '')) LIKE ? ESCAPE '\\')");
-      params.push(like, like);
+      // A key (SLT-42) or a bare number finds that item too.
+      where.push("(lower(i.title) LIKE ? ESCAPE '\\' OR lower(coalesce(i.details, '')) LIKE ? ESCAPE '\\' OR upper(p.key || '-' || i.number) = upper(?) OR i.number = ?)");
+      params.push(like, like, f.q.trim(), /^\d{1,9}$/.test(f.q.trim()) ? Number(f.q.trim()) : -1);
     }
     if (!f.includeDone && !f.status) where.push("i.completed_at IS NULL");
-    const sql = `SELECT i.* FROM items i JOIN projects p ON p.id = i.project_id
+    const sql = `${ITEM_SELECT}
       ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
       ORDER BY i.updated_at DESC, i.id LIMIT ?`;
     params.push(f.limit ?? DEFAULT_LIST_LIMIT);
@@ -396,29 +443,35 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
   }
 
   function columnRows(projectId: string, status: string): ItemRow[] {
-    return db.prepare("SELECT * FROM items WHERE project_id = ? AND status = ? ORDER BY sort_key").all(projectId, status) as unknown as ItemRow[];
+    return db.prepare(`${ITEM_SELECT} WHERE i.project_id = ? AND i.status = ? ORDER BY i.sort_key`).all(projectId, status) as unknown as ItemRow[];
   }
 
   function board(input: ItemBoardInput): Board {
     const { projectId, includeDone } = parse(itemBoardSchema, input);
     const project = projectRow(store, projectId);
+    const blockers = openBlockers(projectId);
     const columns = effectiveStatuses(store, projectId).map((status) => {
       const rows = columnRows(projectId, status.key);
       const visible = status.kind === "done" && !includeDone ? [] : rows;
-      return { ...status, count: rows.length, items: visible.map(summary) };
+      return { ...status, count: rows.length, items: visible.map((row) => summary(row, blockers.get(row.id) ?? [])) };
     });
     return { project: toProject(project), columns };
   }
 
-  /** Active columns by position, then backlog columns; first unblocked item by sort_key. */
-  function next(projectId: string): NextResult {
-    parse(idSchema, projectId);
+  /**
+   * Active columns by position, then backlog columns; first unblocked item by sort_key. With
+   * `milestone` only items in that milestone count (`null`: items without one); an unknown
+   * milestone finds nothing.
+   */
+  function next(projectId: string, options: ItemNextOptions = {}): NextResult {
+    const { milestone } = parse(itemNextSchema, { projectId, ...options });
     projectRow(store, projectId);
     const statuses = effectiveStatuses(store, projectId);
     const ordered = [...statuses.filter((s) => s.kind === "active"), ...statuses.filter((s) => s.kind === "backlog")];
     let skippedBlocked = 0;
     for (const status of ordered) {
       for (const row of columnRows(projectId, status.key)) {
+        if (milestone !== undefined && row.milestone !== milestone) continue;
         if (isBlocked(store, row.id)) {
           skippedBlocked++;
           continue;

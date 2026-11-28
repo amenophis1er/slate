@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { SlateError, notFound } from "../errors.js";
 import type { StatusKind } from "../schemas.js";
+import { itemKey, resolveItemId } from "../keys.js";
 import type { Store } from "../store.js";
 import type { Item, Project, Ref, Status, Workspace } from "../types.js";
 
@@ -22,6 +23,8 @@ export interface ProjectRow {
   archived: number;
   created_at: string;
   updated_at: string;
+  key: string | null;
+  next_number: number;
 }
 
 export interface StatusRow {
@@ -46,7 +49,13 @@ export interface ItemRow {
   created_at: string;
   updated_at: string;
   completed_at: string | null;
+  number: number | null;
+  /** The project's key, joined in by ITEM_SELECT. */
+  project_key?: string | null;
 }
+
+/** Item rows with their project's key, for `toItem`: `${ITEM_SELECT} WHERE …`. */
+export const ITEM_SELECT = "SELECT i.*, p.key AS project_key FROM items i JOIN projects p ON p.id = i.project_id";
 
 export interface RefRow {
   id: string;
@@ -71,6 +80,7 @@ export function toWorkspace(row: WorkspaceRow): Workspace {
 export function toProject(row: ProjectRow): Project {
   return {
     id: row.id,
+    key: row.key,
     workspaceId: row.workspace_id,
     name: row.name,
     path: row.path,
@@ -90,6 +100,7 @@ export function toStatus(row: StatusRow): Status {
 export function toItem(row: ItemRow): Item {
   return {
     id: row.id,
+    key: itemKey(row.project_key ?? null, row.number),
     projectId: row.project_id,
     title: row.title,
     details: row.details,
@@ -121,8 +132,10 @@ export function projectRow(store: Store, id: string): ProjectRow {
   return row;
 }
 
-export function itemRow(store: Store, id: string): ItemRow {
-  const row = store.db.prepare("SELECT * FROM items WHERE id = ?").get(id) as ItemRow | undefined;
+/** The item named by `ref`: its id or its key (see resolveItemId). */
+export function itemRow(store: Store, ref: string): ItemRow {
+  const id = resolveItemId(store, ref);
+  const row = store.db.prepare(`${ITEM_SELECT} WHERE i.id = ?`).get(id) as ItemRow | undefined;
   if (!row) throw notFound("item", id);
   return row;
 }

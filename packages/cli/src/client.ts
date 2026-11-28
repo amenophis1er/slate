@@ -58,26 +58,29 @@ export async function addItem(
     ...(input.milestone ? { milestone: input.milestone } : {}),
     ...(input.blockedBy.length ? { blockedBy: input.blockedBy } : {}),
   });
-  const blocked = item.links?.blockedBy?.length ? `, blocked by ${item.links.blockedBy.map((b) => b.id).join(", ")}` : "";
-  return [`added ${item.id} to ${project.name} in ${item.status}${item.milestone ? ` (${item.milestone})` : ""}${blocked}: ${item.title}`];
+  const blocked = item.links?.blockedBy?.length ? `, blocked by ${item.links.blockedBy.map((b) => b.key ?? b.id).join(", ")}` : "";
+  return [`added ${item.key ?? item.id} to ${project.name} in ${item.status}${item.milestone ? ` (${item.milestone})` : ""}${blocked}: ${item.title}`];
 }
 
-export function formatNext(project: Project, next: NextResult): string[] {
+export function formatNext(project: Project, next: NextResult, milestone?: string | null): string[] {
   const skipped = next.skippedBlocked ? ` (skipped ${next.skippedBlocked} blocked)` : "";
   const item = next.item;
-  if (!item) return [`nothing to pick up in ${project.name}: no unblocked items in active or backlog columns${skipped}`];
-  const lines = [`${item.title}  [${item.status}]  ${item.id}${skipped}`];
+  const scope = milestone === undefined ? "" : milestone === null ? " without a milestone" : ` in milestone ${milestone}`;
+  if (!item) return [`nothing to pick up in ${project.name}: no unblocked items${scope} in active or backlog columns${skipped}`];
+  const lines = [`${item.title}  [${item.status}]  ${item.key ?? item.id}${skipped}`];
   const meta = [item.milestone && `milestone ${item.milestone}`, item.priority && `priority ${item.priority}`, item.tags.length && `tags ${item.tags.join(", ")}`].filter(Boolean);
   if (meta.length) lines.push(`  ${meta.join(" · ")}`);
   if (item.details) lines.push("", ...item.details.split("\n").map((l) => `  ${l}`), "");
   for (const ref of item.refs) lines.push(`  ref      ${ref.type} ${ref.target}${ref.label ? ` (${ref.label})` : ""}`);
-  for (const b of item.links.blockedBy) lines.push(`  blocker  ${b.id} ${b.title} [${b.status}]`);
+  for (const b of item.links.blockedBy) lines.push(`  blocker  ${b.key ?? b.id} ${b.title} [${b.status}]`);
   return lines;
 }
 
-export async function nextItem(port: number, cwd: string): Promise<string[]> {
+/** `milestone` keeps to one milestone; `null` asks for items without one. */
+export async function nextItem(port: number, cwd: string, milestone?: string | null): Promise<string[]> {
   const project = await contextProject(port, cwd);
-  return formatNext(project, await api<NextResult>(port, "GET", `/projects/${q(project.id)}/next`));
+  const filter = milestone === undefined ? "" : `?milestone=${q(milestone ?? "")}`;
+  return formatNext(project, await api<NextResult>(port, "GET", `/projects/${q(project.id)}/next${filter}`), milestone);
 }
 
 /** Markdown for one project: by name or id, else the project containing `cwd`. Falls back to a read-only snapshot. */

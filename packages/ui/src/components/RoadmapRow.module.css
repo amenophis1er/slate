@@ -38,6 +38,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.key {
+  flex: none;
+  color: var(--fg-subtle);
+}
 .done .title {
   color: var(--fg-subtle);
 }
