@@ -446,6 +446,41 @@ Each candidate reports `path`, suggested `name` (basename), and `registered`
 (already a project). Registration is a separate call (`projects.create`) and is
 idempotent on `path`. Name collisions within a workspace get a numeric suffix.
 
+### TODO comments
+
+`todos.scan({ projectId, add? })` lists the TODO and FIXME comments in a
+project's files and, with `add`, turns the untracked ones into backlog items.
+
+- **Files.** It walks the project root in path order without following
+  symlinks, and skips `node_modules` and `.git` directories, git-ignored paths,
+  files over 1 MB and binary files (a NUL byte or invalid UTF-8, as `refs.read`).
+  Ignore rules are read as git reads them, in-process with isomorphic-git's
+  `isIgnored` (no shell): every `.gitignore` from the work tree root down and the
+  repository's `info/exclude`. The work tree is the nearest ancestor with `.git`,
+  so a project inside a larger repository gets the repository's rules; without
+  one, the project's own `.gitignore` still applies. It stops after 20,000 files
+  or 1,000 comments and says `truncated`.
+- **Comments.** A line counts when `TODO` or `FIXME` (upper case, a whole word,
+  optionally `TODO(owner)`) follows a comment opener: `//`, `#`, `/*`, a block
+  comment's `*`, `<!--`, `--` or `;`. The `//` of a URL scheme and an opener right
+  after a quote (`"// TODO"`) do not count; in markdown files only `<!--` does.
+  The text is what follows, without `:`, a leading dash or
+  closing `*/` / `-->`.
+- **Result.** `{ todos, files, created, truncated }`; each comment has `path`,
+  `line`, `kind`, `text`, `title` (the text, capped at 200 characters, or
+  `TODO in <path>` when empty), `target` (`path#L<line>`), `item` (`{ id, key,
+  title, status }` of the item tracking it, or null) and `created`.
+- **Tracking and dedupe.** An item tracks a comment when it has a file ref with
+  the comment's target, or the comment's title and a file ref to the same path
+  (the comment moved lines). Items in every column count, done included. Each
+  item tracks at most one comment; matching tries same ref and title, then title
+  and path, then ref alone (the item was retitled). So running `add` again
+  creates nothing.
+- **Adding.** Each untracked comment becomes an item in the project's first
+  `backlog`-kind column (else its default), titled as above, tagged `todo` or
+  `fixme`, with details naming the comment and one file ref `path#L<line>`.
+  Items are created with `items.createMany`, 500 per transaction.
+
 ## 4. Architecture
 
 ```
@@ -533,6 +568,7 @@ one and add no behavior. The table doubles as the operation matrix.
 | `export.project` | projectId | board file (section 3, "Board files") | |
 | `import.project` | projectId, text, dryRun?, prune?, force? | section 3 "Board files"; one transaction; returns the import report | the events of each change |
 | `export.workspace` | workspaceId | markdown | |
+| `todos.scan` | projectId, add? | the project's TODO/FIXME comments, each with the item tracking it; `add` creates backlog items for the untracked ones, never twice (section 3, "TODO comments") | item.created, ref.added |
 | `overview` | — | every workspace with all its projects (archived flagged), per project item counts by status kind, open blocked count, and the `items.next` pick (id, title) or null; set-based, one aggregate query | |
 
 Error codes: `not_found`, `invalid_argument`, `invalid_anchor`, `conflict`,
@@ -572,6 +608,7 @@ PUT    /projects/:id/statuses         { statuses, remap? }   empty list = inheri
 GET    /projects/:id/next?milestone=   empty milestone= means items without one
 GET    /projects/:id/export.md        board file
 POST   /projects/:id/import           { markdown, dryRun?, prune?, force? } -> import report
+POST   /projects/:id/scan-todos       { add? } (body optional) -> { todos, files, created, truncated }
 
 GET    /items?projectId=&workspaceId=&status=&milestone=&tag=&q=&includeDone=&limit=
 POST   /items                         single item or { items: [...] } for createMany
@@ -633,6 +670,7 @@ context can resolve it.
 | `get_board` | project_id?, cwd?, include_done? | columns in order, each with ordered items (id, title, milestone, priority, tags, ref count, blocked, blocked_by: open blockers as {id, title}) |
 | `export_board` | project_id?, cwd? | the board file as plain text (section 3, "Board files") |
 | `import_board` | project_id?, cwd?, markdown, dry_run?, prune?, force? | import report; conflicts are reported, not applied, unless `force` |
+| `scan_todos` | project_id?, cwd?, add? | `todos.scan`: TODO/FIXME comments with path, line, kind, text, target and the tracking item or null; read-only unless `add`, which creates backlog items for the untracked ones (no duplicates on a second run) |
 | `add_item` | project_id?, title, details?, status?, milestone?, priority?, tags?, position?/after?/before?, refs?, blocked_by?: item_id[] | item |
 | `add_items` | project_id?, items: AddItem[] | items, one transaction |
 | `get_item` | item_id | item with details, refs (commit refs carry `commit` or null, with the project it was found in), links, blocked, and `discovered_commits` (mentioning commits not attached yet, from every workspace repository) |
@@ -751,6 +789,7 @@ slate ws add <name> <path>   create workspace
 slate ws scan <name> [--register]   discover repos; --register creates projects for them
 slate add "title" [--status planned] [--milestone v1] [--blocked-by <id>]   add item to project resolved from cwd
 slate next [--milestone <name>|none]   print next item with refs and blockers; none: items without a milestone
+slate scan todos [--add]     TODO/FIXME comments in the project resolved from cwd (git-ignored files skipped); --add makes backlog items of the untracked ones
 slate export [project] [-o <file>]   board file to stdout or a file
 slate import <file> [--project <p>] [--dry-run] [--prune] [--force]   apply a board file; exits 1 when items conflict
 slate doctor                 checks: db readable, schema version, lock file, service unit, port, missing project paths
@@ -760,7 +799,7 @@ The CLI is a thin client over the HTTP API. Only `export` and `doctor` fall back
 to direct read-only database access when no server is running. `export` does so
 by copying the database through a read-only connection (`VACUUM INTO`) and
 reading the copy, so the real file is never opened for writing. `ws`, `add`,
-`next` and `import` start a server the way `slate mcp` does. Usage errors exit 2, other
+`next`, `scan` and `import` start a server the way `slate mcp` does. Usage errors exit 2, other
 failures exit 1 with a one-line message.
 
 Packaging: the published `slate` package is `packages/cli`, bundled with
@@ -860,7 +899,8 @@ swap in better-sqlite3 behind the same `store` interface.
   traversal and symlink escapes are rejected after `realpath`. Reads are capped
   at 256 KB and binary content is reported, not returned.
 - Markdown rendered in the UI is sanitized; no raw HTML passes through.
-- No shell execution. `scan_workspace` only reads directories looking for `.git`.
+- No shell execution. `scan_workspace` only reads directories looking for `.git`;
+  `scan_todos` reads the project's files and its ignore rules in-process.
   Commit resolution and discovery read the workspace's repositories in-process with
   isomorphic-git over `node:fs`, read-only; `git` is never spawned.
 - Database, backups and logs are created with mode 0600 inside `$SLATE_HOME` (0700).

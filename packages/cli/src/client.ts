@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { Context, ImportResult, ItemDetail, NextResult, Project, ScanCandidate, Workspace, WorkspaceWithCounts } from "@slate/core";
+import type { Context, ImportResult, ItemDetail, NextResult, Project, ScanCandidate, TodoComment, TodoScan, Workspace, WorkspaceWithCounts } from "@slate/core";
 import { ApiError, api, apiText } from "./http.js";
 import { health } from "./local.js";
 import { withSnapshot } from "./readonly.js";
@@ -81,6 +81,31 @@ export async function nextItem(port: number, cwd: string, milestone?: string | n
   const project = await contextProject(port, cwd);
   const filter = milestone === undefined ? "" : `?milestone=${q(milestone ?? "")}`;
   return formatNext(project, await api<NextResult>(port, "GET", `/projects/${q(project.id)}/next${filter}`), milestone);
+}
+
+/** One line per comment (`new`, `tracked` or `added`, then `path:line`, the kind, the text and its item), then a summary. */
+export function formatTodos(project: Project, scan: TodoScan, add: boolean): string[] {
+  if (scan.todos.length === 0) return [`no TODO or FIXME comments in ${project.name} (${plural(scan.files, "file")} read)`];
+  const where = (t: TodoComment) => `${t.path}:${t.line}`;
+  const width = Math.max(...scan.todos.map((t) => where(t).length));
+  const lines = scan.todos.map((t) => {
+    const state = t.created ? "added" : t.item ? "tracked" : "new";
+    const item = t.item ? `  (${t.item.key ?? t.item.id}${t.created ? "" : `, ${t.item.status}`})` : "";
+    return `  ${state.padEnd(8)} ${where(t).padEnd(width)}  ${t.kind.padEnd(5)}  ${t.text || "-"}${item}`;
+  });
+  const tracked = scan.todos.filter((t) => t.item && !t.created).length;
+  const fresh = scan.todos.length - tracked - scan.created;
+  const counts = [`${tracked} tracked`, add ? `${scan.created} added to the backlog` : `${fresh} new`].join(", ");
+  lines.push(`${plural(scan.todos.length, "TODO/FIXME comment")} in ${project.name}: ${counts}`);
+  if (!add && fresh > 0) lines.push("run with --add to create backlog items for the new ones");
+  if (scan.truncated) lines.push("the scan stopped at its limit; the list is partial");
+  return lines;
+}
+
+/** Lists the TODO and FIXME comments of the project containing `cwd`; `add` creates items for the new ones. */
+export async function scanTodos(port: number, cwd: string, add: boolean): Promise<string[]> {
+  const project = await contextProject(port, cwd);
+  return formatTodos(project, await api<TodoScan>(port, "POST", `/projects/${q(project.id)}/scan-todos`, { add }), add);
 }
 
 /** Markdown for one project: by name or id, else the project containing `cwd`. Falls back to a read-only snapshot. */

@@ -201,6 +201,35 @@ export interface Overview {
   workspaces: OverviewWorkspace[];
 }
 
+/** A TODO or FIXME comment found by `todos.scan`. */
+export interface TodoComment {
+  /** Relative to the project root, `/` separators. */
+  path: string;
+  /** 1-based. */
+  line: number;
+  kind: "TODO" | "FIXME";
+  /** The comment's text after the marker, without comment delimiters; may be empty. */
+  text: string;
+  /** The title an item for it gets: the text, or `<kind> in <path>` when the text is empty. */
+  title: string;
+  /** The file ref an item for it gets: `path#L<line>`. */
+  target: string;
+  /** The item tracking it (one with this file ref, or with this title and a file ref to this path), or the one this scan created; null when none does. */
+  item: { id: string; key: string | null; title: string; status: string } | null;
+  /** True when this scan created the item. */
+  created: boolean;
+}
+
+export interface TodoScan {
+  todos: TodoComment[];
+  /** Text files read. */
+  files: number;
+  /** Items created by this scan (`add`). */
+  created: number;
+  /** True when the scan stopped at its file or comment limit; the list is then partial. */
+  truncated: boolean;
+}
+
 export type RefContent =
   | {
       ref: Ref;

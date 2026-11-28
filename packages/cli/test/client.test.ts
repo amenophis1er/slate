@@ -1,8 +1,8 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { start } from "@slate/server";
 import { describe, expect, it } from "vitest";
-import { addItem, exportProject, formatImport, formatNext, importProject, nextItem, wsAdd, wsScan } from "../src/client.js";
+import { addItem, exportProject, formatImport, formatNext, importProject, nextItem, scanTodos, wsAdd, wsScan } from "../src/client.js";
 import { cleanups, freePort, tempDir } from "./helpers.js";
 
 async function setup() {
@@ -70,6 +70,37 @@ describe("cli over the REST API", () => {
     const offline = await exportProject(port, home, app);
     expect(offline).toBe(online);
     expect(await exportProject(port, home, "/", "app")).toBe(online);
+  });
+
+  it("scan todos lists comments, --add tracks the new ones once", async () => {
+    const { port, root } = await setup();
+    const app = path.join(root, "app");
+    await wsAdd(port, "mine", root);
+    await wsScan(port, "mine", true);
+    expect(await scanTodos(port, app, false)).toEqual(["no TODO or FIXME comments in app (0 files read)"]);
+
+    writeFileSync(path.join(app, ".gitignore"), "dist/\n");
+    mkdirSync(path.join(app, "dist"));
+    writeFileSync(path.join(app, "dist", "out.js"), "// TODO: built output\n");
+    mkdirSync(path.join(app, "src"));
+    writeFileSync(path.join(app, "src", "server.ts"), "// TODO: graceful shutdown\nexport {};\n// FIXME race on close\n");
+    expect(await scanTodos(port, path.join(app, "src"), false)).toEqual([
+      "  new      src/server.ts:1  TODO   graceful shutdown",
+      "  new      src/server.ts:3  FIXME  race on close",
+      "2 TODO/FIXME comments in app: 0 tracked, 2 new",
+      "run with --add to create backlog items for the new ones",
+    ]);
+    const added = await scanTodos(port, app, true);
+    expect(added).toEqual([
+      "  added    src/server.ts:1  TODO   graceful shutdown  (AP-1)",
+      "  added    src/server.ts:3  FIXME  race on close  (AP-2)",
+      "2 TODO/FIXME comments in app: 0 tracked, 2 added to the backlog",
+    ]);
+    expect(await scanTodos(port, app, true)).toEqual([
+      "  tracked  src/server.ts:1  TODO   graceful shutdown  (AP-1, backlog)",
+      "  tracked  src/server.ts:3  FIXME  race on close  (AP-2, backlog)",
+      "2 TODO/FIXME comments in app: 2 tracked, 0 added to the backlog",
+    ]);
   });
 
   it("export fails clearly without a server or a database", async () => {

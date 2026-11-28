@@ -9,6 +9,7 @@ import { createOverviewService } from "./overview.js";
 import { createProjectService } from "./projects.js";
 import { createRefService } from "./refs.js";
 import { createStatusService } from "./statuses.js";
+import { createTodoService } from "./todos.js";
 import { createWorkspaceService } from "./workspaces.js";
 
 export function createServices(store: Store, options: ServiceOptions = {}) {
@@ -24,7 +25,8 @@ export function createServices(store: Store, options: ServiceOptions = {}) {
   const exporter = createExportService(workspaces, projects, items);
   const importer = createImportService(ctx, projects, statuses, items, refs, links);
   const overview = createOverviewService(ctx);
-  return { store, events, workspaces, projects, statuses, items, refs, links, export: exporter, import: importer, overview };
+  const todos = createTodoService(ctx, items, statuses);
+  return { store, events, workspaces, projects, statuses, items, refs, links, export: exporter, import: importer, overview, todos };
 }
 
 export type Services = ReturnType<typeof createServices>;

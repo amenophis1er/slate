@@ -100,7 +100,7 @@ function normalizeTarget(type: RefType, target: string, root: string): string {
   }
 }
 
-function looksBinary(buf: Buffer): boolean {
+export function looksBinary(buf: Buffer): boolean {
   if (buf.subarray(0, 8192).includes(0)) return true;
   try {
     new TextDecoder("utf-8", { fatal: true }).decode(buf);

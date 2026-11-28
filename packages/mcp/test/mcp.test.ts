@@ -69,7 +69,7 @@ describe("mcp surface", () => {
       [
         "list_workspaces", "create_workspace", "update_workspace", "delete_workspace", "scan_workspace",
         "list_projects", "create_project", "update_project", "delete_project", "resolve_context",
-        "get_board", "export_board", "import_board", "add_item", "add_items", "get_item", "get_item_commits", "update_item", "move_item", "delete_item",
+        "get_board", "export_board", "import_board", "scan_todos", "add_item", "add_items", "get_item", "get_item_commits", "update_item", "move_item", "delete_item",
         "get_next", "get_overview", "attach_ref", "remove_ref", "read_ref", "link_items", "unlink_items", "search_items", "set_statuses",
       ].sort(),
     );
@@ -270,6 +270,20 @@ describe("mcp tools", () => {
     const err = await callError("add_items", { cwd: repo, items: [{ title: "d" }, { title: "e", status: "nope" }] });
     expect(err.code).toBe("invalid_argument");
     expect(await call("search_items", { query: "d" })).toEqual([]);
+  });
+
+  it("scan_todos lists TODO comments and, with add, tracks each once", async () => {
+    const { repo } = await seed();
+    writeFileSync(path.join(repo, ".gitignore"), "*.gen.ts\n");
+    writeFileSync(path.join(repo, "a.gen.ts"), "// TODO: generated\n");
+    writeFileSync(path.join(repo, "a.ts"), "// FIXME: race on close\n");
+    const listed = await call("scan_todos", { cwd: repo });
+    expect(listed).toMatchObject({ created: 0, todos: [{ path: "a.ts", line: 1, kind: "FIXME", target: "a.ts#L1", item: null }] });
+    const added = await call("scan_todos", { cwd: repo, add: true });
+    expect(added.todos[0]).toMatchObject({ created: true, item: { title: "race on close", status: "backlog" } });
+    expect((await call("scan_todos", { cwd: repo, add: true })).created).toBe(0);
+    const item = await call("get_item", { item_id: added.todos[0].item.key });
+    expect(item).toMatchObject({ tags: ["fixme"], refs: [{ type: "file", target: "a.ts#L1" }] });
   });
 
   it("refs: attach, sandbox, remove, read states", async () => {

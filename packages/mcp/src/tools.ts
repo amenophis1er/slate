@@ -254,6 +254,14 @@ export function registerTools(server: McpServer, services: Services): void {
   );
 
   tool(
+    "scan_todos",
+    "List the TODO and FIXME comments in the project's files (git-ignored, binary, node_modules and .git files skipped), each with path, line, kind, text, its file ref target (path#L<line>) and the item that already tracks it (same file ref, or same title and path), or null. Read-only unless add is true: then each untracked comment becomes a backlog item titled from the comment, tagged todo or fixme, with that file ref. Running it again creates no duplicates.",
+    { project_id: projectId, add: z.boolean().optional().describe("Create backlog items for the comments no item tracks yet.") },
+    WRITE,
+    async (a) => services.todos.scan({ projectId: project(a).id, add: a.add }),
+  );
+
+  tool(
     "add_item",
     `Add one roadmap item (feature or task) to a project. Lands at the bottom of its column unless position/after/before is given (pass at most one). Use refs to attach its spec or plan and blocked_by to record dependencies. To add several related items, prefer add_items. ${CONVENTION}`,
     { project_id: projectId, ...addItemShape },
