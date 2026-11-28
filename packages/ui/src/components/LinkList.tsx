@@ -19,17 +19,22 @@ interface Props {
   projectName: (id: string) => string;
   /** Bumped by the b shortcut to open the blocker picker. */
   blockerRequest: number;
+  /** Bumped to open a section's picker; a section with no links shows only while picking. */
+  request: { section: LinkSection; n: number } | null;
   onOpen: (id: string) => void;
   onAdd: (section: LinkSection, other: Item) => Promise<unknown>;
   onRemove: (section: LinkSection, other: LinkedItem) => void;
 }
 
-export function LinkList({ item, workspaceId, statusLabel, projectName, blockerRequest, onOpen, onAdd, onRemove }: Props) {
+export function LinkList({ item, workspaceId, statusLabel, projectName, blockerRequest, request, onOpen, onAdd, onRemove }: Props) {
   const [picking, setPicking] = useState<LinkSection | null>(null);
   const [error, setError] = useState<{ section: LinkSection; message: string } | null>(null);
   useEffect(() => {
     if (blockerRequest > 0) setPicking("blockedBy");
   }, [blockerRequest]);
+  useEffect(() => {
+    if (request) setPicking(request.section);
+  }, [request]);
 
   const linked = new Set([item.id, ...item.links.blockedBy.map((l) => l.id), ...item.links.blocks.map((l) => l.id), ...item.links.relates.map((l) => l.id)]);
 
@@ -46,7 +51,7 @@ export function LinkList({ item, workspaceId, statusLabel, projectName, blockerR
 
   return (
     <>
-      {SECTIONS.map(({ key, label, add }) => (
+      {SECTIONS.filter(({ key }) => item.links[key].length > 0 || picking === key || error?.section === key).map(({ key, label, add }) => (
         <section key={key} className={styles.section}>
           <div className="label">{label}</div>
           <div className={styles.list}>

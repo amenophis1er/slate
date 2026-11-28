@@ -18,7 +18,7 @@ describe("tokens.css", () => {
     }
     for (const t of [...tokens.spacing.tokens, ...tokens.radius.tokens, ...tokens.layout.tokens]) expect(light).toContain(`--${t.name}: ${t.value};`);
     expect(media).toContain(':root:not([data-theme="light"])');
-    expect(css).toContain("--type-label: 500 11px/14px var(--font-sans);");
+    expect(css).toContain("--type-label: 600 13px/18px var(--font-sans);");
     expect(forced).toContain("color-scheme: dark;");
   });
 });

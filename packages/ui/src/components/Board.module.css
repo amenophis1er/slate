@@ -9,24 +9,31 @@
 .empty {
   padding: 0 var(--space-1);
 }
-.hint {
-  position: absolute;
-  left: var(--space-6);
-  bottom: var(--space-4);
+.keys {
+  flex: none;
   display: flex;
-  gap: var(--space-3);
-  align-items: center;
   flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-5);
+  padding: var(--space-2) var(--space-6);
+  border-top: var(--hairline) solid var(--border);
+  background: var(--bg-elevated);
   font: var(--type-caption);
-  color: var(--fg-subtle);
-  pointer-events: none;
+  color: var(--fg-muted);
 }
-.hint kbd + kbd {
-  margin-left: 2px;
+.keys kbd {
+  display: inline-block;
+  min-width: 22px;
+  text-align: center;
+  padding: 1px 5px;
+  border-color: var(--border-strong);
+  border-bottom-width: 2px;
+  background: var(--bg);
+  color: var(--fg);
 }
 
 @media (max-width: 900px) {
-  .hint {
+  .keys {
     display: none;
   }
 }

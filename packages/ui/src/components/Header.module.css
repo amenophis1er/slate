@@ -8,8 +8,8 @@
   min-width: 0;
 }
 .mark {
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -18,12 +18,6 @@
 }
 .mark:hover {
   background: var(--bg-hover);
-}
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  background: var(--accent);
 }
 .sep {
   color: var(--fg-subtle);
@@ -45,15 +39,15 @@
 .segmented {
   display: inline-flex;
   gap: 2px;
-  padding: 2px;
+  padding: 3px;
   border-radius: var(--radius-sm);
   background: var(--bg-subtle);
   flex: none;
 }
 .segmented button {
   font: var(--type-body-medium);
-  height: 24px;
-  padding: 0 10px;
+  height: 34px;
+  padding: 0 14px;
   border-radius: var(--radius-xs);
   border: var(--hairline) solid transparent;
   color: var(--fg-muted);
@@ -86,6 +80,12 @@
   .header {
     gap: var(--space-1);
     padding: 0 var(--space-2);
+  }
+  .segmented {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
   .segmented button {
     padding: 0 var(--space-2);

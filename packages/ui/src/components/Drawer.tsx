@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { X } from "lucide-react";
+import { ArrowRight, Check, Flag, RotateCcw, Undo2, X } from "lucide-react";
 import { useState } from "react";
-import { ApiError, type ItemDetail, type ItemPatch, type Project, type Ref, api } from "../api";
+import { ApiError, type ItemDetail, type ItemPatch, type Project, type Ref, type Status, type StatusKind, api } from "../api";
 import { keys, useItem, useItemCommits, useMoveItem, useProject, useUpdateItem } from "../queries";
 import { stamp } from "../time";
 import { CommitList } from "./CommitList";
@@ -12,6 +12,7 @@ import { InlineSelect } from "./InlineSelect";
 import { type LinkSection, LinkList } from "./LinkList";
 import { MarkdownField } from "./MarkdownField";
 import { PRIORITY_NAMES, PriorityGlyph } from "./PriorityGlyph";
+import { KindDot } from "./Progress";
 import { RefList } from "./RefList";
 import { TagsField } from "./TagsField";
 import { TitleField } from "./TitleField";
@@ -80,6 +81,8 @@ function DrawerBody({
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<Ref | null>(null);
   const [generation, setGeneration] = useState(0);
+  const [refRequest, setRefRequest] = useState(0);
+  const [linkRequest, setLinkRequest] = useState<{ section: LinkSection; n: number } | null>(null);
 
   const fail = (err: unknown) => {
     if (err instanceof ApiError && err.code === "conflict") setConflict(true);
@@ -140,42 +143,69 @@ function DrawerBody({
           </button>
         </div>
 
-        <div className={styles.statusRow}>
-          <InlineSelect
-            label="Status"
-            value={item.status}
-            options={statuses.map((s) => ({ value: s.key, label: s.label }))}
-            onChange={(status) =>
-              move.mutate({ id: item.id, projectId: item.projectId, status, expectedRevision: item.revision }, { onError: fail })
-            }
-          />
-          <InlineSelect<string | null>
-            label="Milestone"
-            value={item.milestone}
-            options={[
-              ...milestones.map((m) => ({ value: m, label: m, content: <span className="mono">{m}</span> })),
-              { value: null, label: "No milestone", content: <span className="mono">No milestone</span> },
-            ]}
-            onChange={(milestone) => save({ milestone })}
-            onCreate={(milestone) => save({ milestone })}
-            createPlaceholder="Milestone"
-          />
-          <InlineSelect
-            label="Priority"
-            value={item.priority}
-            options={[3, 2, 1, 0].map((p) => ({
-              value: p,
-              label: PRIORITY_NAMES[p]!,
-              content: (
-                <>
-                  <PriorityGlyph priority={p} />
-                  {PRIORITY_NAMES[p]}
-                </>
-              ),
-            }))}
-            onChange={(priority) => save({ priority })}
-          />
-        </div>
+        <Actions
+          statuses={statuses}
+          status={item.status}
+          onMove={(status) => move.mutate({ id: item.id, projectId: item.projectId, status, expectedRevision: item.revision }, { onError: fail })}
+        />
+
+        <dl className={styles.fields}>
+          <dt>Status</dt>
+          <dd>
+            <InlineSelect
+              field
+              label="Status"
+              value={item.status}
+              options={statuses.map((s) => ({
+                value: s.key,
+                label: s.label,
+                content: (
+                  <>
+                    <KindDot kind={s.kind} />
+                    {s.label}
+                  </>
+                ),
+              }))}
+              onChange={(status) =>
+                move.mutate({ id: item.id, projectId: item.projectId, status, expectedRevision: item.revision }, { onError: fail })
+              }
+            />
+          </dd>
+          <dt>Milestone</dt>
+          <dd>
+            <InlineSelect<string | null>
+              field
+              label="Milestone"
+              value={item.milestone}
+              options={[
+                ...milestones.map((m) => ({ value: m, label: m, content: <MilestoneOption name={m} /> })),
+                { value: null, label: "No milestone", content: <span className={styles.none}>No milestone</span> },
+              ]}
+              onChange={(milestone) => save({ milestone })}
+              onCreate={(milestone) => save({ milestone })}
+              createPlaceholder="Milestone"
+            />
+          </dd>
+          <dt>Priority</dt>
+          <dd>
+            <InlineSelect
+              field
+              label="Priority"
+              value={item.priority}
+              options={[3, 2, 1, 0].map((p) => ({
+                value: p,
+                label: PRIORITY_NAMES[p]!,
+                content: (
+                  <>
+                    <PriorityGlyph priority={p} />
+                    {PRIORITY_NAMES[p]}
+                  </>
+                ),
+              }))}
+              onChange={(priority) => save({ priority })}
+            />
+          </dd>
+        </dl>
 
         <TagsField tags={item.tags} onChange={(tags) => save({ tags })} />
         <MarkdownField value={item.details ?? ""} revision={item.revision} onSave={(details, base) => save({ details: details || null }, base)} />
@@ -188,11 +218,11 @@ function DrawerBody({
             refresh();
           }}
           onRemove={(ref) => api.removeRef(item.id, ref.id).then(refresh, fail)}
+          request={refRequest}
         />
         <CommitList
           commits={commits}
           projectId={item.projectId}
-          hasCommitRefs={item.refs.some((r) => r.type === "commit")}
           onAttach={(c) => api.addRef(item.id, { type: "commit", target: c.sha }).then(refresh, fail)}
         />
         <LinkList
@@ -201,16 +231,25 @@ function DrawerBody({
           statusLabel={statusLabel}
           projectName={projectName}
           blockerRequest={blockerRequest}
+          request={linkRequest}
           onOpen={onOpen}
           onAdd={addLink}
           onRemove={removeLink}
         />
+        <AddRow
+          refs={item.refs.length === 0}
+          links={item.links}
+          onRef={() => setRefRequest((n) => n + 1)}
+          onLink={(section) => setLinkRequest((r) => ({ section, n: (r?.n ?? 0) + 1 }))}
+        />
       </div>
 
       <footer className={styles.footer}>
-        <span className={`mono-sm ${styles.id}`}>{item.id}</span>
-        <span className="mono-sm">
-          created {stamp(item.createdAt, false)} · updated {stamp(item.updatedAt, true)}
+        <span className={`mono-sm ${styles.id}`} title="Item id: put it in commit messages">
+          {item.id}
+        </span>
+        <span className="caption">
+          Created {stamp(item.createdAt, false)} · updated {stamp(item.updatedAt, true)}
         </span>
         <span className={styles.grow} />
         <ConfirmDelete
@@ -226,5 +265,88 @@ function DrawerBody({
       </footer>
       {viewing && <FileViewer itemId={item.id} fileRef={viewing} onClose={() => setViewing(null)} />}
     </aside>
+  );
+}
+
+function MilestoneOption({ name }: { name: string }) {
+  return (
+    <>
+      <Flag size={13} strokeWidth={2} aria-hidden="true" className={styles.flag} />
+      {name}
+    </>
+  );
+}
+
+const first = (statuses: Status[], ...kinds: StatusKind[]) => {
+  for (const kind of kinds) {
+    const found = statuses.find((s) => s.kind === kind);
+    if (found) return found;
+  }
+  return null;
+};
+
+/** The next step for the item's status, in words: start it, hand it over to check, close it, send it back, reopen it. */
+function Actions({ statuses, status, onMove }: { statuses: Status[]; status: string; onMove: (status: string) => void }) {
+  const kind = statuses.find((s) => s.key === status)?.kind;
+  if (!kind) return null;
+  const done = first(statuses, "done");
+  const active = first(statuses, "active");
+  const review = first(statuses, "review");
+  const back = first(statuses, "active", "backlog");
+  const button = (to: Status | null, label: string, icon: React.ReactNode, primary = false) =>
+    to && (
+      <button type="button" className={`btn ${primary ? styles.primary : ""}`} title={`Move to ${to.label}`} onClick={() => onMove(to.key)}>
+        {icon}
+        {label}
+      </button>
+    );
+  const arrow = <ArrowRight size={14} strokeWidth={2.5} aria-hidden="true" />;
+  const check = <Check size={14} strokeWidth={2.5} aria-hidden="true" />;
+  return (
+    <div className={styles.actions}>
+      {kind === "backlog" && button(active, "Start", arrow, true)}
+      {kind === "active" && button(review, "Ready to check", arrow, true)}
+      {kind === "active" && button(done, "Mark done", check, !review)}
+      {kind === "review" && button(back, "Send back", <Undo2 size={14} strokeWidth={2} aria-hidden="true" />)}
+      {kind === "review" && button(done, "Mark done", check, true)}
+      {kind === "done" && button(back, "Reopen", <RotateCcw size={14} strokeWidth={2} aria-hidden="true" />)}
+    </div>
+  );
+}
+
+const ADD: { section: LinkSection; label: string }[] = [
+  { section: "blockedBy", label: "blocker" },
+  { section: "blocks", label: "blocks" },
+  { section: "relates", label: "related" },
+];
+
+/** One line of "+ ref + blocker …" for the kinds of reference the item has none of yet, instead of an empty section each. */
+function AddRow({
+  refs,
+  links,
+  onRef,
+  onLink,
+}: {
+  refs: boolean;
+  links: ItemDetail["links"];
+  onRef: () => void;
+  onLink: (section: LinkSection) => void;
+}) {
+  const sections = ADD.filter(({ section }) => links[section].length === 0);
+  if (!refs && sections.length === 0) return null;
+  return (
+    <div className={styles.addRow}>
+      <span className="label">Add</span>
+      {refs && (
+        <button type="button" className="add" onClick={onRef}>
+          + ref
+        </button>
+      )}
+      {sections.map(({ section, label }) => (
+        <button key={section} type="button" className="add" onClick={() => onLink(section)}>
+          + {label}
+        </button>
+      ))}
+    </div>
   );
 }

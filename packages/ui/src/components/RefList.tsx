@@ -1,5 +1,5 @@
 import { ExternalLink, FileText, GitCommitHorizontal, GitPullRequest, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ApiError, type Ref, type RefType } from "../api";
 import { CommitLine } from "./CommitList";
 import styles from "./RefList.module.css";
@@ -20,6 +20,8 @@ interface Props {
   onOpenFile: (ref: Ref) => void;
   onAdd: (ref: { type: RefType; target: string; label: string | null }) => Promise<unknown>;
   onRemove: (ref: Ref) => void;
+  /** Bumped to open the add form; with no refs the section shows only while adding. */
+  request: number;
 }
 
 function externalUrl(ref: Ref): string | null {
@@ -34,12 +36,15 @@ function refTitle(ref: Ref): string {
   return ref.commit === null ? `${ref.target} is in no repository of this workspace\nClick to copy the sha` : "Copy sha";
 }
 
-export function RefList({ refs, projectId, onOpenFile, onAdd, onRemove }: Props) {
+export function RefList({ refs, projectId, onOpenFile, onAdd, onRemove, request }: Props) {
   const [adding, setAdding] = useState(false);
   const [type, setType] = useState<RefType>("file");
   const [target, setTarget] = useState("");
   const [label, setLabel] = useState("");
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (request > 0) setAdding(true);
+  }, [request]);
 
   const submit = async () => {
     if (!target.trim()) return;
@@ -61,6 +66,7 @@ export function RefList({ refs, projectId, onOpenFile, onAdd, onRemove }: Props)
     else void navigator.clipboard?.writeText(ref.target);
   };
 
+  if (refs.length === 0 && !adding) return null;
   return (
     <section className={styles.section}>
       <div className="label">Refs</div>

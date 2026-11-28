@@ -64,11 +64,48 @@
   gap: var(--space-2);
   min-width: 0;
 }
-.statusRow {
+.actions {
   display: flex;
-  gap: var(--space-1);
   flex-wrap: wrap;
-  margin: calc(-1 * var(--space-2)) 0 0 calc(-1 * var(--space-2));
+  gap: var(--space-2);
+}
+.actions:empty {
+  display: none;
+}
+.primary {
+  color: var(--done);
+  border-color: var(--border-strong);
+}
+.primary:hover {
+  border-color: var(--done);
+  background: var(--done-soft);
+}
+.fields {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+.fields dt {
+  font: var(--type-label);
+  color: var(--fg-muted);
+}
+.fields dd {
+  margin: 0;
+  min-width: 0;
+}
+.addRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+}
+.flag {
+  color: var(--fg-subtle);
+}
+.none {
+  color: var(--fg-muted);
 }
 .footer {
   display: flex;
@@ -81,6 +118,10 @@
 }
 .id {
   user-select: all;
+}
+/* Deleting is rare: quiet until pointed at. */
+.footer :global(.btn-danger):not(:hover) {
+  color: var(--fg-subtle);
 }
 .grow {
   flex: 1;

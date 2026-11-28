@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Markdown } from "./Markdown";
 import styles from "./MarkdownField.module.css";
 
@@ -8,9 +8,14 @@ interface Props {
   onSave: (value: string, baseRevision: number) => void;
 }
 
-/** Details: Write is monospace editing saved on blur, Preview is sanitized markdown. */
+/** Details: shown as sanitized markdown, edited as plain text (click the text or Write) and saved on blur. */
 export function MarkdownField({ value, revision, onSave }: Props) {
-  const [mode, setMode] = useState<"write" | "preview">("write");
+  const [mode, setMode] = useState<"write" | "preview">(value.trim() ? "preview" : "write");
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const edit = () => {
+    setMode("write");
+    requestAnimationFrame(() => editor.current?.focus());
+  };
   const [draft, setDraft] = useState(value);
   const [base, setBase] = useState<number | null>(null);
   useEffect(() => {
@@ -32,6 +37,7 @@ export function MarkdownField({ value, revision, onSave }: Props) {
       </div>
       {mode === "write" ? (
         <textarea
+          ref={editor}
           className={styles.editor}
           aria-label="Details"
           placeholder="Add details…"
@@ -47,7 +53,16 @@ export function MarkdownField({ value, revision, onSave }: Props) {
           }}
         />
       ) : (
-        <div className={styles.preview}>{value.trim() ? <Markdown source={value} /> : <span className="caption">Nothing written yet.</span>}</div>
+        // A click anywhere in the text starts editing; Write does the same from the keyboard.
+        <div
+          className={styles.preview}
+          title="Click to edit"
+          onClick={(e) => {
+            if (!(e.target as HTMLElement).closest("a")) edit();
+          }}
+        >
+          {value.trim() ? <Markdown source={value} /> : <span className="caption">Nothing written yet.</span>}
+        </div>
       )}
     </section>
   );

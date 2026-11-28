@@ -159,6 +159,8 @@ export interface OverviewProject extends Project {
   blocked: number;
   /** What get_next would return for this project, or null. */
   next: { id: string; title: string } | null;
+  /** The latest change to the project or any of its items (ISO time). */
+  lastActivity: string;
 }
 
 export interface OverviewWorkspace extends Workspace {

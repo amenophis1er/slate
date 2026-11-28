@@ -189,27 +189,34 @@ export function Board({ board, selectedId, createPending = false, onCreateStarte
           <DragOverlay dropAnimation={null}>{active && <CardView item={active} blockers={overlayBlockers} dragging />}</DragOverlay>
         </DndContext>
       )}
-      <div className={styles.hint} aria-hidden>
-        <span>
-          <kbd>n</kbd> new
-        </span>
-        <span>
-          <kbd>/</kbd> search
-        </span>
-        <span>
-          <kbd>j</kbd>
-          <kbd>k</kbd> move
-        </span>
-        <span>
-          <kbd>e</kbd> edit
-        </span>
-        <span>
-          <kbd>1</kbd>…<kbd>{Math.min(board.columns.length, 9)}</kbd> column
-        </span>
-        <span>
-          <kbd>b</kbd> blocker
-        </span>
-      </div>
     </>
+  );
+}
+
+/** The board's keys, in a bar under the board (never over the cards). Hidden on narrow screens. */
+export function BoardKeys({ columns }: { columns: number }) {
+  const keys: [string[], string][] = [
+    [["n"], "new item"],
+    [["/"], "search"],
+    [["j", "k"], "move between cards"],
+    [["e"], "open"],
+    [["1", String(Math.min(columns, 9))], "move to column"],
+    [["b"], "add blocker"],
+    [[/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"], "commands"],
+  ];
+  return (
+    <div className={styles.keys} aria-label="Keyboard shortcuts">
+      {keys.map(([k, label]) => (
+        <span key={label}>
+          {k.map((key, i) => (
+            <span key={key}>
+              {i > 0 && (label === "move to column" ? "–" : " ")}
+              <kbd>{key}</kbd>
+            </span>
+          ))}{" "}
+          {label}
+        </span>
+      ))}
+    </div>
   );
 }

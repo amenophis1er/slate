@@ -57,8 +57,6 @@ a {
 
 .label {
   font: var(--type-label);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
   color: var(--fg-muted);
 }
 
@@ -87,8 +85,8 @@ kbd {
 
 .btn {
   font: var(--type-body-medium);
-  height: 28px;
-  padding: 0 10px;
+  height: 36px;
+  padding: 0 14px;
   border-radius: var(--radius-sm);
   border: var(--hairline) solid var(--border);
   background: var(--bg-elevated);
@@ -117,7 +115,7 @@ kbd {
   border-color: transparent;
   background: transparent;
   color: var(--fg-muted);
-  width: 28px;
+  width: 36px;
   padding: 0;
   justify-content: center;
 }
@@ -146,8 +144,8 @@ kbd {
 
 .input {
   font: var(--type-body);
-  height: 28px;
-  padding: 0 var(--space-2);
+  height: 36px;
+  padding: 0 var(--space-3);
   border-radius: var(--radius-sm);
   border: var(--hairline) solid var(--border);
   background: var(--bg-elevated);

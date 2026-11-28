@@ -7,21 +7,31 @@
     "header header"
     "sidebar main";
 }
+/* Home has no sidebar: its cards already list every workspace and project. */
+.app.noSidebar {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "header"
+    "main";
+}
 .main {
   grid-area: main;
+  display: flex;
+  flex-direction: column;
   position: relative;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
 }
 .view {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   overflow: auto;
   padding: var(--space-6);
 }
 
 @media (max-width: 900px) {
-  .app {
+  .app:not(.noSidebar) {
     grid-template-columns: 48px minmax(0, 1fr);
   }
 }

@@ -20,6 +20,25 @@
 .trigger svg {
   color: var(--fg-subtle);
 }
+.fieldRoot {
+  min-width: 0;
+}
+.field {
+  width: 100%;
+  height: 34px;
+  justify-content: flex-start;
+  padding: 0 var(--space-3);
+  border-color: var(--border);
+  background: var(--bg-elevated);
+  font: var(--type-body);
+}
+.field:hover,
+.field[aria-expanded="true"] {
+  border-color: var(--border-strong);
+}
+.field svg:last-child {
+  margin-left: auto;
+}
 .menu {
   display: grid;
   gap: 1px;

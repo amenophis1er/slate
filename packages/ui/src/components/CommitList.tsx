@@ -53,22 +53,18 @@ interface Props {
   commits: ItemCommit[] | undefined;
   /** The item's project: commits from other repositories of the workspace show their project's name. */
   projectId: string;
-  hasCommitRefs: boolean;
   onAttach: (commit: ItemCommit) => void;
 }
 
-/** Commits whose message mentions the item id and that are not attached as refs yet. */
-export function CommitList({ commits, projectId, hasCommitRefs, onAttach }: Props) {
+/** Commits whose message mentions the item id and that are not attached as refs yet; nothing when there are none. */
+export function CommitList({ commits, projectId, onAttach }: Props) {
   if (!commits) return null;
   const discovered = commits.filter((c) => c.source === "discovered");
-  if (discovered.length === 0 && hasCommitRefs) return null;
+  if (discovered.length === 0) return null;
   return (
     <section className={styles.section} aria-label="Commits">
       <div className="label">Commits</div>
-      {discovered.length === 0 ? (
-        <p className="caption">No commits mention this item yet. Include its id in commit messages.</p>
-      ) : (
-        <div className={styles.list}>
+      <div className={styles.list}>
           {discovered.map((c) => (
             <div key={c.sha} className={styles.row} data-commit={c.sha} title={`${c.author} · ${c.sha}${c.projectId === projectId ? "" : `\n${c.projectPath}`}`}>
               <span className={styles.line}>
@@ -80,8 +76,7 @@ export function CommitList({ commits, projectId, hasCommitRefs, onAttach }: Prop
               </button>
             </div>
           ))}
-        </div>
-      )}
+      </div>
     </section>
   );
 }

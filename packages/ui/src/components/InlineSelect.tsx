@@ -17,10 +17,12 @@ interface Props<V extends string | number | null> {
   /** When given, the menu has a text field; Enter on text matching no option creates it. */
   onCreate?: (text: string) => void;
   createPlaceholder?: string;
+  /** Always outlined and full width, for a labelled field rather than a value in running text. */
+  field?: boolean;
 }
 
 /** A value that reads as text with a chevron; it gains a border on hover and opens a menu. */
-export function InlineSelect<V extends string | number | null>({ label, value, options, onChange, onCreate, createPlaceholder }: Props<V>) {
+export function InlineSelect<V extends string | number | null>({ label, value, options, onChange, onCreate, createPlaceholder, field = false }: Props<V>) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [active, setActive] = useState(0);
@@ -66,11 +68,11 @@ export function InlineSelect<V extends string | number | null>({ label, value, o
   };
 
   return (
-    <div ref={root} className={styles.root}>
+    <div ref={root} className={`${styles.root} ${field ? styles.fieldRoot : ""}`}>
       <button
         ref={trigger}
         type="button"
-        className={styles.trigger}
+        className={`${styles.trigger} ${field ? styles.field : ""}`}
         aria-label={`${label}: ${current?.label ?? ""}`}
         aria-haspopup="listbox"
         aria-expanded={open}

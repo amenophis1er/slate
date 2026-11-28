@@ -36,7 +36,7 @@ export function WorkspaceView({ projects, boards, selectedId, onOpen }: Props) {
               item={item}
               project={project.name}
               status={column.label}
-              done={false}
+              kind={column.kind}
               selected={item.id === selectedId}
               onOpen={() => onOpen(project.id, item.id)}
             />

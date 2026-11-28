@@ -25,9 +25,9 @@ Height, Things 3, Raycast, GitHub's new project boards. Not a marketing site, no
 
 ## Foundations
 
-- Typography: IBM Plex Sans (@fontsource/ibm-plex-sans 400/500/600) for the interface, IBM Plex Mono
-  (@fontsource/ibm-plex-mono 400/500) for ids, paths, commit shas, counts. Base 13px/19px.
-  Sizes: 11, 12, 13, 15, 18 only. Headings -0.01em tracking. Column labels 11px uppercase 0.06em.
+- Typography: Atkinson Hyperlegible Next (@fontsource-variable/atkinson-hyperlegible-next) for the
+  interface, Atkinson Hyperlegible Mono (@fontsource-variable/atkinson-hyperlegible-mono) for ids,
+  paths, commit shas. Base 15px/22px. Sizes: 13, 15, 17, 20, 28 (see docs/design/README.md).
 - Color and all other tokens are DEFINED in docs/design/tokens.json (copied from the published
   design system). Use exactly those names and values as CSS variables on :root, dark theme under
   `prefers-color-scheme: dark` guarded by `:root:not([data-theme="light"])` and again under
@@ -57,9 +57,9 @@ Height, Things 3, Raycast, GitHub's new project boards. Not a marketing site, no
 - Header: workspace switcher (popover list), project name, view segmented control, search (/), settings.
 - Sidebar: project list, each row = name + small mono count of active items, blocked count in
   --warning if > 0. Collapsible to icons at narrow widths (< 900px).
-- Columns: header is 11px uppercase tracking 0.06em --fg-muted + mono count. Column background
+- Columns: header is the `label` style (13px, sentence case) in --fg-muted + count. Column background
   --bg-subtle, no border, 6px radius. Done column collapsed to a header by default; click expands.
-- Card: --bg-elevated, 1px --border, 6px radius. Title 13px --fg, single line clamp 2.
+- Card: --bg-elevated, 1px --border, --radius-md. Title in `body` --fg, clamp 2.
   Second row (only if present): milestone chip (neutral, mono 11px), priority glyph
   (▲ for high in --danger, ▲ muted for medium, nothing for low/none), tags as plain text
   separated by middots in --fg-subtle, ref count as a paperclip icon + number.
@@ -67,9 +67,11 @@ Height, Things 3, Raycast, GitHub's new project boards. Not a marketing site, no
   Dragging: lift with 0 2px 8px rgba(0,0,0,.12) shadow and 1.01 scale, drop target shows a
   2px accent line between cards, not a ghost.
 - Drawer: slides from the right, 520px, full height, --bg-elevated, 1px left border.
-  Sections in order: title (editable, 18px), status + milestone + priority row (inline selects
-  styled as text with chevrons), tags input, details (markdown; toggle Write/Preview, monospace
-  editing, rendered preview with sanitized HTML and tight prose styles), refs list (type icon,
+  Sections in order: title (editable), the next step for its status as buttons (Start; Ready to
+  check and Mark done; Send back and Mark done; Reopen), Status / Milestone / Priority as labelled
+  outlined selects (status with its kind dot, milestone with a flag), tags input, details
+  (markdown; rendered by default when there is text, a click on it or Write edits it as plain
+  text in the body font, saved on blur), refs list (type icon,
   label or target in mono, click opens file viewer or external link; a commit ref shows short sha in mono,
   subject ellipsized, date in mono-sm fg-subtle at the right, author and full sha on hover, and an
   unknown sha a "not found" caption; a commit from another project's repository in the workspace shows
