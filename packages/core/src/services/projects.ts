@@ -5,14 +5,17 @@ import { ancestors, isInside, normalizePath } from "../paths.js";
 import { keyTaken, setProjectKey, suggestKey } from "../keys.js";
 import { idSchema, projectArchiveSchema, projectCreateSchema, projectListSchema, projectUpdateSchema } from "../schemas.js";
 import type { ProjectArchiveInput, ProjectCreateInput, ProjectListInput, ProjectUpdateInput } from "../schemas.js";
-import type { Context, Project, ProjectDetail } from "../types.js";
+import { currentBranch, keyFromBranch } from "../git.js";
+import type { Context, Item, Project, ProjectDetail } from "../types.js";
 import { type Ctx, parse } from "./context.js";
 import {
   type ProjectRow,
   type WorkspaceRow,
   effectiveStatuses,
   hasOwnStatuses,
+  itemRow,
   projectRow,
+  toItem,
   toProject,
   toWorkspace,
   workspaceRow,
@@ -221,9 +224,24 @@ export function createProjectService(ctx: Ctx) {
     let project = projectAt(dir);
     const mainRepo = project ? null : worktreeMainRepo(dir);
     if (!project && mainRepo) project = projectAt(mainRepo);
-    if (project) return { workspace: toWorkspace(workspaceRow(store, project.workspace_id)), project: toProject(project) };
+    const branch = currentBranch(dir);
+    if (project) {
+      return { workspace: toWorkspace(workspaceRow(store, project.workspace_id)), project: toProject(project), branch, item: branchItem(project.id, branch) };
+    }
     const ws = workspaceAt(dir) ?? (mainRepo ? workspaceAt(mainRepo) : undefined);
-    return { workspace: ws ? toWorkspace(ws) : null, project: null };
+    return { workspace: ws ? toWorkspace(ws) : null, project: null, branch, item: null };
+  }
+
+  /** The project's item named by a `slate/<key>-…` branch, or null. */
+  function branchItem(projectId: string, branch: string | null): Item | null {
+    const key = keyFromBranch(branch);
+    if (!key) return null;
+    try {
+      const row = itemRow(store, key);
+      return row.project_id === projectId ? toItem(row) : null;
+    } catch {
+      return null;
+    }
   }
 
   /** The project named by id, or resolved from cwd. Throws no_project / no_context when neither yields one. */

@@ -324,6 +324,13 @@ Every item has a readable key, `SLT-42`: its project's key and its number.
   context. Item search matches a key or a number. The nanoid stays the primary key,
   and board files keep showing ids, so they round-trip between stores.
 - Items and board summaries carry `key`; projects carry `key`.
+- **Current item:** `slate start <item>` (a key, a bare number or an id) creates and
+  checks out `slate/<key>-<title words>` in the project's repository and moves the
+  item to the first active column; it refuses a dirty working tree (untracked files
+  are fine) and an existing branch. `projects.resolve` (`resolve_context`,
+  `GET /context`) returns the checked-out `branch` and the `item` a `slate/<key>…`
+  branch names when it belongs to the project, worktrees included (each reads its
+  own HEAD). `slate current` prints it.
 
 ### Board files
 

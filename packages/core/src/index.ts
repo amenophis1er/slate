@@ -13,4 +13,5 @@ export type { BoardFileDocument, BoardFileItem, BoardFileColumn, BoardFileRef, B
 export type { ImportOptions, ImportResult } from "./services/import.js";
 export { worktreeMainRepo } from "./services/projects.js";
 export { PROJECT_KEY, resolveItemId, suggestKey } from "./keys.js";
+export { currentBranch, keyFromBranch } from "./git.js";
 export { resolveCommit, findCommitsMentioning, clearGitCache, GIT_CACHE_TTL_MS, DEFAULT_COMMIT_SCAN } from "./git.js";

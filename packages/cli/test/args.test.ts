@@ -12,6 +12,11 @@ describe("parseCommand", () => {
     expect(parseCommand(["start", "--service"])).toMatchObject({ service: true, daemon: false, open: false });
     expect(() => parseCommand(["start", "--daemon", "--service"])).toThrow(UsageError);
     expect(() => parseCommand(["start", "--detach"])).toThrow(/Unknown option '--detach'.*usage: slate start/);
+    expect(parseCommand(["start", "SLT-42"])).toEqual({ name: "start-item", item: "SLT-42" });
+    expect(parseCommand(["start", "42", "--port", "5000"])).toEqual({ name: "start-item", item: "42", port: "5000" });
+    expect(() => parseCommand(["start", "42", "--daemon"])).toThrow(/takes no --daemon/);
+    expect(() => parseCommand(["start", "1", "2"])).toThrow(UsageError);
+    expect(parseCommand(["current"])).toEqual({ name: "current" });
   });
 
   it("parses lifecycle, doctor and upgrade", () => {
