@@ -476,7 +476,7 @@ one and add no behavior. The table doubles as the operation matrix.
 | `statuses.forProject` | projectId | effective list | |
 | `statuses.setForScope` | scope, statuses[], remap? | section 3 replacement | statuses.changed, item.moved per remapped item |
 | `items.list` | projectId?, workspaceId?, status?, milestone?, tag?, q?, includeDone?, limit (default 200, max 1000) | `q` matches title and details, case-insensitive | |
-| `items.board` | projectId, includeDone? | columns in order with ordered items and `blocked` flag | |
+| `items.board` | projectId, includeDone? | columns in order with ordered items, `blocked` flag and `blockedBy` (open blockers as `{ id, title }`, in link order; one query for the whole board) | |
 | `items.get` | id | with refs, links (both directions), `blocked`; REST and MCP resolve commit refs (`commit`, section 3 "Commits") | |
 | `items.projectCommits` | projectId, limit? (per repository, default 500), recent? (default 5) | the commit index: `items` maps each item id with commits to `{ count, last: { sha, shortSha, date } }` (distinct attached refs that resolve plus mentioning commits), `recent` lists the project's newest related commits with their `itemIds`; one walk per repository matches every item id, cached until HEAD moves | |
 | `items.commits` | id, limit? (default 500 commits walked per repository) | commit refs that resolve plus commits mentioning the id, from every project repository in the workspace, newest first, `source: 'ref' \| 'discovered'`, with `projectId`, `projectName`, `projectPath`; read-only git access | |
@@ -592,7 +592,7 @@ context can resolve it.
 | `update_project` | project_id, name?, description?, milestones?, remap?, archived? | project |
 | `delete_project` | project_id, confirm: true | ok |
 | `resolve_context` | cwd? | { workspace, project } |
-| `get_board` | project_id?, cwd?, include_done? | columns in order, each with ordered items (id, title, milestone, priority, tags, ref count, blocked) |
+| `get_board` | project_id?, cwd?, include_done? | columns in order, each with ordered items (id, title, milestone, priority, tags, ref count, blocked, blocked_by: open blockers as {id, title}) |
 | `export_board` | project_id?, cwd? | the board file as plain text (section 3, "Board files") |
 | `import_board` | project_id?, cwd?, markdown, dry_run?, prune?, force? | import report; conflicts are reported, not applied, unless `force` |
 | `add_item` | project_id?, title, details?, status?, milestone?, priority?, tags?, position?/after?/before?, refs?, blocked_by?: item_id[] | item |

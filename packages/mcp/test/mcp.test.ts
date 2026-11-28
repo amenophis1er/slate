@@ -213,6 +213,7 @@ describe("mcp tools", () => {
       ["Build API", true, 1],
       ["Design schema", false, 0],
     ]);
+    expect(board.columns[2].items.map((i: Json) => i.blocked_by)).toEqual([[{ id: schema.id, title: "Design schema" }], []]);
 
     let next = await call("get_next", { cwd: repo });
     expect(next).toMatchObject({ item: { id: schema.id }, skipped_blocked: 1 });

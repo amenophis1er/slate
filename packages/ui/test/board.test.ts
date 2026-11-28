@@ -11,6 +11,7 @@ const card = (id: string, extra: Partial<ItemSummary> = {}): ItemSummary => ({
   tags: [],
   refCount: 0,
   blocked: false,
+  blockedBy: [],
   revision: 1,
   ...extra,
 });

@@ -151,7 +151,26 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     return { items, recent: newest.slice(0, recent) };
   }
 
-  function summary(row: ItemRow): ItemSummary {
+  /** Open blockers of every item in a project, in one query, keyed by the blocked item's id. */
+  function openBlockers(projectId: string): Map<string, ItemSummary["blockedBy"]> {
+    const rows = db
+      .prepare(
+        `SELECT l.to_id, b.id, b.title FROM item_links l
+         JOIN items t ON t.id = l.to_id JOIN items b ON b.id = l.from_id
+         WHERE t.project_id = ? AND l.kind = 'blocks' AND b.completed_at IS NULL
+         ORDER BY l.created_at, b.id`,
+      )
+      .all(projectId) as { to_id: string; id: string; title: string }[];
+    const out = new Map<string, ItemSummary["blockedBy"]>();
+    for (const r of rows) {
+      const list = out.get(r.to_id);
+      if (list) list.push({ id: r.id, title: r.title });
+      else out.set(r.to_id, [{ id: r.id, title: r.title }]);
+    }
+    return out;
+  }
+
+  function summary(row: ItemRow, blockedBy: ItemSummary["blockedBy"]): ItemSummary {
     const refCount = (db.prepare("SELECT count(*) AS n FROM refs WHERE item_id = ?").get(row.id) as { n: number }).n;
     return {
       id: row.id,
@@ -161,7 +180,8 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
       priority: row.priority,
       tags: JSON.parse(row.tags) as string[],
       refCount,
-      blocked: isBlocked(store, row.id),
+      blocked: blockedBy.length > 0,
+      blockedBy,
       revision: row.revision,
     };
   }
@@ -404,10 +424,11 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
   function board(input: ItemBoardInput): Board {
     const { projectId, includeDone } = parse(itemBoardSchema, input);
     const project = projectRow(store, projectId);
+    const blockers = openBlockers(projectId);
     const columns = effectiveStatuses(store, projectId).map((status) => {
       const rows = columnRows(projectId, status.key);
       const visible = status.kind === "done" && !includeDone ? [] : rows;
-      return { ...status, count: rows.length, items: visible.map(summary) };
+      return { ...status, count: rows.length, items: visible.map((row) => summary(row, blockers.get(row.id) ?? [])) };
     });
     return { project: toProject(project), columns };
   }

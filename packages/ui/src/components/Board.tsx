@@ -14,7 +14,7 @@ import {
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { type Board as BoardData, type BoardColumn, type ItemDetail, api } from "../api";
+import { type Board as BoardData, type BoardColumn, api } from "../api";
 import { placementAt } from "../board";
 import { useFlip } from "../flip";
 import { useKeys } from "../keys";
@@ -146,10 +146,6 @@ export function Board({ board, selectedId, createPending = false, onCreateStarte
     } else return false;
   }, !activeId);
 
-  const overlayBlockers = active?.blocked
-    ? qc.getQueryData<ItemDetail>(keys.item(active.id))?.links.blockedBy.filter((b) => !b.done).length
-    : undefined;
-
   return (
     <>
       {empty && !creating && <p className={`caption ${styles.empty}`}>No items. Press n.</p>}
@@ -186,7 +182,7 @@ export function Board({ board, selectedId, createPending = false, onCreateStarte
               </Column>
             ))}
           </div>
-          <DragOverlay dropAnimation={null}>{active && <CardView item={active} blockers={overlayBlockers} dragging />}</DragOverlay>
+          <DragOverlay dropAnimation={null}>{active && <CardView item={active} dragging />}</DragOverlay>
         </DndContext>
       )}
     </>

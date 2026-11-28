@@ -207,7 +207,7 @@ export function registerTools(server: McpServer, services: Services): void {
 
   tool(
     "get_board",
-    "Show the project's board: columns in workflow order, each with its ordered items (id, title, milestone, priority, tags, ref_count, blocked). Done columns list only a count unless include_done is true. Read-only.",
+    "Show the project's board: columns in workflow order, each with its ordered items (id, title, milestone, priority, tags, ref_count, blocked, and blocked_by: the open blockers as {id, title}). Done columns list only a count unless include_done is true. Read-only.",
     { project_id: projectId, include_done: z.boolean().optional() },
     READ,
     (a) => services.items.board({ projectId: project(a).id, includeDone: a.include_done }),

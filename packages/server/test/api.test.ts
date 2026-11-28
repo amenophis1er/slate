@@ -203,6 +203,8 @@ describe("projects", () => {
       ["first", true],
       ["second", false],
     ]);
+    expect(motion.items[0].blockedBy).toEqual([{ id: second.id, title: "second" }]);
+    expect(motion.items[1].blockedBy).toEqual([]);
     const done = board.columns.find((c: { key: string }) => c.key === "done");
     expect(done).toMatchObject({ count: 1, items: [] });
     const withDone = (await api.call("GET", `/api/projects/${a.id}/board?includeDone=true`)).data;

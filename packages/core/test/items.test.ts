@@ -281,4 +281,20 @@ describe("items: list and board", () => {
     expect(board.columns[4]).toMatchObject({ count: 1, items: [] });
     expect(services.items.board({ projectId: project.id, includeDone: true }).columns[4]!.items).toHaveLength(1);
   });
+
+  it("board lists each item's open blockers with titles; done blockers drop out", () => {
+    const { add, services, project } = setup();
+    const a = add("a");
+    const c = add("c", { status: "planned" });
+    const finished = add("finished", { status: "done" });
+    add("b", { blockedBy: [a.id, c.id, finished.id] });
+    const card = (title: string) => services.items.board({ projectId: project.id }).columns.flatMap((col) => col.items).find((i) => i.title === title)!;
+    expect(card("b")).toMatchObject({ blocked: true, blockedBy: [{ id: a.id, title: "a" }, { id: c.id, title: "c" }] });
+    expect(card("a")).toMatchObject({ blocked: false, blockedBy: [] });
+    services.items.move({ id: a.id, status: "done" });
+    services.items.update({ id: c.id, title: "c renamed" });
+    expect(card("b").blockedBy).toEqual([{ id: c.id, title: "c renamed" }]);
+    services.items.move({ id: c.id, status: "done" });
+    expect(card("b")).toMatchObject({ blocked: false, blockedBy: [] });
+  });
 });
