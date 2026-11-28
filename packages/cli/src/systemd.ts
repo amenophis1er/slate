@@ -8,6 +8,7 @@ export const SYSTEMD_UNIT = "slate.service";
 
 /** A double-quoted systemd word: backslash and quote escaped, `%` specifiers and `$` expansion disabled. */
 const quote = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%").replace(/\$/g, "$$$$")}"`;
+/** For settings that take a path as the rest of the line and reject quotes (WorkingDirectory=, StandardOutput=append:). */
 const noSpecifiers = (s: string) => s.replace(/%/g, "%%");
 
 export function renderSystemdUnit(spec: UnitSpec): string {
@@ -19,7 +20,7 @@ Type=simple
 ExecStart=${serviceArgs(spec).map(quote).join(" ")}
 Environment=${quote(`SLATE_HOME=${spec.home}`)}
 Environment=${quote(`PATH=${spec.pathEnv}`)}
-WorkingDirectory=${quote(spec.home)}
+WorkingDirectory=${noSpecifiers(spec.home)}
 Restart=on-failure
 RestartSec=2
 StandardOutput=append:${noSpecifiers(spec.logFile)}
@@ -53,7 +54,12 @@ export function systemd({ userHome, run }: PlatformOptions): Platform {
       await systemctl("enable", "--now", SYSTEMD_UNIT);
     },
     unload: async () => {
-      if (existsSync(unitPath)) await systemctl("disable", "--now", SYSTEMD_UNIT);
+      if (!existsSync(unitPath)) return;
+      // A unit systemd could not load ("bad-setting") cannot be stopped; it must still be replaceable and removable.
+      const result = await run("systemctl", ["--user", "disable", "--now", SYSTEMD_UNIT]);
+      if (result.code !== 0 && !/not loaded|does not exist|not found/i.test(result.stderr + result.stdout)) {
+        await systemctl("disable", "--now", SYSTEMD_UNIT);
+      }
     },
     removed: async () => {
       await systemctl("daemon-reload");

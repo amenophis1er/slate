@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { parsePlist, renderPlist } from "../src/launchd.js";
@@ -50,6 +50,8 @@ describe("systemd unit", () => {
     );
     expect(unit).toContain('Environment="SLATE_HOME=/home/me/100%%/.slate"');
     expect(unit).toContain('Environment="PATH=/opt/node 26/bin:/usr/bin:/bin"');
+    // systemd rejects a quoted WorkingDirectory ("path is not absolute") and refuses to start the unit.
+    expect(unit).toContain("WorkingDirectory=/home/me/100%%/.slate\n");
     expect(unit).toContain("Restart=on-failure");
     expect(unit).toContain("StandardOutput=append:/Users/me/.slate/logs/server.log");
     expect(unit).toContain("WantedBy=default.target");
@@ -163,6 +165,32 @@ describe("service manager on Linux", () => {
     const { runner } = fakeRunner(() => ({ code: 1, stderr: "Failed to connect to bus: No medium found\nmore" }));
     const service = serviceFor("linux", { userHome, run: runner, uid: 1000 })!;
     await expect(service.install(spec({ logFile: path.join(userHome, "server.log") }))).rejects.toThrow("systemctl --user daemon-reload failed: Failed to connect to bus: No medium found");
+  });
+
+  it("replaces a unit systemd could not load", async () => {
+    const userHome = tempDir();
+    const { runner, calls } = fakeRunner((_cmd, args) =>
+      args[1] === "disable" ? { code: 1, stderr: "Failed to stop slate.service: Unit slate.service not loaded." } : undefined,
+    );
+    const service = serviceFor("linux", { userHome, run: runner, uid: 1000 })!;
+    mkdirSync(path.dirname(service.unitPath), { recursive: true });
+    writeFileSync(service.unitPath, '[Service]\nWorkingDirectory="/quoted"\n');
+    await service.install(spec({ logFile: path.join(userHome, "server.log") }));
+    expect(calls).toEqual(["systemctl --user disable --now slate.service", "systemctl --user daemon-reload", "systemctl --user enable --now slate.service"]);
+    expect(readFileSync(service.unitPath, "utf8")).not.toContain('"/quoted"');
+  });
+
+  it("names the failure, not the progress line systemctl prints before it", async () => {
+    const userHome = tempDir();
+    const stderr =
+      "Created symlink '/home/me/.config/systemd/user/default.target.wants/slate.service' → '/home/me/.config/systemd/user/slate.service'.\n" +
+      "Failed to start slate.service: Unit slate.service has a bad unit file setting.\n" +
+      "See user logs and 'systemctl --user status slate.service' for details.";
+    const { runner } = fakeRunner((_cmd, args) => (args[1] === "enable" ? { code: 1, stderr } : undefined));
+    const service = serviceFor("linux", { userHome, run: runner, uid: 1000 })!;
+    await expect(service.install(spec({ logFile: path.join(userHome, "server.log") }))).rejects.toThrow(
+      "systemctl --user enable --now slate.service failed: Failed to start slate.service: Unit slate.service has a bad unit file setting.",
+    );
   });
 });
 

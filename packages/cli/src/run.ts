@@ -24,7 +24,9 @@ export const run: Runner = (cmd, args, options = {}) =>
 export async function mustRun(runner: Runner, cmd: string, args: string[]): Promise<RunResult> {
   const result = await runner(cmd, args);
   if (result.code !== 0) {
-    const reason = (result.stderr || result.stdout).trim().split("\n")[0] || `exit code ${result.code}`;
+    // The line that says what failed, not progress before it ("Created symlink …" from systemctl enable --now).
+    const lines = (result.stderr || result.stdout).trim().split("\n");
+    const reason = lines.find((line) => /fail|error|denied|cannot|not found/i.test(line)) ?? lines[0] ?? `exit code ${result.code}`;
     throw new Error(`${[cmd, ...args].join(" ")} failed: ${reason}`);
   }
   return result;
