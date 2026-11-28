@@ -19,6 +19,11 @@ Usage:
   slate start <item>                 branch slate/<key>-<title> for an item (key, number or id), checked
                                      out, and the item moved to the first active column
   slate current                      the item the current branch names
+  slate ls [--all] [--status <col>] [--milestone <m>]
+                                     the project's items by column (done columns only with --all)
+  slate show [item]                  an item in full, with its commits (default: the branch's item)
+  slate mv <item> <column> [--top]   move an item to a column (key or label)
+  slate done [item] [--commit HEAD]  to the first done column; --commit attaches the sha (HEAD works)
   slate hooks install|uninstall|status
                                      a git commit-msg hook adding "slate: <key>" on slate/<key> branches
   slate next [--milestone <name>]    the next unblocked item for the project in this directory;
@@ -131,6 +136,14 @@ async function execute(cmd: Command): Promise<number> {
       return print(await client.addItem(port, process.cwd(), cmd));
     case "next":
       return print(await client.nextItem(port, process.cwd(), cmd.milestone));
+    case "ls":
+      return print(await client.listItems(port, process.cwd(), cmd));
+    case "show":
+      return print(await client.showItem(port, process.cwd(), cmd.item));
+    case "mv":
+      return print(await client.moveItem(port, process.cwd(), cmd.item, cmd.column, cmd.top));
+    case "done":
+      return print(await client.doneItem(port, process.cwd(), cmd.item, cmd.commit));
     case "start-item":
       return print(await client.startItem(port, process.cwd(), cmd.item));
     case "current": {

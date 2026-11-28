@@ -3,7 +3,7 @@ import path from "node:path";
 import { start } from "@slate/server";
 import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { addItem, branchName, currentItem, exportProject, formatImport, formatNext, importProject, nextItem, startItem, wsAdd, wsScan } from "../src/client.js";
+import { addItem, branchName, currentItem, doneItem, exportProject, listItems, moveItem, showItem, formatImport, formatNext, importProject, nextItem, startItem, wsAdd, wsScan } from "../src/client.js";
 import { cleanups, freePort, tempDir } from "./helpers.js";
 
 async function setup() {
@@ -113,6 +113,51 @@ describe("slate start <item> and slate current", () => {
     const [other] = await addItem(port, app, { title: "Other", blockedBy: [] });
     await expect(startItem(port, app, /^added (\S+) /.exec(other!)![1]!)).rejects.toThrow(/uncommitted changes/);
     await expect(startItem(port, app, "999")).rejects.toThrow(/not found|no item/i);
+  });
+});
+
+describe("slate ls, show, mv, done", () => {
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd, encoding: "utf8" }).trim();
+
+  it("lists, shows, moves and finishes items by key, number or the branch's item", async () => {
+    const { port, root } = await setup();
+    const app = path.join(root, "app");
+    rmSync(path.join(app, ".git"), { recursive: true, force: true });
+    git(app, "init", "-q", "-b", "main");
+    writeFileSync(path.join(app, "a.txt"), "a\n");
+    git(app, "add", ".");
+    git(app, "commit", "-q", "-m", "init");
+    await wsAdd(port, "mine", root);
+    await wsScan(port, "mine", true);
+    const key = (line: string) => /^added (\S+) /.exec(line)![1]!;
+    const first = key((await addItem(port, app, { title: "First", milestone: "v1", blockedBy: [] }))[0]!);
+    const second = key((await addItem(port, app, { title: "Second", blockedBy: [first] }))[0]!);
+
+    const ls = await listItems(port, app);
+    expect(ls[0]).toBe("Backlog (2)");
+    expect(ls[1]).toMatch(new RegExp(`^  ${first} +First  \\[v1\\]$`));
+    expect(ls[2]).toMatch(new RegExp(`^  ${second} +Second  \\[blocked\\]$`));
+    expect(ls).toContain("Done (0)");
+    expect(await listItems(port, app, { milestone: "V1" })).toContain("Planned (0)");
+
+    expect(await moveItem(port, app, second.split("-")[1]!, "In motion")).toEqual([`moved ${second} to In motion: Second`]);
+    await expect(moveItem(port, app, second, "nowhere")).rejects.toThrow(/no column 'nowhere'; columns: backlog/);
+
+    await startItem(port, app, first);
+    writeFileSync(path.join(app, "a.txt"), "b\n");
+    git(app, "commit", "-q", "-am", `feat: first\n\nslate: ${first}`);
+    const show = await showItem(port, app);
+    expect(show[0]).toBe(`${first}  First`);
+    expect(show).toContain("  commits");
+    expect(show.some((l) => /^    [0-9a-f]{7} feat: first \(/.test(l))).toBe(true);
+    expect(show).toContain("  blocks");
+
+    expect(await doneItem(port, app, undefined, "HEAD")).toEqual([`done ${first} with ${git(app, "rev-parse", "--short=7", "HEAD")}: First`]);
+    expect((await showItem(port, app, first))[1]).toMatch(/^  Done · app/);
+    await expect(doneItem(port, app, undefined, "nope-not-a-ref")).rejects.toThrow(/not a commit/);
+    git(app, "switch", "-q", "main");
+    await expect(showItem(port, app)).rejects.toThrow(/no item given and branch main names none/);
   });
 });
 
