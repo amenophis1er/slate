@@ -5,24 +5,42 @@
   "keywords": [
     "roadmap",
     "kanban",
+    "board",
     "mcp",
+    "mcp-server",
     "claude-code",
-    "board"
+    "coding-agents",
+    "sqlite",
+    "cli"
   ],
+  "license": "MIT",
+  "author": "Amen",
+  "homepage": "https://github.com/amenophis1er/slate#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amenophis1er/slate.git",
+    "directory": "packages/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/amenophis1er/slate/issues"
+  },
   "type": "module",
   "bin": {
     "slate": "./dist/bin.js"
   },
   "files": [
     "dist",
-    "migrations"
+    "migrations",
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=22.13"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "prepack": "node scripts/build.mjs",
+    "prepack": "node scripts/pack.mjs prepack",
+    "postpack": "node scripts/pack.mjs postpack",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "dev": "tsx watch --conditions=@slate/source src/bin.ts start"

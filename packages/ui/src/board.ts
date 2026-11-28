@@ -40,14 +40,19 @@ export function patchCard(board: Board, id: string, patch: Partial<ItemSummary>)
   };
 }
 
-export function cardCounts(board: Board | undefined): { active: number; blocked: number } {
+/** Items in motion (active and review columns), open (every column but done) and blocked open items. */
+export function cardCounts(board: Board | undefined): { active: number; open: number; blocked: number } {
   let active = 0;
+  let open = 0;
   let blocked = 0;
   for (const col of board?.columns ?? []) {
     if (col.kind === "active" || col.kind === "review") active += col.count;
-    if (col.kind !== "done") blocked += col.items.filter((i) => i.blocked).length;
+    if (col.kind !== "done") {
+      open += col.count;
+      blocked += col.items.filter((i) => i.blocked).length;
+    }
   }
-  return { active, blocked };
+  return { active, open, blocked };
 }
 
 const KIND_RANK: Record<StatusKind, number> = { done: 0, review: 1, active: 2, backlog: 3 };
