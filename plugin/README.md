@@ -9,7 +9,7 @@ A Claude Code plugin that brings the slate board into every session:
   it is finished).
 - **SessionStart hook**: on a `slate/<KEY>-…` branch, adds the item (`slate show`: key, title,
   column, details, refs, commits) to the session's context. Silent otherwise.
-- **Status line script**: `slate: SLT-42 · Ship the importer · in_motion` on an item branch.
+- **Status line script**: `slate: SLT-42 · Ship the importer · In motion` on an item branch.
   Plugins cannot set the status line, so you opt in (below).
 
 It needs the `slate` CLI on your `PATH` (`npm i -g slateboard`) and a project registered on the board.

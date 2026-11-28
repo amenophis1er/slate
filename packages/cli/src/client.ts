@@ -228,7 +228,10 @@ export async function currentItem(port: number, cwd: string): Promise<string[]> 
     const where = ctx.branch ? `branch ${ctx.branch} names no item` : "not on a branch";
     return [`no current item: ${where}${ctx.project ? "; start one with slate start <item>" : ""}`];
   }
-  return [`${ctx.item.key ?? ctx.item.id}  ${ctx.item.title}  [${ctx.item.status}]`];
+  // The column's label ("In motion"), as people read it on the board.
+  const project = await api<ProjectDetail>(port, "GET", `/projects/${q(ctx.item.projectId)}`);
+  const column = project.statuses.find((s) => s.key === ctx.item!.status)?.label ?? ctx.item.status;
+  return [`${ctx.item.key ?? ctx.item.id}  ${ctx.item.title}  [${column}]`];
 }
 
 /** The item `ref` names (key, bare number, id), or with no ref the item the cwd's branch names. */

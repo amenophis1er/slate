@@ -183,6 +183,13 @@ changing the cli package. To try the package without touching your global prefix
 npm i -g --prefix /tmp/rb ./slateboard-*.tgz && /tmp/rb/bin/slate --version
 ```
 
+## Claude Code plugin
+
+`/plugin marketplace add amenophis1er/slate` then `/plugin install slate@slate` adds the slate MCP
+server, a `/slate:work [item]` skill that takes an item from the board to a commit, and a
+SessionStart hook that puts the current branch's item in context. See
+[plugin/README.md](plugin/README.md), including how to show the item in the status line.
+
 ## Develop
 
 ```sh

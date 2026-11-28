@@ -136,7 +136,7 @@ describe("slate start <item> and slate current", () => {
     expect((await currentItem(port, app))[0]).toBe("no current item: branch main names no item; start one with slate start <item>");
     expect(await startItem(port, app, number)).toEqual([`started ${key} on slate/${key}-ship-the-importer, moved to In motion: Ship the importer`]);
     expect(git(app, "branch", "--show-current")).toBe(`slate/${key}-ship-the-importer`);
-    expect(await currentItem(port, app)).toEqual([`${key}  Ship the importer  [in_motion]`]);
+    expect(await currentItem(port, app)).toEqual([`${key}  Ship the importer  [In motion]`]);
 
     git(app, "switch", "-q", "main");
     await expect(startItem(port, app, key)).rejects.toThrow(`branch slate/${key}-ship-the-importer already exists`);
