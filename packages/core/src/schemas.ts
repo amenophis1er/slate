@@ -51,6 +51,7 @@ export const projectUpdateSchema = z.object({
   id: idSchema,
   name: nameSchema.optional(),
   key: projectKeySchema.optional(),
+  gitTransitions: z.boolean().optional(),
   description: z.string().max(10_000).nullable().optional(),
   milestones: z.array(milestoneSchema).optional(),
   remap: z.record(z.string(), milestoneSchema.nullable()).optional(),

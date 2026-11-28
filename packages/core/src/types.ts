@@ -20,6 +20,8 @@ export interface Project {
   id: string;
   /** 2 to 5 letters, unique across the store: the prefix of item keys (SLT in SLT-42). */
   key: string | null;
+  /** Items move from git activity: first commit → first active column, on the default branch → first review column. */
+  gitTransitions: boolean;
   workspaceId: string;
   name: string;
   path: string;

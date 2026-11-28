@@ -54,6 +54,20 @@ export function ProjectSettings({ project, onDeleted }: Props) {
           onSave={(description) => run(() => api.updateProject(project.id, { description: description || null }))}
         />
       </div>
+      <div className={styles.form}>
+        <label className={styles.inline}>
+          <input
+            type="checkbox"
+            checked={project.gitTransitions}
+            onChange={(e) => run(() => api.updateProject(project.id, { gitTransitions: e.target.checked }))}
+          />
+          Move items from git activity
+        </label>
+        <p className="caption">
+          A commit that names an item (slate: {project.key ?? "KEY"}-12) moves it from not started to the first active column; once that
+          commit is on the default branch, to the first review column. Checked every minute; nothing moves backwards.
+        </p>
+      </div>
       <div className={styles.inline}>
         <button type="button" className="btn" onClick={() => run(() => api.updateProject(project.id, { archived: !project.archived }))}>
           {project.archived ? "Unarchive project" : "Archive project"}

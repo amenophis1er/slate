@@ -59,6 +59,9 @@ function listen(server: Server, port: number): Promise<void> {
   });
 }
 
+/** How often projects with gitTransitions on are synced from git. */
+export const GIT_SYNC_MS = 60_000;
+
 export async function start(options: StartOptions = {}): Promise<RunningServer | AlreadyRunning> {
   const home = options.home ?? slateHome();
   const port = options.port ?? DEFAULT_PORT;
@@ -83,6 +86,22 @@ export async function start(options: StartOptions = {}): Promise<RunningServer |
     const server = createAdaptorServer({ fetch: app.fetch }) as Server;
     await listen(server, port);
     updates.status(); // first check in the background; never delays startup
+    // Projects with gitTransitions on move their items from git activity, checked every minute.
+    let syncing = false;
+    const sync = async () => {
+      if (syncing) return;
+      syncing = true;
+      try {
+        for (const w of services.overview().workspaces) {
+          for (const p of w.projects) if (p.gitTransitions && !p.archived) await services.items.syncFromGit(p.id).catch(() => []);
+        }
+      } finally {
+        syncing = false;
+      }
+    };
+    const gitTimer = setInterval(() => void sync(), GIT_SYNC_MS);
+    gitTimer.unref();
+    void sync();
     const opened = store;
     let closing: Promise<void> | null = null;
     return {
@@ -91,6 +110,7 @@ export async function start(options: StartOptions = {}): Promise<RunningServer |
       port,
       close: () =>
         (closing ??= new Promise<void>((resolve) => {
+          clearInterval(gitTimer);
           server.close(() => resolve());
           server.closeAllConnections();
         }).finally(() => {

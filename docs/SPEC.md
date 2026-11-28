@@ -340,6 +340,15 @@ Every item has a readable key, `SLT-42`: its project's key and its number.
   board summaries carry `claim: { by, until } | null` (expired → null). MCP
   `claim_item` / `release_item`, REST `POST /items/:id/claim|release`.
   `slate start` claims the item for the repository's top-level directory.
+- **Git-driven moves** (per project, off by default: `projects.update { gitTransitions }`,
+  MCP `update_project git_transitions`, a checkbox in project settings): every minute the
+  server runs `items.syncFromGit` for each such project. A not-started item with a
+  related commit (attached, or naming its id or key) moves to the first active column;
+  an active item with a related commit reachable from the project repository's default
+  branch (`origin/HEAD`, else `main`, else `master`) moves to the first review column; a
+  not-started item whose commit already landed goes straight to review. Review and done
+  items are left alone and nothing moves backwards. Schema 4 adds
+  `projects.git_transitions`.
 - **Commit hook:** `slate hooks install` writes a `commit-msg` hook to the
   repository's hooks directory (`git rev-parse --git-path hooks`, so
   `core.hooksPath` and worktrees work). On a `slate/<key>…` branch it adds a
