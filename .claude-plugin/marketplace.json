@@ -1,0 +1,14 @@
+{
+  "name": "slate",
+  "description": "slate, a local roadmap board for developers and their coding agents",
+  "owner": {
+    "name": "Amen"
+  },
+  "plugins": [
+    {
+      "name": "slate",
+      "source": "./plugin",
+      "description": "The slate MCP server, a /slate:work skill, and the current branch's item as session context"
+    }
+  ]
+}

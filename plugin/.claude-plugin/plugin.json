@@ -1,0 +1,12 @@
+{
+  "name": "slate",
+  "displayName": "slate",
+  "version": "0.1.0",
+  "description": "The slate roadmap board in Claude Code: its MCP server, a /slate:work skill that takes an item from the board to a commit, and the current branch's item as session context",
+  "author": {
+    "name": "Amen"
+  },
+  "homepage": "https://github.com/amenophis1er/slate/tree/main/plugin",
+  "repository": "https://github.com/amenophis1er/slate",
+  "keywords": ["roadmap", "kanban", "board", "mcp", "slate"]
+}
