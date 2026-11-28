@@ -1,7 +1,8 @@
+import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { clearGitCache } from "../src/index.js";
-import { commit, initRepo } from "./git-helpers.js";
-import { setup } from "./helpers.js";
+import { commit, initRepo, sh } from "./git-helpers.js";
+import { mkdirs, setup } from "./helpers.js";
 
 beforeEach(() => clearGitCache());
 
@@ -97,5 +98,87 @@ describe("items.move with commit", () => {
     const after = services.items.get(item.id);
     expect(after.status).toBe("backlog");
     expect(after.refs).toEqual([]);
+  });
+});
+
+describe("commits across the workspace", () => {
+  /** A planning project (`app`, from setup) plus a sibling code project with its own repository. */
+  function withSibling() {
+    const s = withRepo();
+    const codePath = initRepo(mkdirs(s.root, "code"));
+    const code = s.services.projects.create({ name: "code", path: codePath });
+    return { ...s, code };
+  }
+
+  it("discovers commits in sibling repositories, newest first, tagged with their project", async () => {
+    const { add, services, project, code } = withSibling();
+    const item = add("x");
+    const a1 = commit(code.path, `feat: in code\n\nslate: ${item.id}`);
+    const p1 = commit(project.path, `docs: plan ${item.id}`);
+    const a2 = commit(code.path, `fix: later in code\n\nslate: ${item.id}`);
+    commit(code.path, "chore: unrelated");
+    const list = await services.items.commits(item.id);
+    expect(list.map((c) => [c.sha, c.source, c.projectName])).toEqual([
+      [a2, "discovered", "code"],
+      [p1, "discovered", "app"],
+      [a1, "discovered", "code"],
+    ]);
+    expect(list[0]).toMatchObject({ projectId: code.id, projectPath: code.path, subject: "fix: later in code" });
+    expect(list[1]).toMatchObject({ projectId: project.id, projectPath: project.path });
+  });
+
+  it("resolves commit refs in the repository that has the sha, the item's project first", async () => {
+    const { add, services, project, code } = withSibling();
+    const sibling = commit(code.path, "feat: shipped in code");
+    const own = commit(project.path, "docs: planned");
+    const item = add("x", { refs: [{ type: "commit", target: sibling.slice(0, 8) }, { type: "commit", target: own }, { type: "commit", target: "deadbeef" }] });
+    const refs = (await services.items.getResolved(item.id)).refs;
+    const by = (target: string) => refs.find((r) => r.target === target)!.commit;
+    expect(by(sibling.slice(0, 8))).toMatchObject({ sha: sibling, projectId: code.id, projectName: "code", projectPath: code.path });
+    expect(by(own)).toMatchObject({ sha: own, projectId: project.id, projectName: "app" });
+    expect(by("deadbeef")).toBeNull();
+    const list = await services.items.commits(item.id);
+    expect(list.map((c) => [c.sha, c.source, c.projectId])).toEqual([
+      [own, "ref", project.id],
+      [sibling, "ref", code.id],
+    ]);
+  });
+
+  it("move with commit accepts a sha from a sibling repository", async () => {
+    const { add, services, code } = withSibling();
+    const item = add("x", { status: "in_motion" });
+    const sha = commit(code.path, `feat: finish ${item.id}`);
+    const moved = await services.items.move({ id: item.id, status: "done", commit: sha.slice(0, 7) });
+    expect(moved.status).toBe("done");
+    expect(moved.refs).toEqual([expect.objectContaining({ type: "commit", target: sha, commit: expect.objectContaining({ projectId: code.id, projectName: "code" }) })]);
+    expect((await services.items.commits(item.id)).map((c) => [c.source, c.projectName])).toEqual([["ref", "code"]]);
+    await expect(services.items.move({ id: item.id, status: "done", commit: "deadbeef" })).rejects.toMatchObject({
+      code: "invalid_argument",
+      message: expect.stringMatching(/not found in any git repository of the workspace \(.*app, .*code\)/),
+    });
+  });
+
+  it("lists a sha present in two repositories once, under the item's project", async () => {
+    const { add, services, project, root } = withRepo();
+    const item = add("x");
+    const sha = commit(project.path, `feat: shared ${item.id}`);
+    const clonePath = path.join(root, "clone");
+    sh(root, "clone", "-q", project.path, clonePath);
+    const clone = services.projects.create({ name: "a-clone", path: clonePath });
+    const list = await services.items.commits(item.id);
+    expect(list.map((c) => [c.sha, c.projectName])).toEqual([[sha, "app"]]);
+    expect(services.refs.commitSources(services.store.db.prepare("SELECT * FROM projects WHERE id = ?").get(clone.id) as never).map((s) => s.name)).toEqual(["a-clone", "app"]);
+  });
+
+  it("reads each repository once and skips projects without one; a lone project reads only itself", async () => {
+    const { add, services, project, root } = withRepo();
+    const item = add("x");
+    const lone = await services.items.commits(item.id);
+    expect(lone).toEqual([]);
+    expect(services.refs.sourcesForItem(item.id).map((s) => s.name)).toEqual(["app"]);
+    const sub = mkdirs(project.path, "packages", "web");
+    services.projects.create({ name: "web", path: sub });
+    services.projects.create({ name: "notes", path: mkdirs(root, "notes") });
+    expect(services.refs.sourcesForItem(item.id).map((s) => s.name)).toEqual(["app"]);
   });
 });

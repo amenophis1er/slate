@@ -23,6 +23,7 @@ export type {
   Board,
   BoardColumn,
   CommitInfo,
+  ProjectCommit,
   ItemCommit,
   ItemDetail,
   ItemSummary,

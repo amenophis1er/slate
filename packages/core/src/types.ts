@@ -67,13 +67,21 @@ export interface Ref {
   createdAt: string;
   /**
    * Commit refs only, and only on reads that resolve them (item detail over REST and MCP):
-   * the commit in the project's repository, or null when the sha is not found there.
+   * the commit in the first workspace repository that has it (the item's project first), or null
+   * when no repository of the workspace has the sha.
    */
-  commit?: CommitInfo | null;
+  commit?: ProjectCommit | null;
+}
+
+/** A commit and the project whose repository it was read from. */
+export interface ProjectCommit extends CommitInfo {
+  projectId: string;
+  projectName: string;
+  projectPath: string;
 }
 
 /** A commit related to an item: attached as a ref, or discovered because its message mentions the item id. */
-export interface ItemCommit extends CommitInfo {
+export interface ItemCommit extends ProjectCommit {
   source: "ref" | "discovered";
   /** The commit ref's id when source is 'ref'. */
   refId: string | null;

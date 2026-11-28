@@ -89,9 +89,11 @@ feat(ui): show commit subjects in the drawer
 slate: UGCLcTfJze
 ```
 
-The board reads the project's git history in-process (no `git` is run) and lists commits that
-mention the id under **Commits** in the item's drawer, where Attach turns one into a ref. Agents
-see the same list through `get_item` (`discovered_commits`) and `get_item_commits`.
+The board reads the git history of every project repository in the workspace in-process (no
+`git` is run), so a planning board finds work shipped in sibling repositories, and lists commits
+that mention the id under **Commits** in the item's drawer, with the project name beside commits
+from another repository; Attach turns one into a ref. Agents see the same list through `get_item`
+(`discovered_commits`) and `get_item_commits`.
 
 When an item is finished, move it to a done column with the sha that completed it:
 
@@ -99,8 +101,9 @@ When an item is finished, move it to a done column with the sha that completed i
 move_item  item_id: UGCLcTfJze  status: done  commit: 5f4f377
 ```
 
-The sha is checked against the project's repository (an unknown sha fails with
-`invalid_argument`) and attached as a commit ref in the same step; passing it again is a no-op.
+The sha is looked up in the item's project repository, then the workspace's other project
+repositories (a sha none of them has fails with `invalid_argument`), and attached as a commit
+ref in the same step; passing it again is a no-op.
 The MCP server's instructions tell agents to follow this convention.
 
 ## Board files

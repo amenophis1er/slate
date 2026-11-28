@@ -72,8 +72,10 @@ Height, Things 3, Raycast, GitHub's new project boards. Not a marketing site, no
   editing, rendered preview with sanitized HTML and tight prose styles), refs list (type icon,
   label or target in mono, click opens file viewer or external link; a commit ref shows short sha in mono,
   subject ellipsized, date in mono-sm fg-subtle at the right, author and full sha on hover, and an
-  unknown sha a "not found" caption), commits (discovered commits whose message mentions the item id,
-  same row with a "discovered" mono tag and an Attach action revealed on hover; empty: "No commits
+  unknown sha a "not found" caption; a commit from another project's repository in the workspace shows
+  that project's name in mono-sm fg-muted before the date, and its path on hover), commits (discovered
+  commits whose message mentions the item id, from every project repository in the workspace, newest
+  first, same row with a "discovered" mono tag and an Attach action revealed on hover; empty: "No commits
   mention this item yet. Include its id in commit messages."), links (Blocked by / Blocks /
   Related, each with an item picker: type to search, Enter to add), footer with id in mono,
   created/updated times, delete (text button in --danger, confirms inline, no modal).

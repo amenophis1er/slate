@@ -55,18 +55,18 @@ async function setup() {
   await call("POST", "/api/workspaces", { name: "ws", rootPath: root });
   const project = (await call("POST", "/api/projects", { name: "app", path: repo })).data;
   const item = (await call("POST", "/api/items", { projectId: project.id, title: "Ship it", status: "in_motion" })).data;
-  return { call, repo, project, item };
+  return { call, root, repo, project, item };
 }
 
 describe("git commits over REST", () => {
   it("GET /items/:id resolves commit refs, with null for a sha the repository does not have", async () => {
-    const { call, repo, item } = await setup();
+    const { call, repo, project, item } = await setup();
     const sha = commit(repo, "feat: the subject line\n\nbody");
     await call("POST", `/api/items/${item.id}/refs`, { type: "commit", target: sha.slice(0, 8) });
     await call("POST", `/api/items/${item.id}/refs`, { type: "commit", target: "deadbeef" });
     const { data } = await call("GET", `/api/items/${item.id}`);
     const by = (t: string) => data.refs.find((r: { target: string }) => r.target === t);
-    expect(by(sha.slice(0, 8)).commit).toEqual({ sha, shortSha: sha.slice(0, 7), subject: "feat: the subject line", author: "Ada Tester", date: expect.stringMatching(/^2026-01-01T00:00:\d\d\.000Z$/) });
+    expect(by(sha.slice(0, 8)).commit).toEqual({ sha, shortSha: sha.slice(0, 7), subject: "feat: the subject line", author: "Ada Tester", date: expect.stringMatching(/^2026-01-01T00:00:\d\d\.000Z$/), projectId: project.id, projectName: "app", projectPath: repo });
     expect(by("deadbeef").commit).toBeNull();
     const patched = await call("PATCH", `/api/items/${item.id}`, { title: "Ship it now" });
     expect(patched.data.refs.find((r: { target: string }) => r.target === "deadbeef")).toHaveProperty("commit", null);
@@ -106,5 +106,19 @@ describe("git commits over REST", () => {
     expect(moved.data.completedAt).not.toBeNull();
     const commits = (await call("GET", `/api/items/${item.id}/commits`)).data;
     expect(commits).toEqual([expect.objectContaining({ sha, source: "ref" })]);
+  });
+
+  it("reads sibling project repositories in the workspace", async () => {
+    const { call, root, item } = await setup();
+    const code = path.join(root, "code");
+    mkdirSync(code);
+    git(code, "init", "-q");
+    const sibling = (await call("POST", "/api/projects", { name: "code", path: code })).data;
+    const found = commit(code, `feat: shipped ${item.id}`);
+    const listed = (await call("GET", `/api/items/${item.id}/commits`)).data;
+    expect(listed).toEqual([expect.objectContaining({ sha: found, source: "discovered", projectId: sibling.id, projectName: "code", projectPath: code })]);
+    const moved = await call("POST", `/api/items/${item.id}/move`, { status: "done", commit: found.slice(0, 7) });
+    expect(moved.status).toBe(200);
+    expect(moved.data.refs).toEqual([expect.objectContaining({ target: found, commit: expect.objectContaining({ projectName: "code" }) })]);
   });
 });
