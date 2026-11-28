@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 
-export type View = "board" | "roadmap" | "workspace" | "settings";
-const VIEWS: View[] = ["board", "roadmap", "workspace", "settings"];
+export type View = "overview" | "board" | "roadmap" | "workspace" | "settings";
+const VIEWS: View[] = ["overview", "board", "roadmap", "workspace", "settings"];
 
 export interface UrlState {
   view: View;
@@ -15,7 +15,7 @@ function read(): UrlState {
   const params = new URLSearchParams(location.search);
   const view = params.get("view") as View | null;
   return {
-    view: view && VIEWS.includes(view) ? view : "board",
+    view: view && VIEWS.includes(view) ? view : "overview",
     project: params.get("project"),
     item: params.get("item"),
   };
@@ -40,7 +40,7 @@ export function navigate(patch: Partial<UrlState>, { replace = false } = {}): vo
   const next = { ...snapshot(), ...patch };
   const params = new URLSearchParams();
   if (next.project) params.set("project", next.project);
-  if (next.view !== "board") params.set("view", next.view);
+  if (next.view !== "overview") params.set("view", next.view);
   if (next.item) params.set("item", next.item);
   const search = params.size ? `?${params}` : "";
   if (search === location.search) return;

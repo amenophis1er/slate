@@ -3,14 +3,18 @@ import type { Item, Project, WorkspaceWithCounts } from "../api";
 import { useTheme } from "../theme";
 import type { View } from "../url";
 import styles from "./Header.module.css";
+import { Logo } from "./Logo";
 import { SearchField } from "./SearchField";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 const VIEWS: { id: View; label: string }[] = [
+  { id: "overview", label: "Overview" },
   { id: "board", label: "Board" },
   { id: "roadmap", label: "Roadmap" },
   { id: "workspace", label: "Workspace" },
 ];
+
+const sameName = (a: string, b: string | undefined) => a.toLowerCase() === b?.toLowerCase();
 
 interface HeaderProps {
   home: boolean;
@@ -19,6 +23,8 @@ interface HeaderProps {
   workspaceId: string | null;
   project: Project | null;
   projects: Project[];
+  /** The workspace holds just this project: its name is shown once and there is no Workspace tab. */
+  solo: boolean;
   view: View;
   onView: (view: View) => void;
   onWorkspace: (id: string) => void;
@@ -28,7 +34,7 @@ interface HeaderProps {
 
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl ";
 
-export function Header({ home, onHome, workspaces, workspaceId, project, projects, view, onView, onWorkspace, onOpenItem, onPalette }: HeaderProps) {
+export function Header({ home, onHome, workspaces, workspaceId, project, projects, solo, view, onView, onWorkspace, onOpenItem, onPalette }: HeaderProps) {
   const theme = useTheme();
   return (
     <header className={styles.header}>
@@ -44,21 +50,21 @@ export function Header({ home, onHome, workspaces, workspaceId, project, project
           onHome();
         }}
       >
-        <span className={styles.dot} />
+        <Logo />
       </a>
       {home ? (
         <span className={styles.here}>Home</span>
       ) : (
         <>
           <WorkspaceSwitcher workspaces={workspaces} currentId={workspaceId} onSelect={onWorkspace} onManage={() => onView("settings")} />
-          {project && (
+          {project && !(solo && sameName(project.name, workspaces.find((w) => w.id === workspaceId)?.name)) && (
             <>
               <span className={styles.sep}>/</span>
               <span className={styles.project}>{project.name}</span>
             </>
           )}
           <div className={styles.segmented} role="tablist" aria-label="View">
-            {VIEWS.map((v) => (
+            {VIEWS.filter((v) => !(solo && v.id === "workspace")).map((v) => (
               <button key={v.id} type="button" role="tab" aria-selected={view === v.id} onClick={() => onView(v.id)}>
                 {v.label}
               </button>

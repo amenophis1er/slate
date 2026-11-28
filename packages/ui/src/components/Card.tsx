@@ -5,6 +5,7 @@ import type { ItemSummary } from "../api";
 import { useItem } from "../queries";
 import styles from "./Card.module.css";
 import { PriorityGlyph } from "./PriorityGlyph";
+import { MilestoneChip } from "./Progress";
 
 interface CardViewProps {
   item: ItemSummary;
@@ -20,7 +21,11 @@ export function CardView({ item, blockers, selected = false, dragging = false }:
       <div className={styles.title}>{item.title}</div>
       {hasMeta && (
         <div className={styles.meta}>
-          {item.milestone && <span className={styles.chip}>{item.milestone}</span>}
+          {item.milestone && (
+            <span className={styles.chip}>
+              <MilestoneChip name={item.milestone} />
+            </span>
+          )}
           <PriorityGlyph priority={item.priority} />
           <span className={styles.tags}>{item.tags.join(" · ")}</span>
           {item.blocked ? (

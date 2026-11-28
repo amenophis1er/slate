@@ -649,11 +649,15 @@ the `export.md` endpoint.
 
 Single-page app at `http://127.0.0.1:4848`.
 
-- **Home** (the root URL, no project selected): one section per workspace with
-  its path and a summary, then a row per non-archived project with in motion,
-  to test, blocked and done/total counts, a progress rule and the next item.
-  A row opens the project's board; the workspace heading opens its Workspace
-  view. Data from `GET /overview`; live on the unfiltered `/events` stream.
+- **Home** (the root URL, no project selected): first **Needs you**, a row per
+  project with items to check or blocked, across every workspace, most waiting
+  first. Then **Projects**, one grid with a card per non-archived project, most
+  recently changed first (`lastActivity`: the latest change to the project or
+  its items): its name (and its workspace's, when the name doesn't already carry
+  it), description, a progress bar by status kind, done/total, the counts that
+  are not zero (doing now, to check, blocked) and the next item. Projects with
+  no items fold into one line under the grid. A card or row opens the project's
+  Overview. Data from `GET /overview`; live on the unfiltered `/events` stream.
   Reached from the header mark, `g h`, or the palette's "Go home".
 - **Workspace switcher** in the header. Remembers last choice.
 - **Project list** sidebar per workspace, with counts of active and blocked items.

@@ -106,7 +106,7 @@ test.afterAll(() => {
 });
 
 test.beforeEach(async ({ page }) => {
-  await page.goto(`${base}/?project=${projectId}`);
+  await page.goto(`${base}/?project=${projectId}&view=board`);
   await page.waitForSelector("[data-card-id]");
 });
 
@@ -135,9 +135,11 @@ test("a card with a long milestone and ten tags stays inside its column", async 
   expect(metaLines).toBe(1);
   expect(titleLines).toBe(2);
   await page.goto(`${base}/?project=${projectId}&view=roadmap`);
-  const view = page.locator("main > div");
   await expect(page.getByRole("button", { name: /Failover route/ })).toBeVisible();
-  expect(await view.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  for (const el of await page.locator("main > div").all()) {
+    const { name, sw, cw } = await el.evaluate((e) => ({ name: e.className, sw: e.scrollWidth, cw: e.clientWidth }));
+    expect(sw, `${name} overflows by ${sw - cw}px`).toBeLessThanOrEqual(cw);
+  }
 });
 
 test("the drawer never scrolls sideways with long single-line refs and links", async ({ page }) => {
@@ -196,21 +198,22 @@ test("a move_item over MCP updates the open page", async ({ page }) => {
   await expect.poll(() => columnOf(page, ids.agent!), { timeout: 5000 }).toBe("in_motion");
 });
 
-test("Home lists every workspace and a project row opens its board", async ({ page }) => {
+test("Home shows what needs you, a card per project, and a card opens its overview", async ({ page }) => {
   await page.keyboard.press("g");
   await page.keyboard.press("h");
   await expect(page).toHaveURL(`${base}/`);
-  const sections = page.locator("main section[id^=home-]");
-  await expect(sections).toHaveCount(2);
-  await expect(sections.locator("h2")).toHaveText(["e2e", "work"]);
-  const row = page.locator(`[data-project-id="${ids.lib}"]`);
-  await expect(row).toContainText("Ship the lib");
-  await expect(row.getByLabel("in motion")).toHaveText("1");
+  await expect(page.locator(`[data-needs-project="${projectId}"]`)).toContainText("1 to check");
+  await expect(page.locator(`[data-needs-project="${ids.lib}"]`)).toHaveCount(0);
+  const card = page.locator(`[data-project-id="${ids.lib}"]`);
+  await expect(card).toContainText("lib");
+  await expect(card).toContainText("work");
+  await expect(card).toContainText("Ship the lib");
+  await expect(card.getByText(/^\d+ doing now$/)).toHaveText("1 doing now");
   await api("POST", "/items", { projectId: ids.lib, title: "Arrives live", status: "in_motion" });
-  await expect(row.getByLabel("in motion")).toHaveText("2");
-  await row.click();
-  await expect(page).toHaveURL(new RegExp(`project=${ids.lib}`));
-  await expect(page.locator('[data-column="in_motion"] [data-card-id]')).toHaveText(["Ship the lib", "Arrives live"]);
+  await expect(card.getByText(/^\d+ doing now$/)).toHaveText("2 doing now");
+  await card.click();
+  await expect(page).toHaveURL(new RegExp(`project=${ids.lib}$`));
+  await expect(page.locator('section[aria-labelledby="doing-h"] li [class*=itemTitle]')).toHaveText(["Ship the lib", "Arrives live"]);
 });
 
 test("the drawer lists commits that mention an item and attaches one as a ref", async ({ page }) => {

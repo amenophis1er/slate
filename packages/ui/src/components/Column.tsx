@@ -5,6 +5,7 @@ import { Fragment, type ReactNode } from "react";
 import type { BoardColumn } from "../api";
 import { Card } from "./Card";
 import styles from "./Column.module.css";
+import { KindDot } from "./Progress";
 
 interface Props {
   column: BoardColumn;
@@ -23,8 +24,13 @@ const noShift = () => null;
 
 export function Column({ column, collapsed, onToggle, activeId, dropIndex, selectedId, onOpen, children }: Props) {
   const { setNodeRef, isOver } = useDroppable({ id: `column:${column.key}`, data: { column: column.key } });
-  const label = <span className="label">{column.label}</span>;
-  const count = <span className={`mono ${styles.count}`}>{column.count}</span>;
+  const label = (
+    <>
+      <KindDot kind={column.kind} />
+      <span className={styles.label}>{column.label}</span>
+    </>
+  );
+  const count = <span className={styles.count}>{column.count}</span>;
 
   if (collapsed) {
     return (

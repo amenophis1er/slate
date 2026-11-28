@@ -9,15 +9,17 @@ import { load, save } from "../storage";
 import { useTheme } from "../theme";
 import { type View, useUrlState } from "../url";
 import styles from "./App.module.css";
-import { Board } from "./Board";
+import { Board, BoardKeys } from "./Board";
 import { CommandPalette } from "./CommandPalette";
 import { Drawer } from "./Drawer";
 import { FirstRun } from "./FirstRun";
 import { Header } from "./Header";
-import { Home, homeSectionId } from "./Home";
+import { Home } from "./Home";
+import { Overview } from "./Overview";
+import { ProjectStrip } from "./ProjectStrip";
 import { Roadmap } from "./Roadmap";
 import { Settings } from "./Settings";
-import { Sidebar, WorkspaceSidebar } from "./Sidebar";
+import { Sidebar } from "./Sidebar";
 import { WorkspaceView } from "./WorkspaceView";
 
 export function App() {
@@ -30,6 +32,8 @@ export function App() {
   const [blockerRequest, setBlockerRequest] = useState(0);
   const [palette, setPalette] = useState(false);
   const [createPending, setCreatePending] = useState(false);
+  /** The milestone a ribbon click asked the roadmap to show; `at` re-triggers a repeat click. */
+  const [milestoneTarget, setMilestoneTarget] = useState<{ name: string | null; at: number } | null>(null);
   const theme = useTheme();
   const move = useMoveItem();
 
@@ -37,6 +41,8 @@ export function App() {
   const workspaceId = project.data?.workspaceId ?? known(storedWorkspace) ?? workspaces.data?.[0]?.id ?? null;
   const projects = useProjects(workspaceId);
   const projectList = projects.data ?? [];
+  /** A workspace that is one project: no sidebar, no Workspace tab. */
+  const solo = projectList.length === 1;
   const boardQueries = useBoards(projectList.map((p) => p.id));
   const boards = new Map<string, BoardData>();
   for (const q of boardQueries) if (q.data) boards.set(q.data.project.id, q.data);
@@ -73,7 +79,7 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const goHome = () => go({ project: null, item: null, view: "board" });
+  const goHome = () => go({ project: null, item: null, view: "overview" });
   // `g h` goes home: g arms for a second, h fires.
   const armedG = useRef(0);
   useKeys((e) => {
@@ -104,7 +110,7 @@ export function App() {
     if (id === workspaceId && !home) return;
     if (view === "settings") return go({ project: null, item: null });
     const first = firstProjectOf(id);
-    go({ project: first?.id ?? null, item: null, view: first ? view : "board" });
+    go({ project: first?.id ?? null, item: null, view: first ? view : "overview" });
   };
   /** From a Home heading: the Workspace view, with the first project selected so Board and Roadmap have one. */
   const openWorkspace = (id: string) => {
@@ -121,7 +127,11 @@ export function App() {
     go({ project: item.projectId, item: item.id, view: url.view === "settings" ? "board" : url.view });
   };
 
-  const selectProject = (id: string) => go({ project: id, item: null, view: view === "settings" || view === "workspace" ? "board" : view });
+  const showMilestone = (name: string | null) => {
+    setMilestoneTarget({ name, at: Date.now() });
+    go({ view: "roadmap", item: null });
+  };
+  const selectProject = (id: string) => go({ project: id, item: null, view: view === "settings" || view === "workspace" ? "overview" : view });
   const statusLabel = (projectId: string, key: string) =>
     boards.get(projectId)?.columns.find((c) => c.key === key)?.label ?? key.replace(/_/g, " ");
   const commands = paletteCommands();
@@ -154,7 +164,7 @@ export function App() {
         });
       });
     }
-    for (const [id, label] of [["board", "Board"], ["roadmap", "Roadmap"], ["workspace", "Workspace"]] as [View, string][]) {
+    for (const [id, label] of [["overview", "Overview"], ["board", "Board"], ["roadmap", "Roadmap"], ["workspace", "Workspace"]] as [View, string][]) {
       if (id !== view && (url.project || id === "workspace")) list.push({ id: `view:${id}`, label: `Switch to ${label} view`, run: () => go({ view: id }) });
     }
     if (!home) list.push({ id: "home", label: "Go home", hint: "g h", run: goHome });
@@ -171,7 +181,7 @@ export function App() {
   }
 
   return (
-    <div className={styles.app}>
+    <div className={`${styles.app} ${home || solo ? styles.noSidebar : ""}`}>
       <Header
         home={home}
         onHome={goHome}
@@ -179,28 +189,24 @@ export function App() {
         workspaceId={workspaceId}
         project={project.data ?? null}
         projects={projectList}
+        solo={solo}
         view={view}
         onView={(v) => go({ view: v })}
         onWorkspace={selectWorkspace}
         onOpenItem={openFound}
         onPalette={() => setPalette(true)}
       />
-      {home ? (
-        <WorkspaceSidebar
-          workspaces={overview.data?.workspaces ?? []}
-          onSelect={(id) => {
-            const section = document.getElementById(homeSectionId(id));
-            section?.scrollIntoView({ block: "start" });
-            section?.querySelector("button")?.focus({ preventScroll: true });
-          }}
-        />
-      ) : (
-        <Sidebar projects={projectList} boards={boards} currentId={url.project} onSelect={selectProject} />
-      )}
+      {!home && !solo && <Sidebar projects={projectList} boards={boards} currentId={url.project} onSelect={selectProject} />}
       <main className={styles.main}>
+        {!firstRun && (view === "board" || view === "roadmap") && url.project && board.data && (
+          <ProjectStrip board={board.data} onMilestone={showMilestone} />
+        )}
         <div className={styles.view}>
           {firstRun && <FirstRun onCreated={selectWorkspace} />}
-          {home && overview.data && <Home overview={overview.data} onProject={(id) => go({ project: id, item: null, view: "board" })} onWorkspace={openWorkspace} />}
+          {home && overview.data && <Home overview={overview.data} onProject={(id) => go({ project: id, item: null, view: "overview" })} onWorkspace={openWorkspace} />}
+          {!firstRun && view === "overview" && url.project && board.data && (
+            <Overview board={board.data} onOpen={(id) => openItem(id)} onMilestone={showMilestone} />
+          )}
           {!firstRun && view === "board" && url.project && board.data && (
             <Board
               board={board.data}
@@ -211,7 +217,7 @@ export function App() {
               onOpen={openItem}
             />
           )}
-          {!firstRun && view === "roadmap" && url.project && board.data && <Roadmap board={board.data} selectedId={url.item} onOpen={(id) => openItem(id)} />}
+          {!firstRun && view === "roadmap" && url.project && board.data && <Roadmap board={board.data} selectedId={url.item} target={milestoneTarget} onOpen={(id) => openItem(id)} />}
           {!firstRun && view === "workspace" && (
             <WorkspaceView
               projects={projectList}
@@ -234,6 +240,7 @@ export function App() {
             />
           )}
         </div>
+        {!firstRun && view === "board" && url.project && board.data && <BoardKeys columns={board.data.columns.length} />}
         {drawerId && workspaceId && (
           <Drawer
             itemId={drawerId}

@@ -23,6 +23,17 @@ describe("overview", () => {
     expect(p.next).toEqual({ id: blocker.id, title: "blocker" });
   });
 
+  it("reports the latest change to a project or its items as lastActivity", () => {
+    const { services, project, add } = setup();
+    const created = services.overview().workspaces[0]!.projects[0]!;
+    expect(created.lastActivity).toBe(project.updatedAt);
+    add("first");
+    const second = add("second");
+    const moved = services.items.move({ id: second.id, status: "in_motion" });
+    const latest = [moved.updatedAt, project.updatedAt].sort().at(-1);
+    expect(services.overview().workspaces[0]!.projects[0]!.lastActivity).toBe(latest);
+  });
+
   it("agrees with items.next: active before backlog, board order, blocked skipped", () => {
     const { services, project, add } = setup();
     const a = add("a", { status: "planned" });

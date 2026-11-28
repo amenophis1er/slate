@@ -23,9 +23,13 @@
   min-height: 20px;
   border-radius: var(--radius-sm);
 }
+.label {
+  font: var(--type-body-medium);
+  color: var(--fg);
+}
 .count {
-  font: var(--type-mono-medium);
   color: var(--fg-subtle);
+  font-variant-numeric: tabular-nums;
 }
 .chevron {
   color: var(--fg-subtle);

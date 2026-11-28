@@ -5,8 +5,7 @@ attention unless it is blocked, high priority, or about to be deleted.
 ## Voice
 
 - Write for the person at the keyboard. "Move to In motion", "Add blocker", "No items. Press n."
-- Sentence case everywhere, including buttons and column labels as typed. Column headers are
-  rendered uppercase through `label`, never typed in caps.
+- Sentence case everywhere, including buttons and column labels as typed.
 - Short imperatives on controls. The control says what happens: "Delete item", then the item is gone.
   No confirmation modals; a destructive button confirms inline by changing to "Delete? Yes / No".
 - Errors say what went wrong and what to do: "Changed elsewhere. Reload to see the latest."
@@ -16,38 +15,59 @@ attention unless it is blocked, high priority, or about to be deleted.
 
 - The ground is `bg`. Columns are `bg-subtle`. Anything that is an object you can pick up or open
   (card, drawer, input, popover) is `bg-elevated` with a `hairline` border in `border`.
-- Text is `fg`, then `fg-muted` for structure (column headers, section labels, icons), then
-  `fg-subtle` for metadata (tags, ids, times). Do not introduce a fourth gray.
-- `accent` is the only hue in normal use: primary button, focus ring, selected segment, the drop
-  indicator line between cards, links. Selected things sit on `accent-subtle` with `fg` text.
-- Semantic color is scarce and each has one job. `warning` means blocked and nothing else.
-  `danger` means high priority or destructive. `success` marks done in the roadmap view.
-  There is no "info" color; information is just text.
-- Both themes are first class. Dark is not an inversion: surfaces step up in lightness toward the
-  viewer (`bg` < `bg-subtle` < `bg-elevated`) in both themes, and `accent` lightens in dark so it
-  stays readable, with `accent-fg` turning dark to match.
+- Text is `fg`, then `fg-muted` for structure (section labels, icons), then `fg-subtle` for
+  metadata (tags, ids, times). Do not introduce a fourth gray. All text meets 4.5:1 in both themes.
+- Status colour follows the column's kind, never its key, so renamed and custom columns colour
+  correctly: `done` (blue) for done, `doing-fill` (orange) for active, `check-fill` (light orange)
+  for review, `left` (gray) for backlog. Fills are for bars and dots; `doing` is the orange for text.
+- A status is never colour alone. It always carries the column's own label or an icon. Where no
+  column is in play (legends, totals) the kinds read "Done", "Doing now", "Ready to check" and
+  "Not started".
+- The done blue is also the `accent`: primary button, focus ring, selected segment, links, the
+  "You are here" marker. Selected things sit on `accent-subtle` with `fg` text.
+- Red (`danger`, and `warning` which equals it) is reserved for high priority, blocked and delete.
+- Milestones are never a filled chip: they are outlined with a flag icon, so a milestone named
+  "Backlog" can't be mistaken for the Backlog column. "No milestone" is dashed.
+- Both themes are first class. Surfaces step up in lightness toward the viewer
+  (`bg` < `bg-subtle` < `bg-elevated`) in both themes.
 - Never use gradients, blur, glow, colored shadows or a colored left border as decoration.
 
 ## Type
 
-- `IBM Plex Sans` for the interface, `IBM Plex Mono` for anything a developer would copy: paths,
-  shas, ids, counts. Mono counts set `font-variant-numeric: tabular-nums`.
-- Five sizes only: 11, 12, 13, 15, 18. `body` at 13px is the default for everything.
-- `label` is always uppercase with its 0.06em tracking, in `fg-muted`. It marks a region
-  (column, drawer section); it is never a button.
-- Titles clamp to two lines on cards and never truncate in the drawer.
-- Headings and the drawer title use `display` and `heading` with -0.01em tracking.
+- `Atkinson Hyperlegible Next` for the interface, `Atkinson Hyperlegible Mono` for anything a
+  developer would copy: paths, shas, ids. Mono counts set `font-variant-numeric: tabular-nums`.
+- Sizes: 13 (`caption`, `label`, meta), 15 (`body`, the default), 17 (`heading`, item titles in
+  lists), 20 (`display`, sections and the drawer title), 28 (`title`, page titles).
+- `label` is sentence case as typed, in `fg-muted`. It marks a region; it is never a button.
+- Titles clamp to two lines on cards and in the overview lists, and never truncate in the drawer.
 
 ## Space and shape
 
-- Everything sits on the 4px scale. Card padding is `space-2` vertical, `space-3` horizontal.
-  Columns have `space-3` between them and `space-4` inside.
-- Radii are small: `radius-xs` chips, `radius-sm` controls, `radius-md` cards and columns,
-  `radius-lg` drawer and popovers. Nothing is a pill or a circle except the service status dot.
+- Everything sits on the 4px scale.
+- Radii: `radius-xs` milestone chips and keys, `radius-sm` controls, `radius-md` cards, rows and
+  columns, `radius-lg` panels, drawer and popovers. `radius-pill` only for status chips and
+  "You are here".
 - Borders are `hairline` in `border`. Hover and focus on a card move the border to `border-strong`
   rather than adding a shadow.
 - `shadow-drag` appears only while a card is lifted; `shadow-popover` only on floating menus.
-  The drawer has a border, not a shadow.
+
+## Overview
+
+- The default view of a project. A summary line ("43 of 63 done (68%). You're on Housekeeping…"),
+  the milestone ribbon, then "Doing now" (left out when empty), "Ready for you to check" with
+  Mark done and Send back, and "Up next in <current milestone>": its not-started items, five at
+  most, the rest on the Roadmap.
+- The ribbon lists milestones in the project's order in equal segments, as many per row as fit,
+  with "No milestone" last. The current milestone is the first with open items and is marked
+  "You are here"; two or more finished milestones before it fold into one "N finished" segment.
+  On narrow screens the ribbon scrolls sideways and starts at the current one.
+- Board and Roadmap carry the same ribbon in a compact strip under the header, on one line. Clicking a
+  milestone anywhere opens the Roadmap at that milestone, unfolding it if it is finished.
+- The Roadmap is a vertical path: a filled node with a check for finished milestones, a ringed
+  node for the current one, an empty node for the rest. Open items show; done items fold behind
+  "Show N done".
+- Mark done moves to the first done column; Send back moves to the first active column, or the
+  first backlog column when there is none.
 
 ## Layout
 
@@ -85,6 +105,15 @@ attention unless it is blocked, high priority, or about to be deleted.
   only label on a primary action.
 - Priority is a glyph, not a badge: `▲` in `danger` for high, `▲` in `fg-muted` for medium,
   nothing for low or none.
+
+## Logo
+
+- Three milestones on a rising path in a `done` blue tile: two passed (white), the last one a
+  `doing-fill` ring, the "you are here" of the roadmap. It keeps its own colours in both themes.
+- The source is `packages/ui/public/favicon.svg`; `Logo.tsx` draws the same paths for the header.
+  After changing it, run `node scripts/icons.mjs` in `packages/ui` to regenerate `favicon.ico`,
+  the home-screen PNGs (square tiles, the maskable one inside the 80% safe zone) and keep
+  `manifest.webmanifest` in step.
 
 ---
 

@@ -30,8 +30,7 @@
   color: var(--fg);
 }
 .editor {
-  font: var(--type-mono);
-  line-height: 18px;
+  font: var(--type-body);
   width: 100%;
   min-height: 72px;
   field-sizing: content;
@@ -58,4 +57,8 @@
   padding: 10px var(--space-3);
   border-radius: var(--radius-sm);
   border: var(--hairline) solid var(--border);
+  cursor: text;
+}
+.preview:hover {
+  border-color: var(--border-strong);
 }
