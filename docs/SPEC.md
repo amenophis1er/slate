@@ -331,6 +331,24 @@ Every item has a readable key, `SLT-42`: its project's key and its number.
   `GET /context`) returns the checked-out `branch` and the `item` a `slate/<key>…`
   branch names when it belongs to the project, worktrees included (each reads its
   own HEAD). `slate current` prints it.
+- **Claims:** `items.claim { id, by, minutes?, force? }` marks who works on an
+  item (a worktree path or session id) until a time (default 120 minutes;
+  claiming again renews); another live claim fails with `claimed` (409) unless
+  `force`. `items.release { id, by?, force? }` drops it. Claims do not bump the
+  revision. `items.next` skips items under someone else's live claim (`claimant`
+  names yours; MCP defaults it to cwd) and reports `skippedClaimed`. Items and
+  board summaries carry `claim: { by, until } | null` (expired → null). MCP
+  `claim_item` / `release_item`, REST `POST /items/:id/claim|release`.
+  `slate start` claims the item for the repository's top-level directory.
+- **Git-driven moves** (per project, off by default: `projects.update { gitTransitions }`,
+  MCP `update_project git_transitions`, a checkbox in project settings): every minute the
+  server runs `items.syncFromGit` for each such project. A not-started item with a
+  related commit (attached, or naming its id or key) moves to the first active column;
+  an active item with a related commit reachable from the project repository's default
+  branch (`origin/HEAD`, else `main`, else `master`) moves to the first review column; a
+  not-started item whose commit already landed goes straight to review. Review and done
+  items are left alone and nothing moves backwards. Schema 4 adds
+  `projects.git_transitions`.
 - **Commit hook:** `slate hooks install` writes a `commit-msg` hook to the
   repository's hooks directory (`git rev-parse --git-path hooks`, so
   `core.hooksPath` and worktrees work). On a `slate/<key>…` branch it adds a
@@ -773,6 +791,10 @@ esbuild into `dist/` together with server, mcp and core (`node:` builtins stay
 external, so `node:sqlite` comes from the runtime; Node 22.13+). It has no
 runtime dependencies. Core's SQL migrations ship in `migrations/` and the built
 UI in `dist/ui`, which the server prefers over the monorepo's `packages/ui/dist`.
+`npm pack` / `npm publish` run `scripts/pack.mjs`: `prepack` rebuilds when the
+monorepo is present (otherwise it only requires an existing `dist/`) and strips
+`devDependencies` (the bundled `workspace:*` packages) and `scripts` from the
+packed manifest; `postpack` restores the full `package.json`.
 
 ### Service management
 

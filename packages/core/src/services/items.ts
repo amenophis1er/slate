@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import { SlateError, invalid } from "../errors.js";
-import { type FindOptions, findCommitsMentioning } from "../git.js";
+import { type FindOptions, defaultBranchShas, findCommitsMentioning } from "../git.js";
 import { itemKey, resolveItemId, takeItemNumber } from "../keys.js";
 import {
   DEFAULT_LIST_LIMIT,
@@ -12,7 +12,10 @@ import {
   itemFieldsSchema,
   itemListSchema,
   itemMoveSchema,
+  itemClaimSchema,
   itemNextSchema,
+  itemReleaseSchema,
+  DEFAULT_CLAIM_MINUTES,
   itemUpdateSchema,
   projectCommitsSchema,
 } from "../schemas.js";
@@ -22,8 +25,11 @@ import type {
   ItemCreateManyInput,
   ItemListInput,
   ItemMoveInput,
+  ItemClaimInput,
   ItemNextOptions,
+  ItemReleaseInput,
   ItemUpdateInput,
+  StatusKind,
 } from "../schemas.js";
 import type { Board, Item, ItemCommit, ItemCommitSummary, ItemDetail, ItemSummary, NextResult, ProjectCommits, ProjectRecentCommit } from "../types.js";
 import { type Ctx, parse } from "./context.js";
@@ -32,6 +38,7 @@ import { keyFor, toPlace, writeWithKey } from "./ordering.js";
 import type { RefService } from "./refs.js";
 import {
   ITEM_SELECT,
+  claimOf,
   type ItemRow,
   type ProjectRow,
   type RefRow,
@@ -57,7 +64,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
   const db = store.db;
 
   function detail(row: ItemRow): ItemDetail {
-    return { ...toItem(row), refs: refs.forItem(row.id), links: links.forItem(row.id), blocked: isBlocked(store, row.id) };
+    return { ...toItem(row), claim: claimOf(row, ctx.now()), refs: refs.forItem(row.id), links: links.forItem(row.id), blocked: isBlocked(store, row.id) };
   }
 
   function get(id: string): ItemDetail {
@@ -115,21 +122,20 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
    * moves, see git.ts) matches every item id at once; attached commit refs are resolved and counted
    * with them. Like `commits`, only `limit` commits per repository are walked.
    */
-  async function projectCommits(projectId: string, options: { limit?: number; recent?: number } = {}): Promise<ProjectCommits> {
-    const { limit, recent = 5 } = parse(projectCommitsSchema, { projectId, ...options });
-    const project = projectRow(store, projectId);
+  /** Every commit related to the project's items (attached refs that resolve, mentions by id or key), newest first. */
+  async function relatedCommits(project: ProjectRow, limit?: number): Promise<ProjectRecentCommit[]> {
     // Mentions by id or by key (SLT-42), both mapped back to the id.
     const owners = new Map<string, string>();
-    for (const r of db.prepare(`${ITEM_SELECT} WHERE i.project_id = ?`).all(projectId) as unknown as ItemRow[]) {
+    for (const r of db.prepare(`${ITEM_SELECT} WHERE i.project_id = ?`).all(project.id) as unknown as ItemRow[]) {
       owners.set(r.id, r.id);
       const key = itemKey(r.project_key ?? null, r.number);
       if (key) owners.set(key, r.id);
     }
-    if (owners.size === 0) return { items: {}, recent: [] };
+    if (owners.size === 0) return [];
     const ids = [...owners.keys()];
     const refRows = db
       .prepare("SELECT r.* FROM refs r JOIN items i ON i.id = r.item_id WHERE i.project_id = ? AND r.type = 'commit'")
-      .all(projectId) as unknown as RefRow[];
+      .all(project.id) as unknown as RefRow[];
     const sources = refs.commitSources(project);
     const [attached, found] = await Promise.all([
       refs.resolve(sources, refRows.map(toRef)),
@@ -147,8 +153,18 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
       const { id: projectId, name: projectName, path: projectPath } = sources[i]!;
       for (const { itemId, ...c } of list) add(owners.get(itemId)!, { ...c, projectId, projectName, projectPath });
     });
+    return [...commits.values()].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  }
 
-    const newest = [...commits.values()].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  /**
+   * The commit index for a project: per item, how many commits relate to it and the newest, and the
+   * project's newest related commits. One walk per repository of the workspace (cached until HEAD
+   * moves, see git.ts) matches every item id at once; attached commit refs are resolved and counted
+   * with them. Like `commits`, only `limit` commits per repository are walked.
+   */
+  async function projectCommits(projectId: string, options: { limit?: number; recent?: number } = {}): Promise<ProjectCommits> {
+    const { limit, recent = 5 } = parse(projectCommitsSchema, { projectId, ...options });
+    const newest = await relatedCommits(projectRow(store, projectId), limit);
     const items: Record<string, ItemCommitSummary> = {};
     for (const c of newest) {
       for (const id of c.itemIds) {
@@ -158,6 +174,38 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
       }
     }
     return { items, recent: newest.slice(0, recent) };
+  }
+
+  /**
+   * Git-driven moves for a project with `gitTransitions` on: a not-started item with a related commit
+   * moves to the first active column; an active item with a related commit on the project
+   * repository's default branch moves to the first review column. Review and done items are left
+   * alone, and nothing moves backwards. Returns what moved. A no-op when the setting is off.
+   */
+  async function syncFromGit(projectId: string): Promise<{ id: string; key: string | null; from: string; to: string }[]> {
+    const project = projectRow(store, projectId);
+    if (project.git_transitions !== 1) return [];
+    const commits = await relatedCommits(project);
+    if (commits.length === 0) return [];
+    const landed = await defaultBranchShas(project.path);
+    const statuses = effectiveStatuses(store, projectId);
+    const firstOf = (kind: StatusKind) => statuses.find((s) => s.kind === kind) ?? null;
+    const active = firstOf("active");
+    const review = firstOf("review");
+    const byItem = new Map<string, ProjectRecentCommit[]>();
+    for (const c of commits) for (const id of c.itemIds) byItem.set(id, [...(byItem.get(id) ?? []), c]);
+    const moved: { id: string; key: string | null; from: string; to: string }[] = [];
+    for (const [id, related] of byItem) {
+      const row = db.prepare(`${ITEM_SELECT} WHERE i.id = ?`).get(id) as ItemRow | undefined;
+      if (!row) continue;
+      const kind = statuses.find((s) => s.key === row.status)?.kind;
+      const onDefault = related.some((c) => landed.has(c.sha));
+      const to = kind === "backlog" ? (onDefault && review ? review : active) : kind === "active" && onDefault ? review : null;
+      if (!to || to.key === row.status) continue;
+      move({ id, status: to.key });
+      moved.push({ id, key: itemKey(row.project_key ?? null, row.number), from: row.status, to: to.key });
+    }
+    return moved;
   }
 
   /** Open blockers of every item in a project, in one query, keyed by the blocked item's id. */
@@ -179,11 +227,12 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     return out;
   }
 
-  function summary(row: ItemRow, blockedBy: ItemSummary["blockedBy"]): ItemSummary {
+  function summary(row: ItemRow, blockedBy: ItemSummary["blockedBy"], now = ctx.now()): ItemSummary {
     const refCount = (db.prepare("SELECT count(*) AS n FROM refs WHERE item_id = ?").get(row.id) as { n: number }).n;
     return {
       id: row.id,
       key: itemKey(row.project_key ?? null, row.number),
+      claim: claimOf(row, now),
       title: row.title,
       status: row.status,
       milestone: row.milestone,
@@ -464,11 +513,13 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
    * milestone finds nothing.
    */
   function next(projectId: string, options: ItemNextOptions = {}): NextResult {
-    const { milestone } = parse(itemNextSchema, { projectId, ...options });
+    const { milestone, claimant } = parse(itemNextSchema, { projectId, ...options });
+    const now = ctx.now();
     projectRow(store, projectId);
     const statuses = effectiveStatuses(store, projectId);
     const ordered = [...statuses.filter((s) => s.kind === "active"), ...statuses.filter((s) => s.kind === "backlog")];
     let skippedBlocked = 0;
+    let skippedClaimed = 0;
     for (const status of ordered) {
       for (const row of columnRows(projectId, status.key)) {
         if (milestone !== undefined && row.milestone !== milestone) continue;
@@ -476,13 +527,58 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
           skippedBlocked++;
           continue;
         }
-        return { item: detail(row), skippedBlocked };
+        // Someone else's live claim: theirs to finish. Without a claimant, every live claim counts.
+        const claim = claimOf(row, now);
+        if (claim && claim.by !== claimant) {
+          skippedClaimed++;
+          continue;
+        }
+        return { item: detail(row), skippedBlocked, skippedClaimed };
       }
     }
-    return { item: null, skippedBlocked };
+    return { item: null, skippedBlocked, skippedClaimed };
   }
 
-  return { list, board, get, getResolved, withCommits, commits, projectCommits, create, createMany, restore, update, move, remove, next };
+  /**
+   * Claims an item for `by` (a worktree path, a session id) for `minutes` (default 120). Renewing your own
+   * claim extends it; another live claim fails with `claimed` unless `force`. Claims do not bump the
+   * revision: they are about who works on the item, not its content.
+   */
+  function claim(input: ItemClaimInput): ItemDetail {
+    const parsed = parse(itemClaimSchema, input);
+    return store.tx(() => {
+      const row = itemRow(store, parsed.id);
+      const held = claimOf(row, ctx.now());
+      if (held && held.by !== parsed.by && !parsed.force) {
+        throw new SlateError("claimed", `${itemKey(row.project_key ?? null, row.number) ?? row.id} is claimed by ${held.by} until ${held.until}`, { claim: held });
+      }
+      const until = new Date(Date.parse(ctx.now()) + (parsed.minutes ?? DEFAULT_CLAIM_MINUTES) * 60_000).toISOString();
+      db.prepare("UPDATE items SET claimed_by = ?, claimed_until = ? WHERE id = ?").run(parsed.by, until, row.id);
+      const project = projectRow(store, row.project_id);
+      ctx.emit("item.updated", { workspaceId: project.workspace_id, projectId: project.id, id: row.id, revision: row.revision });
+      return get(row.id);
+    });
+  }
+
+  /** Drops the claim; only its holder may, unless `force`. Releasing an unclaimed item is a no-op. */
+  function release(input: ItemReleaseInput): ItemDetail {
+    const parsed = parse(itemReleaseSchema, input);
+    return store.tx(() => {
+      const row = itemRow(store, parsed.id);
+      const held = claimOf(row, ctx.now());
+      if (held && parsed.by !== undefined && held.by !== parsed.by && !parsed.force) {
+        throw new SlateError("claimed", `the claim belongs to ${held.by}; pass force to drop it`, { claim: held });
+      }
+      if (row.claimed_by !== null) {
+        db.prepare("UPDATE items SET claimed_by = NULL, claimed_until = NULL WHERE id = ?").run(row.id);
+        const project = projectRow(store, row.project_id);
+        ctx.emit("item.updated", { workspaceId: project.workspace_id, projectId: project.id, id: row.id, revision: row.revision });
+      }
+      return get(row.id);
+    });
+  }
+
+  return { list, board, get, getResolved, withCommits, commits, projectCommits, syncFromGit, create, createMany, restore, update, move, remove, next, claim, release };
 }
 
 export type ItemService = ReturnType<typeof createItemService>;

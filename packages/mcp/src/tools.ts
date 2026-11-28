@@ -183,7 +183,7 @@ export function registerTools(server: McpServer, services: Services): void {
 
   tool(
     "update_project",
-    "Rename a project, change its description, reorder or replace its milestone list, or archive/unarchive it. Removing a milestone that items still use fails with milestone_in_use unless remap maps it to another milestone (or null for unscheduled).",
+    "Rename a project, change its key or description, turn git-driven moves on or off, reorder or replace its milestone list, or archive/unarchive it. Removing a milestone that items still use fails with milestone_in_use unless remap maps it to another milestone (or null for unscheduled).",
     {
       project_id: projectId,
       name: z.string().min(1).optional(),
@@ -191,11 +191,16 @@ export function registerTools(server: McpServer, services: Services): void {
       milestones: z.array(milestoneSchema).optional().describe("Full ordered milestone list for the roadmap view."),
       remap: z.record(z.string(), milestoneSchema.nullable()).optional().describe("{ removedMilestone: newMilestone | null }"),
       archived: z.boolean().optional(),
+      key: z.string().optional().describe("The project key, 2 to 5 letters: the prefix of item keys (SLT in SLT-42). Old keys keep resolving."),
+      git_transitions: z
+        .boolean()
+        .optional()
+        .describe("Move items from git activity: a related commit moves a not-started item to the first active column; on the default branch, an active item to the first review column."),
     },
     WRITE,
     (a) => {
       const { id } = project(a);
-      let result = services.projects.update({ id, name: a.name, description: a.description, milestones: a.milestones, remap: a.remap });
+      let result = services.projects.update({ id, name: a.name, key: a.key, description: a.description, milestones: a.milestones, remap: a.remap, gitTransitions: a.git_transitions });
       if (a.archived !== undefined) result = services.projects.archive({ id, archived: a.archived });
       return result;
     },
@@ -345,16 +350,45 @@ export function registerTools(server: McpServer, services: Services): void {
 
   tool(
     "get_next",
-    `Pick what to work on next: the first unblocked item walking active columns in order, then backlog columns, each by board order. Priority is ignored. Pass milestone to stay inside one phase (null: only items without a milestone). Returns the item with its refs and blockers (or null) and skipped_blocked, the number of blocked items passed over, so you can explain why they were skipped. Read-only. ${CONVENTION}`,
+    `Pick what to work on next: the first unblocked item walking active columns in order, then backlog columns, each by board order. Priority is ignored. Pass milestone to stay inside one phase (null: only items without a milestone). Items another agent has claimed (claim_item) are skipped too; your own claims (claimant, default: cwd) are not. Returns the item with its refs and blockers (or null), skipped_blocked and skipped_claimed, so you can explain what was passed over. Read-only. ${CONVENTION}`,
     {
       project_id: projectId,
+      claimant: z.string().optional().describe("Whose claims count as yours (a worktree path or session id). Default: cwd."),
       milestone: milestoneSchema
         .nullable()
         .optional()
         .describe("Only consider items in this milestone; null for items without one. An unknown milestone returns item null, not an error."),
     },
     READ,
-    (a) => services.items.next(project(a).id, a.milestone === undefined ? {} : { milestone: a.milestone }),
+    (a) => {
+      const claimant = a.claimant ?? a.cwd;
+      return services.items.next(project(a).id, { ...(a.milestone === undefined ? {} : { milestone: a.milestone }), ...(claimant ? { claimant } : {}) });
+    },
+  );
+
+  tool(
+    "claim_item",
+    "Claim an item while you work on it, so other agents running in parallel (get_next) skip it. The claim names you (by, default: cwd, which identifies your worktree) and expires after minutes (default 120); claiming again renews it. Fails with code claimed when someone else holds a live claim, unless force.",
+    {
+      item_id: itemId,
+      by: z.string().optional().describe("Who claims: a worktree path or session id. Default: cwd."),
+      minutes: z.int().min(1).max(10080).optional().describe("How long the claim lasts. Default 120."),
+      force: z.boolean().optional().describe("Take the item over from another claimant."),
+    },
+    WRITE,
+    (a) => {
+      const by = a.by ?? a.cwd;
+      if (!by) throw new SlateError("invalid_argument", "pass by or cwd to say who claims the item");
+      return services.items.claim({ id: a.item_id, by, minutes: a.minutes, force: a.force });
+    },
+  );
+
+  tool(
+    "release_item",
+    "Drop your claim on an item (when you stop working on it or hand it over). Only the holder (by, default: cwd) may, unless force. Moving an item to done does not release it; it no longer matters there.",
+    { item_id: itemId, by: z.string().optional().describe("Default: cwd."), force: z.boolean().optional() },
+    WRITE,
+    (a) => services.items.release({ id: a.item_id, by: a.by ?? a.cwd, force: a.force }),
   );
 
   tool(

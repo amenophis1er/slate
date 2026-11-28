@@ -20,6 +20,8 @@ export interface Project {
   id: string;
   /** 2 to 5 letters, unique across the store: the prefix of item keys (SLT in SLT-42). */
   key: string | null;
+  /** Items move from git activity: first commit → first active column, on the default branch → first review column. */
+  gitTransitions: boolean;
   workspaceId: string;
   name: string;
   path: string;
@@ -44,6 +46,12 @@ export interface Status {
   isDefault: boolean;
 }
 
+/** Someone working on an item, until `until` (ISO); expired claims are reported as null. */
+export interface Claim {
+  by: string;
+  until: string;
+}
+
 export interface Item {
   id: string;
   /** Readable alias for the id: the project key and the item's number, `SLT-42`. Accepted wherever an id is. */
@@ -60,6 +68,7 @@ export interface Item {
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
+  claim: Claim | null;
 }
 
 export interface Ref {
@@ -143,6 +152,7 @@ export interface ItemDetail extends Item {
 export interface ItemSummary {
   id: string;
   key: string | null;
+  claim: Claim | null;
   title: string;
   status: string;
   milestone: string | null;
@@ -183,6 +193,8 @@ export interface ScanCandidate {
 export interface NextResult {
   item: ItemDetail | null;
   skippedBlocked: number;
+  /** Items passed over because someone else holds a claim on them. */
+  skippedClaimed: number;
 }
 
 export interface OverviewProject extends Project {

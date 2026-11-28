@@ -3,6 +3,7 @@ export const ERROR_CODES = [
   "invalid_argument",
   "invalid_anchor",
   "conflict",
+  "claimed",
   "containment",
   "status_in_use",
   "milestone_in_use",

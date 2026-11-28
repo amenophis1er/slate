@@ -119,7 +119,7 @@ export function createProjectService(ctx: Ctx) {
     return store.tx(() => {
       const row = projectRow(store, parsed.id);
       const sets: string[] = [];
-      const params: (string | null)[] = [];
+      const params: (string | number | null)[] = [];
       if (parsed.name !== undefined && parsed.name !== row.name) {
         if (uniqueName(row.workspace_id, parsed.name, row.id) !== parsed.name) {
           throw invalid(`a project named '${parsed.name}' already exists in this workspace`);
@@ -131,6 +131,10 @@ export function createProjectService(ctx: Ctx) {
         setProjectKey(store, row.id, parsed.key);
         sets.push("key = ?");
         params.push(parsed.key);
+      }
+      if (parsed.gitTransitions !== undefined) {
+        sets.push("git_transitions = ?");
+        params.push(parsed.gitTransitions ? 1 : 0);
       }
       if (parsed.description !== undefined) {
         sets.push("description = ?");

@@ -64,7 +64,8 @@ export async function addItem(
 }
 
 export function formatNext(project: Project, next: NextResult, milestone?: string | null): string[] {
-  const skipped = next.skippedBlocked ? ` (skipped ${next.skippedBlocked} blocked)` : "";
+  const passed = [next.skippedBlocked && `${next.skippedBlocked} blocked`, next.skippedClaimed && `${next.skippedClaimed} claimed by others`].filter(Boolean);
+  const skipped = passed.length ? ` (skipped ${passed.join(", ")})` : "";
   const item = next.item;
   const scope = milestone === undefined ? "" : milestone === null ? " without a milestone" : ` in milestone ${milestone}`;
   if (!item) return [`nothing to pick up in ${project.name}: no unblocked items${scope} in active or backlog columns${skipped}`];
@@ -189,6 +190,9 @@ export async function startItem(port: number, cwd: string, ref: string, git: Run
     await api(port, "POST", `/items/${q(item.id)}/move`, { status: active.key, expectedRevision: item.revision });
     moved = `, moved to ${active.label}`;
   }
+  // Claimed for this worktree, so agents in other worktrees (get_next) leave it alone.
+  const top = (await inRepo(["rev-parse", "--show-toplevel"])).stdout.trim() || cwd;
+  await api(port, "POST", `/items/${q(item.id)}/claim`, { by: top, force: true });
   return [`started ${item.key ?? item.id} on ${branch}${moved}: ${item.title}`];
 }
 

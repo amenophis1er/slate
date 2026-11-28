@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { Store, createServices } from "@slate/core";
+import { Store, createServices, loadMigrations } from "@slate/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { type RunningServer, createApp, lockPath, readLock, start } from "../src/index.js";
 
@@ -43,7 +43,7 @@ describe("app", () => {
     for (const host of ["127.0.0.1:4848", "localhost:4848"]) {
       const res = await app.request("/health", { headers: { host } });
       expect(res.status).toBe(200);
-      expect(await res.json()).toMatchObject({ ok: true, version: "1.0.0", schemaVersion: 2, pid: process.pid });
+      expect(await res.json()).toMatchObject({ ok: true, version: "1.0.0", schemaVersion: loadMigrations().at(-1)!.version, pid: process.pid });
     }
   });
 

@@ -36,6 +36,12 @@ attention unless it is blocked, high priority, or about to be deleted.
 
 - `Atkinson Hyperlegible Next` for the interface, `Atkinson Hyperlegible Mono` for anything a
   developer would copy: paths, shas, ids. Mono counts set `font-variant-numeric: tabular-nums`.
+- The slashed zero stays in body text as well as mono. Atkinson Hyperlegible Next draws it slashed
+  on purpose (0 and O never look alike, which is the point of the face), and the files we ship
+  (`@fontsource-variable/atkinson-hyperlegible-next` 5.3.0) have no plain-zero alternate: their
+  GSUB features are `ccmp frac pnum tnum kern mark mkmk`, with no `zero`, `ssNN` or `cvNN`, and the
+  only zero glyphs are `zero` and its tabular `zero.tf`, both slashed. Patching in another face's
+  zero through `unicode-range` would mismatch weight and metrics, so we don't.
 - Sizes: 13 (`caption`, `label`, meta), 15 (`body`, the default), 17 (`heading`, item titles in
   lists), 20 (`display`, sections and the drawer title), 28 (`title`, page titles).
 - `label` is sentence case as typed, in `fg-muted`. It marks a region; it is never a button.

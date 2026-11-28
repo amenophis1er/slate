@@ -1,7 +1,9 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { Store, createServices } from "@slate/core";
+import { Store, createServices, loadMigrations } from "@slate/core";
+
+const LATEST = loadMigrations().at(-1)!.version;
 import { start } from "@slate/server";
 import { describe, expect, it } from "vitest";
 import { type Check, type DoctorContext, doctor, formatCheck } from "../src/doctor.js";
@@ -15,7 +17,7 @@ function ctx(over: Partial<DoctorContext> & { home: string }): DoctorContext {
     port: 1,
     service: null,
     bin: "/nowhere/bin.js",
-    expectedSchema: 2,
+    expectedSchema: LATEST,
     health,
     projects: async () => [],
     portFree: async () => true,
@@ -50,7 +52,7 @@ describe("doctor", () => {
     expect(levels(checks)).toMatchObject({ db: "ok", schema: "ok" });
     expect(checks.filter((c) => c.name === "project")).toEqual([{ level: "warn", name: "project", detail: `gone: ${path.join(root, "gone")} does not exist` }]);
 
-    expect(levels(await doctor(ctx({ home, expectedSchema: 3 }))).schema).toBe("warn");
+    expect(levels(await doctor(ctx({ home, expectedSchema: LATEST + 1 }))).schema).toBe("warn");
     const tooNew = await doctor(ctx({ home, expectedSchema: 0 }));
     expect(tooNew.find((c) => c.name === "schema")).toMatchObject({ level: "fail", detail: expect.stringMatching(/newer than this slate/) });
   });
