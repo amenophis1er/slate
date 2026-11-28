@@ -213,9 +213,13 @@ describe("mcp tools", () => {
       ["Build API", true, 1],
       ["Design schema", false, 0],
     ]);
+    expect(board.columns[2].items.map((i: Json) => i.blocked_by)).toEqual([[{ id: schema.id, title: "Design schema" }], []]);
 
     let next = await call("get_next", { cwd: repo });
     expect(next).toMatchObject({ item: { id: schema.id }, skipped_blocked: 1 });
+    expect(await call("get_next", { cwd: repo, milestone: "v1" })).toMatchObject({ item: { id: ui.id }, skipped_blocked: 0 });
+    expect(await call("get_next", { cwd: repo, milestone: null })).toMatchObject({ item: { id: schema.id }, skipped_blocked: 1 });
+    expect(await call("get_next", { cwd: repo, milestone: "nope" })).toEqual({ item: null, skipped_blocked: 0 });
 
     const done = await call("move_item", { item_id: schema.id, status: "done" });
     expect(done.completed_at).not.toBeNull();

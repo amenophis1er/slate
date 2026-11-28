@@ -149,6 +149,8 @@ export interface ItemSummary {
   tags: string[];
   refCount: number;
   blocked: boolean;
+  /** Open blockers (not in a done column), in link order; empty when not blocked. */
+  blockedBy: { id: string; title: string }[];
   revision: number;
 }
 
