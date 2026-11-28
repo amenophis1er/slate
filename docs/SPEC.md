@@ -485,7 +485,7 @@ one and add no behavior. The table doubles as the operation matrix.
 | `items.update` | id, title?, details?, milestone?, priority?, tags?, expectedRevision? | `null` clears a nullable field; omitted leaves it | item.updated |
 | `items.move` | id, status?, placement?, expectedRevision?, commit? | section 3 ordering and completion; `commit` needs a `done` destination, must exist in a repository of the workspace (own project first), and is attached as a commit ref in the same transaction (idempotent) | item.moved, ref.added |
 | `items.remove` | id | hard delete; refs and links cascade | item.deleted |
-| `items.next` | projectId | section 6 `get_next` rule | |
+| `items.next` | projectId, milestone? | section 6 `get_next` rule; `milestone` keeps to that milestone, `null` to items without one; an unknown milestone returns no item, not an error | |
 | `refs.add` | itemId, type, target, label? | file targets validated against sandbox | ref.added |
 | `refs.resolveForItem` | itemId | the item's refs with commit refs resolved across the workspace's repositories (section 3 "Commits") | |
 | `refs.remove` | refId | | ref.removed |
@@ -531,7 +531,7 @@ DELETE /projects/:id
 GET    /projects/:id/board?includeDone=
 GET    /projects/:id/statuses
 PUT    /projects/:id/statuses         { statuses, remap? }   empty list = inherit
-GET    /projects/:id/next
+GET    /projects/:id/next?milestone=   empty milestone= means items without one
 GET    /projects/:id/export.md        board file
 POST   /projects/:id/import           { markdown, dryRun?, prune?, force? } -> import report
 
@@ -602,7 +602,7 @@ context can resolve it.
 | `update_item` | item_id, title?, details?, milestone?, priority?, tags?, expected_revision? | item |
 | `move_item` | item_id, status?, after?/before?/position?, expected_revision?, commit? | item; `commit` (done destination only) is the sha that completed the item, looked up in the workspace's repositories (own project first) and attached as a ref |
 | `delete_item` | item_id, confirm: true | ok |
-| `get_next` | project_id?, cwd? | next item (rule below) with refs and blockers, or null |
+| `get_next` | project_id?, cwd?, milestone?: string \| null | next item (rule below) with refs and blockers, or null; `milestone` keeps to one phase, `null` to items without one |
 | `attach_ref` | item_id, type, target, label? | ref |
 | `remove_ref` | ref_id | ok |
 | `read_ref` | ref_id | file content (file refs only) |
@@ -615,7 +615,8 @@ context can resolve it.
 `active` kinds first, then `backlog` kinds. Within each column walk items by
 `sort_key`. Return the first item that is not blocked. Priority does not affect
 selection; it is a display hint. The response includes `skipped_blocked: n`
-so the agent can say why it skipped.
+so the agent can say why it skipped. With `milestone`, items outside that
+milestone are passed over and not counted in `skipped_blocked`.
 
 Tool descriptions are written for an agent: each states when to use it, what the
 side effects are, that `move_item` to a `done` column marks completion, and that
@@ -708,7 +709,7 @@ slate mcp                    stdio MCP server (client of the running server; sta
 slate ws add <name> <path>   create workspace
 slate ws scan <name> [--register]   discover repos; --register creates projects for them
 slate add "title" [--status planned] [--milestone v1] [--blocked-by <id>]   add item to project resolved from cwd
-slate next                   print next item with refs and blockers
+slate next [--milestone <name>|none]   print next item with refs and blockers; none: items without a milestone
 slate export [project] [-o <file>]   board file to stdout or a file
 slate import <file> [--project <p>] [--dry-run] [--prune] [--force]   apply a board file; exits 1 when items conflict
 slate doctor                 checks: db readable, schema version, lock file, service unit, port, missing project paths
@@ -866,11 +867,11 @@ Decided in 0.2:
   round-trips (section 3). SQLite stays the source of truth; the file is a
   view of it that can be edited and applied, not a second store.
 - Item links ship in v1 with `blocks` affecting `get_next` and the board.
+- `get_next` takes an optional `milestone` filter so an agent can stay inside a
+  phase.
 - The server is the only database writer.
 
 Open:
 
 - Should `relates` links carry a free-text note? (Leaning: no, use `details`.)
-- Should `get_next` optionally take a `milestone` filter so an agent can stay
-  inside a phase? (Leaning: yes, cheap to add.)
 - Homebrew tap for install and upgrade on macOS, in addition to npm?

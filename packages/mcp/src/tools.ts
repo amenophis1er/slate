@@ -327,10 +327,16 @@ export function registerTools(server: McpServer, services: Services): void {
 
   tool(
     "get_next",
-    `Pick what to work on next: the first unblocked item walking active columns in order, then backlog columns, each by board order. Priority is ignored. Returns the item with its refs and blockers (or null) and skipped_blocked, the number of blocked items passed over, so you can explain why they were skipped. Read-only. ${CONVENTION}`,
-    { project_id: projectId },
+    `Pick what to work on next: the first unblocked item walking active columns in order, then backlog columns, each by board order. Priority is ignored. Pass milestone to stay inside one phase (null: only items without a milestone). Returns the item with its refs and blockers (or null) and skipped_blocked, the number of blocked items passed over, so you can explain why they were skipped. Read-only. ${CONVENTION}`,
+    {
+      project_id: projectId,
+      milestone: milestoneSchema
+        .nullable()
+        .optional()
+        .describe("Only consider items in this milestone; null for items without one. An unknown milestone returns item null, not an error."),
+    },
     READ,
-    (a) => services.items.next(project(a).id),
+    (a) => services.items.next(project(a).id, a.milestone === undefined ? {} : { milestone: a.milestone }),
   );
 
   tool(

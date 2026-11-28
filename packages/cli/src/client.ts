@@ -62,10 +62,11 @@ export async function addItem(
   return [`added ${item.id} to ${project.name} in ${item.status}${item.milestone ? ` (${item.milestone})` : ""}${blocked}: ${item.title}`];
 }
 
-export function formatNext(project: Project, next: NextResult): string[] {
+export function formatNext(project: Project, next: NextResult, milestone?: string | null): string[] {
   const skipped = next.skippedBlocked ? ` (skipped ${next.skippedBlocked} blocked)` : "";
   const item = next.item;
-  if (!item) return [`nothing to pick up in ${project.name}: no unblocked items in active or backlog columns${skipped}`];
+  const scope = milestone === undefined ? "" : milestone === null ? " without a milestone" : ` in milestone ${milestone}`;
+  if (!item) return [`nothing to pick up in ${project.name}: no unblocked items${scope} in active or backlog columns${skipped}`];
   const lines = [`${item.title}  [${item.status}]  ${item.id}${skipped}`];
   const meta = [item.milestone && `milestone ${item.milestone}`, item.priority && `priority ${item.priority}`, item.tags.length && `tags ${item.tags.join(", ")}`].filter(Boolean);
   if (meta.length) lines.push(`  ${meta.join(" · ")}`);
@@ -75,9 +76,11 @@ export function formatNext(project: Project, next: NextResult): string[] {
   return lines;
 }
 
-export async function nextItem(port: number, cwd: string): Promise<string[]> {
+/** `milestone` keeps to one milestone; `null` asks for items without one. */
+export async function nextItem(port: number, cwd: string, milestone?: string | null): Promise<string[]> {
   const project = await contextProject(port, cwd);
-  return formatNext(project, await api<NextResult>(port, "GET", `/projects/${q(project.id)}/next`));
+  const filter = milestone === undefined ? "" : `?milestone=${q(milestone ?? "")}`;
+  return formatNext(project, await api<NextResult>(port, "GET", `/projects/${q(project.id)}/next${filter}`), milestone);
 }
 
 /** Markdown for one project: by name or id, else the project containing `cwd`. Falls back to a read-only snapshot. */

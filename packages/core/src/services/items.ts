@@ -11,6 +11,7 @@ import {
   itemFieldsSchema,
   itemListSchema,
   itemMoveSchema,
+  itemNextSchema,
   itemUpdateSchema,
   projectCommitsSchema,
 } from "../schemas.js";
@@ -20,6 +21,7 @@ import type {
   ItemCreateManyInput,
   ItemListInput,
   ItemMoveInput,
+  ItemNextOptions,
   ItemUpdateInput,
 } from "../schemas.js";
 import type { Board, Item, ItemCommit, ItemCommitSummary, ItemDetail, ItemSummary, NextResult, ProjectCommits, ProjectRecentCommit } from "../types.js";
@@ -410,15 +412,20 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     return { project: toProject(project), columns };
   }
 
-  /** Active columns by position, then backlog columns; first unblocked item by sort_key. */
-  function next(projectId: string): NextResult {
-    parse(idSchema, projectId);
+  /**
+   * Active columns by position, then backlog columns; first unblocked item by sort_key. With
+   * `milestone` only items in that milestone count (`null`: items without one); an unknown
+   * milestone finds nothing.
+   */
+  function next(projectId: string, options: ItemNextOptions = {}): NextResult {
+    const { milestone } = parse(itemNextSchema, { projectId, ...options });
     projectRow(store, projectId);
     const statuses = effectiveStatuses(store, projectId);
     const ordered = [...statuses.filter((s) => s.kind === "active"), ...statuses.filter((s) => s.kind === "backlog")];
     let skippedBlocked = 0;
     for (const status of ordered) {
       for (const row of columnRows(projectId, status.key)) {
+        if (milestone !== undefined && row.milestone !== milestone) continue;
         if (isBlocked(store, row.id)) {
           skippedBlocked++;
           continue;

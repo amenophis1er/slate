@@ -210,13 +210,18 @@ describe("projects", () => {
 
     const next = (await api.call("GET", `/api/projects/${a.id}/next`)).data;
     expect(next).toMatchObject({ item: { id: second.id }, skippedBlocked: 1 });
+    await api.call("POST", "/api/items", { projectId: a.id, title: "phase", status: "planned", milestone: "v1" });
+    expect((await api.call("GET", `/api/projects/${a.id}/next?milestone=v1`)).data).toMatchObject({ item: { title: "phase" }, skippedBlocked: 0 });
+    expect((await api.call("GET", `/api/projects/${a.id}/next?milestone=`)).data).toMatchObject({ item: { id: second.id }, skippedBlocked: 1 });
+    const unknown = await api.call("GET", `/api/projects/${a.id}/next?milestone=nope`);
+    expect(unknown).toMatchObject({ status: 200, data: { item: null, skippedBlocked: 0 } });
 
     const own = [
       { key: "todo", label: "To do", kind: "backlog", isDefault: true },
       { key: "doing", label: "Doing", kind: "active" },
       { key: "done", label: "Done", kind: "done" },
     ];
-    const set = await api.call("PUT", `/api/projects/${a.id}/statuses`, { statuses: own, remap: { in_motion: "doing" } });
+    const set = await api.call("PUT", `/api/projects/${a.id}/statuses`, { statuses: own, remap: { in_motion: "doing", planned: "todo" } });
     expect(set.data.map((s: { key: string }) => s.key)).toEqual(["todo", "doing", "done"]);
     expect((await api.call("GET", `/api/projects/${a.id}/statuses`)).data).toHaveLength(3);
     const inherit = await api.call("PUT", `/api/projects/${a.id}/statuses`, { statuses: [], remap: { todo: "backlog", doing: "in_motion" } });
