@@ -478,6 +478,7 @@ one and add no behavior. The table doubles as the operation matrix.
 | `items.list` | projectId?, workspaceId?, status?, milestone?, tag?, q?, includeDone?, limit (default 200, max 1000) | `q` matches title and details, case-insensitive | |
 | `items.board` | projectId, includeDone? | columns in order with ordered items and `blocked` flag | |
 | `items.get` | id | with refs, links (both directions), `blocked`; REST and MCP resolve commit refs (`commit`, section 3 "Commits") | |
+| `items.projectCommits` | projectId, limit? (per repository, default 500), recent? (default 5) | the commit index: `items` maps each item id with commits to `{ count, last: { sha, shortSha, date } }` (distinct attached refs that resolve plus mentioning commits), `recent` lists the project's newest related commits with their `itemIds`; one walk per repository matches every item id, cached until HEAD moves | |
 | `items.commits` | id, limit? (default 500 commits walked per repository) | commit refs that resolve plus commits mentioning the id, from every project repository in the workspace, newest first, `source: 'ref' \| 'discovered'`, with `projectId`, `projectName`, `projectPath`; read-only git access | |
 | `items.create` | projectId, title, details?, status? (default status), milestone?, priority?, tags?, placement?, refs? | atomic with refs; appends unknown milestone | item.created, ref.added |
 | `items.createMany` | projectId, items[] | one transaction; all or nothing; appended in given order | item.created each |
@@ -537,6 +538,7 @@ POST   /projects/:id/import           { markdown, dryRun?, prune?, force? } -> i
 GET    /items?projectId=&workspaceId=&status=&milestone=&tag=&q=&includeDone=&limit=
 POST   /items                         single item or { items: [...] } for createMany
 GET    /items/:id                     includes refs (commit refs resolved across the workspace: commit | null), links, blocked
+GET    /projects/:id/commits?limit=&recent=   the commit index (items.projectCommits): per-item count and newest commit, and the newest related commits
 GET    /items/:id/commits?limit=      commit refs that resolve + commits mentioning the id in any workspace repository, newest first, source: ref | discovered, projectId/Name/Path
 PATCH  /items/:id                     { ..., expectedRevision? }
 DELETE /items/:id

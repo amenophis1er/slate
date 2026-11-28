@@ -182,3 +182,37 @@ describe("commits across the workspace", () => {
     expect(services.refs.sourcesForItem(item.id).map((s) => s.name)).toEqual(["app"]);
   });
 });
+
+describe("items.projectCommits", () => {
+  it("counts each item's commits in one pass and lists the newest with their items", async () => {
+    const { add, services, project } = withRepo();
+    const a = add("a");
+    const b = add("b");
+    const quiet = add("no commits");
+    const c1 = commit(project.path, `feat: a first\n\nslate: ${a.id}`);
+    const c2 = commit(project.path, `feat: both\n\nslate: ${a.id}\nslate: ${b.id}`);
+    const c3 = commit(project.path, "chore: attached to b by hand");
+    commit(project.path, `docs: mentions ${a.id}x, which is not an id`);
+    services.refs.add({ itemId: b.id, type: "commit", target: c3.slice(0, 8) });
+    services.refs.add({ itemId: b.id, type: "commit", target: c2 });
+
+    const index = await services.items.projectCommits(project.id);
+    expect(index.items[a.id]).toEqual({ count: 2, last: { sha: c2, shortSha: c2.slice(0, 7), date: expect.any(String) } });
+    expect(index.items[b.id]).toMatchObject({ count: 2, last: { sha: c3 } });
+    expect(index.items[quiet.id]).toBeUndefined();
+    expect(index.recent.map((c) => [c.sha, c.itemIds.sort()])).toEqual([
+      [c3, [b.id]],
+      [c2, [a.id, b.id].sort()],
+      [c1, [a.id]],
+    ]);
+    expect(index.recent[0]).toMatchObject({ projectId: project.id, projectName: project.name, subject: "chore: attached to b by hand" });
+    expect((await services.items.projectCommits(project.id, { recent: 1 })).recent).toHaveLength(1);
+  });
+
+  it("is empty without a repository or without items", async () => {
+    const { add, services, project } = setup();
+    expect(await services.items.projectCommits(project.id)).toEqual({ items: {}, recent: [] });
+    add("x");
+    expect(await services.items.projectCommits(project.id)).toEqual({ items: {}, recent: [] });
+  });
+});

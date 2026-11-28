@@ -26,7 +26,7 @@ export const handleError: ErrorHandler = (err, c) => {
 };
 
 const BOOLEAN_PARAMS = new Set(["includeDone", "includeArchived"]);
-const NUMBER_PARAMS = new Set(["limit"]);
+const NUMBER_PARAMS = new Set(["recent", "limit"]);
 
 /** Query strings are all text; turn the known boolean and numeric params into values the core schemas accept. */
 function query(params: Record<string, string>): Record<string, unknown> {
@@ -129,6 +129,15 @@ export function createApi(services: Services): Hono {
     return c.json(statuses.setForScope({ scope: { type: "project", id: c.req.param("id") }, statuses: b.statuses, remap: b.remap }));
   });
   api.get("/projects/:id/next", (c) => c.json(items.next(c.req.param("id"))));
+  api.get("/projects/:id/commits", async (c) => {
+    const { limit, recent } = query(c.req.query());
+    return c.json(
+      await items.projectCommits(c.req.param("id"), {
+        ...(limit === undefined ? {} : { limit: limit as number }),
+        ...(recent === undefined ? {} : { recent: recent as number }),
+      }),
+    );
+  });
   api.get("/projects/:id/export.md", (c) => markdown(services.export.project(c.req.param("id"))));
   api.post("/projects/:id/import", async (c) => {
     const b = await body(c.req);

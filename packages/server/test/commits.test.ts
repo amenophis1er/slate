@@ -92,6 +92,19 @@ describe("git commits over REST", () => {
     expect((await call("GET", "/api/items/nope/commits")).status).toBe(404);
   });
 
+  it("GET /projects/:id/commits gives each item's commit count and the newest commits", async () => {
+    const { call, repo, item } = await setup();
+    const c1 = commit(repo, `fix: first\n\nslate: ${item.id}`);
+    const c2 = commit(repo, `feat: second ${item.id}`);
+    const res = await call("GET", `/api/projects/${item.projectId}/commits?recent=1`);
+    expect(res.status).toBe(200);
+    expect(res.data.items[item.id]).toMatchObject({ count: 2, last: { sha: c2 } });
+    expect(res.data.recent.map((c: { sha: string; itemIds: string[] }) => [c.sha, c.itemIds])).toEqual([[c2, [item.id]]]);
+    expect((await call("GET", `/api/projects/${item.projectId}/commits?limit=1`)).data.items[item.id].count).toBe(1);
+    expect(c1).not.toBe(c2);
+    expect((await call("GET", "/api/projects/nope/commits")).status).toBe(404);
+  });
+
   it("POST /items/:id/move with commit finishes the item and attaches the commit", async () => {
     const { call, repo, item } = await setup();
     const sha = commit(repo, `feat: done ${item.id}`);

@@ -87,6 +87,27 @@ export interface ItemCommit extends ProjectCommit {
   refId: string | null;
 }
 
+/** An item's commits at a glance, for cards and rows. */
+export interface ItemCommitSummary {
+  /** Distinct commits: attached commit refs that resolve plus commits whose message mentions the item id. */
+  count: number;
+  /** The newest of them. */
+  last: { sha: string; shortSha: string; date: string };
+}
+
+/** A commit that mentions or is attached to items of the project, with those item ids. */
+export interface ProjectRecentCommit extends ProjectCommit {
+  itemIds: string[];
+}
+
+/** Every item's commits in one pass over the workspace's repositories (`projects.commits`). */
+export interface ProjectCommits {
+  /** By item id; items with no commits are absent. */
+  items: Record<string, ItemCommitSummary>;
+  /** Newest first, at most `recent`. */
+  recent: ProjectRecentCommit[];
+}
+
 export interface Link {
   fromId: string;
   toId: string;
