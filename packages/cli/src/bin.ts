@@ -34,7 +34,8 @@ Usage:
                                      what the file lacks, --force overwrites items changed since export
 
 Every command that talks to the server takes --port <n> (default 4848, or SLATE_PORT).
-Data lives in $SLATE_HOME (default ~/.slate).
+Data lives in $SLATE_HOME (default ~/.slate). With SLATE_NO_START=1, commands fail instead of
+starting a server when none is running.
 `;
 
 async function execute(cmd: Command): Promise<number> {
@@ -46,7 +47,7 @@ async function execute(cmd: Command): Promise<number> {
     process.stdout.write(USAGE);
     return 0;
   }
-  const { resolvePort, home } = await import("./local.js");
+  const { resolvePort, home, health } = await import("./local.js");
   const { serviceFor } = await import("./service.js");
   const service = serviceFor();
   const port = resolvePort("port" in cmd ? cmd.port : undefined, service?.unit()?.port);
@@ -124,9 +125,12 @@ async function execute(cmd: Command): Promise<number> {
     }
   }
 
-  // The rest talk to the server, starting one like `slate mcp` does.
+  // The rest talk to the server, starting one like `slate mcp` does, unless SLATE_NO_START is set
+  // (the Claude Code plugin's hook and status line must never launch a daemon).
   const [{ ensureServer }, client] = await Promise.all([import("./commands.js"), import("./client.js")]);
-  await ensureServer(port);
+  if (process.env.SLATE_NO_START) {
+    if (!(await health(port))) throw new Error(`no slate server on port ${port} (SLATE_NO_START is set)`);
+  } else await ensureServer(port);
   switch (cmd.name) {
     case "ws-add":
       return print(await client.wsAdd(port, cmd.workspace, cmd.path));
