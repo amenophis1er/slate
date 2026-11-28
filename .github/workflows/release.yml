@@ -1,0 +1,92 @@
+# A release (docs/RELEASE.md): a pushed tag v<version>, the version packages/cli/package.json says. The gate
+# (ci.yml) first; then the CLI package `slateboard` is packed (prepack builds it and strips the monorepo-only
+# fields) and published to npmjs.com, and a GitHub release is made with the tarball.
+#
+# npm: trusted publishing (OIDC), so no npm token lives in this repository. Once, on npmjs.com: package
+# `slateboard` → Settings → Trusted Publisher → GitHub Actions: user `amenophis1er`, repository `slate`, workflow
+# `release.yml`, no environment. (npm only offers this for a package that exists: the first version goes out by
+# hand, docs/RELEASE.md.)
+#
+# A pre-release (0.2.0-beta.1) goes under `next` once a stable version exists, under `latest` before.
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  gate:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write   # the GitHub release
+      id-token: write   # npm trusted publishing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      # trusted publishing needs npm 11.5.1 or newer
+      - run: npm install -g npm@11
+      - name: The tag is the package's version
+        id: v
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./packages/cli/package.json').version")
+          [ "$GITHUB_REF" = "refs/tags/v$version" ] || { echo "::error::The tag is ${GITHUB_REF#refs/tags/}, packages/cli/package.json says $version."; exit 1; }
+          # A failure to ask the registry is a failed step, not "nothing there" (a pre-release must not land on
+          # latest because the registry hiccuped). A package npm has never seen answers E404: no versions.
+          if versions=$(npm view slateboard versions --json 2>err.txt); then :; elif grep -q E404 err.txt; then versions='[]'; else cat err.txt; exit 1; fi
+          tag=latest
+          if [[ "$version" == *-* ]] && node -e "process.exit([].concat(JSON.parse(process.argv[1])).some((x) => !String(x).includes('-')) ? 0 : 1)" "$versions"; then
+            tag=next
+          fi
+          published=$(node -e "console.log([].concat(JSON.parse(process.argv[1])).includes(process.argv[2]) ? 'yes' : '')" "$versions" "$version")
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "pre=$([[ "$version" == *-* ]] && echo yes || true)"
+            echo "published=$published"
+          } >> "$GITHUB_OUTPUT"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r build
+      - name: Pack
+        id: pack
+        working-directory: packages/cli
+        run: |
+          set -euo pipefail
+          tgz=$(npm pack --silent | tail -1)
+          [ -f "$tgz" ] || { echo "::error::npm pack made no tarball."; exit 1; }
+          # what goes to npm has no monorepo-only fields
+          tar -xOf "$tgz" package/package.json | node -e "
+            const p = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+            const bad = JSON.stringify(p).includes('workspace:') ? 'a workspace: dependency' : p.devDependencies ? 'devDependencies' : '';
+            if (bad) { console.log('::error::The packed package.json still has ' + bad + '.'); process.exit(1); }
+          "
+          echo "tgz=packages/cli/$tgz" >> "$GITHUB_OUTPUT"
+      # (a re-run after npm took it: the version is there already, and npm refuses it twice)
+      - name: Publish to npm
+        if: steps.v.outputs.published != 'yes'
+        run: npm publish "${{ steps.pack.outputs.tgz }}" --access public --tag "${{ steps.v.outputs.tag }}"
+      - name: Already on npm
+        if: steps.v.outputs.published == 'yes'
+        run: echo "::notice title=Already on npm::slateboard@${{ steps.v.outputs.version }} is published already; the GitHub release step runs."
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v${{ steps.v.outputs.version }}" >/dev/null 2>&1; then
+            gh release upload "v${{ steps.v.outputs.version }}" "${{ steps.pack.outputs.tgz }}" --clobber
+            exit 0
+          fi
+          gh release create "v${{ steps.v.outputs.version }}" --verify-tag ${{ steps.v.outputs.pre && '--prerelease' || '' }} \
+            --title "slate ${{ steps.v.outputs.version }}" \
+            --notes "npm: \`npm i -g slateboard@${{ steps.v.outputs.version }}\` (dist-tag ${{ steps.v.outputs.tag }})." \
+            "${{ steps.pack.outputs.tgz }}"
