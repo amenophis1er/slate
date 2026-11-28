@@ -1,7 +1,7 @@
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { type InstallMethod, type Previous, type UpgradeDeps, detectInstall, npmLatest, upgrade } from "../src/upgrade.js";
+import { type InstallMethod, type Previous, type UpgradeDeps, detectInstall, globalEntries, npmLatest, upgrade } from "../src/upgrade.js";
 import { fakeRunner, tempDir } from "./helpers.js";
 
 function fakeDeps(over: Partial<UpgradeDeps> = {}) {
@@ -148,5 +148,23 @@ describe("detectInstall", () => {
     const noPnpm = fakeRunner((cmd) => (cmd === "npm" ? { stdout: npmRoot } : { code: 127 }));
     mkdirSync(path.join(npmRoot, "slateboard", "dist"), { recursive: true });
     expect(await detectInstall(path.join(npmRoot, "slateboard", "dist", "bin.js"), noPnpm.runner)).toEqual({ manager: "npm", root: npmRoot });
+  });
+
+  it("finds a pnpm 11 install, whose package lives in the store outside `pnpm root -g`", async () => {
+    // pnpm 11: <home>/global/v11/<hash>/node_modules/slateboard -> <home>/store/v11/links/.../slateboard
+    const home = tempDir();
+    const pnpmRoot = path.join(home, "global", "v11");
+    const pkg = path.join(home, "store", "v11", "links", "@", "slateboard", "0.1.0", "abc", "node_modules", "slateboard");
+    mkdirSync(path.join(pkg, "dist"), { recursive: true });
+    writeFileSync(path.join(pkg, "dist", "bin.js"), "");
+    const group = path.join(pnpmRoot, "127d3-1a2234170cf", "node_modules");
+    mkdirSync(group, { recursive: true });
+    symlinkSync(pkg, path.join(group, "slateboard"));
+
+    const entry = path.join(group, "slateboard", "dist", "bin.js");
+    expect(globalEntries(pnpmRoot)).toEqual([entry]);
+    const { runner } = fakeRunner((cmd) => (cmd === "pnpm" ? { stdout: `${pnpmRoot}\n` } : { stdout: path.join(home, "npm") }));
+    // The running bin.js is the store path (Node resolves symlinks for the main module).
+    expect(await detectInstall(path.join(pkg, "dist", "bin.js"), runner)).toEqual({ manager: "pnpm", root: pnpmRoot });
   });
 });

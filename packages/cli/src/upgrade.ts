@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { Store, isInside } from "@slate/core";
 import { backupDatabase, clearUpgradeMarker, compareVersions, writeUpdateCache, writeUpgradeMarker } from "@slate/server";
@@ -32,13 +32,28 @@ function real(p: string): string {
   }
 }
 
-/** npm or pnpm, whichever global root holds the running bin.js. */
+/**
+ * Where a global root keeps slateboard's bin.js: `<root>/slateboard` for npm and pnpm before 11,
+ * `<root>/<hash>/node_modules/slateboard` for pnpm 11, whose files live in its store outside the root.
+ */
+export function globalEntries(root: string): string[] {
+  const entries = [path.join(root, "slateboard", "dist", "bin.js")];
+  try {
+    for (const dir of readdirSync(root, { withFileTypes: true })) {
+      if (dir.isDirectory() && !dir.name.startsWith(".")) entries.push(path.join(root, dir.name, "node_modules", "slateboard", "dist", "bin.js"));
+    }
+  } catch {}
+  return entries.filter((entry) => existsSync(entry));
+}
+
+/** npm or pnpm, whichever global root holds the running bin.js, directly or through one of its entries. */
 export async function detectInstall(bin: string, runner: Runner = run): Promise<InstallMethod | null> {
+  const running = real(bin);
   for (const manager of ["npm", "pnpm"] as const) {
     const result = await runner(manager, ["root", "-g"]);
     const root = result.stdout.trim().split("\n").at(-1)?.trim();
     if (result.code !== 0 || !root) continue;
-    if (isInside(real(bin), real(root))) return { manager, root };
+    if (isInside(running, real(root)) || globalEntries(root).some((entry) => real(entry) === running)) return { manager, root };
   }
   return null;
 }
@@ -188,7 +203,7 @@ export function realUpgradeDeps(service: ServiceManager | null, version: string,
       const result = await run(method.manager, args, { inherit: true });
       if (result.code !== 0) throw new Error(`${method.manager} ${args.join(" ")} exited ${result.code}`);
       // The global root's slateboard entry is stable across versions (pnpm's realpath is not).
-      return path.join(method.root, "slateboard", "dist", "bin.js");
+      return globalEntries(method.root)[0] ?? path.join(method.root, "slateboard", "dist", "bin.js");
     },
     installedVersion: async (bin) => (await run(process.execPath, [bin, "--version"])).stdout.trim(),
     start: async (previous, bin) => {
