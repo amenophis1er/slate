@@ -331,6 +331,16 @@ Every item has a readable key, `SLT-42`: its project's key and its number.
   `GET /context`) returns the checked-out `branch` and the `item` a `slate/<key>…`
   branch names when it belongs to the project, worktrees included (each reads its
   own HEAD). `slate current` prints it.
+- **Commit hook:** `slate hooks install` writes a `commit-msg` hook to the
+  repository's hooks directory (`git rev-parse --git-path hooks`, so
+  `core.hooksPath` and worktrees work). On a `slate/<key>…` branch it adds a
+  `slate: <KEY>` trailer with `git interpret-trailers`, unless the message already
+  names the key as a whole token (any case). It reads the key from the branch, so
+  no server is involved. It leaves merges and empty messages alone (an empty
+  message still aborts the commit, which is why it is commit-msg and not
+  prepare-commit-msg, which runs before the editor). An existing hook is kept as
+  `commit-msg.slate-chained` and runs first; `slate hooks uninstall` puts it back.
+  `slate hooks status` and `slate doctor` report whether it is installed.
 
 ### Board files
 

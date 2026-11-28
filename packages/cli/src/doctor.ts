@@ -4,6 +4,7 @@ import path from "node:path";
 import { type Health, baseUrl, dbFile } from "./local.js";
 import { isAlive } from "./processes.js";
 import { type ProjectPath, activeProjectPaths, openReadOnly, schemaVersionOf } from "./readonly.js";
+import { hookInstalled } from "./hooks.js";
 import type { ServiceManager } from "./service.js";
 
 export type Level = "ok" | "warn" | "fail";
@@ -127,6 +128,12 @@ export async function doctor(ctx: DoctorContext): Promise<Check[]> {
     const missing = projects.filter((p) => !existsSync(p.path));
     for (const p of missing) add("warn", "project", `${p.name}: ${p.path} does not exist`);
     if (missing.length === 0) add("ok", "projects", `${projects.length} project path${projects.length === 1 ? "" : "s"} exist`);
+    const present = projects.filter((p) => existsSync(p.path));
+    const hooked = (await Promise.all(present.map((p) => hookInstalled(p.path).catch(() => null)))).filter((h) => h !== null);
+    if (hooked.length > 0) {
+      const on = hooked.filter(Boolean).length;
+      add("ok", "hooks", `commit-msg hook in ${on} of ${hooked.length} project repositor${hooked.length === 1 ? "y" : "ies"}${on < hooked.length ? " (slate hooks install in a project adds it)" : ""}`);
+    }
   }
 
   // service unit

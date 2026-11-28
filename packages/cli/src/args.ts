@@ -22,6 +22,7 @@ export type Command =
   /** `slate start <item>`: a branch for the item, checked out, and the item moved to the first active column. */
   | { name: "start-item"; item: string; port?: string }
   | { name: "current"; port?: string }
+  | { name: "hooks"; action: "install" | "uninstall" | "status" }
   | { name: "export"; project?: string; output?: string; port?: string }
   | { name: "import"; file: string; project?: string; dryRun: boolean; prune: boolean; force: boolean; port?: string }
   | { name: "version" }
@@ -90,6 +91,13 @@ export function parseCommand(argv: string[]): Command {
       if (!SERVICE_ACTIONS.includes(action as ServiceAction)) throw new UsageError(`usage: ${usage}`);
       const { values } = parse(more, action === "install" ? port : {}, 0, action === "install" ? "slate service install [--port <n>]" : usage);
       return { name: "service", action: action as ServiceAction, ...withPort(values) };
+    }
+    case "hooks": {
+      const [action, ...more] = rest;
+      const usage = "slate hooks install|uninstall|status";
+      if (action !== "install" && action !== "uninstall" && action !== "status") throw new UsageError(`usage: ${usage}`);
+      parse(more, {}, 0, usage);
+      return { name: "hooks", action };
     }
     case "upgrade": {
       const { values } = parse(rest, { check: { type: "boolean" } }, 0, "slate upgrade [--check]");
