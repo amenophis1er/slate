@@ -98,7 +98,7 @@ describe("plugin scripts", () => {
     expect(hook.stdout).toContain("file docs/plan.md (plan)");
 
     // The status line reads the directory from its JSON input, wherever it runs.
-    expect(await runScript("statusline.sh", "/", env, statusInput(app))).toMatchObject({ code: 0, stdout: `slate: ${key} · Ship the importer · in_motion\n` });
+    expect(await runScript("statusline.sh", "/", env, statusInput(app))).toMatchObject({ code: 0, stdout: `slate: ${key} · Ship the importer · In motion\n` });
 
     // A slate/ branch naming no item of the project: silent.
     git(app, "switch", "-q", "-c", "slate/ZZZ-9-other");
