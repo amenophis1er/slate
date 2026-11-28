@@ -23,6 +23,10 @@ export type Command =
   | { name: "start-item"; item: string; port?: string }
   | { name: "current"; port?: string }
   | { name: "hooks"; action: "install" | "uninstall" | "status" }
+  | { name: "ls"; all: boolean; status?: string; milestone?: string; port?: string }
+  | { name: "show"; item?: string; port?: string }
+  | { name: "mv"; item: string; column: string; top: boolean; port?: string }
+  | { name: "done"; item?: string; commit?: string; port?: string }
   | { name: "export"; project?: string; output?: string; port?: string }
   | { name: "import"; file: string; project?: string; dryRun: boolean; prune: boolean; force: boolean; port?: string }
   | { name: "version" }
@@ -66,6 +70,28 @@ export function parseCommand(argv: string[]): Command {
       }
       if (values.daemon && values.service) throw new UsageError("--daemon and --service cannot be combined");
       return { name: "start", daemon: values.daemon === true, service: values.service === true, open: false, ...withPort(values) };
+    }
+    case "ls": {
+      const { values } = parse(rest, { all: { type: "boolean" }, status: { type: "string" }, milestone: { type: "string" }, ...port }, 0, "slate ls [--all] [--status <column>] [--milestone <name>]");
+      return {
+        name: "ls",
+        all: values.all === true,
+        ...(str(values.status) ? { status: str(values.status)! } : {}),
+        ...(str(values.milestone) ? { milestone: str(values.milestone)! } : {}),
+        ...withPort(values),
+      };
+    }
+    case "show": {
+      const { values, positionals } = parse(rest, port, [0, 1], "slate show [item]");
+      return { name: "show", ...(positionals[0] ? { item: positionals[0] } : {}), ...withPort(values) };
+    }
+    case "mv": {
+      const { values, positionals } = parse(rest, { top: { type: "boolean" }, ...port }, 2, "slate mv <item> <column> [--top]");
+      return { name: "mv", item: positionals[0]!, column: positionals[1]!, top: values.top === true, ...withPort(values) };
+    }
+    case "done": {
+      const { values, positionals } = parse(rest, { commit: { type: "string" }, ...port }, [0, 1], "slate done [item] [--commit <sha>|HEAD]");
+      return { name: "done", ...(positionals[0] ? { item: positionals[0] } : {}), ...(str(values.commit) ? { commit: str(values.commit)! } : {}), ...withPort(values) };
     }
     case "current": {
       const { values } = parse(rest, port, 0, "slate current [--port <n>]");
