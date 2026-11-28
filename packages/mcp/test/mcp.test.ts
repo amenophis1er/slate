@@ -229,6 +229,11 @@ describe("mcp tools", () => {
 
     const content = await call("read_ref", { ref_id: next.item.refs[0].id });
     expect(content).toMatchObject({ state: "ok", content: "# Plan\nstep one\n" });
+    const lineRef = await call("attach_ref", { item_id: api.id, type: "file", target: "PLAN.md#L2" });
+    expect(lineRef.target).toBe("PLAN.md#L2");
+    expect(await call("read_ref", { ref_id: lineRef.id })).toMatchObject({ state: "ok", content: "step one\n", lines: { start: 2, end: 2, total: 2 } });
+    expect((await callError("attach_ref", { item_id: api.id, type: "file", target: "PLAN.md#L0" })).code).toBe("invalid_argument");
+    await call("remove_ref", { ref_id: lineRef.id });
 
     const moved = await call("move_item", { item_id: ui.id, status: "in_motion", after: api.id });
     expect(moved.status).toBe("in_motion");

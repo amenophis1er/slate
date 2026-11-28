@@ -189,9 +189,11 @@ export function createApi(services: Services): Hono {
     refs.remove(c.req.param("refId"));
     return c.json({ ok: true });
   });
+  // A ref with a line range returns only those lines; `?full=true` returns the whole file with the range (the UI's viewer).
   api.get("/items/:id/refs/:refId/content", (c) => {
     ownedRef(c.req.param("id"), c.req.param("refId"));
-    return c.json(refs.read(c.req.param("refId")));
+    const full = c.req.query("full");
+    return c.json(refs.read(c.req.param("refId"), { full: full === "true" || full === "1" }));
   });
 
   api.post("/items/:id/links", async (c) => {

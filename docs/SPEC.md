@@ -134,7 +134,7 @@ CREATE TABLE refs (
   id          TEXT PRIMARY KEY,
   item_id     TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
   type        TEXT NOT NULL CHECK (type IN ('file','url','commit','pr')),
-  target      TEXT NOT NULL,                -- file: path relative to project root; url: URL; commit: sha; pr: number or URL
+  target      TEXT NOT NULL,                -- file: path relative to project root, optionally #L40 or #L40-80; url: URL; commit: sha; pr: number or URL
   label       TEXT,
   created_at  TEXT NOT NULL
 );
@@ -264,6 +264,25 @@ Resolution of "current project" from a working directory:
    workspace with no project. Tools that need a project then return
    `no_project` with the workspace's projects and a suggestion to `create_project`.
 4. Otherwise, no context. Tools require explicit ids (`no_context`).
+
+### File refs
+
+A file ref's target is a path relative to the project root, stored with `/`
+separators after `~` expansion, `.`/`..` collapsing and the sandbox check
+(section 10). It may point at lines: `src/a.ts#L40` or `src/a.ts#L40-80`.
+
+- **Line ranges.** `#L40`, `#L40-80` and `#L40-L80` are accepted and stored as
+  `#L40` (one line, also for `#L40-40`) or `#L40-80`. Lines are 1-based and
+  inclusive: a start of 0 or an end before the start is `invalid_argument`, as is
+  a suffix that starts like one but is malformed (`#L4x`, `#L4-`). Any other `#`
+  is part of the path. The sandbox check applies to the path part.
+- **Reading.** `refs.read` on a ref with a range returns only those lines (with
+  their line endings) in `content` and `lines: { start, end, total }`, `total`
+  being the file's line count; a range that runs past the end returns the lines
+  there are (none when `start > total`). `full` returns the whole file and still
+  reports `lines` (the UI's viewer uses it). The 256 KB cap and the `binary` and
+  `missing` states apply to the whole file; `size` is the file's size.
+- Board files carry the target as is, so ranges round-trip.
 
 ### Commits
 
@@ -505,10 +524,10 @@ one and add no behavior. The table doubles as the operation matrix.
 | `items.move` | id, status?, placement?, expectedRevision?, commit? | section 3 ordering and completion; `commit` needs a `done` destination, must exist in a repository of the workspace (own project first), and is attached as a commit ref in the same transaction (idempotent) | item.moved, ref.added |
 | `items.remove` | id | hard delete; refs and links cascade | item.deleted |
 | `items.next` | projectId, milestone? | section 6 `get_next` rule; `milestone` keeps to that milestone, `null` to items without one; an unknown milestone returns no item, not an error | |
-| `refs.add` | itemId, type, target, label? | file targets validated against sandbox | ref.added |
+| `refs.add` | itemId, type, target, label? | file targets validated against sandbox; `path#L40` / `path#L40-80` line ranges (section 3, "File refs") | ref.added |
 | `refs.resolveForItem` | itemId | the item's refs with commit refs resolved across the workspace's repositories (section 3 "Commits") | |
 | `refs.remove` | refId | | ref.removed |
-| `refs.read` | refId | file refs only; sandboxed to project root; max 256 KB; distinguishes `missing`, `binary`, `too_large` | |
+| `refs.read` | refId, full? | file refs only; sandboxed to project root; max 256 KB; distinguishes `missing`, `binary`, `too_large`; a ref with a line range returns only those lines and `lines: { start, end, total }` unless `full` | |
 | `links.add` | fromId, toId, kind | same-workspace check; cycle check for blocks | link.added |
 | `links.remove` | fromId, toId, kind | | link.removed |
 | `export.project` | projectId | board file (section 3, "Board files") | |
@@ -564,7 +583,7 @@ DELETE /items/:id
 POST   /items/:id/move                { status?, position?|after?|before?, expectedRevision?, commit? }   commit needs a done status; sha from any workspace repository
 POST   /items/:id/refs                { type, target, label? }
 DELETE /items/:id/refs/:refId
-GET    /items/:id/refs/:refId/content file refs only
+GET    /items/:id/refs/:refId/content?full=   file refs only; a line range returns only its lines with lines: { start, end, total }; full=true the whole file
 POST   /items/:id/links               { toId, kind }
 DELETE /items/:id/links/:toId/:kind
 ```
@@ -622,9 +641,9 @@ context can resolve it.
 | `move_item` | item_id, status?, after?/before?/position?, expected_revision?, commit? | item; `commit` (done destination only) is the sha that completed the item, looked up in the workspace's repositories (own project first) and attached as a ref |
 | `delete_item` | item_id, confirm: true | ok |
 | `get_next` | project_id?, cwd?, milestone?: string \| null | next item (rule below) with refs and blockers, or null; `milestone` keeps to one phase, `null` to items without one |
-| `attach_ref` | item_id, type, target, label? | ref |
+| `attach_ref` | item_id, type, target, label? | ref; a file target may end in `#L40` or `#L40-80` |
 | `remove_ref` | ref_id | ok |
-| `read_ref` | ref_id | file content (file refs only) |
+| `read_ref` | ref_id | file content (file refs only); a ref with a line range returns only those lines and `lines: { start, end, total }` |
 | `link_items` | from_id, to_id, kind | link |
 | `unlink_items` | from_id, to_id, kind | ok |
 | `search_items` | query, workspace_id?, project_id?, status?, milestone?, tag?, include_done?, limit? | items |
@@ -696,7 +715,8 @@ Single-page app at `http://127.0.0.1:4848`.
 - **Item drawer**: title, details (markdown editor with preview, rendered HTML
   sanitized), status, milestone, priority, tags, refs list, links list with
   "blocked by" and "blocks" sections and an item picker to add links. File refs
-  open in a read-only viewer via `read_ref`. Saves send `expectedRevision`;
+  open in a read-only viewer via `read_ref`; a ref with a line range shows the range
+  next to its path and opens as numbered source scrolled to the range, highlighted. Saves send `expectedRevision`;
   a `conflict` shows a "changed elsewhere, reload?" bar.
 - **Live**: subscribes to `/events`; on any event for the visible project the
   view refetches the board, and a card whose column changed animates into place.

@@ -37,7 +37,7 @@ const placementShape = {
   before: idSchema.optional().describe("Place directly before this item, which must already be in the destination column."),
 };
 const refShape = z.object({
-  type: refTypeSchema.describe("file (path relative to the project root), url, commit (sha) or pr (number or URL)."),
+  type: refTypeSchema.describe("file (path relative to the project root, optionally with lines: path#L40 or path#L40-80), url, commit (sha) or pr (number or URL)."),
   target: z.string().min(1),
   label: z.string().optional(),
 });
@@ -359,7 +359,7 @@ export function registerTools(server: McpServer, services: Services): void {
 
   tool(
     "attach_ref",
-    "Attach a reference to an item: file (path relative to the project root, must stay inside it), url, commit sha, or pr number/URL. Use it to link the spec or implementation plan.",
+    "Attach a reference to an item: file (path relative to the project root, must stay inside it; add #L40 or #L40-80 to point at lines), url, commit sha, or pr number/URL. Use it to link the spec or implementation plan.",
     { item_id: itemId, type: refTypeSchema, target: z.string().min(1), label: z.string().optional() },
     WRITE,
     (a) => services.refs.add({ itemId: a.item_id, type: a.type, target: a.target, label: a.label }),
@@ -372,7 +372,7 @@ export function registerTools(server: McpServer, services: Services): void {
 
   tool(
     "read_ref",
-    "Read the content of a file ref, sandboxed to the project root and capped at 256 KB. state is 'ok' (with content), 'missing' or 'binary'; files over the cap fail with too_large. Read-only.",
+    "Read the content of a file ref, sandboxed to the project root and capped at 256 KB. state is 'ok' (with content), 'missing' or 'binary'; files over the cap fail with too_large. A ref with a line range (path#L40 or path#L40-80) returns only those lines, and lines: {start, end, total} says which (total is the file's line count). Read-only.",
     { ref_id: idSchema },
     READ,
     (a) => services.refs.read(a.ref_id),

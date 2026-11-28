@@ -1,13 +1,14 @@
 import { ExternalLink, FileText, GitCommitHorizontal, GitPullRequest, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ApiError, type Ref, type RefType } from "../api";
+import { fileTarget, rangeLabel } from "../refs";
 import { CommitLine } from "./CommitList";
 import styles from "./RefList.module.css";
 
 const ICONS = { file: FileText, url: ExternalLink, commit: GitCommitHorizontal, pr: GitPullRequest };
 const TYPES: RefType[] = ["file", "url", "commit", "pr"];
 const PLACEHOLDER: Record<RefType, string> = {
-  file: "docs/plans/feature.md",
+  file: "docs/plan.md or src/a.ts#L40-80",
   url: "https://…",
   commit: "sha",
   pr: "123 or URL",
@@ -30,10 +31,21 @@ function externalUrl(ref: Ref): string | null {
 }
 
 function refTitle(ref: Ref): string {
-  if (ref.type === "file") return "View file";
+  if (ref.type === "file") return fileTarget(ref.target).lines ? `View ${ref.target}` : "View file";
   if (ref.type !== "commit") return "Open link";
   if (ref.commit) return `${ref.commit.author} · ${ref.commit.sha}\n${ref.commit.projectPath}\nClick to copy the sha`;
   return ref.commit === null ? `${ref.target} is in no repository of this workspace\nClick to copy the sha` : "Copy sha";
+}
+
+/** A ref's target; a file ref's line range shows apart from its path (`src/a.ts` `L40–80`). */
+function RefTarget({ value }: { value: Ref }) {
+  const { path, lines } = value.type === "file" ? fileTarget(value.target) : { path: value.target, lines: null };
+  return (
+    <>
+      <span className={`mono ${styles.target}`}>{path}</span>
+      {lines && <span className={`mono-sm ${styles.range}`}>{rangeLabel(lines)}</span>}
+    </>
+  );
 }
 
 export function RefList({ refs, projectId, onOpenFile, onAdd, onRemove, request }: Props) {
@@ -86,7 +98,7 @@ export function RefList({ refs, projectId, onOpenFile, onAdd, onRemove, request 
                   <CommitLine sha={ref.target} commit={ref.commit} projectId={projectId} label={ref.label} />
                 ) : (
                   <>
-                    <span className={`mono ${styles.target}`}>{ref.target}</span>
+                    <RefTarget value={ref} />
                     {ref.label && <span className={styles.refLabel}>{ref.label}</span>}
                   </>
                 )}

@@ -95,3 +95,60 @@ describe("refs", () => {
     expect(codeOf(() => services.refs.remove(url.id))).toBe("not_found");
   });
 });
+
+describe("file ref line ranges", () => {
+  it("normalizes #L40, #L40-80 and #L40-L80 and keeps the sandbox check on the path", () => {
+    const { add, services, project } = setup();
+    const item = add("x");
+    const target = (t: string) => services.refs.add({ itemId: item.id, type: "file", target: t }).target;
+    expect(target("src/a.ts#L40")).toBe("src/a.ts#L40");
+    expect(target("./src/../src/a.ts#L40-80")).toBe("src/a.ts#L40-80");
+    expect(target(`${path.join(project.path, "src", "a.ts")}#L40-L80`)).toBe("src/a.ts#L40-80");
+    expect(target("src/a.ts#L7-7")).toBe("src/a.ts#L7");
+    expect(target("notes#todo.md")).toBe("notes#todo.md");
+    const code = (t: string) => codeOf(() => services.refs.add({ itemId: item.id, type: "file", target: t }));
+    expect(code("src/a.ts#L0")).toBe("invalid_argument");
+    expect(code("src/a.ts#L80-40")).toBe("invalid_argument");
+    expect(code("src/a.ts#L4x")).toBe("invalid_argument");
+    expect(code("src/a.ts#L4-")).toBe("invalid_argument");
+    expect(code("../outside.ts#L1")).toBe("sandbox");
+    expect(code("#L3")).toBe("invalid_argument");
+  });
+
+  it("read returns only the range and says which lines; full returns the whole file", () => {
+    const { add, services, project } = setup();
+    const item = add("x");
+    const text = Array.from({ length: 10 }, (_, i) => `line ${i + 1}\n`).join("");
+    write(path.join(project.path, "src", "a.ts"), text);
+    const read = (t: string, full = false) => services.refs.read(services.refs.add({ itemId: item.id, type: "file", target: t }).id, { full });
+    expect(read("src/a.ts#L3-5")).toMatchObject({ state: "ok", content: "line 3\nline 4\nline 5\n", size: text.length, lines: { start: 3, end: 5, total: 10 } });
+    expect(read("src/a.ts#L10")).toMatchObject({ content: "line 10\n", lines: { start: 10, end: 10, total: 10 } });
+    expect(read("src/a.ts#L9-40")).toMatchObject({ content: "line 9\nline 10\n", lines: { start: 9, end: 40, total: 10 } });
+    expect(read("src/a.ts#L20")).toMatchObject({ content: "", lines: { start: 20, end: 20, total: 10 } });
+    expect(read("src/a.ts#L3-5", true)).toMatchObject({ content: text, lines: { start: 3, end: 5, total: 10 } });
+    expect(read("src/a.ts")).not.toHaveProperty("lines");
+    write(path.join(project.path, "crlf.txt"), "a\r\nb\r\nc");
+    expect(read("crlf.txt#L2-3")).toMatchObject({ content: "b\r\nc", lines: { start: 2, end: 3, total: 3 } });
+    expect(read("gone.ts#L2")).toMatchObject({ state: "missing" });
+  });
+
+  it("read re-checks the sandbox on the path part", () => {
+    const { add, services, project } = setup();
+    const item = add("x");
+    const id = services.refs.add({ itemId: item.id, type: "file", target: "later.ts#L1-2" }).id;
+    const outside = tempDir();
+    write(path.join(outside, "secret.ts"), "secret\n");
+    symlinkSync(path.join(outside, "secret.ts"), path.join(project.path, "later.ts"));
+    expect(codeOf(() => services.refs.read(id))).toBe("sandbox");
+  });
+
+  it("round-trips through a board file", () => {
+    const { add, services, project } = setup();
+    const item = add("x", { refs: [{ type: "file", target: "src/a.ts#L4-9", label: "the loop" }] });
+    const text = services.export.project(project.id);
+    expect(text).toContain("src/a.ts#L4-9");
+    const result = services.import.project(project.id, text);
+    expect(result.updated).toEqual([]);
+    expect(services.items.get(item.id).refs.map((r) => r.target)).toEqual(["src/a.ts#L4-9"]);
+  });
+});

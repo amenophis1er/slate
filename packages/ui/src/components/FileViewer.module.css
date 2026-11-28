@@ -36,3 +36,28 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.range {
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+/* A ref with a line range: numbered lines, the range highlighted edge to edge. */
+.numbered {
+  margin: 0 calc(-1 * var(--space-5));
+}
+.line {
+  display: grid;
+  grid-template-columns: 5ch minmax(0, 1fr);
+  column-gap: var(--space-3);
+  padding: 0 var(--space-5) 0 calc(var(--space-5) - 2px);
+  border-left: 2px solid transparent;
+}
+.line::before {
+  content: attr(data-line);
+  text-align: right;
+  color: var(--fg-subtle);
+  user-select: none;
+}
+.line[data-highlighted] {
+  background: var(--accent-subtle);
+  border-left-color: var(--accent);
+}

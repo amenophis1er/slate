@@ -154,7 +154,8 @@ export const api = {
 
   addRef: (itemId: string, body: { type: RefType; target: string; label?: string | null }) => request<Ref>("POST", `/items/${itemId}/refs`, body),
   removeRef: (itemId: string, refId: string) => request<{ ok: true }>("DELETE", `/items/${itemId}/refs/${refId}`),
-  refContent: (itemId: string, refId: string) => request<RefContent>("GET", `/items/${itemId}/refs/${refId}/content`),
+  /** `full`: the whole file even when the ref has a line range (the range still comes back in `lines`). */
+  refContent: (itemId: string, refId: string, full = false) => request<RefContent>("GET", `/items/${itemId}/refs/${refId}/content${full ? "?full=true" : ""}`),
 
   link: (fromId: string, toId: string, kind: LinkKind) => request<Link>("POST", `/items/${fromId}/links`, { toId, kind }),
   unlink: (fromId: string, toId: string, kind: LinkKind) => request<{ ok: true }>("DELETE", `/items/${fromId}/links/${toId}/${kind}`),

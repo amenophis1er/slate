@@ -202,6 +202,19 @@ export interface Overview {
 }
 
 export type RefContent =
-  | { ref: Ref; path: string; state: "ok"; size: number; content: string }
+  | {
+      ref: Ref;
+      path: string;
+      state: "ok";
+      /** The whole file's size in bytes. */
+      size: number;
+      /** The file's text, or only the ref's lines when it has a range (`#L40-80`) and the read is not `full`. */
+      content: string;
+      /**
+       * Refs with a line range only: the range (1-based, inclusive) and the file's line count.
+       * Lines past `total` do not exist: a range that runs past the end returns the lines there are.
+       */
+      lines?: { start: number; end: number; total: number };
+    }
   | { ref: Ref; path: string; state: "binary"; size: number }
   | { ref: Ref; path: string; state: "missing" };

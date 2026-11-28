@@ -6,7 +6,7 @@ export * from "./store.js";
 export * from "./types.js";
 export { createServices, type Services, type ServiceOptions } from "./services/index.js";
 export { DEFAULT_STATUSES } from "./services/workspaces.js";
-export { MAX_REF_BYTES, MAX_WORKSPACE_REPOS, type CommitSource } from "./services/refs.js";
+export { MAX_REF_BYTES, MAX_WORKSPACE_REPOS, type CommitSource, type LineRange, lineSuffix, splitFileTarget } from "./services/refs.js";
 export { itemMarkdown } from "./services/export.js";
 export { BOARD_FORMAT_VERSION, parseBoard, renderBoard } from "./services/board-format.js";
 export type { BoardFileDocument, BoardFileItem, BoardFileColumn, BoardFileRef, BoardFileSection } from "./services/board-format.js";

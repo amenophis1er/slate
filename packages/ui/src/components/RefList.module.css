@@ -38,6 +38,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.range {
+  flex: none;
+  padding: 0 4px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-subtle);
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
 .refLabel {
   margin-left: auto;
   font: var(--type-caption);
