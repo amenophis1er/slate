@@ -128,7 +128,11 @@ export function createApi(services: Services): Hono {
     const b = await body(c.req);
     return c.json(statuses.setForScope({ scope: { type: "project", id: c.req.param("id") }, statuses: b.statuses, remap: b.remap }));
   });
-  api.get("/projects/:id/next", (c) => c.json(items.next(c.req.param("id"))));
+  // `?milestone=v1` keeps to one milestone; an empty `?milestone=` asks for items without one.
+  api.get("/projects/:id/next", (c) => {
+    const milestone = c.req.query("milestone");
+    return c.json(items.next(c.req.param("id"), milestone === undefined ? {} : { milestone: milestone === "" ? null : milestone }));
+  });
   api.get("/projects/:id/commits", async (c) => {
     const { limit, recent } = query(c.req.query());
     return c.json(

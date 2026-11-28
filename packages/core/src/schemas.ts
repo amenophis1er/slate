@@ -117,6 +117,8 @@ export const itemListSchema = z.object({
   limit: z.int().min(1).max(MAX_LIST_LIMIT).optional(),
 });
 export const itemBoardSchema = z.object({ projectId: idSchema, includeDone: z.boolean().optional() });
+/** `milestone: null` asks for items without a milestone; omitted means any. */
+export const itemNextSchema = z.object({ projectId: idSchema, milestone: milestoneSchema.nullable().optional() });
 
 export const itemCommitsSchema = z.object({ id: idSchema, limit: z.int().min(1).max(5000).optional() });
 export const projectCommitsSchema = z.object({
@@ -149,5 +151,6 @@ export type ItemUpdateInput = z.input<typeof itemUpdateSchema>;
 export type ItemMoveInput = z.input<typeof itemMoveSchema>;
 export type ItemListInput = z.input<typeof itemListSchema>;
 export type ItemBoardInput = z.input<typeof itemBoardSchema>;
+export type ItemNextOptions = Omit<z.input<typeof itemNextSchema>, "projectId">;
 export type RefAddInput = z.input<typeof refAddSchema>;
 export type LinkInput = z.input<typeof linkSchema>;

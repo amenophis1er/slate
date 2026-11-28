@@ -41,6 +41,9 @@ describe("cli over the REST API", () => {
     await expect(addItem(port, tempDir(), { title: "x", blockedBy: [] })).rejects.toThrow(/not inside|no_context|registered/);
 
     expect((await nextItem(port, app))[0]).toBe(`Foundation  [backlog]  ${firstId}`);
+    expect((await nextItem(port, app, "v1"))[0]).toBe("nothing to pick up in app: no unblocked items in milestone v1 in active or backlog columns (skipped 1 blocked)");
+    expect((await nextItem(port, app, null))[0]).toBe(`Foundation  [backlog]  ${firstId}`);
+    expect(await nextItem(port, app, "nope")).toEqual(["nothing to pick up in app: no unblocked items in milestone nope in active or backlog columns"]);
 
     const exported = await exportProject(port, home, app);
     const edited = exported.replace("Walls <!--", "Walls and roof <!--").replace("## To test\n", "## To test\n\n- [ ] Inspect\n");

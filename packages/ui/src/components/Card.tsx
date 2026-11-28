@@ -2,7 +2,6 @@ import { useSortable } from "@dnd-kit/sortable";
 import { Lock, Paperclip } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ItemSummary } from "../api";
-import { useItem } from "../queries";
 import styles from "./Card.module.css";
 import { PriorityGlyph } from "./PriorityGlyph";
 import { CommitMark, useCommitSummary } from "./Commits";
@@ -10,12 +9,11 @@ import { MilestoneChip } from "./Progress";
 
 interface CardViewProps {
   item: ItemSummary;
-  blockers?: number;
   selected?: boolean;
   dragging?: boolean;
 }
 
-export function CardView({ item, blockers, selected = false, dragging = false }: CardViewProps) {
+export function CardView({ item, selected = false, dragging = false }: CardViewProps) {
   const commits = useCommitSummary(item.id);
   const hasMeta = !!item.milestone || item.priority >= 2 || item.tags.length > 0 || item.blocked || item.refCount > 0 || !!commits;
   return (
@@ -34,7 +32,7 @@ export function CardView({ item, blockers, selected = false, dragging = false }:
           {item.blocked ? (
             <span className={`${styles.count} ${styles.lock}`} aria-label="Blocked">
               <Lock size={13} strokeWidth={1.5} />
-              {blockers}
+              {item.blockedBy.length}
             </span>
           ) : (
             item.refCount > 0 && (
@@ -59,7 +57,6 @@ interface CardProps {
 
 export function Card({ item, column, selected, onOpen }: CardProps) {
   const { setNodeRef, attributes, listeners, isDragging } = useSortable({ id: item.id, data: { column } });
-  const blockers = useItem(item.blocked ? item.id : null).data?.links.blockedBy.filter((b) => !b.done);
   const [hover, setHover] = useState(false);
   const [tip, setTip] = useState(false);
   useEffect(() => {
@@ -85,10 +82,10 @@ export function Card({ item, column, selected, onOpen }: CardProps) {
       onPointerEnter={() => setHover(true)}
       onPointerLeave={() => setHover(false)}
     >
-      <CardView item={item} blockers={blockers?.length} selected={selected} />
-      {tip && !isDragging && blockers && blockers.length > 0 && (
+      <CardView item={item} selected={selected} />
+      {tip && !isDragging && item.blockedBy.length > 0 && (
         <div className={styles.tip} role="tooltip">
-          Blocked by {blockers.map((b) => b.title).join(", ")}
+          Blocked by {item.blockedBy.map((b) => b.title).join(", ")}
         </div>
       )}
     </div>

@@ -129,6 +129,21 @@ describe("get_next", () => {
     expect(services.items.next(project.id)).toMatchObject({ item: { title: "m1" }, skippedBlocked: 0 });
   });
 
+  it("keeps to one milestone, or to items without one; an unknown milestone finds nothing", () => {
+    const { add, services, project } = setup();
+    const blocker = add("blocker", { status: "planned" });
+    add("v1-blocked", { status: "in_motion", milestone: "v1", blockedBy: [blocker.id] });
+    add("v2-first", { status: "in_motion", milestone: "v2" });
+    add("v1-backlog", { milestone: "v1" });
+    expect(services.items.next(project.id).item?.title).toBe("v2-first");
+    expect(services.items.next(project.id, { milestone: "v1" })).toMatchObject({ item: { title: "v1-backlog" }, skippedBlocked: 1 });
+    expect(services.items.next(project.id, { milestone: "v2" })).toMatchObject({ item: { title: "v2-first" }, skippedBlocked: 0 });
+    expect(services.items.next(project.id, { milestone: null })).toMatchObject({ item: { title: "blocker" }, skippedBlocked: 0 });
+    expect(services.items.next(project.id, { milestone: "nope" })).toEqual({ item: null, skippedBlocked: 0 });
+    expect(services.items.next(project.id, {})).toEqual(services.items.next(project.id));
+    expect(codeOf(() => services.items.next(project.id, { milestone: " " }))).toBe("invalid_argument");
+  });
+
   it("returns the item with refs and blockers, or null with the skipped count", () => {
     const { add, services, project } = setup();
     const blocker = add("blocker", { status: "to_test" });
