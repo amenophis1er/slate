@@ -12,6 +12,8 @@ export const keys = {
   item: (id: string) => ["item", id] as const,
   /** Under the item's key, so invalidating an item (SSE, refresh) refetches its commits too. */
   itemCommits: (id: string) => ["item", id, "commits"] as const,
+  /** Under the board's key, so whatever refreshes the board refreshes its commits too. */
+  projectCommits: (projectId: string) => ["board", projectId, "commits"] as const,
   search: (workspaceId: string, q: string) => ["items", workspaceId, q] as const,
   workspaceStatuses: (id: string) => ["statuses", id] as const,
   health: ["health"] as const,
@@ -36,6 +38,15 @@ export const useBoards = (projectIds: string[]) =>
 export const useItem = (id: string | null) => useQuery({ queryKey: keys.item(id ?? ""), queryFn: () => api.item(id!), enabled: !!id });
 
 export const useItemCommits = (id: string) => useQuery({ queryKey: keys.itemCommits(id), queryFn: () => api.itemCommits(id) });
+
+/** Every item's commit count and the project's newest commits; polled, since a commit sends no event. */
+export const useProjectCommits = (projectId: string | null) =>
+  useQuery({
+    queryKey: keys.projectCommits(projectId ?? ""),
+    queryFn: () => api.projectCommits(projectId!),
+    enabled: !!projectId,
+    refetchInterval: 30_000,
+  });
 
 export const useSearch = (workspaceId: string | null, q: string) =>
   useQuery({

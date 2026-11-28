@@ -201,27 +201,26 @@ async function walk(repo: Repo, entry: CacheEntry, limit: number): Promise<RawCo
   return pending;
 }
 
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Whole tokens an item id can be: a mention is an id not touching another id character. */
+const TOKEN = /[A-Za-z0-9_-]+/g;
 
 /**
  * Commits reachable from HEAD (newest first, at most `limit` walked) whose message mentions any of
  * `ids` as a whole token. A commit mentioning two ids appears once per id. Shallow clones stop at
- * their boundary.
+ * their boundary. Each message is split into tokens once, so many ids cost no more than one.
  */
 export async function findCommitsMentioning(repoPath: string, ids: string[], options: FindOptions = {}): Promise<MentioningCommit[]> {
-  const wanted = [...new Set(ids.filter((id) => id.length > 0))];
-  if (wanted.length === 0) return [];
+  const wanted = new Set(ids.filter((id) => id.length > 0));
+  if (wanted.size === 0) return [];
   const limit = Math.max(1, Math.min(MAX_COMMIT_SCAN, Math.floor(options.limit ?? DEFAULT_COMMIT_SCAN)));
   const repo = locateRepo(repoPath);
   if (!repo) return [];
   const entry = await entryFor(repo);
   if (!entry) return [];
-  const patterns = wanted.map((id) => ({ id, re: new RegExp(`(?<![A-Za-z0-9_-])${escape(id)}(?![A-Za-z0-9_-])`) }));
   const out: MentioningCommit[] = [];
   for (const c of await walk(repo, entry, limit)) {
-    for (const { id, re } of patterns) {
-      if (re.test(c.message)) out.push({ itemId: id, ...info(c.sha, c.message, c.author, c.timestamp) });
-    }
+    const mentioned = new Set((c.message.match(TOKEN) ?? []).filter((token) => wanted.has(token)));
+    for (const id of mentioned) out.push({ itemId: id, ...info(c.sha, c.message, c.author, c.timestamp) });
   }
   return out;
 }

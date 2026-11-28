@@ -4,12 +4,13 @@ import { useExit } from "../flip";
 import { useKeys } from "../keys";
 import { useLiveEvents } from "../live";
 import type { Command } from "../commands";
-import { useBoard, useBoards, useMoveItem, useOverview, useProject, useProjects, useWorkspaces } from "../queries";
+import { useBoard, useBoards, useMoveItem, useOverview, useProject, useProjectCommits, useProjects, useWorkspaces } from "../queries";
 import { load, save } from "../storage";
 import { useTheme } from "../theme";
 import { type View, useUrlState } from "../url";
 import styles from "./App.module.css";
 import { Board, BoardKeys } from "./Board";
+import { CommitIndex } from "./Commits";
 import { CommandPalette } from "./CommandPalette";
 import { Drawer } from "./Drawer";
 import { FirstRun } from "./FirstRun";
@@ -21,6 +22,8 @@ import { Roadmap } from "./Roadmap";
 import { Settings } from "./Settings";
 import { Sidebar } from "./Sidebar";
 import { WorkspaceView } from "./WorkspaceView";
+
+const NO_COMMITS = {};
 
 export function App() {
   const [url, go] = useUrlState();
@@ -47,6 +50,7 @@ export function App() {
   const boards = new Map<string, BoardData>();
   for (const q of boardQueries) if (q.data) boards.set(q.data.project.id, q.data);
   const board = useBoard(url.project);
+  const commitIndex = useProjectCommits(url.project);
   const noWorkspaces = workspaces.data?.length === 0;
   const view = url.view;
   const firstRun = noWorkspaces && view !== "settings";
@@ -197,62 +201,64 @@ export function App() {
         onPalette={() => setPalette(true)}
       />
       {!home && !solo && <Sidebar projects={projectList} boards={boards} currentId={url.project} onSelect={selectProject} />}
-      <main className={styles.main}>
-        {!firstRun && (view === "board" || view === "roadmap") && url.project && board.data && (
-          <ProjectStrip board={board.data} onMilestone={showMilestone} />
-        )}
-        <div className={styles.view}>
-          {firstRun && <FirstRun onCreated={selectWorkspace} />}
-          {home && overview.data && <Home overview={overview.data} onProject={(id) => go({ project: id, item: null, view: "overview" })} onWorkspace={openWorkspace} />}
-          {!firstRun && view === "overview" && url.project && board.data && (
-            <Overview board={board.data} onOpen={(id) => openItem(id)} onMilestone={showMilestone} />
+      <CommitIndex.Provider value={commitIndex.data?.items ?? NO_COMMITS}>
+        <main className={styles.main}>
+          {!firstRun && (view === "board" || view === "roadmap") && url.project && board.data && (
+            <ProjectStrip board={board.data} onMilestone={showMilestone} />
           )}
-          {!firstRun && view === "board" && url.project && board.data && (
-            <Board
-              board={board.data}
-              selectedId={selectedId}
-              createPending={createPending}
-              onCreateStarted={() => setCreatePending(false)}
-              onSelect={setSelectedId}
-              onOpen={openItem}
-            />
-          )}
-          {!firstRun && view === "roadmap" && url.project && board.data && <Roadmap board={board.data} selectedId={url.item} target={milestoneTarget} onOpen={(id) => openItem(id)} />}
-          {!firstRun && view === "workspace" && (
-            <WorkspaceView
-              projects={projectList}
-              boards={boards}
-              selectedId={url.item}
-              onOpen={(projectId, itemId) => {
-                setSelectedId(itemId);
-                go({ project: projectId, item: itemId });
-              }}
-            />
-          )}
-          {view === "settings" && workspaces.data && (
-            <Settings
-              key={`${workspaceId}:${url.project}`}
-              workspaces={workspaces.data}
+          <div className={styles.view}>
+            {firstRun && <FirstRun onCreated={selectWorkspace} />}
+            {home && overview.data && <Home overview={overview.data} onProject={(id) => go({ project: id, item: null, view: "overview" })} onWorkspace={openWorkspace} />}
+            {!firstRun && view === "overview" && url.project && board.data && (
+              <Overview board={board.data} onOpen={(id) => openItem(id)} onMilestone={showMilestone} />
+            )}
+            {!firstRun && view === "board" && url.project && board.data && (
+              <Board
+                board={board.data}
+                selectedId={selectedId}
+                createPending={createPending}
+                onCreateStarted={() => setCreatePending(false)}
+                onSelect={setSelectedId}
+                onOpen={openItem}
+              />
+            )}
+            {!firstRun && view === "roadmap" && url.project && board.data && <Roadmap board={board.data} selectedId={url.item} target={milestoneTarget} onOpen={(id) => openItem(id)} />}
+            {!firstRun && view === "workspace" && (
+              <WorkspaceView
+                projects={projectList}
+                boards={boards}
+                selectedId={url.item}
+                onOpen={(projectId, itemId) => {
+                  setSelectedId(itemId);
+                  go({ project: projectId, item: itemId });
+                }}
+              />
+            )}
+            {view === "settings" && workspaces.data && (
+              <Settings
+                key={`${workspaceId}:${url.project}`}
+                workspaces={workspaces.data}
+                workspaceId={workspaceId}
+                project={project.data ?? null}
+                onWorkspace={selectWorkspace}
+                onProjectDeleted={() => go({ project: null, item: null }, { replace: true })}
+              />
+            )}
+          </div>
+          {!firstRun && view === "board" && url.project && board.data && <BoardKeys columns={board.data.columns.length} />}
+          {drawerId && workspaceId && (
+            <Drawer
+              itemId={drawerId}
+              leaving={drawerLeaving}
               workspaceId={workspaceId}
-              project={project.data ?? null}
-              onWorkspace={selectWorkspace}
-              onProjectDeleted={() => go({ project: null, item: null }, { replace: true })}
+              projects={projectList}
+              blockerRequest={blockerRequest}
+              onOpen={(id) => openItem(id)}
+              onClose={() => go({ item: null })}
             />
           )}
-        </div>
-        {!firstRun && view === "board" && url.project && board.data && <BoardKeys columns={board.data.columns.length} />}
-        {drawerId && workspaceId && (
-          <Drawer
-            itemId={drawerId}
-            leaving={drawerLeaving}
-            workspaceId={workspaceId}
-            projects={projectList}
-            blockerRequest={blockerRequest}
-            onOpen={(id) => openItem(id)}
-            onClose={() => go({ item: null })}
-          />
-        )}
-      </main>
+        </main>
+      </CommitIndex.Provider>
       {palette && (
         <CommandPalette
           commands={commands}

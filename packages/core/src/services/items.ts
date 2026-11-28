@@ -12,6 +12,7 @@ import {
   itemListSchema,
   itemMoveSchema,
   itemUpdateSchema,
+  projectCommitsSchema,
 } from "../schemas.js";
 import type {
   ItemBoardInput,
@@ -21,7 +22,7 @@ import type {
   ItemMoveInput,
   ItemUpdateInput,
 } from "../schemas.js";
-import type { Board, Item, ItemCommit, ItemDetail, ItemSummary, NextResult } from "../types.js";
+import type { Board, Item, ItemCommit, ItemCommitSummary, ItemDetail, ItemSummary, NextResult, ProjectCommits, ProjectRecentCommit } from "../types.js";
 import { type Ctx, parse } from "./context.js";
 import type { LinkService } from "./links.js";
 import { keyFor, toPlace, writeWithKey } from "./ordering.js";
@@ -29,6 +30,7 @@ import type { RefService } from "./refs.js";
 import {
   type ItemRow,
   type ProjectRow,
+  type RefRow,
   effectiveStatuses,
   isBlocked,
   itemRow,
@@ -36,6 +38,7 @@ import {
   requireStatus,
   toItem,
   toProject,
+  toRef,
 } from "./rows.js";
 
 export interface Restored {
@@ -100,6 +103,50 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     });
     // Stable: equal dates keep the item's own project first.
     return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  }
+
+  /**
+   * The commit index for a project: per item, how many commits relate to it and the newest, and the
+   * project's newest related commits. One walk per repository of the workspace (cached until HEAD
+   * moves, see git.ts) matches every item id at once; attached commit refs are resolved and counted
+   * with them. Like `commits`, only `limit` commits per repository are walked.
+   */
+  async function projectCommits(projectId: string, options: { limit?: number; recent?: number } = {}): Promise<ProjectCommits> {
+    const { limit, recent = 5 } = parse(projectCommitsSchema, { projectId, ...options });
+    const project = projectRow(store, projectId);
+    const ids = (db.prepare("SELECT id FROM items WHERE project_id = ?").all(projectId) as { id: string }[]).map((r) => r.id);
+    if (ids.length === 0) return { items: {}, recent: [] };
+    const refRows = db
+      .prepare("SELECT r.* FROM refs r JOIN items i ON i.id = r.item_id WHERE i.project_id = ? AND r.type = 'commit'")
+      .all(projectId) as unknown as RefRow[];
+    const sources = refs.commitSources(project);
+    const [attached, found] = await Promise.all([
+      refs.resolve(sources, refRows.map(toRef)),
+      Promise.all(sources.map((s) => findCommitsMentioning(s.path, ids, limit === undefined ? {} : { limit }))),
+    ]);
+
+    const commits = new Map<string, ProjectRecentCommit>();
+    const add = (itemId: string, c: Omit<ProjectRecentCommit, "itemIds">) => {
+      const known = commits.get(c.sha);
+      if (!known) commits.set(c.sha, { ...c, itemIds: [itemId] });
+      else if (!known.itemIds.includes(itemId)) known.itemIds.push(itemId);
+    };
+    for (const ref of attached) if (ref.commit) add(ref.itemId, ref.commit);
+    found.forEach((list, i) => {
+      const { id: projectId, name: projectName, path: projectPath } = sources[i]!;
+      for (const { itemId, ...c } of list) add(itemId, { ...c, projectId, projectName, projectPath });
+    });
+
+    const newest = [...commits.values()].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    const items: Record<string, ItemCommitSummary> = {};
+    for (const c of newest) {
+      for (const id of c.itemIds) {
+        const known = items[id];
+        if (known) known.count += 1;
+        else items[id] = { count: 1, last: { sha: c.sha, shortSha: c.shortSha, date: c.date } };
+      }
+    }
+    return { items, recent: newest.slice(0, recent) };
   }
 
   function summary(row: ItemRow): ItemSummary {
@@ -382,7 +429,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     return { item: null, skippedBlocked };
   }
 
-  return { list, board, get, getResolved, withCommits, commits, create, createMany, restore, update, move, remove, next };
+  return { list, board, get, getResolved, withCommits, commits, projectCommits, create, createMany, restore, update, move, remove, next };
 }
 
 export type ItemService = ReturnType<typeof createItemService>;

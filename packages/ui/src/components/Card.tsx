@@ -5,6 +5,7 @@ import type { ItemSummary } from "../api";
 import { useItem } from "../queries";
 import styles from "./Card.module.css";
 import { PriorityGlyph } from "./PriorityGlyph";
+import { CommitMark, useCommitSummary } from "./Commits";
 import { MilestoneChip } from "./Progress";
 
 interface CardViewProps {
@@ -15,7 +16,8 @@ interface CardViewProps {
 }
 
 export function CardView({ item, blockers, selected = false, dragging = false }: CardViewProps) {
-  const hasMeta = !!item.milestone || item.priority >= 2 || item.tags.length > 0 || item.blocked || item.refCount > 0;
+  const commits = useCommitSummary(item.id);
+  const hasMeta = !!item.milestone || item.priority >= 2 || item.tags.length > 0 || item.blocked || item.refCount > 0 || !!commits;
   return (
     <div className={`${styles.card} ${item.blocked ? styles.blocked : ""} ${dragging ? styles.dragging : ""}`} aria-selected={selected}>
       <div className={styles.title}>{item.title}</div>
@@ -28,6 +30,7 @@ export function CardView({ item, blockers, selected = false, dragging = false }:
           )}
           <PriorityGlyph priority={item.priority} />
           <span className={styles.tags}>{item.tags.join(" · ")}</span>
+          <CommitMark summary={commits} />
           {item.blocked ? (
             <span className={`${styles.count} ${styles.lock}`} aria-label="Blocked">
               <Lock size={13} strokeWidth={1.5} />

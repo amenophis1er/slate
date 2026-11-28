@@ -61,6 +61,9 @@ attention unless it is blocked, high priority, or about to be deleted.
   with "No milestone" last. The current milestone is the first with open items and is marked
   "You are here"; two or more finished milestones before it fold into one "N finished" segment.
   On narrow screens the ribbon scrolls sideways and starts at the current one.
+- Commits: a card or roadmap row whose item has commits (attached, or mentioning its id) shows a
+  `done`-blue commit glyph with the count; hover names the newest. Overview lists "Recent commits"
+  with the items each one names. The index is polled every 30 s, since a commit sends no event.
 - Board and Roadmap carry the same ribbon in a compact strip under the header, on one line. Clicking a
   milestone anywhere opens the Roadmap at that milestone, unfolding it if it is finished.
 - The Roadmap is a vertical path: a filled node with a check for finished milestones, a ringed

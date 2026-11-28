@@ -1,0 +1,9 @@
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  font: var(--type-caption);
+  color: var(--done);
+  font-variant-numeric: tabular-nums;
+}

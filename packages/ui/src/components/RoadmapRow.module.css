@@ -67,6 +67,14 @@
   margin-left: auto;
   white-space: nowrap;
 }
+/* The commit mark sits beside the status, at the right edge. */
+.commits {
+  margin-left: auto;
+  display: inline-flex;
+}
+.commits + .status {
+  margin-left: 0;
+}
 .statusLabel {
   overflow: hidden;
   text-overflow: ellipsis;

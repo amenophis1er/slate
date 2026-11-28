@@ -119,6 +119,11 @@ export const itemListSchema = z.object({
 export const itemBoardSchema = z.object({ projectId: idSchema, includeDone: z.boolean().optional() });
 
 export const itemCommitsSchema = z.object({ id: idSchema, limit: z.int().min(1).max(5000).optional() });
+export const projectCommitsSchema = z.object({
+  projectId: idSchema,
+  limit: z.int().min(1).max(5000).optional(),
+  recent: z.int().min(0).max(100).optional(),
+});
 
 export const refAddSchema = refInputSchema.extend({ itemId: idSchema });
 export const linkSchema = z.object({ fromId: idSchema, toId: idSchema, kind: linkKindSchema });

@@ -1,7 +1,8 @@
-import { ArrowRight, Check, CornerUpLeft, Lock } from "lucide-react";
-import type { Board, BoardColumn, ItemSummary } from "../api";
+import { ArrowRight, Check, CornerUpLeft, GitCommitHorizontal, Lock } from "lucide-react";
+import type { Board, BoardColumn, ItemSummary, ProjectRecentCommit } from "../api";
+import { since } from "../home";
 import { type MilestoneSummary, firstColumn, itemsOfKind, percent, summarize } from "../overview";
-import { useMoveItem } from "../queries";
+import { useMoveItem, useProjectCommits } from "../queries";
 import styles from "./Overview.module.css";
 import { PriorityGlyph } from "./PriorityGlyph";
 import { KindDot, Legend, MilestoneChip, ProgressBar } from "./Progress";
@@ -26,6 +27,7 @@ export function Overview({ board, onOpen, onMilestone }: Props) {
   const checking = itemsOfKind(board, "review");
   const kinds = new Map(board.columns.flatMap((c) => c.items.map((i) => [i.id, c] as const)));
   const kindOf = (id: string) => kinds.get(id) ?? null;
+  const titles = new Map(board.columns.flatMap((c) => c.items.map((i) => [i.id, i.title] as const)));
   // With no named milestone left open, what's next is the open work without one.
   const upNext = s.current ?? s.milestones.find((m) => m.name === null && m.open.length > 0) ?? null;
 
@@ -163,6 +165,7 @@ export function Overview({ board, onOpen, onMilestone }: Props) {
                 {s.blocked ? `${count(s.blocked, "item")} blocked.` : "Nothing is blocked."}
               </p>
             </section>
+            <RecentCommits projectId={projectId} titleOf={(id) => titles.get(id)} onOpen={onOpen} />
             {s.following && (
               <section aria-labelledby="then-h">
                 <h2 id="then-h" className={styles.thenTitle}>
@@ -267,6 +270,51 @@ function UpNext({
           {next.length - 5} more on the roadmap
         </button>
       )}
+    </section>
+  );
+}
+
+/** The project's newest commits that mention or are attached to its items, each naming its items. */
+function RecentCommits({
+  projectId,
+  titleOf,
+  onOpen,
+}: {
+  projectId: string;
+  titleOf: (id: string) => string | undefined;
+  onOpen: (id: string) => void;
+}) {
+  const recent = useProjectCommits(projectId).data?.recent ?? [];
+  if (recent.length === 0) return null;
+  return (
+    <section aria-labelledby="commits-h">
+      <h2 id="commits-h" className={styles.thenTitle}>
+        Recent commits
+      </h2>
+      <ul className={styles.commits}>
+        {recent.map((c: ProjectRecentCommit) => (
+          <li key={c.sha} title={`${c.author} · ${c.sha}`}>
+            <span className={styles.commitSubject}>
+              <GitCommitHorizontal size={14} strokeWidth={1.75} aria-hidden="true" />
+              <span className={styles.subjectText}>{c.subject}</span>
+            </span>
+            <span className={styles.commitMeta}>
+              <span className="mono-sm">{c.shortSha}</span> · {since(c.date)}
+              {c.projectId !== projectId && ` · ${c.projectName}`}
+            </span>
+            {c.itemIds.map((id) => {
+              const title = titleOf(id);
+              return (
+                title && (
+                  <button key={id} type="button" className={styles.commitItem} onClick={() => onOpen(id)}>
+                    {title}
+                  </button>
+                )
+              );
+            })}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
