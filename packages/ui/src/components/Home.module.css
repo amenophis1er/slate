@@ -208,4 +208,15 @@
     order: 3;
     justify-content: flex-start;
   }
+  .cardName {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .cardHead .workspace {
+    flex: 0 2 auto;
+    min-width: 3em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }

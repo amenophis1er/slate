@@ -32,4 +32,12 @@
     gap: var(--space-1);
     padding: var(--space-2) var(--space-4);
   }
+  .summary {
+    min-width: 0;
+  }
+  .summary strong {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }

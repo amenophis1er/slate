@@ -36,6 +36,9 @@
   }
 }
 @media (max-width: 640px) {
+  .app {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
   .view {
     padding: var(--space-4);
   }
