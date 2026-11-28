@@ -294,8 +294,8 @@ when the item is read. No schema change: discovered commits are derived, never s
   expanded. The project is derived on each read, not stored.
 - **Discovery.** `items.commits` walks back from each repository's HEAD (500
   commits per repository by default) and returns the commits whose message
-  contains the item id as a whole token (for example a trailing `slate: <item_id>`
-  line), merged with the item's resolvable commit refs, newest first across
+  contains the item id or the item key as a whole token (for example a trailing
+  `slate: SLT-42` line; keys match in any case, `SLT-42` never matches `SLT-420`), merged with the item's resolvable commit refs, newest first across
   repositories, each flagged `source: 'ref' | 'discovered'`. A sha found in two
   repositories (a clone) is listed once, under the first.
 - Walks and lookups are cached in memory per repository, keyed by the HEAD sha,
@@ -305,6 +305,25 @@ when the item is read. No schema change: discovered commits are derived, never s
   when none has it), and attaches the full sha as a commit ref in the same transaction
   as the move. It is idempotent: a ref with that sha, or an abbreviation of it, is
   not added twice.
+
+### Item keys
+
+Every item has a readable key, `SLT-42`: its project's key and its number.
+
+- **Project key:** 2 to 5 letters, stored upper case, unique across the store.
+  Suggested from the name when a project is created (`slate` → `SLT`, initials for
+  several words: `buddi-plugins` → `BPL`), editable (`projects.update { key }`).
+  `project_keys` keeps every key a project has had, so old keys keep resolving
+  and are never given to another project.
+- **Item number:** `projects.next_number`, taken in the transaction that creates
+  the item, never reused (deleting SLT-3 does not free 3). `(project_id, number)`
+  is unique. Migration 2 numbers existing items in creation order; projects get
+  keys when the store opens.
+- **Lookup:** every service call that takes an item id also takes its key, in any
+  case (`resolveItemId`); MCP and the CLI also take a bare number with a project
+  context. Item search matches a key or a number. The nanoid stays the primary key,
+  and board files keep showing ids, so they round-trip between stores.
+- Items and board summaries carry `key`; projects carry `key`.
 
 ### Board files
 
@@ -623,9 +642,11 @@ side effects are, that `move_item` to a `done` column marks completion, and that
 `delete_*` tools are irreversible.
 
 Commit convention. The server instructions and the `get_next`, `add_item` and
-`get_item_commits` descriptions say: "Put the item id in commit messages (for
-example a trailing `slate: <item_id>` line) so the board discovers the
-commits automatically." `move_item`'s `commit` argument says: when finishing an
+`get_item_commits` descriptions say: "Put the item key in commit messages (a
+trailing `slate: SLT-42` line, the item's `key`) so the board discovers the
+commits automatically; the item id works too." Every tool argument that names an
+item (`item_id`, `from_id`, `to_id`, `after`, `before`, `blocked_by`) takes the id,
+the key, or a bare number when `cwd` is inside the item's project. `move_item`'s `commit` argument says: when finishing an
 item, pass the commit sha that completed it. `confirm: true` on the destructive tools is a
 speed bump, not a security control.
 

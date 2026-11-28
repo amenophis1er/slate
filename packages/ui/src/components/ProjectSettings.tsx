@@ -33,6 +33,18 @@ export function ProjectSettings({ project, onDeleted }: Props) {
         <LineField value={project.name} label="Project name" onSave={(name) => run(() => api.updateProject(project.id, { name }))} />
       </div>
       <div className={styles.form}>
+        <div className="label">Key</div>
+        <LineField
+          value={project.key ?? ""}
+          label="Project key"
+          placeholder="SLT"
+          onSave={(key) => run(() => api.updateProject(project.id, { key }))}
+        />
+        <p className="caption">
+          2 to 5 letters; items are {project.key ?? "KEY"}-1, {project.key ?? "KEY"}-2… The old key keeps working after a change.
+        </p>
+      </div>
+      <div className={styles.form}>
         <div className="label">Description</div>
         <LineField
           value={project.description ?? ""}

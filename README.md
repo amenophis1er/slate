@@ -80,14 +80,18 @@ streamable HTTP can use `http://127.0.0.1:4848/mcp` directly.
 
 ## Working from the board
 
-Every item has a short id (shown in mono at the bottom of the drawer, and returned by every
-tool). Put it in the commit messages for that work, for example as a trailing line:
+Every item has a readable key, such as `SLT-42`: its project's key and its number. It is shown on
+cards and at the top of the drawer (click to copy), returned by every tool as `key`, and accepted
+wherever an item id is (a bare `42` works too inside the project's directory). Put it in the commit
+messages for that work, for example as a trailing line:
 
 ```
 feat(ui): show commit subjects in the drawer
 
-slate: UGCLcTfJze
+slate: SLT-42
 ```
+
+The item's id (`UGCLcTfJze`) still works in commit messages and everywhere else.
 
 The board reads the git history of every project repository in the workspace in-process (no
 `git` is run), so a planning board finds work shipped in sibling repositories, and lists commits

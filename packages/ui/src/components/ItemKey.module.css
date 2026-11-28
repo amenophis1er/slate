@@ -1,0 +1,13 @@
+.key {
+  flex: none;
+  font: var(--type-mono-sm);
+  color: var(--fg-subtle);
+  padding: 0 4px;
+  margin: 0 -4px;
+  border-radius: var(--radius-xs);
+  white-space: nowrap;
+}
+.key:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
+}

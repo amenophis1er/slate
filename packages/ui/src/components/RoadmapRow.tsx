@@ -27,6 +27,7 @@ export function RoadmapRow({ item, status, kind, project, selected = false, onOp
         <span className={styles.icon} />
       )}
       {project !== undefined && <span className={`mono ${styles.project}`}>{project}</span>}
+      {item.key && <span className={`mono-sm ${styles.key}`}>{item.key}</span>}
       <span className={styles.title}>{item.title}</span>
       {item.priority === 3 && <span className="pri pri-high">▲</span>}
       {item.milestone && project !== undefined && <span className={`mono ${styles.milestone}`}>{item.milestone}</span>}

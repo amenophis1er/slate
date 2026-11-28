@@ -3,6 +3,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { SlateError } from "./errors.js";
+import { backfillProjectKeys } from "./keys.js";
 import type { EventBus, SlateEvent } from "./events.js";
 import { slateHome } from "./paths.js";
 
@@ -61,6 +62,8 @@ export class Store {
       db.exec("PRAGMA busy_timeout = 5000");
       const store = new Store(db, file);
       store.migrate(loadMigrations(options.migrationsDir), options.appVersion ?? "0.0.0");
+      // Keys are suggested in code (see keys.ts), so projects that predate them get theirs here.
+      if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'project_keys'").get()) backfillProjectKeys(store);
       return store;
     } catch (err) {
       db.close();

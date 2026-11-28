@@ -83,9 +83,10 @@ export function createRefService(ctx: Ctx) {
 
   /** `createdAt` orders refs added in one go (refs list in creation order); it defaults to now. */
   function add(input: RefAddInput, createdAt?: string): Ref {
-    const { itemId, type, target, label } = parse(refAddSchema, input);
+    const { itemId: ref, type, target, label } = parse(refAddSchema, input);
     return store.tx(() => {
-      const { project } = owner(itemId);
+      const { item, project } = owner(ref);
+      const itemId = item.id;
       const id = ctx.newId();
       db.prepare("INSERT INTO refs (id, item_id, type, target, label, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(
         id,
@@ -155,8 +156,8 @@ export function createRefService(ctx: Ctx) {
   }
 
   /** The item's refs with each commit ref resolved across the workspace's repositories (`commit`, null when not found). */
-  async function resolveForItem(itemId: string): Promise<Ref[]> {
-    parse(idSchema, itemId);
+  async function resolveForItem(ref: string): Promise<Ref[]> {
+    const itemId = itemRow(store, parse(idSchema, ref)).id;
     return resolve(sourcesForItem(itemId), forItem(itemId));
   }
 

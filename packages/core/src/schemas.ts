@@ -33,15 +33,24 @@ export const projectListSchema = z.object({
   workspaceId: idSchema.optional(),
   includeArchived: z.boolean().optional(),
 });
+/** A project key, the prefix of item keys: 2 to 5 letters, stored upper case. */
+export const projectKeySchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z]{2,5}$/, "a project key is 2 to 5 letters, A to Z")
+  .transform((k) => k.toUpperCase());
+
 export const projectCreateSchema = z.object({
   workspaceId: idSchema.optional(),
   name: nameSchema,
+  key: projectKeySchema.optional(),
   path: pathSchema,
   description: z.string().max(10_000).nullable().optional(),
 });
 export const projectUpdateSchema = z.object({
   id: idSchema,
   name: nameSchema.optional(),
+  key: projectKeySchema.optional(),
   description: z.string().max(10_000).nullable().optional(),
   milestones: z.array(milestoneSchema).optional(),
   remap: z.record(z.string(), milestoneSchema.nullable()).optional(),

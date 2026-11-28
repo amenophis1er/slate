@@ -73,8 +73,12 @@ function itemFields(args: AddItemArgs) {
   };
 }
 
+/** Tool arguments that name an item: each takes an id, a key (SLT-42), or a bare number with cwd. */
+const ITEM_ARGS = ["item_id", "from_id", "to_id", "after", "before", "blocked_by"];
+const itemId = idSchema.describe("The item: its id, its key (SLT-42), or its number (42) when cwd is inside its project.");
+
 const CONVENTION =
-  "Put the item id in commit messages (for example a trailing `slate: <item_id>` line) so the board discovers the commits automatically.";
+  "Put the item key in commit messages (a trailing `slate: SLT-42` line, the item's `key`) so the board discovers the commits automatically; the item id works too.";
 
 const READ: ToolAnnotations = { readOnlyHint: true, openWorldHint: false };
 const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
@@ -90,7 +94,7 @@ export function registerTools(server: McpServer, services: Services): void {
   ): void {
     server.registerTool(name, { description, inputSchema: { ...shape, cwd }, annotations }, (async (args: never) => {
       try {
-        return ok(await handler(args));
+        return ok(await handler(withKeys(args)));
       } catch (err) {
         return fail(err);
       }
@@ -99,6 +103,20 @@ export function registerTools(server: McpServer, services: Services): void {
 
   const project = (args: { project_id?: string | undefined; cwd?: string | undefined }) =>
     services.projects.require({ projectId: args.project_id, cwd: args.cwd });
+
+  /** A bare item number (`42`) in an item argument names an item of the cwd's project: it becomes `SLT-42`. */
+  function withKeys<A>(args: A): A {
+    const a = args as Record<string, unknown>;
+    const bare = (v: unknown) => typeof v === "string" && /^\d{1,9}$/.test(v.trim());
+    const fields = ITEM_ARGS.filter((f) => bare(a[f]) || (Array.isArray(a[f]) && (a[f] as unknown[]).some(bare)));
+    if (fields.length === 0) return args;
+    const key = project(a as { project_id?: string; cwd?: string }).key;
+    if (!key) return args;
+    const toKey = (v: unknown) => (bare(v) ? `${key}-${String(v).trim()}` : v);
+    const out = { ...a };
+    for (const f of fields) out[f] = Array.isArray(a[f]) ? (a[f] as unknown[]).map(toKey) : toKey(a[f]);
+    return out as A;
+  }
 
   tool(
     "list_workspaces",
@@ -254,7 +272,7 @@ export function registerTools(server: McpServer, services: Services): void {
   tool(
     "get_item",
     "Get one item with its details, refs, links (blocked_by, blocks, relates) and derived blocked flag. Commit refs carry commit ({sha, short_sha, subject, author, date, project_id, project_name, project_path}, or null when no repository of the workspace has the sha). discovered_commits lists commits whose message mentions the item id but are not attached yet, from every project repository in the workspace. Read-only.",
-    { item_id: idSchema },
+    { item_id: itemId },
     READ,
     async (a) => {
       const [item, commits] = await Promise.all([services.items.getResolved(a.item_id), services.items.commits(a.item_id)]);
@@ -265,7 +283,7 @@ export function registerTools(server: McpServer, services: Services): void {
   tool(
     "get_item_commits",
     `List the commits related to an item, newest first: attached commit refs that exist in a git repository of the workspace (source 'ref', with ref_id) and commits reachable from HEAD whose message mentions the item id (source 'discovered'), searched in every project repository of the workspace, so a planning board finds commits made in sibling repositories. Each has sha, short_sha, subject, author, date and the project it came from (project_id, project_name, project_path). Walks at most limit commits back from each repository's HEAD (default 500). Read-only; git is read in-process, nothing is run. ${CONVENTION}`,
-    { item_id: idSchema, limit: z.int().min(1).max(5000).optional().describe("How many commits to walk back from HEAD, per repository. Default 500.") },
+    { item_id: itemId, limit: z.int().min(1).max(5000).optional().describe("How many commits to walk back from HEAD, per repository. Default 500.") },
     READ,
     (a) => services.items.commits(a.item_id, a.limit === undefined ? {} : { limit: a.limit }),
   );
@@ -274,7 +292,7 @@ export function registerTools(server: McpServer, services: Services): void {
     "update_item",
     "Edit an item's title, details, milestone, priority or tags. Omitted fields are unchanged; null clears details or milestone. Does not change status or order; use move_item for that.",
     {
-      item_id: idSchema,
+      item_id: itemId,
       title: titleSchema.optional(),
       details: detailsSchema.nullable().optional(),
       milestone: milestoneSchema.nullable().optional(),
@@ -299,7 +317,7 @@ export function registerTools(server: McpServer, services: Services): void {
     "move_item",
     "Move an item to another column (status) and/or reorder it. Changing status without placement puts it at the bottom of the new column. Moving into a done column marks the item complete (sets completed_at) and unblocks items it blocks; moving out of done clears completion. Use this when you start work (an active column), finish it (review or done), or reprioritize. When finishing an item, pass the commit sha that completed it as commit: it is looked up in the item's project repository, then the other project repositories of the workspace, and attached as a commit ref in the same step.",
     {
-      item_id: idSchema,
+      item_id: itemId,
       status: statusKeySchema.optional(),
       ...placementShape,
       expected_revision: expectedRevision,
@@ -317,7 +335,7 @@ export function registerTools(server: McpServer, services: Services): void {
   tool(
     "delete_item",
     "Permanently delete an item with its refs and links. Irreversible. Requires confirm: true. To finish an item, move it to a done column instead; only delete when the user explicitly asks.",
-    { item_id: idSchema, confirm },
+    { item_id: itemId, confirm },
     DESTROY,
     (a) => {
       services.items.remove(a.item_id);
@@ -342,7 +360,7 @@ export function registerTools(server: McpServer, services: Services): void {
   tool(
     "attach_ref",
     "Attach a reference to an item: file (path relative to the project root, must stay inside it), url, commit sha, or pr number/URL. Use it to link the spec or implementation plan.",
-    { item_id: idSchema, type: refTypeSchema, target: z.string().min(1), label: z.string().optional() },
+    { item_id: itemId, type: refTypeSchema, target: z.string().min(1), label: z.string().optional() },
     WRITE,
     (a) => services.refs.add({ itemId: a.item_id, type: a.type, target: a.target, label: a.label }),
   );
@@ -363,12 +381,12 @@ export function registerTools(server: McpServer, services: Services): void {
   tool(
     "link_items",
     "Link two items in the same workspace. kind 'blocks': from_id blocks to_id until from_id is done; blocked items are skipped by get_next; cycles are rejected. kind 'relates': informational, symmetric.",
-    { from_id: idSchema, to_id: idSchema, kind: linkKindSchema },
+    { from_id: itemId, to_id: itemId, kind: linkKindSchema },
     WRITE,
     (a) => services.links.add({ fromId: a.from_id, toId: a.to_id, kind: a.kind }),
   );
 
-  tool("unlink_items", "Remove a link between two items. Removing the last unfinished blocks link unblocks the target item.", { from_id: idSchema, to_id: idSchema, kind: linkKindSchema }, WRITE, (a) => {
+  tool("unlink_items", "Remove a link between two items. Removing the last unfinished blocks link unblocks the target item.", { from_id: itemId, to_id: itemId, kind: linkKindSchema }, WRITE, (a) => {
     services.links.remove({ fromId: a.from_id, toId: a.to_id, kind: a.kind });
     return { ok: true };
   });

@@ -18,6 +18,8 @@ export interface WorkspaceWithCounts extends Workspace {
 
 export interface Project {
   id: string;
+  /** 2 to 5 letters, unique across the store: the prefix of item keys (SLT in SLT-42). */
+  key: string | null;
   workspaceId: string;
   name: string;
   path: string;
@@ -44,6 +46,8 @@ export interface Status {
 
 export interface Item {
   id: string;
+  /** Readable alias for the id: the project key and the item's number, `SLT-42`. Accepted wherever an id is. */
+  key: string | null;
   projectId: string;
   title: string;
   details: string | null;
@@ -117,6 +121,7 @@ export interface Link {
 
 export interface LinkedItem {
   id: string;
+  key: string | null;
   projectId: string;
   title: string;
   status: string;
@@ -137,6 +142,7 @@ export interface ItemDetail extends Item {
 
 export interface ItemSummary {
   id: string;
+  key: string | null;
   title: string;
   status: string;
   milestone: string | null;

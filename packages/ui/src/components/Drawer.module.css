@@ -58,6 +58,10 @@
   gap: var(--space-4);
   align-content: start;
 }
+.itemKey {
+  justify-self: start;
+  margin-bottom: calc(-1 * var(--space-3));
+}
 .top {
   display: flex;
   align-items: flex-start;
