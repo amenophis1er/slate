@@ -265,3 +265,213 @@ test("the drawer lists commits from sibling repositories with their project name
   await expect(row.locator("[data-commit-project]")).toHaveText("site");
   expect(await drawer.locator("[class*=body]").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });
+
+// Each next-step test gets a project of its own, so their moves never touch the shared seed or each other.
+type StatusKind = "backlog" | "active" | "review" | "done";
+let fresh = 0;
+let freshWorkspace: string | undefined;
+async function freshProject(statuses?: [key: string, kind: StatusKind][], milestones?: string[]): Promise<string> {
+  const dir = path.join(home, "fresh", `p${++fresh}`);
+  mkdirSync(dir, { recursive: true });
+  freshWorkspace ??= (await api<{ id: string }>("POST", "/workspaces", { name: "fresh", rootPath: path.join(home, "fresh") })).id;
+  const id = (await api<{ id: string }>("POST", "/projects", { workspaceId: freshWorkspace, name: `fresh-${fresh}`, path: dir })).id;
+  if (statuses) {
+    await api("PUT", `/projects/${id}/statuses`, {
+      statuses: statuses.map(([key, kind], position) => ({ key, label: key[0]!.toUpperCase() + key.slice(1), kind, position, isDefault: position === 0 })),
+    });
+  }
+  if (milestones) await api("PATCH", `/projects/${id}`, { milestones });
+  return id;
+}
+const addItem = async (projectId: string, title: string, status: string, milestone?: string) =>
+  (await api<{ id: string }>("POST", "/items", { projectId, title, status, ...(milestone ? { milestone } : {}) })).id;
+const columnItems = async (projectId: string, key: string) =>
+  (await api<{ columns: { key: string; items: { id: string }[] }[] }>("GET", `/projects/${projectId}/board?includeDone=true`)).columns.find((c) => c.key === key)!.items.map((i) => i.id);
+// Two columns of every kind, so "the first column of a kind" is not the only one.
+const TWO_OF_EACH: [string, StatusKind][] = [
+  ["inbox", "backlog"],
+  ["someday", "backlog"],
+  ["doing", "active"],
+  ["polishing", "active"],
+  ["check", "review"],
+  ["qa", "review"],
+  ["shipped", "done"],
+  ["archived", "done"],
+];
+const NO_ACTIVE: [string, StatusKind][] = [
+  ["inbox", "backlog"],
+  ["someday", "backlog"],
+  ["check", "review"],
+  ["shipped", "done"],
+];
+
+test.describe("Overview: Ready for you to check", () => {
+  const checkRow = (page: Page, title: string) => page.locator('section[aria-labelledby="check-h"] li', { hasText: title });
+
+  test("Mark done moves the item to the top of the first done column", async ({ page }) => {
+    const p = await freshProject(TWO_OF_EACH);
+    await addItem(p, "Already shipped", "shipped");
+    const item = await addItem(p, "Try the export", "qa");
+    await page.goto(`${base}/?project=${p}`);
+    await checkRow(page, "Try the export").getByRole("button", { name: "Mark done" }).click();
+    await expect.poll(() => statusOf(item)).toBe("shipped");
+    expect((await columnItems(p, "shipped"))[0]).toBe(item);
+    await expect(checkRow(page, "Try the export")).toHaveCount(0);
+  });
+
+  test("Send back moves the item to the first active column", async ({ page }) => {
+    const p = await freshProject(TWO_OF_EACH);
+    await addItem(p, "Already doing", "doing");
+    const item = await addItem(p, "Fix the import", "check");
+    await page.goto(`${base}/?project=${p}`);
+    await checkRow(page, "Fix the import").getByRole("button", { name: /Send back/ }).click();
+    await expect.poll(() => statusOf(item)).toBe("doing");
+    expect((await columnItems(p, "doing"))[0]).toBe(item);
+    await expect(checkRow(page, "Fix the import")).toHaveCount(0);
+  });
+
+  test("Send back moves the item to the first backlog column when there is no active one", async ({ page }) => {
+    const p = await freshProject(NO_ACTIVE);
+    const item = await addItem(p, "Rework the copy", "check");
+    await page.goto(`${base}/?project=${p}`);
+    await checkRow(page, "Rework the copy").getByRole("button", { name: /Send back/ }).click();
+    await expect.poll(() => statusOf(item)).toBe("inbox");
+    await expect(checkRow(page, "Rework the copy")).toHaveCount(0);
+  });
+});
+
+test("Up next lists the current milestone's not-started items, then the next milestone's", async ({ page }) => {
+  const p = await freshProject(undefined, ["M1", "M2"]);
+  const open = [await addItem(p, "M1 backlog", "backlog", "M1"), await addItem(p, "M1 planned", "planned", "M1")];
+  const moving = [await addItem(p, "M1 doing", "in_motion", "M1"), await addItem(p, "M1 checking", "to_test", "M1")];
+  await addItem(p, "M1 finished", "done", "M1");
+  await addItem(p, "M2 backlog", "backlog", "M2");
+  await addItem(p, "Loose backlog", "backlog");
+  await page.goto(`${base}/?project=${p}`);
+  const next = page.locator('section[aria-labelledby="next-h"]');
+  await expect(next.locator("#next-h")).toHaveText(/^Up next in M1\s*2$/);
+  await expect(next.locator("li [class*=itemTitle]")).toHaveText(["M1 backlog", "M1 planned"]);
+  await expect(next.locator("li")).toHaveText([/Backlog$/, /Planned$/]);
+  // Finishing M1 makes M2 current, live.
+  for (const id of [...open, ...moving]) await api("POST", `/items/${id}/move`, { status: "done" });
+  await expect(next.locator("#next-h")).toHaveText(/^Up next in M2\s*1$/);
+  await expect(next.locator("li [class*=itemTitle]")).toHaveText(["M2 backlog"]);
+});
+
+test("Up next lists items without a milestone when the project has none", async ({ page }) => {
+  const p = await freshProject();
+  await addItem(p, "Not started", "backlog");
+  await addItem(p, "Under way", "in_motion");
+  await addItem(p, "Shipped", "done");
+  await page.goto(`${base}/?project=${p}`);
+  const next = page.locator('section[aria-labelledby="next-h"]');
+  await expect(next.locator("#next-h")).toHaveText(/^Up next\s*1$/);
+  await expect(next.locator("li [class*=itemTitle]")).toHaveText(["Not started"]);
+});
+
+test.describe("Item panel next steps", () => {
+  const open = async (page: Page, projectId: string, item: string) => {
+    await page.goto(`${base}/?project=${projectId}&view=board&item=${item}`);
+    const drawer = page.locator("aside[aria-label=Item]");
+    await expect(drawer).toBeVisible();
+    return (name: string) => drawer.getByRole("button", { name, exact: true });
+  };
+
+  test("Start, Ready to check, Mark done and Reopen walk an item through the first column of each kind", async ({ page }) => {
+    const p = await freshProject(TWO_OF_EACH);
+    const item = await addItem(p, "Walk the workflow", "someday");
+    const button = await open(page, p, item);
+    await expect(button("Mark done")).toHaveCount(0);
+    await button("Start").click();
+    await expect.poll(() => statusOf(item)).toBe("doing");
+    await expect(button("Start")).toHaveCount(0);
+    await button("Ready to check").click();
+    await expect.poll(() => statusOf(item)).toBe("check");
+    await button("Mark done").click();
+    await expect.poll(() => statusOf(item)).toBe("shipped");
+    await button("Reopen").click();
+    await expect.poll(() => statusOf(item)).toBe("doing");
+  });
+
+  test("Mark done from an active column and Send back from review", async ({ page }) => {
+    const p = await freshProject(TWO_OF_EACH);
+    const active = await addItem(p, "Small fix", "polishing");
+    let button = await open(page, p, active);
+    await button("Mark done").click();
+    await expect.poll(() => statusOf(active)).toBe("shipped");
+    const review = await addItem(p, "Needs another pass", "qa");
+    button = await open(page, p, review);
+    await button("Send back").click();
+    await expect.poll(() => statusOf(review)).toBe("doing");
+    await expect(button("Ready to check")).toBeVisible();
+  });
+
+  test("with no active column, Send back and Reopen go to the first backlog column", async ({ page }) => {
+    const p = await freshProject(NO_ACTIVE);
+    const review = await addItem(p, "Back to the inbox", "check");
+    let button = await open(page, p, review);
+    await expect(button("Start")).toHaveCount(0);
+    await button("Send back").click();
+    await expect.poll(() => statusOf(review)).toBe("inbox");
+    // With no active column there is no Start either.
+    await expect(button("Start")).toHaveCount(0);
+    const done = await addItem(p, "Shipped too soon", "shipped");
+    button = await open(page, p, done);
+    await button("Reopen").click();
+    await expect.poll(() => statusOf(done)).toBe("inbox");
+  });
+});
+
+test("at phone width no view scrolls the page sideways or clips the view tabs", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const views: [string, string][] = [
+    ["home", "/"],
+    ["overview", `/?project=${projectId}`],
+    ["board", `/?project=${projectId}&view=board`],
+    ["roadmap", `/?project=${projectId}&view=roadmap`],
+    ["item panel", `/?project=${projectId}&view=board&item=${ids.wide}`],
+  ];
+  for (const [name, url] of views) {
+    await page.goto(base + url);
+    await expect(page.locator("main")).not.toBeEmpty();
+    await page.waitForLoadState("networkidle");
+    const width = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth, body: document.body.scrollWidth }));
+    expect(width.doc, `${name}: page is ${width.doc}px wide`).toBeLessThanOrEqual(390);
+    expect(width.body, `${name}: body is ${width.body}px wide`).toBeLessThanOrEqual(390);
+    // The board scrolls sideways by design; every other container in the view must fit.
+    for (const el of await page.locator("main > div:not(:has([data-column]))").all()) {
+      const { cls, sw, cw } = await el.evaluate((e) => ({ cls: e.className, sw: e.scrollWidth, cw: e.clientWidth }));
+      expect(sw, `${name}: ${cls} overflows by ${sw - cw}px`).toBeLessThanOrEqual(cw);
+    }
+    // Nothing sticks out past the right edge, except inside what scrolls sideways or ends in an ellipsis on purpose.
+    const clipped = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>("header *, main *")]
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          if (r.width === 0 || r.right <= innerWidth + 1) return false;
+          for (let a = el.parentElement; a; a = a.parentElement) {
+            const cs = getComputedStyle(a);
+            if (cs.overflowX === "auto" || cs.overflowX === "scroll" || cs.textOverflow === "ellipsis") return false;
+          }
+          return true;
+        })
+        .map((el) => `${el.tagName.toLowerCase()}.${el.className} "${el.textContent?.slice(0, 30)}"`),
+    );
+    expect(clipped, `${name}: cut off at the right edge`).toEqual([]);
+    // Every view tab shows whole, not scrolled out of its strip.
+    const tabs = await page.getByRole("tab").evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        const list = el.closest("[role=tablist]")!.getBoundingClientRect();
+        return { text: el.textContent, inside: r.left >= list.left - 1 && r.right <= Math.min(list.right, innerWidth) + 1 };
+      }),
+    );
+    for (const tab of tabs) expect(tab.inside, `${name}: the ${tab.text} tab is cut off`).toBe(true);
+    if (name === "item panel") {
+      const drawer = page.locator("aside[aria-label=Item]");
+      const box = (await drawer.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+      expect(await drawer.locator("[class*=body]").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    }
+  }
+});
