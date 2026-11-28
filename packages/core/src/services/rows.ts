@@ -25,6 +25,7 @@ export interface ProjectRow {
   updated_at: string;
   key: string | null;
   next_number: number;
+  git_transitions: number;
 }
 
 export interface StatusRow {
@@ -83,6 +84,7 @@ export function toProject(row: ProjectRow): Project {
   return {
     id: row.id,
     key: row.key,
+    gitTransitions: row.git_transitions === 1,
     workspaceId: row.workspace_id,
     name: row.name,
     path: row.path,

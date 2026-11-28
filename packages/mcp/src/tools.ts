@@ -183,7 +183,7 @@ export function registerTools(server: McpServer, services: Services): void {
 
   tool(
     "update_project",
-    "Rename a project, change its description, reorder or replace its milestone list, or archive/unarchive it. Removing a milestone that items still use fails with milestone_in_use unless remap maps it to another milestone (or null for unscheduled).",
+    "Rename a project, change its key or description, turn git-driven moves on or off, reorder or replace its milestone list, or archive/unarchive it. Removing a milestone that items still use fails with milestone_in_use unless remap maps it to another milestone (or null for unscheduled).",
     {
       project_id: projectId,
       name: z.string().min(1).optional(),
@@ -191,11 +191,16 @@ export function registerTools(server: McpServer, services: Services): void {
       milestones: z.array(milestoneSchema).optional().describe("Full ordered milestone list for the roadmap view."),
       remap: z.record(z.string(), milestoneSchema.nullable()).optional().describe("{ removedMilestone: newMilestone | null }"),
       archived: z.boolean().optional(),
+      key: z.string().optional().describe("The project key, 2 to 5 letters: the prefix of item keys (SLT in SLT-42). Old keys keep resolving."),
+      git_transitions: z
+        .boolean()
+        .optional()
+        .describe("Move items from git activity: a related commit moves a not-started item to the first active column; on the default branch, an active item to the first review column."),
     },
     WRITE,
     (a) => {
       const { id } = project(a);
-      let result = services.projects.update({ id, name: a.name, description: a.description, milestones: a.milestones, remap: a.remap });
+      let result = services.projects.update({ id, name: a.name, key: a.key, description: a.description, milestones: a.milestones, remap: a.remap, gitTransitions: a.git_transitions });
       if (a.archived !== undefined) result = services.projects.archive({ id, archived: a.archived });
       return result;
     },
