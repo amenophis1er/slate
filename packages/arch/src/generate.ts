@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { type ArchConfig, commandsOf } from "./config.js";
 import { type FactGraph, extractFacts, serializeFacts } from "./extract.js";
 import { type FlowSpec, type VerifiedFlow, flowFile, renderFlow, verifyFlow } from "./flows.js";
@@ -64,9 +64,13 @@ export function generate(root: string, config: ArchConfig): Generated {
  */
 export const unstamped = (text: string) => text.replace(/last changed in [0-9a-f]{7,40}/g, "last changed in _").replace(/"commit":(\s*)"[0-9a-f]{40}"/g, '"commit":$1"_"');
 
-export function writeGenerated(root: string, generated: Generated): void {
+/**
+ * `into`, when given, is a directory the files go to in place of the root's `outDir` (slate's cached copy of a
+ * repository's views): `<outDir>/system.md` is written to `<into>/system.md`. The content is the same either way.
+ */
+export function writeGenerated(root: string, generated: Generated, into?: { dir: string; outDir: string }): void {
   for (const [path, text] of Object.entries(generated.files)) {
-    const abs = join(root, path);
+    const abs = into ? join(into.dir, relative(into.outDir, path)) : join(root, path);
     // Unchanged but for the stamp: keep the file as it is (its content hash still matches, so `check` agrees).
     if (existsSync(abs) && unstamped(readFileSync(abs, "utf8")) === unstamped(text)) continue;
     mkdirSync(join(abs, ".."), { recursive: true });

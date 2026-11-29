@@ -40,7 +40,7 @@ Usage:
   slate import <file> [--project <p>] [--dry-run] [--prune] [--force]
                                      apply a board file; --dry-run shows the plan, --prune deletes
                                      what the file lacks, --force overwrites items changed since export
-  slate arch generate|check [--root <dir>]
+  slate arch generate [--out <dir>]|check [--root <dir>]
                                      the architecture map of this repository (docs/architecture: facts.json
                                      and views), from .slate/arch.json or a config derived from the layout;
                                      check (the default) exits 1 when it is stale; generate needs TypeScript 7+

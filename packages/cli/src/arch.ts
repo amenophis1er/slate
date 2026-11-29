@@ -43,9 +43,10 @@ export interface ArchArgs {
   root?: string;
   file?: string;
   write: boolean;
+  out?: string;
 }
 
 export function archCommand(cmd: ArchArgs, cwd = process.cwd(), out?: Output): number {
-  const argv = [cmd.action, ...(cmd.file ? [cmd.file] : []), ...(cmd.write ? ["--write"] : []), "--root", archRoot(cwd, cmd.root)];
+  const argv = [cmd.action, ...(cmd.file ? [cmd.file] : []), ...(cmd.write ? ["--write"] : []), ...(cmd.out ? ["--out", cmd.out] : []), "--root", archRoot(cwd, cmd.root)];
   return run(argv, undefined, out, cwd);
 }

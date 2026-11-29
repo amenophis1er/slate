@@ -11,7 +11,9 @@ export { itemMarkdown } from "./services/export.js";
 export {
   ARCHITECTURE_DIR,
   MAX_ARCHITECTURE_VIEWS,
+  archSupported,
   type ArchitectureContent,
+  type ArchitectureSource,
   type ArchitectureStatus,
   type ArchitectureView,
   type ComponentsState,

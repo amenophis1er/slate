@@ -29,7 +29,7 @@ export type Command =
   /** `require` and `shippedCheck` turn a policy on at install; `file` is the message `check` reads. */
   | { name: "hooks"; action: "install" | "uninstall" | "status" | "check"; require?: boolean; shippedCheck?: boolean; file?: string; port?: string }
   /** `slate arch`: the architecture map of the repository (no server involved). */
-  | { name: "arch"; action: ArchAction; root?: string; file?: string; write: boolean }
+  | { name: "arch"; action: ArchAction; root?: string; file?: string; write: boolean; out?: string }
   | { name: "ls"; all: boolean; status?: string; milestone?: string; port?: string }
   | { name: "show"; item?: string; port?: string }
   | { name: "mv"; item: string; column: string; top: boolean; port?: string }
@@ -156,17 +156,19 @@ export function parseCommand(argv: string[]): Command {
       return { name: "hooks", action };
     }
     case "arch": {
-      const usage = "slate arch [generate|check|verify [file] [--write]] [--root <dir>]";
+      const usage = "slate arch [generate [--out <dir>]|check|verify [file] [--write]] [--root <dir>]";
       const [first, ...more] = rest;
       const action = (ARCH_ACTIONS as readonly string[]).includes(first ?? "") ? (first as ArchAction) : undefined;
-      const { values, positionals } = parse(action ? more : rest, { root: { type: "string" }, write: { type: "boolean" } }, [0, action === "verify" ? 1 : 0], usage);
+      const { values, positionals } = parse(action ? more : rest, { root: { type: "string" }, write: { type: "boolean" }, out: { type: "string" } }, [0, action === "verify" ? 1 : 0], usage);
       if (values.write && action !== "verify") throw new UsageError(`--write is for slate arch verify; usage: ${usage}`);
+      if (str(values.out) && action !== "generate") throw new UsageError(`--out is for slate arch generate; usage: ${usage}`);
       return {
         name: "arch",
         action: action ?? "check",
         ...(str(values.root) ? { root: str(values.root)! } : {}),
         ...(positionals[0] ? { file: positionals[0] } : {}),
         write: values.write === true,
+        ...(str(values.out) ? { out: str(values.out)! } : {}),
       };
     }
     case "upgrade": {

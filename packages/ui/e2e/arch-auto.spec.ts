@@ -1,5 +1,5 @@
 /**
- * "Keep architecture views current" against the built server (`pnpm -r build` first): the settings toggle turns it on, the
+ * "Keep the architecture views in the repository" against the built server (`pnpm -r build` first): the settings toggle turns it on, the
  * daemon runs the bundled `slate arch generate` on a small git repository, the settings say at which commit, and the
  * Architecture tab notes component descriptions older than the facts. SLATE_E2E_SHOTS=<dir> also saves screenshots there.
  */
@@ -66,7 +66,7 @@ test.afterAll(() => {
 
 test("the settings toggle generates the views and says at which commit", async ({ page }) => {
   await page.goto(`${base}/?project=${projectId}&view=settings`);
-  const toggle = page.getByRole("checkbox", { name: "Keep architecture views current" });
+  const toggle = page.getByRole("checkbox", { name: "Keep the architecture views in the repository" });
   await expect(toggle).not.toBeChecked();
   await expect(page.getByText("leaves the component descriptions to /slate:arch")).toBeVisible();
   await toggle.click(); // controlled: checked once the PATCH comes back
@@ -106,4 +106,25 @@ test("the Architecture tab notes component descriptions behind the code", async 
   await expect(note).toBeVisible();
   await expect(note).toContainText("/slate:arch refreshes them");
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "arch-auto-tab-note.png"), fullPage: true });
+});
+
+test("a TypeScript project without views gets them in slate's cache on the first open of the tab", async ({ page }) => {
+  const other = path.join(home, "ws", "cached");
+  mkdirSync(path.join(other, "src"), { recursive: true });
+  writeFileSync(path.join(other, "package.json"), '{ "name": "cached", "type": "module" }\n');
+  writeFileSync(path.join(other, "src/index.ts"), "export const one = 1;\n");
+  execFileSync("git", ["-c", "init.defaultBranch=main", "init", "-q"], { cwd: other, env: ENV });
+  execFileSync("git", ["add", "."], { cwd: other, env: ENV });
+  execFileSync("git", ["-c", "commit.gpgsign=false", "commit", "-q", "-m", "first"], { cwd: other, env: ENV });
+  const ws = (await api<{ id: string }[]>("GET", "/workspaces"))[0]!;
+  const id = (await api<{ id: string }>("POST", "/projects", { workspaceId: ws.id, name: "cached", path: other })).id;
+
+  await page.goto(`${base}/?project=${id}`);
+  await page.getByRole("tablist", { name: "View" }).getByRole("tab", { name: "Architecture" }).click();
+  // The first open asks for them; the daemon's run lands over SSE.
+  await expect(page.getByRole("heading", { name: "System view" })).toBeVisible({ timeout: 30_000 });
+  expect(existsSync(path.join(home, "data", "arch", id, "facts.json"))).toBe(true);
+  expect(existsSync(path.join(other, "docs"))).toBe(false);
+  expect(execFileSync("git", ["status", "--porcelain"], { cwd: other, env: ENV, encoding: "utf8" })).toBe("");
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "arch-cached.png"), fullPage: true });
 });

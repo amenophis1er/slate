@@ -114,6 +114,22 @@ describe("the check command", () => {
   });
 });
 
+describe("generate --out", () => {
+  it("writes the same files to another directory and leaves the repository's alone", () => {
+    const out = join(repo.root, "..", `cache-${Date.now()}`);
+    const before = readFileSync(at(SYSTEM), "utf8");
+    appendFileSync(at("packages/core/src/store.ts"), "\nexport const more = 1;\n");
+    const lines: string[] = [];
+    const sink = { log: (l: string) => lines.push(l), error: (l: string) => lines.push(l) };
+    expect(run(["generate", "--out", out, "--root", repo.root], fixtureConfig, sink)).toBe(0);
+    expect(readFileSync(at(SYSTEM), "utf8")).toBe(before);
+    expect(readFileSync(join(out, "system.md"), "utf8")).toBe(generate(repo.root, fixtureConfig).files[SYSTEM]);
+    expect(JSON.parse(readFileSync(join(out, "facts.json"), "utf8")).sources.hash).toMatch(/^[0-9a-f]{64}$/);
+    rmSync(out, { recursive: true, force: true });
+    expect(run(["check", "--out", out, "--root", repo.root], fixtureConfig, sink)).toBe(2);
+  });
+});
+
 describe("in a git repository", () => {
   const git = (...args: string[]) =>
     execFileSync("git", ["-C", repo.root, "-c", "user.email=arch@test", "-c", "user.name=arch", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" }).trim();

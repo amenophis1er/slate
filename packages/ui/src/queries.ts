@@ -46,8 +46,8 @@ export const useBoard = (projectId: string | null) =>
 export const useArchitecture = (projectId: string | null) =>
   useQuery({ queryKey: keys.architecture(projectId ?? ""), queryFn: () => api.architecture(projectId!), enabled: !!projectId });
 
-export const useArchitectureStatus = (projectId: string) =>
-  useQuery({ queryKey: keys.architectureStatus(projectId), queryFn: () => api.architectureStatus(projectId) });
+export const useArchitectureStatus = (projectId: string | null) =>
+  useQuery({ queryKey: keys.architectureStatus(projectId ?? ""), queryFn: () => api.architectureStatus(projectId!), enabled: !!projectId });
 
 export const useArchitectureView = (projectId: string, name: string | null) =>
   useQuery({ queryKey: keys.architectureView(projectId, name ?? ""), queryFn: () => api.architectureView(projectId, name!), enabled: !!name });

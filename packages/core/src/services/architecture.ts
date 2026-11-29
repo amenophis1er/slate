@@ -1,4 +1,4 @@
-import { type FSWatcher, existsSync, readFileSync, readdirSync, realpathSync, statSync, watch } from "node:fs";
+import { type FSWatcher, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
 import path from "node:path";
 import { SlateError, notFound } from "../errors.js";
 import type { EventBus, SlateEvent } from "../events.js";
@@ -6,10 +6,16 @@ import { isInside } from "../paths.js";
 import { idSchema } from "../schemas.js";
 import { type Ctx, parse } from "./context.js";
 import { MAX_REF_BYTES } from "./refs.js";
-import { projectRow } from "./rows.js";
+import type { ArchRun, ArchRunState } from "../types.js";
+import type { Store } from "../store.js";
+import { type ProjectRow, projectRow } from "./rows.js";
 
 /** Where `slate arch` writes a project's views, relative to its root. */
 export const ARCHITECTURE_DIR = "docs/architecture";
+/** Under slate's home: one directory per project whose views slate keeps for itself, outside its repository. */
+export const ARCHITECTURE_CACHE = "arch";
+/** In a project's cache directory: the last run, as the settings and the tab show it. */
+const RUN_FILE = "run.json";
 /** At most this many views are listed; the generator writes a handful. */
 export const MAX_ARCHITECTURE_VIEWS = 50;
 /** At most this many projects are watched at once; the oldest watch is dropped first. */
@@ -39,8 +45,45 @@ export interface ArchitectureView {
  */
 export type ComponentsState = "none" | "current" | "behind";
 
+/**
+ * Where a project's views are read from:
+ * - repo: `<project>/docs/architecture`, there already or written by slate (`archAuto`); committed with the code;
+ * - cache: slate's own copy, `~/.slate/arch/<project id>`, for a project that keeps none in its repository;
+ * - none: neither yet.
+ */
+export type ArchitectureSource = "repo" | "cache" | "none";
+
 export interface ArchitectureStatus {
   components: ComponentsState;
+  source: ArchitectureSource;
+  /** The generator can read the project: it has a package.json, tsconfig.json or jsconfig.json (TypeScript or JavaScript). */
+  supported: boolean;
+  /** A generation for the project is queued or running. */
+  running: boolean;
+  /** The last run for the cached copy (for the repository's, the project's archRun); null before the first. */
+  run: ArchRun | null;
+}
+
+/** Whether the architecture generator can read the project at `root`. */
+export function archSupported(root: string): boolean {
+  return ["package.json", "tsconfig.json", "jsconfig.json"].some((f) => existsSync(path.join(root, f)));
+}
+
+/** The directory of slate's own copy of a project's views (it may not exist); null for an in-memory store. */
+export function archCacheDir(store: Store, projectId: string): string | null {
+  return store.path ? path.join(path.dirname(store.path), ARCHITECTURE_CACHE, projectId) : null;
+}
+
+/**
+ * The directory a project's views are read from, and from where: the repository's when it has one (or slate writes
+ * there, archAuto), else slate's cached copy when there is one.
+ */
+export function archSourceOf(store: Store, project: ProjectRow): { source: ArchitectureSource; dir: string | null } {
+  const repo = existsSync(project.path) ? directoryOf(project.path) : null;
+  if (repo || project.arch_auto === 1) return { source: "repo", dir: repo };
+  const cache = archCacheDir(store, project.id);
+  if (cache && existsSync(cache)) return { source: "cache", dir: cache };
+  return { source: "none", dir: null };
 }
 
 export interface ArchitectureContent extends ArchitectureView {
@@ -99,17 +142,90 @@ export function createArchitectureService(ctx: Ctx, events: EventBus) {
 
   function locate(projectId: string) {
     const project = projectRow(store, parse(idSchema, projectId));
-    return { project, dir: existsSync(project.path) ? directoryOf(project.path) : null };
+    return { project, ...archSourceOf(store, project) };
+  }
+
+  /** What generates on request: the server's queue registers itself (`onRequest`); without one, nothing does. */
+  let requester: ((projectId: string) => void) | null = null;
+  const running = new Set<string>();
+  const changed = (project: ProjectRow) =>
+    events.publish({ type: "architecture.changed", workspaceId: project.workspace_id, projectId: project.id, id: project.id, at: ctx.now() });
+
+  /**
+   * Asks for the project's views to be generated now: into its repository when they live there, else into slate's cache.
+   * False when nothing can generate (no generator registered, or the project is not TypeScript or JavaScript).
+   */
+  function request(projectId: string): boolean {
+    const project = projectRow(store, parse(idSchema, projectId));
+    if (!requester || !existsSync(project.path) || !archSupported(project.path)) return false;
+    if (!running.has(project.id)) {
+      running.add(project.id);
+      changed(project);
+    }
+    requester(project.id);
+    return true;
+  }
+
+  /** The queue says a project's run ended (or never started): the tab stops saying it runs. */
+  function finished(projectId: string): void {
+    if (!running.delete(projectId)) return;
+    const project = store.db.prepare("SELECT * FROM projects WHERE id = ?").get(projectId) as ProjectRow | undefined;
+    if (project) changed(project);
+  }
+
+  /** The cached copy's last run, from its run.json. */
+  function cacheRun(projectId: string): ArchRun | null {
+    const dir = archCacheDir(store, projectId);
+    if (!dir) return null;
+    try {
+      const run = JSON.parse(readFileSync(path.join(dir, RUN_FILE), "utf8")) as ArchRun;
+      return typeof run.head === "string" && typeof run.state === "string" ? run : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Records a cached run and tells the tab its views changed. */
+  function recordCache(projectId: string, run: { head: string; state: ArchRunState; reason: string | null }): void {
+    const dir = archCacheDir(store, projectId);
+    if (!dir) return;
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, RUN_FILE), `${JSON.stringify({ ...run, at: ctx.now() }, null, 2)}\n`);
+    const project = store.db.prepare("SELECT * FROM projects WHERE id = ?").get(projectId) as ProjectRow | undefined;
+    if (project) changed(project);
+  }
+
+  /**
+   * Projects whose cached copy follows HEAD: those with a cache directory that keep no views in their repository (not
+   * archived). Cache directories of projects that no longer exist are removed.
+   */
+  function cached(): string[] {
+    const root = store.path ? path.join(path.dirname(store.path), ARCHITECTURE_CACHE) : null;
+    if (!root || !existsSync(root)) return [];
+    const out: string[] = [];
+    for (const id of readdirSync(root)) {
+      const project = store.db.prepare("SELECT * FROM projects WHERE id = ?").get(id) as ProjectRow | undefined;
+      if (!project) {
+        rmSync(path.join(root, id), { recursive: true, force: true });
+        continue;
+      }
+      if (project.archived === 0 && archSourceOf(store, project).source === "cache") out.push(id);
+    }
+    return out;
   }
 
   function view(name: string, file: { size: number; mtime: Date }, markdown: string): ArchitectureView {
     return { name, title: titleOf(markdown, name), file: `${ARCHITECTURE_DIR}/${name}.md`, mtime: file.mtime.toISOString(), size: file.size };
   }
 
-  /** The views in the project's architecture directory; empty when it has none. Starts the directory's watch. */
+  /**
+   * The views of the project; empty when it has none. Starts the watch of its repository's directory. A project with no
+   * views anywhere has its cached copy generated (the first open of the tab), when it can be.
+   */
   function list(projectId: string): ArchitectureView[] {
-    const { project, dir } = locate(projectId);
+    const { project, dir, source } = locate(projectId);
     watchProject(project.id);
+    if (source === "none" && !running.has(project.id) && cacheRun(project.id) === null) request(project.id);
     if (!dir) return [];
     const out: ArchitectureView[] = [];
     const names = readdirSync(dir)
@@ -142,8 +258,17 @@ export function createArchitectureService(ctx: Ctx, events: EventBus) {
    * a stamp is behind when it is older than facts.json. Reads two files, hashes nothing.
    */
   function status(projectId: string): ArchitectureStatus {
-    const { dir } = locate(projectId);
-    if (!dir) return { components: "none" };
+    const { project, dir, source } = locate(projectId);
+    const base = {
+      source,
+      supported: existsSync(project.path) && archSupported(project.path),
+      running: running.has(project.id),
+      run: source === "repo" ? null : cacheRun(project.id),
+    };
+    return { components: dir ? components(dir) : "none", ...base };
+  }
+
+  function components(dir: string): ComponentsState {
     const json = (name: string) => {
       const abs = path.join(dir, name);
       try {
@@ -156,11 +281,11 @@ export function createArchitectureService(ctx: Ctx, events: EventBus) {
     };
     const components = json("components.json");
     const facts = components ? json("facts.json") : null;
-    if (!components || !facts) return { components: "none" };
+    if (!components || !facts) return "none";
     const hash = (facts.data.sources as { hash?: unknown } | undefined)?.hash;
     const stamp = components.data.facts;
     const behind = typeof stamp === "string" && typeof hash === "string" ? stamp !== hash : components.mtime < facts.mtime;
-    return { components: behind ? "behind" : "current" };
+    return behind ? "behind" : "current";
   }
 
   const watches = new Map<string, { root: string; close(): void }>();
@@ -259,7 +384,23 @@ export function createArchitectureService(ctx: Ctx, events: EventBus) {
     for (const id of [...watches.keys()]) unwatch(id);
   }
 
-  return { list, read, status, close, watching: () => [...watches.keys()] };
+  return {
+    list,
+    read,
+    status,
+    close,
+    watching: () => [...watches.keys()],
+    request,
+    finished,
+    cached,
+    cacheRun,
+    recordCache,
+    cacheDir: (projectId: string) => archCacheDir(store, projectId),
+    /** The server's queue: `request` hands it the project to generate. */
+    onRequest(fn: ((projectId: string) => void) | null) {
+      requester = fn;
+    },
+  };
 }
 
 export type ArchitectureService = ReturnType<typeof createArchitectureService>;

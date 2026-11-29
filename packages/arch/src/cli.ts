@@ -4,7 +4,7 @@
  *   check                     exit 1 when the generated files (or components.json) are stale or unsound
  *   verify [file] [--write]   check agent-proposed components (default `<outDir>/components.json`) against facts.json;
  *                             --write drops unsupported edges, corrects evidence, and writes components.json and components.md
- * Options: --root <dir>. The config is `.slate/arch.json` under the root, laid over the one derived from its layout (load.ts).
+ * Options: --root <dir>; for generate, --out <dir> writes the files there in place of `<root>/<outDir>`. The config is `.slate/arch.json` under the root, laid over the one derived from its layout (load.ts).
  * `pnpm --filter @slate/arch arch` and `arch:check` run this on this repository.
  */
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -23,7 +23,7 @@ export interface Output {
   error: (line: string) => void;
 }
 
-export const USAGE = "usage: arch [generate|check|verify [file] [--write]] [--root <dir>]";
+export const USAGE = "usage: arch [generate [--out <dir>]|check|verify [file] [--write]] [--root <dir>]";
 
 /** This package's repository, the root of `pnpm --filter @slate/arch arch`. */
 const OWN_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -35,7 +35,7 @@ const OWN_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 export function run(argv: string[], config?: ArchConfig, out: Output = { log: console.log, error: console.error }, defaultRoot = OWN_ROOT): number {
   let parsed;
   try {
-    parsed = parseArgs({ args: argv, options: { root: { type: "string" }, write: { type: "boolean" } }, allowPositionals: true, strict: true });
+    parsed = parseArgs({ args: argv, options: { root: { type: "string" }, write: { type: "boolean" }, out: { type: "string" } }, allowPositionals: true, strict: true });
   } catch (err) {
     out.error(`${(err as Error).message.split("\n")[0]}; ${USAGE}`);
     return 2;
@@ -47,7 +47,7 @@ export function run(argv: string[], config?: ArchConfig, out: Output = { log: co
     out.error(`unknown command: ${command} (expected generate, check or verify)`);
     return 2;
   }
-  if (positionals.length > (command === "verify" ? 2 : 1) || (values.write && command !== "verify")) {
+  if (positionals.length > (command === "verify" ? 2 : 1) || (values.write && command !== "verify") || (values.out !== undefined && command !== "generate")) {
     out.error(USAGE);
     return 2;
   }
@@ -58,7 +58,7 @@ export function run(argv: string[], config?: ArchConfig, out: Output = { log: co
   }
   try {
     const cfg = config ?? loaded(root, out, command === "generate");
-    if (command === "generate") return generateCommand(root, cfg, out);
+    if (command === "generate") return generateCommand(root, cfg, out, values.out === undefined ? undefined : resolve(values.out));
     if (command === "check") return checkCommand(root, cfg, out);
     return verifyCommand(root, cfg, out, positionals[1], values.write === true);
   } catch (err) {
@@ -79,15 +79,17 @@ function report(root: string, config: ArchConfig, out: Output) {
   return problems;
 }
 
-function generateCommand(root: string, config: ArchConfig, out: Output): number {
+function generateCommand(root: string, config: ArchConfig, out: Output, into?: string): number {
   const generated = generate(root, config);
-  writeGenerated(root, generated);
+  writeGenerated(root, generated, into ? { dir: into, outDir: config.outDir } : undefined);
   const { facts, views, flows } = generated;
   const n = Object.entries(facts.counts.nodes).map(([k, v]) => `${v} ${k}`).join(", ");
   out.log(`wrote ${config.outDir}/facts.json: ${facts.nodes.length} nodes (${n}), ${facts.edges.length} edges`);
   for (const v of Object.values(views)) out.log(`wrote ${config.outDir}/${v.name}.md: ${v.nodes.length} nodes, ${v.edges.length} edges`);
   for (const f of flows) out.log(`wrote ${config.outDir}/${f.spec.name}.md: ${f.spec.participants.length} participants, ${f.spec.steps.length} steps`);
   for (const u of facts.unresolved) out.error(`unresolved import ${u.specifier} at ${u.file}:${u.line}`);
+  // Written elsewhere, the repository's own files (if any) are not what was generated: nothing to check.
+  if (into) return 0;
   return report(root, config, out).length ? 1 : 0;
 }
 

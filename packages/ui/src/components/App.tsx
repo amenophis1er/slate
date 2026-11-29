@@ -4,13 +4,13 @@ import { useExit } from "../flip";
 import { useKeys } from "../keys";
 import { useLiveEvents } from "../live";
 import type { Command } from "../commands";
-import { useArchitecture, useBoard, useBoards, useItem, useMoveItem, useOverview, useProject, useProjectCommits, useProjects, useWorkspaces } from "../queries";
+import { useArchitecture, useArchitectureStatus, useBoard, useBoards, useItem, useMoveItem, useOverview, useProject, useProjectCommits, useProjects, useWorkspaces } from "../queries";
 import { load, save } from "../storage";
 import { useTheme } from "../theme";
 import { TOUCH_VIEW, type TouchScope, commitStamp, scopeParam } from "../touch";
 import { type View, useUrlState } from "../url";
 import styles from "./App.module.css";
-import { Architecture } from "./Architecture";
+import { Architecture, ArchitectureEmpty } from "./Architecture";
 import { Board, BoardKeys } from "./Board";
 import { CommitIndex } from "./Commits";
 import { CommandPalette } from "./CommandPalette";
@@ -55,6 +55,9 @@ export function App() {
   const commitIndex = useProjectCommits(url.project);
   const architecture = useArchitecture(url.project);
   const views = architecture.data ?? [];
+  const archStatus = useArchitectureStatus(url.project);
+  // The tab shows when the project has views, or could: a TypeScript or JavaScript project gets them generated.
+  const archTab = views.length > 0 || archStatus.data?.supported === true;
   const noWorkspaces = workspaces.data?.length === 0;
   const view = url.view;
   const firstRun = noWorkspaces && view !== "settings";
@@ -73,10 +76,10 @@ export function App() {
     if (project.error instanceof ApiError && project.error.status === 404) go({ project: null, item: null }, { replace: true });
   }, [project.error, go]);
 
-  // The Architecture tab exists only while the project has views; a URL naming it without any goes to the Overview.
+  // The Architecture tab exists only while the project has views or can have them; a URL naming it otherwise goes to the Overview.
   useEffect(() => {
-    if (view === "architecture" && architecture.data?.length === 0) go({ view: "overview" }, { replace: true });
-  }, [view, architecture.data, go]);
+    if (view === "architecture" && architecture.data?.length === 0 && archStatus.data && !archStatus.data.supported) go({ view: "overview" }, { replace: true });
+  }, [view, architecture.data, archStatus.data, go]);
 
   useEffect(() => {
     if (url.item) setSelectedId(url.item);
@@ -189,7 +192,7 @@ export function App() {
       });
     }
     for (const [id, label] of [["overview", "Overview"], ["board", "Board"], ["roadmap", "Roadmap"], ["architecture", "Architecture"], ["workspace", "Workspace"]] as [View, string][]) {
-      if (id === "architecture" && views.length === 0) continue;
+      if (id === "architecture" && !archTab) continue;
       if (id !== view && (url.project || id === "workspace")) list.push({ id: `view:${id}`, label: `Switch to ${label} view`, run: () => go({ view: id }) });
     }
     if (!home) list.push({ id: "home", label: "Go home", hint: "g h", run: goHome });
@@ -215,7 +218,7 @@ export function App() {
         project={project.data ?? null}
         projects={projectList}
         solo={solo}
-        architecture={!home && views.length > 0}
+        architecture={!home && archTab}
         view={view}
         onView={(v) => go({ view: v })}
         onWorkspace={selectWorkspace}
@@ -245,6 +248,7 @@ export function App() {
               />
             )}
             {!firstRun && view === "roadmap" && url.project && board.data && <Roadmap board={board.data} selectedId={url.item} target={milestoneTarget} onOpen={(id) => openItem(id)} />}
+            {!firstRun && view === "architecture" && url.project && architecture.data?.length === 0 && <ArchitectureEmpty projectId={url.project} />}
             {!firstRun && view === "architecture" && url.project && project.data && views.length > 0 && (
               <Architecture
                 projectId={url.project}
