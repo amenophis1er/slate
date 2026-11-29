@@ -570,7 +570,12 @@ type ∈ item.created | item.updated | item.moved | item.deleted
      | ref.added | ref.removed | link.added | link.removed
      | statuses.changed | project.created | project.updated | project.deleted
      | workspace.created | workspace.updated | workspace.deleted
+     | architecture.changed
 ```
+
+`architecture.changed` is the one event no transaction emits: it comes from the
+watch on a project's `docs/architecture` (see the Architecture view), debounced,
+with the project's id as `id`.
 
 ### Service layer (core)
 
@@ -653,6 +658,8 @@ GET    /projects/:id/statuses
 PUT    /projects/:id/statuses         { statuses, remap? }   empty list = inherit
 GET    /projects/:id/next?milestone=   empty milestone= means items without one
 GET    /projects/:id/export.md        board file
+GET    /projects/:id/architecture     [{ name, title, file, mtime, size }] of docs/architecture/*.md; starts the directory's watch
+GET    /projects/:id/architecture/:name   that view's markdown; only a .md file directly in docs/architecture (no traversal, no symlink out), max 256 KB
 POST   /projects/:id/import           { markdown, dryRun?, prune?, force? } -> import report
 POST   /projects/:id/scan-todos       { add? } (body optional) -> { todos, files, created, truncated }
 
@@ -794,6 +801,13 @@ Single-page app at `http://127.0.0.1:4848`.
 - **Roadmap view**: items grouped by milestone in the project's milestone order,
   then by status kind (done, review, active, backlog), then column position,
   then `sort_key`. Unscheduled last.
+- **Architecture view**: shown only for a project with `docs/architecture/*.md`
+  (the views `slate arch` writes). A picker of the views, then the chosen one's
+  markdown with its Mermaid blocks drawn (mermaid loads on first use, themed from
+  the design tokens, redrawn on a theme change). A node's `click` link or a
+  `file:line` link in a table opens its path in a side panel with a Copy button;
+  a link to another view switches to it. Listing the views starts a watch on the
+  directory (at most 32 projects at once), and `architecture.changed` refetches them.
 - **Workspace view**: all `active` and `review` items across the workspace's
   projects, blocked items flagged.
 - **Item drawer**: title, details (markdown editor with preview, rendered HTML

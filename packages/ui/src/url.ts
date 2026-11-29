@@ -1,12 +1,14 @@
 import { useCallback, useSyncExternalStore } from "react";
 
-export type View = "overview" | "board" | "roadmap" | "workspace" | "settings";
-const VIEWS: View[] = ["overview", "board", "roadmap", "workspace", "settings"];
+export type View = "overview" | "board" | "roadmap" | "architecture" | "workspace" | "settings";
+const VIEWS: View[] = ["overview", "board", "roadmap", "architecture", "workspace", "settings"];
 
 export interface UrlState {
   view: View;
   project: string | null;
   item: string | null;
+  /** The architecture view on show (`system`), only with the Architecture view. */
+  arch: string | null;
 }
 
 const CHANGE = "slate:navigate";
@@ -18,6 +20,7 @@ function read(): UrlState {
     view: view && VIEWS.includes(view) ? view : "overview",
     project: params.get("project"),
     item: params.get("item"),
+    arch: params.get("arch"),
   };
 }
 
@@ -41,6 +44,7 @@ export function navigate(patch: Partial<UrlState>, { replace = false } = {}): vo
   const params = new URLSearchParams();
   if (next.project) params.set("project", next.project);
   if (next.view !== "overview") params.set("view", next.view);
+  if (next.view === "architecture" && next.arch) params.set("arch", next.arch);
   if (next.item) params.set("item", next.item);
   const search = params.size ? `?${params}` : "";
   if (search === location.search) return;

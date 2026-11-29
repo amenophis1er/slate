@@ -18,10 +18,13 @@ const TYPES = [
   "workspace.created",
   "workspace.updated",
   "workspace.deleted",
+  "architecture.changed",
 ] as const;
 
 function keysFor(e: SlateEvent): string[][] {
   const [family] = e.type.split(".");
+  // A file in docs/architecture changed: only that project's views.
+  if (family === "architecture") return [["architecture", e.projectId ?? e.id]];
   // Every event can change a count or the next item on Home.
   const overview = ["overview"];
   switch (family) {

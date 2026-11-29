@@ -131,6 +131,7 @@ export async function start(options: StartOptions = {}): Promise<RunningServer |
         (closing ??= new Promise<void>((resolve) => {
           clearInterval(gitTimer);
           unsubscribe();
+          services.architecture.close();
           for (const timer of pendingRoadmaps.values()) clearTimeout(timer);
           server.close(() => resolve());
           server.closeAllConnections();
