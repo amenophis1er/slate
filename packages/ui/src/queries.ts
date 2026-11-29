@@ -12,6 +12,8 @@ export const keys = {
   architecture: (projectId: string) => ["architecture", projectId] as const,
   /** Under the list's key, so architecture.changed refetches the open view too. */
   architectureView: (projectId: string, name: string) => ["architecture", projectId, name] as const,
+  /** Under the list's key, so architecture.changed refetches it. */
+  architectureStatus: (projectId: string) => ["architecture", projectId, "\u0000status"] as const,
   /** Under the architecture key, so architecture.changed refetches it; `stamp` changes when the project's commits do. */
   touch: (projectId: string, milestone: string | null | undefined, stamp: string) =>
     ["architecture", projectId, "\u0000touch", milestone === undefined ? "\u0000all" : milestone, stamp] as const,
@@ -43,6 +45,9 @@ export const useBoard = (projectId: string | null) =>
 /** The project's docs/architecture views; listing them starts the server's watch of the directory. */
 export const useArchitecture = (projectId: string | null) =>
   useQuery({ queryKey: keys.architecture(projectId ?? ""), queryFn: () => api.architecture(projectId!), enabled: !!projectId });
+
+export const useArchitectureStatus = (projectId: string) =>
+  useQuery({ queryKey: keys.architectureStatus(projectId), queryFn: () => api.architectureStatus(projectId) });
 
 export const useArchitectureView = (projectId: string, name: string | null) =>
   useQuery({ queryKey: keys.architectureView(projectId, name ?? ""), queryFn: () => api.architectureView(projectId, name!), enabled: !!name });

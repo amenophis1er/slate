@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { START_TIMEOUT_MS, launchDaemon, logFile, spawnServer } from "./daemon.js";
+import { BIN, START_TIMEOUT_MS, launchDaemon, logFile, spawnServer } from "./daemon.js";
 import { DEFAULT_PORT, baseUrl, connectLines, health, liveLock, waitForHealth } from "./local.js";
 import { connectUpstream, createProxyServer } from "./proxy.js";
 import type { ServiceManager } from "./service.js";
@@ -23,8 +23,9 @@ export function openBrowser(url: string, os: NodeJS.Platform = process.platform)
  * init system uses: an already-running server is an error rather than a no-op.
  */
 export async function startForeground(port: number, options: { open?: boolean; service?: boolean } = {}): Promise<number> {
-  const { start } = await import("@slate/server");
-  const result = await start({ port });
+  const { start, cliArchRunner } = await import("@slate/server");
+  // Projects that keep their architecture views current run this build's `slate arch generate` in a child process.
+  const result = await start({ port, archRunner: cliArchRunner([process.execPath, ...process.execArgv, BIN, "arch"]) });
   if (result.status === "running") {
     if (options.service) {
       console.error(`slate: another server already runs at ${result.url} (pid ${result.pid}); stop it with \`slate stop\``);

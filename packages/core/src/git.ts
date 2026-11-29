@@ -172,6 +172,12 @@ async function headOf(repo: Repo): Promise<string | null> {
   return git.resolveRef({ fs, gitdir: repo.gitdir, ref: symbolic[1]! }).catch(() => null);
 }
 
+/** The commit checked out at `repoPath` (a worktree reads its own HEAD), or null without a repository or a first commit. Reads files only. */
+export async function headCommit(repoPath: string): Promise<string | null> {
+  const repo = locateRepo(repoPath);
+  return repo ? headOf(repo) : null;
+}
+
 /** The cache entry for a repository at its current HEAD; a moved HEAD or an expired entry starts over. */
 async function entryFor(repo: Repo): Promise<CacheEntry | null> {
   const head = await headOf(repo);

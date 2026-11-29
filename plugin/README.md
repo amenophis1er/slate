@@ -107,6 +107,13 @@ repository's own `typescript`, or one installed next to slate (`npm i -g typescr
 slate, `npx -p slateboard -p typescript@7 slate arch generate` with npx); it is not bundled because it
 is a native binary.
 
+**Self-updating views (opt-in).** Project settings, "Keep architecture views current" (MCP
+`update_project arch_auto: true`), has the running slate server run `slate arch generate` for the
+project in a child process whenever its checked-out commit changes, and once when turned on. It
+writes facts.json and the views and flows, never commits, and never touches `components.json` or
+`components.md`: when those fall behind the facts, the Architecture tab says so and `/slate:arch`
+refreshes them. Without TypeScript 7 it records the skip, and the settings show how to install it.
+
 ### Config: `.slate/arch.json`
 
 Optional. Without it, slate derives a config from the layout:

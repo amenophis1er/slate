@@ -3,7 +3,7 @@ import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState }
 import type { Components } from "react-markdown";
 import type { ArchitectureView, Board } from "../api";
 import { type DocLink, pathLabel, resolveDocLink } from "../architecture";
-import { useArchitectureView, useTouch } from "../queries";
+import { useArchitectureStatus, useArchitectureView, useTouch } from "../queries";
 import { stamp } from "../time";
 import { TOUCH_VIEW, type TouchScope, scopeFrom } from "../touch";
 import styles from "./Architecture.module.css";
@@ -55,6 +55,7 @@ export function Architecture({ projectId, root, views, name, onName, board, comm
   const hasModel = touching || (touch.data ? touch.data.model !== null : false);
   const current = views.find((v) => v.name === name) ?? views[0]!;
   const content = useArchitectureView(projectId, touching ? null : current.name);
+  const status = useArchitectureStatus(projectId);
   const [selection, setSelection] = useState<Selection | null>(null);
   const names = useMemo(() => views.map((v) => v.name), [views]);
 
@@ -141,6 +142,11 @@ export function Architecture({ projectId, root, views, name, onName, board, comm
           </span>
         )}
       </div>
+      {status.data?.components === "behind" && (
+        <p className="caption">
+          The component descriptions are behind the code; <span className="mono-sm">/slate:arch</span> refreshes them.
+        </p>
+      )}
       {touching && <TouchMap board={board} scope={scope} touch={touch.data} error={touch.error} highlighted={component} onScope={onScope} />}
       <div className={`${styles.body} ${selection ? styles.withPanel : ""}`} hidden={touching}>
         <div className={styles.doc} data-view={current.name}>

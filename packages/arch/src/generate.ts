@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type ArchConfig, commandsOf } from "./config.js";
 import { type FactGraph, extractFacts, serializeFacts } from "./extract.js";
@@ -57,9 +57,12 @@ export function generate(root: string, config: ArchConfig): Generated {
   return { facts, views, flows, files };
 }
 
+/** Writes the files whose content changed (an unchanged file keeps its mtime, and a watcher of the directory hears nothing). */
 export function writeGenerated(root: string, generated: Generated): void {
   for (const [path, text] of Object.entries(generated.files)) {
-    mkdirSync(join(root, path, ".."), { recursive: true });
-    writeFileSync(join(root, path), text);
+    const abs = join(root, path);
+    if (existsSync(abs) && readFileSync(abs, "utf8") === text) continue;
+    mkdirSync(join(abs, ".."), { recursive: true });
+    writeFileSync(abs, text);
   }
 }

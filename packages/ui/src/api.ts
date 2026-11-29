@@ -1,4 +1,5 @@
 import type {
+  ArchitectureStatus,
   ArchitectureView,
   Board,
   ItemCommit,
@@ -24,6 +25,8 @@ import type {
 } from "@slate/core";
 
 export type {
+  ArchRun,
+  ArchitectureStatus,
   ArchitectureView,
   Board,
   BoardColumn,
@@ -143,13 +146,15 @@ export const api = {
   createProject: (body: { workspaceId: string; name: string; path: string }) => request<ProjectDetail>("POST", "/projects", body),
   updateProject: (
     id: string,
-    body: { name?: string; key?: string; gitTransitions?: boolean; roadmapFile?: string | null; description?: string | null; milestones?: string[]; remap?: Record<string, string | null>; archived?: boolean },
+    body: { name?: string; key?: string; gitTransitions?: boolean; roadmapFile?: string | null; archAuto?: boolean; description?: string | null; milestones?: string[]; remap?: Record<string, string | null>; archived?: boolean },
   ) => request<ProjectDetail>("PATCH", `/projects/${id}`, body),
   deleteProject: (id: string) => request<{ ok: true }>("DELETE", `/projects/${id}`),
   setProjectStatuses: (id: string, statuses: StatusInput[], remap?: Record<string, string>) =>
     request<Status[]>("PUT", `/projects/${id}/statuses`, { statuses, remap }),
   board: (id: string) => request<Board>("GET", `/projects/${id}/board?includeDone=true`),
   architecture: (id: string) => request<ArchitectureView[]>("GET", `/projects/${id}/architecture`),
+  /** Whether components.json follows facts.json. */
+  architectureStatus: (id: string) => request<ArchitectureStatus>("GET", `/projects/${id}/architecture-status`),
   /** The view's markdown. */
   architectureView: (id: string, name: string) => request<string>("GET", `/projects/${id}/architecture/${encodeURIComponent(name)}`),
 

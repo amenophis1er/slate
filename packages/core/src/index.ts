@@ -8,7 +8,15 @@ export { createServices, type Services, type ServiceOptions } from "./services/i
 export { DEFAULT_STATUSES } from "./services/workspaces.js";
 export { MAX_REF_BYTES, MAX_WORKSPACE_REPOS, type CommitSource, type LineRange, lineSuffix, splitFileTarget } from "./services/refs.js";
 export { itemMarkdown } from "./services/export.js";
-export { ARCHITECTURE_DIR, MAX_ARCHITECTURE_VIEWS, type ArchitectureContent, type ArchitectureView } from "./services/architecture.js";
+export {
+  ARCHITECTURE_DIR,
+  MAX_ARCHITECTURE_VIEWS,
+  type ArchitectureContent,
+  type ArchitectureStatus,
+  type ArchitectureView,
+  type ComponentsState,
+} from "./services/architecture.js";
+export type { ArchRunResult } from "./services/arch-auto.js";
 export {
   MAX_TOUCH_PATHS,
   type ItemTouch,
@@ -26,5 +34,5 @@ export type { BoardFileDocument, BoardFileItem, BoardFileColumn, BoardFileRef, B
 export type { ImportOptions, ImportResult } from "./services/import.js";
 export { worktreeMainRepo } from "./services/projects.js";
 export { PROJECT_KEY, resolveItemId, suggestKey } from "./keys.js";
-export { currentBranch, keyFromBranch } from "./git.js";
+export { currentBranch, headCommit, keyFromBranch } from "./git.js";
 export { resolveCommit, findCommitsMentioning, changedFiles, clearGitCache, GIT_CACHE_TTL_MS, DEFAULT_COMMIT_SCAN, MAX_CHANGED_FILES, type ChangedFiles } from "./git.js";

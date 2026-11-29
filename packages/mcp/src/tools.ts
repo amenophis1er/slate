@@ -183,7 +183,7 @@ export function registerTools(server: McpServer, services: Services): void {
 
   tool(
     "update_project",
-    "Rename a project, change its key or description, turn git-driven moves on or off, reorder or replace its milestone list, or archive/unarchive it. Removing a milestone that items still use fails with milestone_in_use unless remap maps it to another milestone (or null for unscheduled).",
+    "Rename a project, change its key or description, turn git-driven moves, the roadmap file or self-updating architecture views on or off, reorder or replace its milestone list, or archive/unarchive it. Removing a milestone that items still use fails with milestone_in_use unless remap maps it to another milestone (or null for unscheduled).",
     {
       project_id: projectId,
       name: z.string().min(1).optional(),
@@ -197,6 +197,12 @@ export function registerTools(server: McpServer, services: Services): void {
         .nullable()
         .optional()
         .describe("Keep the board as a markdown file in the project (e.g. docs/ROADMAP.md), rewritten after each change but never over a hand edit; null stops it."),
+      arch_auto: z
+        .boolean()
+        .optional()
+        .describe(
+          "Keep docs/architecture current: the server regenerates facts.json and the views (as `slate arch generate`) when HEAD moves, and once now; it never commits or touches components.json. Needs TypeScript 7.",
+        ),
       git_transitions: z
         .boolean()
         .optional()
@@ -205,7 +211,7 @@ export function registerTools(server: McpServer, services: Services): void {
     WRITE,
     (a) => {
       const { id } = project(a);
-      let result = services.projects.update({ id, name: a.name, key: a.key, description: a.description, milestones: a.milestones, remap: a.remap, gitTransitions: a.git_transitions, roadmapFile: a.roadmap_file });
+      let result = services.projects.update({ id, name: a.name, key: a.key, description: a.description, milestones: a.milestones, remap: a.remap, gitTransitions: a.git_transitions, roadmapFile: a.roadmap_file, archAuto: a.arch_auto });
       if (a.archived !== undefined) result = services.projects.archive({ id, archived: a.archived });
       return result;
     },

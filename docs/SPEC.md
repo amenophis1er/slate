@@ -483,6 +483,27 @@ schema 5) and leaves a file with another hash alone. `GET /projects/:id/roadmap-
 reports `off | current | stale | edited | missing`; `slate doctor` warns on `edited`
 and suggests `slate import`. Nothing is committed. This replaces the v1 decision to
 export on demand only.
+
+**Architecture views (opt-in).** `projects.update { archAuto: true }` (MCP
+`update_project arch_auto`; the "Keep architecture views current" checkbox in project
+settings) makes the server keep the project's `docs/architecture` current: when the
+checked-out commit changes (HEAD read in-process every 10 s, plus a read right after
+any project update, so turning the flag on runs at once) it runs the bundled
+`slate arch generate --root <project>` in a child process, never on the server's event
+loop, one project at a time, killed after 2 minutes. It writes what generate writes
+(facts.json, the views, the flows; a file whose content is unchanged is not rewritten)
+and never commits or touches the agent-written `components.json`/`components.md`.
+Turning the flag on is consent to create the directory. The outcome is recorded per
+HEAD (`projects.arch_head`, `arch_at`, `arch_state`, `arch_error`, schema 6) and shown
+in the settings as the project's `archRun`: `generated` at a sha (with what `slate arch
+check` still reports, if anything), `skipped` when TypeScript 7 is missing (the
+settings say `npm i -g typescript@7`), or `failed` with the reason. A HEAD is tried
+once; toggling the flag off and on starts the record over. Only the CLI's server has a
+runner (`start({ archRunner })`); an embedded server leaves such projects alone.
+`GET /projects/:id/architecture-status` reports `{ components: none | current | behind }`:
+behind when components.json's `facts` stamp (from `slate arch verify --write`) differs
+from facts.json's source hash, or, unstamped, when it is older than facts.json; the
+Architecture tab then shows a caption that `/slate:arch` refreshes the descriptions.
 ### Scanning
 
 `workspaces.scan(id)` is read-only. It walks `root_path` to depth 3, skips
@@ -651,7 +672,7 @@ GET    /workspaces/:id/export.md
 GET    /projects?workspaceId=&includeArchived=
 POST   /projects                      { workspaceId?, name, path, description? }
 GET    /projects/:id
-PATCH  /projects/:id                  { name?, description?, milestones?, remap?, archived? }
+PATCH  /projects/:id                  { name?, key?, description?, milestones?, remap?, archived?, gitTransitions?, roadmapFile?, archAuto? }
 DELETE /projects/:id
 GET    /projects/:id/board?includeDone=
 GET    /projects/:id/statuses
@@ -660,6 +681,7 @@ GET    /projects/:id/next?milestone=   empty milestone= means items without one
 GET    /projects/:id/export.md        board file
 GET    /projects/:id/architecture     [{ name, title, file, mtime, size }] of docs/architecture/*.md; starts the directory's watch
 GET    /projects/:id/architecture/:name   that view's markdown; only a .md file directly in docs/architecture (no traversal, no symlink out), max 256 KB
+GET    /projects/:id/architecture-status   { components: none | current | behind }: components.json against facts.json
 POST   /projects/:id/import           { markdown, dryRun?, prune?, force? } -> import report
 POST   /projects/:id/scan-todos       { add? } (body optional) -> { todos, files, created, truncated }
 
