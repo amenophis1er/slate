@@ -5,6 +5,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { mentionsIn } from "./mentions.js";
 
 type Git = typeof import("isomorphic-git");
 let loaded: Promise<Git> | undefined;
@@ -26,6 +27,8 @@ export interface CommitInfo {
 export interface MentioningCommit extends CommitInfo {
   /** The id from the query that the message mentions. */
   itemId: string;
+  /** The message marks the mention as only part of the item's work (`slate: SLT-42 (part)`). */
+  partial: boolean;
 }
 
 export interface FindOptions {
@@ -271,15 +274,10 @@ export async function ignoreChecker(dir: string): Promise<IgnoreCheck> {
   };
 }
 
-/** Whole tokens an item id can be: a mention is an id not touching another id character. */
-const TOKEN = /[A-Za-z0-9_-]+/g;
-/** Item keys match in any case (`slt-42`); ids are case-sensitive. */
-const KEY_TOKEN = /^[A-Za-z]{2,5}-\d{1,9}$/;
-
 /**
  * Commits reachable from HEAD (newest first, at most `limit` walked) whose message mentions any of
- * `ids` as a whole token (item keys such as `SLT-42` in any case). A commit mentioning two ids appears once per id. Shallow clones stop at
- * their boundary. Each message is split into tokens once, so many ids cost no more than one.
+ * `ids` as a whole token (item keys such as `SLT-42` in any case; see mentions.ts). A commit mentioning two ids appears once per id,
+ * with `partial` when it marks that mention `(part)`. Shallow clones stop at their boundary.
  */
 export async function findCommitsMentioning(repoPath: string, ids: string[], options: FindOptions = {}): Promise<MentioningCommit[]> {
   const wanted = new Set(ids.filter((id) => id.length > 0));
@@ -291,11 +289,7 @@ export async function findCommitsMentioning(repoPath: string, ids: string[], opt
   if (!entry) return [];
   const out: MentioningCommit[] = [];
   for (const c of await walk(repo, entry, limit)) {
-    const mentioned = new Set(
-      (c.message.match(TOKEN) ?? []).map((token) => (wanted.has(token) ? token : KEY_TOKEN.test(token) && wanted.has(token.toUpperCase()) ? token.toUpperCase() : null)),
-    );
-    mentioned.delete(null);
-    for (const id of mentioned as Set<string>) out.push({ itemId: id, ...info(c.sha, c.message, c.author, c.timestamp) });
+    for (const [id, { partial }] of mentionsIn(c.message, wanted)) out.push({ itemId: id, partial, ...info(c.sha, c.message, c.author, c.timestamp) });
   }
   return out;
 }

@@ -1,0 +1,54 @@
+/**
+ * What a commit message says about items. A mention is an item id or key standing as a whole token
+ * (`SLT-42` never matches `SLT-420`); keys match in any case. A `slate:` line may mark a mention as
+ * only part of the item's work: `slate: SLT-42 (part)`. Such a commit starts the item and is listed
+ * with it, but never finishes it (git-driven moves, `slate shipped`).
+ */
+
+/** Whole tokens an item id can be: a mention is an id not touching another id character. */
+const TOKEN = /[A-Za-z0-9_-]+/g;
+/** Item keys match in any case (`slt-42`); ids are case-sensitive. */
+export const KEY_TOKEN = /^[A-Za-z]{2,5}-\d{1,9}$/;
+/** A `slate:` line of a message: the trailer `slate hooks install` writes, or one written by hand. */
+const SLATE_LINE = /^[ \t]*slate[ \t]*:(.*)$/gim;
+/** In a `slate:` line, a token followed by `(part)`. */
+const PART = /([A-Za-z0-9_-]+)[ \t]*\([ \t]*part[ \t]*\)/gi;
+
+/** The wanted id a token names: itself, or its upper case when it is a key. */
+function named(token: string, wanted: ReadonlySet<string>): string | null {
+  if (wanted.has(token)) return token;
+  return KEY_TOKEN.test(token) && wanted.has(token.toUpperCase()) ? token.toUpperCase() : null;
+}
+
+/**
+ * The ids of `wanted` a message mentions, each with `partial`: true when a `slate:` line marks it
+ * `(part)`. The message is split into tokens once, so many ids cost no more than one.
+ */
+export function mentionsIn(message: string, wanted: ReadonlySet<string>): Map<string, { partial: boolean }> {
+  const out = new Map<string, { partial: boolean }>();
+  if (wanted.size === 0) return out;
+  for (const token of message.match(TOKEN) ?? []) {
+    const id = named(token, wanted);
+    if (id && !out.has(id)) out.set(id, { partial: false });
+  }
+  if (out.size === 0) return out;
+  for (const line of message.matchAll(SLATE_LINE)) {
+    for (const part of line[1]!.matchAll(PART)) {
+      const id = named(part[1]!, wanted);
+      if (id) out.set(id, { partial: true });
+    }
+  }
+  return out;
+}
+
+/** Whether a message says it belongs to no item: a `slate: none` line. */
+export function saysNoItem(message: string): boolean {
+  return /^[ \t]*slate[ \t]*:[ \t]*none[ \t]*$/im.test(message);
+}
+
+/** The key-shaped tokens of a message (`SLT-42`, but also `UTF-8`), upper case, in order, once each. */
+export function keyTokens(message: string): string[] {
+  const out = new Set<string>();
+  for (const token of message.match(TOKEN) ?? []) if (KEY_TOKEN.test(token)) out.add(token.toUpperCase());
+  return [...out];
+}

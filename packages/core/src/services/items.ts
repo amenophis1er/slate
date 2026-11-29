@@ -106,7 +106,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     }
     found.forEach((list, i) => {
       const { id: projectId, name: projectName, path: projectPath } = sources[i]!;
-      for (const { itemId: _, ...c } of list) {
+      for (const { itemId: _, partial: _part, ...c } of list) {
         if (seen.has(c.sha)) continue;
         seen.add(c.sha);
         out.push({ ...c, projectId, projectName, projectPath, source: "discovered", refId: null });
@@ -122,8 +122,12 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
    * moves, see git.ts) matches every item id at once; attached commit refs are resolved and counted
    * with them. Like `commits`, only `limit` commits per repository are walked.
    */
-  /** Every commit related to the project's items (attached refs that resolve, mentions by id or key), newest first. */
-  async function relatedCommits(project: ProjectRow, limit?: number): Promise<ProjectRecentCommit[]> {
+  /**
+   * Every commit related to the project's items (attached refs that resolve, mentions by id or key), newest first.
+   * `partials`, when given, is filled with `<sha> <item id>` for each mention the message marks `(part)`
+   * (mentions.ts) and that is not also attached to the item: such a commit never finishes the item.
+   */
+  async function relatedCommits(project: ProjectRow, limit?: number, partials?: Set<string>): Promise<ProjectRecentCommit[]> {
     // Mentions by id or by key (SLT-42), both mapped back to the id.
     const owners = new Map<string, string>();
     for (const r of db.prepare(`${ITEM_SELECT} WHERE i.project_id = ?`).all(project.id) as unknown as ItemRow[]) {
@@ -148,10 +152,24 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
       if (!known) commits.set(c.sha, { ...c, itemIds: [itemId] });
       else if (!known.itemIds.includes(itemId)) known.itemIds.push(itemId);
     };
-    for (const ref of attached) if (ref.commit) add(ref.itemId, ref.commit);
+    const pinned = new Set<string>();
+    for (const ref of attached) {
+      if (!ref.commit) continue;
+      add(ref.itemId, ref.commit);
+      pinned.add(`${ref.commit.sha} ${ref.itemId}`);
+    }
     found.forEach((list, i) => {
       const { id: projectId, name: projectName, path: projectPath } = sources[i]!;
-      for (const { itemId, ...c } of list) add(owners.get(itemId)!, { ...c, projectId, projectName, projectPath });
+      for (const { itemId, partial, ...c } of list) {
+        const owner = owners.get(itemId)!;
+        add(owner, { ...c, projectId, projectName, projectPath });
+        // A commit can name an item by id and by key: one plain mention is enough to finish it.
+        if (partial && !pinned.has(`${c.sha} ${owner}`)) partials?.add(`${c.sha} ${owner}`);
+        else {
+          pinned.add(`${c.sha} ${owner}`);
+          partials?.delete(`${c.sha} ${owner}`);
+        }
+      }
     });
     return [...commits.values()].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   }
@@ -179,13 +197,15 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
   /**
    * Git-driven moves for a project with `gitTransitions` on: a not-started item with a related commit
    * moves to the first active column; an active item with a related commit on the project
-   * repository's default branch moves to the first review column. Review and done items are left
-   * alone, and nothing moves backwards. Returns what moved. A no-op when the setting is off.
+   * repository's default branch moves to the first review column. A commit that marks its mention
+   * `(part)` starts an item like any other but never sends it to review. Review and done items are
+   * left alone, and nothing moves backwards. Returns what moved. A no-op when the setting is off.
    */
   async function syncFromGit(projectId: string): Promise<{ id: string; key: string | null; from: string; to: string }[]> {
     const project = projectRow(store, projectId);
     if (project.git_transitions !== 1) return [];
-    const commits = await relatedCommits(project);
+    const partials = new Set<string>();
+    const commits = await relatedCommits(project, undefined, partials);
     if (commits.length === 0) return [];
     const landed = await defaultBranchShas(project.path);
     const statuses = effectiveStatuses(store, projectId);
@@ -199,7 +219,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
       const row = db.prepare(`${ITEM_SELECT} WHERE i.id = ?`).get(id) as ItemRow | undefined;
       if (!row) continue;
       const kind = statuses.find((s) => s.key === row.status)?.kind;
-      const onDefault = related.some((c) => landed.has(c.sha));
+      const onDefault = related.some((c) => landed.has(c.sha) && !partials.has(`${c.sha} ${id}`));
       const to = kind === "backlog" ? (onDefault && review ? review : active) : kind === "active" && onDefault ? review : null;
       if (!to || to.key === row.status) continue;
       move({ id, status: to.key });

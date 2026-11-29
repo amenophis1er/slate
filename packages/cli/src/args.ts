@@ -26,13 +26,16 @@ export type Command =
   /** `slate start <item>`: a branch for the item, checked out, and the item moved to the first active column. */
   | { name: "start-item"; item: string; port?: string }
   | { name: "current"; port?: string }
-  | { name: "hooks"; action: "install" | "uninstall" | "status" }
+  /** `require` and `shippedCheck` turn a policy on at install; `file` is the message `check` reads. */
+  | { name: "hooks"; action: "install" | "uninstall" | "status" | "check"; require?: boolean; shippedCheck?: boolean; file?: string; port?: string }
   /** `slate arch`: the architecture map of the repository (no server involved). */
   | { name: "arch"; action: ArchAction; root?: string; file?: string; write: boolean }
   | { name: "ls"; all: boolean; status?: string; milestone?: string; port?: string }
   | { name: "show"; item?: string; port?: string }
   | { name: "mv"; item: string; column: string; top: boolean; port?: string }
   | { name: "done"; item?: string; commit?: string; port?: string }
+  /** `slate shipped [<ref>]`: the items the commits new in `ref` name move to done. */
+  | { name: "shipped"; ref?: string; since?: string; check: boolean; dryRun: boolean; port?: string }
   | { name: "export"; project?: string; output?: string; port?: string }
   | { name: "import"; file: string; project?: string; dryRun: boolean; prune: boolean; force: boolean; port?: string }
   | { name: "version" }
@@ -99,6 +102,19 @@ export function parseCommand(argv: string[]): Command {
       const { values, positionals } = parse(rest, { commit: { type: "string" }, ...port }, [0, 1], "slate done [item] [--commit <sha>|HEAD]");
       return { name: "done", ...(positionals[0] ? { item: positionals[0] } : {}), ...(str(values.commit) ? { commit: str(values.commit)! } : {}), ...withPort(values) };
     }
+    case "shipped": {
+      const usage = "slate shipped [<ref>] [--since <ref>] [--check | --dry-run]";
+      const { values, positionals } = parse(rest, { since: { type: "string" }, check: { type: "boolean" }, "dry-run": { type: "boolean" }, ...port }, [0, 1], usage);
+      if (values.check && values["dry-run"]) throw new UsageError(`--check and --dry-run cannot be combined; usage: ${usage}`);
+      return {
+        name: "shipped",
+        ...(positionals[0] ? { ref: positionals[0] } : {}),
+        ...(str(values.since) ? { since: str(values.since)! } : {}),
+        check: values.check === true,
+        dryRun: values["dry-run"] === true,
+        ...withPort(values),
+      };
+    }
     case "current": {
       const { values } = parse(rest, port, 0, "slate current [--port <n>]");
       return { name: "current", ...withPort(values) };
@@ -126,8 +142,16 @@ export function parseCommand(argv: string[]): Command {
     }
     case "hooks": {
       const [action, ...more] = rest;
-      const usage = "slate hooks install|uninstall|status";
-      if (action !== "install" && action !== "uninstall" && action !== "status") throw new UsageError(`usage: ${usage}`);
+      const usage = "slate hooks install [--require] [--shipped-check] | uninstall | status | check <message-file>";
+      if (action === "install") {
+        const { values } = parse(more, { require: { type: "boolean" }, "shipped-check": { type: "boolean" } }, 0, usage);
+        return { name: "hooks", action, ...(values.require === true ? { require: true } : {}), ...(values["shipped-check"] === true ? { shippedCheck: true } : {}) };
+      }
+      if (action === "check") {
+        const { values, positionals } = parse(more, port, 1, usage);
+        return { name: "hooks", action, file: positionals[0]!, ...withPort(values) };
+      }
+      if (action !== "uninstall" && action !== "status") throw new UsageError(`usage: ${usage}`);
       parse(more, {}, 0, usage);
       return { name: "hooks", action };
     }

@@ -24,8 +24,14 @@ Usage:
   slate show [item]                  an item in full, with its commits (default: the branch's item)
   slate mv <item> <column> [--top]   move an item to a column (key or label)
   slate done [item] [--commit HEAD]  to the first done column; --commit attaches the sha (HEAD works)
-  slate hooks install|uninstall|status
-                                     a git commit-msg hook adding "slate: <key>" on slate/<key> branches
+  slate shipped [<ref>] [--since <ref>] [--check|--dry-run]
+                                     <ref> is out (default: the newest tag): the items its commits since the
+                                     tag before name move to done, each with its commit; "slate: <key> (part)"
+                                     in a message finishes nothing; --check exits 3 when items are left
+  slate hooks install [--require] [--shipped-check] | uninstall | status
+                                     a git commit-msg hook adding "slate: <key>" on slate/<key> branches;
+                                     --require refuses a commit that names no item ("slate: none" passes);
+                                     --shipped-check lets the Claude Code plugin say when a tag's items are not done
   slate next [--milestone <name>]    the next unblocked item for the project in this directory;
                                      --milestone none keeps to items without a milestone
   slate scan todos [--add]           TODO/FIXME comments in this directory's project (git-ignored files
@@ -89,14 +95,38 @@ async function execute(cmd: Command): Promise<number> {
       return serviceCommand(cmd.action, service, cmd.port !== undefined ? port : undefined);
     }
     case "hooks": {
-      // Local to the repository: no server involved.
+      // Local to the repository: no server is started, and only `check` asks a running one.
       const hooks = await import("./hooks.js");
       if (cmd.action === "status") {
         const on = await hooks.hookInstalled(process.cwd());
         console.log(on ? "slate commit-msg hook: installed" : "slate commit-msg hook: not installed (slate hooks install)");
+        const policy = await hooks.hookPolicy(process.cwd());
+        if (policy.require) console.log(`  commits must name an item (${hooks.REQUIRE_KEY})${on ? "" : ", once the hook is installed"}`);
+        if (policy.shippedCheck) console.log(`  the Claude Code plugin checks the newest tag's items (${hooks.SHIPPED_CHECK_KEY})`);
         return on ? 0 : 1;
       }
-      for (const line of await (cmd.action === "install" ? hooks.installHook : hooks.uninstallHook)(process.cwd())) console.log(line);
+      if (cmd.action === "check") {
+        const [{ readFileSync }, { api, ApiError }] = await Promise.all([import("node:fs"), import("./http.js")]);
+        const { ok, lines } = await hooks.checkMessage(readFileSync(cmd.file!, "utf8"), {
+          health: async () => (await health(port)) !== null,
+          exists: (key) =>
+            api(port, "GET", `/items/${encodeURIComponent(key)}`).then(
+              () => true,
+              (err: unknown) => {
+                // 404: no such item; 400: a token that only looks like a key.
+                if (err instanceof ApiError && (err.status === 404 || err.status === 400)) return false;
+                throw err;
+              },
+            ),
+        });
+        for (const line of lines) console.error(line);
+        return ok ? 0 : 1;
+      }
+      const lines =
+        cmd.action === "install"
+          ? await hooks.installHook(process.cwd(), undefined, { ...(cmd.require ? { require: true } : {}), ...(cmd.shippedCheck ? { shippedCheck: true } : {}) })
+          : await hooks.uninstallHook(process.cwd());
+      for (const line of lines) console.log(line);
       return 0;
     }
     case "upgrade": {
@@ -166,6 +196,12 @@ async function execute(cmd: Command): Promise<number> {
       return print(await client.moveItem(port, process.cwd(), cmd.item, cmd.column, cmd.top));
     case "done":
       return print(await client.doneItem(port, process.cwd(), cmd.item, cmd.commit));
+    case "shipped": {
+      const { shipped } = await import("./shipped.js");
+      const result = await shipped(port, process.cwd(), cmd);
+      print(result.lines);
+      return result.code;
+    }
     case "start-item":
       return print(await client.startItem(port, process.cwd(), cmd.item));
     case "current": {

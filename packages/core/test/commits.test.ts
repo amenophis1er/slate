@@ -252,4 +252,31 @@ describe("items.syncFromGit", () => {
     clearGitCache();
     expect((await services.items.syncFromGit(project.id)).map((m) => [m.id, m.to])).toEqual([[started.id, "to_test"]]);
   });
+
+  it("a commit marked (part) starts an item and never sends it to review", async () => {
+    const { add, services, project } = withRepo();
+    const long = add("long");
+    const pinned = add("pinned");
+    commit(project.path, "init");
+    sh(project.path, "branch", "-M", "main");
+    commit(project.path, `feat: a first step\n\nslate: ${long.key} (part)`);
+    const step = commit(project.path, `feat: a step, attached all the same\n\nslate: ${pinned.key} (part)`);
+    services.projects.update({ id: project.id, gitTransitions: true });
+    services.refs.add({ itemId: pinned.id, type: "commit", target: step });
+
+    // Landed on main, but only as part of the work: active, not review. An attached commit finishes.
+    expect((await services.items.syncFromGit(project.id)).map((m) => [m.id, m.to]).sort()).toEqual(
+      [
+        [long.id, "in_motion"],
+        [pinned.id, "to_test"],
+      ].sort(),
+    );
+    expect(await services.items.syncFromGit(project.id)).toEqual([]);
+    // The commit is still listed with the item.
+    expect((await services.items.commits(long.id)).map((c) => c.subject)).toEqual(["feat: a first step"]);
+
+    commit(project.path, `feat: the last step\n\nslate: ${long.key}`);
+    clearGitCache();
+    expect((await services.items.syncFromGit(project.id)).map((m) => [m.id, m.to])).toEqual([[long.id, "to_test"]]);
+  });
 });
