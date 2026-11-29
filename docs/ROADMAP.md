@@ -33,15 +33,21 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
   </details>
 
-## Planned
-
-- [ ] `ZIQsrqNL84` Exercise a real `slate upgrade` end to end <!-- slate id:ZIQsrqNL84 rev:2 -->
-  - `v0.1 release` · medium · #cli · blocked by `LwuQ3WjIVK` · relates `WTBzBb1LUC`
+- [ ] `Zbl4dhuXFB` `slate shipped` / `--require` follow-ups from the PR #3 review <!-- slate id:Zbl4dhuXFB rev:1 -->
+  - `Dev loop` · #cli #git
   <details><summary>Details</summary>
 
-  Needs two published versions. Check: backup written, service restarted, migrations run, version printed, backups rotated to 5.
+  Left open after PR #3:
+  - `shipped` ignores an attached commit ref that overrides `(part)`, so `--check` misses it.
+  - `--require` resolves keys across all projects, while `shipped` only uses the cwd project, so a key from another project passes the hook but `shipped` reports "names no item".
+  - Any plain mention in the text finishes an item, even from Backlog ("regression introduced by SLT-12"). Consider counting only `slate:` lines, or only items already started.
+  - Comment lines: `git commit -m "#123 tidy"` passes `--require`; with `core.commentChar` set, the template and diff are read as the message; on a `slate/KEY` branch with `commit -v`, the shell and `checkMessage` disagree about what the message is.
+  - hooks.test skips the "not on PATH" assertion when a `slate` sits beside `git`.
+  - Tests missing for: id + key in one commit, a failed move, a tag on a merge commit.
 
   </details>
+
+## Planned
 
 - [ ] `fq4Bylf66w` PR status for `pr` refs via `gh` <!-- slate id:fq4Bylf66w rev:1 -->
   - `Dev loop` · #git #ui · relates `QvhHGwo2KV`
@@ -205,6 +211,17 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
   <details><summary>Details</summary>
 
   Amen's review of SLT-19: the tab's diagrams feel unpolished next to sideora's notes renderer (`sideora/extension/src/panel/Diagram.tsx`, `lib/diagram.ts`). Port it: Diagram/Code switch, − + Fit 100% Expand, drag/shift-scroll pan, ctrl/pinch zoom, fit by default. Restyle on slate's tokens; keep node clicks opening the path panel. Also: shorter tab label on mobile.
+
+  </details>
+
+- [ ] `8RDkPYEaR2` Close the loop on releases: `slate shipped`, `(part)` commits, `hooks install --require`, plugin Stop hook <!-- slate id:8RDkPYEaR2 rev:2 -->
+  - `Dev loop` · #cli #git #plugin
+  - commit `c56dccdebe1a1c62aafba0351860008aa597dc6c`
+  <details><summary>Details</summary>
+
+  `slate shipped [<ref>]` moves the items a tag's commits name to done. `slate: KEY (part)` starts an item but never finishes it. `--require` refuses commits naming no item (`slate: none` passes). `--shipped-check` turns on the plugin Stop hook that says when a tag's items aren't done.
+
+  To test: the Stop hook in a real Claude Code session.
 
   </details>
 
@@ -660,5 +677,14 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
   - **Verifier agent:** drops any edge the fact graph doesn't support.
 
   Optionally run it when an item moves to done, or as a CI step that reports stale views.
+
+  </details>
+
+- [x] `ZIQsrqNL84` Exercise a real `slate upgrade` end to end <!-- slate id:ZIQsrqNL84 rev:4 -->
+  - `v0.1 release` · medium · #cli · blocked by `LwuQ3WjIVK` · relates `WTBzBb1LUC` · done 2026-11-29
+  - commit `bdcd377724d3dd44f90d70a122c6efcca9e86a7d`
+  <details><summary>Details</summary>
+
+  Done 2026-11-28: `slate upgrade` from npm 0.1.0 to 0.1.1 on the real install: database backed up to ~/.slate/backups/slate-0.1.0-<time>.db, package installed, service restarted, health reports 0.1.1 at schema 6. Not exercised: a migration during upgrade (both versions at schema 6) and rotation to 5 backups (only one existed).
 
   </details>
