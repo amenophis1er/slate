@@ -48,7 +48,7 @@ Clients that speak streamable HTTP can use `http://127.0.0.1:4848/mcp` directly.
   `slate hooks install` adds the `slate: SLT-42` trailer to commits on that branch.
 - Claims, optional git-driven moves, and TODO comments turned into backlog items.
 - Board files: the board as a markdown checklist you can edit and import back, optionally kept in your repository.
-- An architecture map of a TypeScript or JavaScript repository (`slate arch`; in the release after 0.1.0).
+- An architecture map of a TypeScript or JavaScript repository (`slate arch`).
 - Runs as a launchd or systemd user service, binds to 127.0.0.1 only, and upgrades with `slate upgrade`.
 
 Run `slate help` for every command. See the [repository](https://github.com/amenophis1er/slate#readme) for the

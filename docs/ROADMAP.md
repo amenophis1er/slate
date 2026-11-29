@@ -17,68 +17,6 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
 ## Backlog
 
-- [ ] `r7fywrCiMu` Decide: append-only agent progress log per item (touches the 'no comments' non-goal) <!-- slate id:r7fywrCiMu rev:1 -->
-  - `Dev loop` · #decision
-  <details><summary>Details</summary>
-
-  Handoff between sessions is the most common gap when one task spans several agent sessions.
-
-  Options:
-  - an append-only `log` written by agents
-  - a convention inside `details`
-  - leaving it out
-
-  Record the decision in SPEC §12.
-
-  </details>
-
-- [ ] `QvhHGwo2KV` Decide: show PR status for `pr` refs (needs the network or `gh`; the spec says no shell) <!-- slate id:QvhHGwo2KV rev:1 -->
-  - `Dev loop` · #decision
-  <details><summary>Details</summary>
-
-  Showing open, merged and CI state on PR refs would help. It requires either the GitHub API with a token or running `gh`, and §10 rules out running a shell. Decide whether this is worth it and record it in SPEC §12.
-
-  </details>
-
-- [ ] `TBQd1JqJ01` Flow view: `move_item` with commit, from the proxy to the SSE update in the UI <!-- slate id:TBQd1JqJ01 rev:1 -->
-  - `Architecture map` · medium · #arch · blocked by `Jecv2-22qi`
-  <details><summary>Details</summary>
-
-  A sequence diagram covering: stdio proxy → `/mcp` → tool → `items.move` → sha resolved in git → transaction → SSE → UI.
-
-  Use it to check that flow views are accurate before generating more of them.
-
-  </details>
-
-- [ ] `KTkyJHumLL` Package as a reusable `/arch` skill with explorer, synthesizer and verifier agents <!-- slate id:KTkyJHumLL rev:1 -->
-  - `Architecture map` · low · #arch #plugin · blocked by `TBQd1JqJ01`, `-G_GmrcbL4`, `1MwQB_qpL7`
-  <details><summary>Details</summary>
-
-  - **Orchestrator skill:** runs the extractor and finds stale views.
-  - **Explorer agents**, one per package, read-only and in parallel. Each returns JSON with components, what they do, and edges with evidence.
-  - **Synthesizer agent:** composes the views.
-  - **Verifier agent:** drops any edge the fact graph doesn't support.
-
-  Optionally run it when an item moves to done, or as a CI step that reports stale views.
-
-  </details>
-
-- [ ] `pM8kIZcDVH` Architecture tab in the slate UI <!-- slate id:pM8kIZcDVH rev:1 -->
-  - `Architecture map` · low · #ui #arch · blocked by `KTkyJHumLL`
-  <details><summary>Details</summary>
-
-  Render a project's `docs/architecture/*.md` Mermaid views. Clicking a node opens its files or refs. The tab updates live when the files change.
-
-  </details>
-
-- [ ] `U9ilu9UiYm` Component touch map: which components an item or milestone changes <!-- slate id:U9ilu9UiYm rev:1 -->
-  - `Architecture map` · #arch #core #ui · blocked by `pM8kIZcDVH`
-  <details><summary>Details</summary>
-
-  Map the files in an item's commits to the components in the architecture model. Show the touched components in the item drawer, and a per-milestone heat map on the Architecture tab.
-
-  </details>
-
 - [ ] `3PipKtIG-L` Homebrew tap for install and upgrade on macOS <!-- slate id:3PipKtIG-L rev:2 -->
   - `Later` · #release · blocked by `LwuQ3WjIVK`
   <details><summary>Details</summary>
@@ -87,17 +25,17 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
   </details>
 
-## Planned
-
-- [ ] `LwuQ3WjIVK` Publish roadboard 0.1.0 to npm <!-- slate id:LwuQ3WjIVK rev:1 -->
-  - `v0.1 release` · high · #release · blocked by `TQvmrINE2W`
+- [ ] `x9CCJTUJJO` Add `slate arch check` to CI <!-- slate id:x9CCJTUJJO rev:1 -->
+  - `Architecture map` · #arch #ci
   <details><summary>Details</summary>
 
-  After publishing, `npm i -g roadboard` and `claude mcp add roadboard -- roadboard mcp` work without a local build.
+  From SLT-18: once Actions runs again (ops #69). Note `generate` needs TypeScript 7 at run time; `check` doesn't.
 
   </details>
 
-- [ ] `ZIQsrqNL84` Exercise a real `roadboard upgrade` end to end <!-- slate id:ZIQsrqNL84 rev:1 -->
+## Planned
+
+- [ ] `ZIQsrqNL84` Exercise a real `slate upgrade` end to end <!-- slate id:ZIQsrqNL84 rev:2 -->
   - `v0.1 release` · medium · #cli · blocked by `LwuQ3WjIVK` · relates `WTBzBb1LUC`
   <details><summary>Details</summary>
 
@@ -105,7 +43,31 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
   </details>
 
+- [ ] `fq4Bylf66w` PR status for `pr` refs via `gh` <!-- slate id:fq4Bylf66w rev:1 -->
+  - `Dev loop` · #git #ui · relates `QvhHGwo2KV`
+  <details><summary>Details</summary>
+
+  Per SLT-13: when `gh` is on PATH and authenticated, show open/merged/closed and checks for `pr` refs in the item drawer and on cards. Cache briefly; show nothing when `gh` is missing.
+
+  </details>
+
+- [ ] `rDdo0aqGwh` Run /slate:arch in a real Claude Code session <!-- slate id:rDdo0aqGwh rev:1 -->
+  - `Architecture map` · low · #arch #plugin
+  <details><summary>Details</summary>
+
+  From SLT-18: the skill and its three agents pass `claude plugin validate` but have never run for real. Run it on slate and on one other repo; fix what breaks.
+
+  </details>
+
 ## In motion
+
+- [ ] `S8kbnqoAIv` Daemon keeps architecture views current (opt-in per project) <!-- slate id:S8kbnqoAIv rev:3 -->
+  - `Architecture map` · #arch
+  <details><summary>Details</summary>
+
+  Replaces "re-run on done". Opt-in per project like the roadmap file: when the project's HEAD moves, the daemon regenerates facts.json and the deterministic views off the main thread, never commits. Agent-written components stay manual (/slate:arch); the tab says when they're behind the code. Skips with a stated reason when TypeScript 7 isn't available.
+
+  </details>
 
 ## To test
 
@@ -216,6 +178,33 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
   - **`/slate:work`** gets the next item (or a given one), starts its branch, reads its spec refs and implements it. It commits with the trailer, then moves the item to review with the sha.
   - **SessionStart hook** adds the current item (title, details, spec refs) to the session context.
   - **Status line** shows `slate: <id> · <title> · <column>`.
+
+  </details>
+
+- [ ] `pM8kIZcDVH` Architecture tab in the slate UI <!-- slate id:pM8kIZcDVH rev:3 -->
+  - `Architecture map` · low · #ui #arch · blocked by `KTkyJHumLL`
+  - commit `4346821`
+  <details><summary>Details</summary>
+
+  Render a project's `docs/architecture/*.md` Mermaid views. Clicking a node opens its files or refs. The tab updates live when the files change.
+
+  </details>
+
+- [ ] `U9ilu9UiYm` Component touch map: which components an item or milestone changes <!-- slate id:U9ilu9UiYm rev:3 -->
+  - `Architecture map` · #arch #core #ui · blocked by `pM8kIZcDVH`
+  - commit `232af49`
+  <details><summary>Details</summary>
+
+  Map the files in an item's commits to the components in the architecture model. Show the touched components in the item drawer, and a per-milestone heat map on the Architecture tab.
+
+  </details>
+
+- [ ] `UEg6EAYme7` Architecture diagrams: port sideora's diagram viewer (Diagram/Code, zoom, pan, Fit, Expand) <!-- slate id:UEg6EAYme7 rev:4 -->
+  - `Architecture map` · #ui #arch
+  - commit `fe518f3`
+  <details><summary>Details</summary>
+
+  Amen's review of SLT-19: the tab's diagrams feel unpolished next to sideora's notes renderer (`sideora/extension/src/panel/Diagram.tsx`, `lib/diagram.ts`). Port it: Diagram/Code switch, − + Fit 100% Expand, drag/shift-scroll pan, ctrl/pinch zoom, fit by default. Restyle on slate's tokens; keep node clicks opening the path panel. Also: shorter tab label on mobile.
 
   </details>
 
@@ -621,5 +610,55 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
   Each view records the globs it was built from and the git sha it was built at. Running `git diff <sha>..HEAD` on those globs, plus a structural diff of the fact graph, decides whether to rebuild it.
 
   Changes inside a function don't count. A new package, a new import that crosses a component boundary, or a new route, tool or table does.
+
+  </details>
+
+- [x] `LwuQ3WjIVK` Publish slateboard 0.1.0 to npm <!-- slate id:LwuQ3WjIVK rev:3 -->
+  - `v0.1 release` · high · #release · blocked by `TQvmrINE2W` · done 2026-11-28
+  - commit `94a17ee918bf79f56c20bed20bd23f61ec209547`
+  <details><summary>Details</summary>
+
+  Published 2026-11-28. `npm i -g slateboard` gives the `slate` command (verified with a clean install). Later releases: push a `v<version>` tag; release.yml publishes through npm trusted publishing.
+
+  </details>
+
+- [x] `r7fywrCiMu` Decided: no append-only agent progress log per item <!-- slate id:r7fywrCiMu rev:3 -->
+  - `Dev loop` · #decision · done 2026-11-29
+  <details><summary>Details</summary>
+
+  Decided 2026-11-28: no. Commits found by key, the item's details and its refs already record progress; a log would reopen the "no comments" non-goal.
+
+  </details>
+
+- [x] `QvhHGwo2KV` Decided: show PR status for `pr` refs when `gh` is installed <!-- slate id:QvhHGwo2KV rev:3 -->
+  - `Dev loop` · #decision · relates `fq4Bylf66w` · done 2026-11-29
+  <details><summary>Details</summary>
+
+  Decided 2026-11-28: yes, through `gh` when it is on PATH and authenticated; nothing shown otherwise. No network calls of our own. Implementation: SLT item "PR status for pr refs via gh".
+
+  </details>
+
+- [x] `TBQd1JqJ01` Flow view: `move_item` with commit, from the proxy to the SSE update in the UI <!-- slate id:TBQd1JqJ01 rev:3 -->
+  - `Architecture map` · medium · #arch · blocked by `Jecv2-22qi` · done 2026-11-29
+  - commit `b18aa3846c7cd10ae60ff89ca64251e665b39e45`
+  <details><summary>Details</summary>
+
+  A sequence diagram covering: stdio proxy → `/mcp` → tool → `items.move` → sha resolved in git → transaction → SSE → UI.
+
+  Use it to check that flow views are accurate before generating more of them.
+
+  </details>
+
+- [x] `KTkyJHumLL` Package as a reusable `/arch` skill with explorer, synthesizer and verifier agents <!-- slate id:KTkyJHumLL rev:3 -->
+  - `Architecture map` · low · #arch #plugin · blocked by `-G_GmrcbL4`, `1MwQB_qpL7`, `TBQd1JqJ01` · done 2026-11-29
+  - commit `59e0135fe06f1cd8d452988ce8126cb3e4b9c065`
+  <details><summary>Details</summary>
+
+  - **Orchestrator skill:** runs the extractor and finds stale views.
+  - **Explorer agents**, one per package, read-only and in parallel. Each returns JSON with components, what they do, and edges with evidence.
+  - **Synthesizer agent:** composes the views.
+  - **Verifier agent:** drops any edge the fact graph doesn't support.
+
+  Optionally run it when an item moves to done, or as a CI step that reports stale views.
 
   </details>

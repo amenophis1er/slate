@@ -54,7 +54,6 @@ for the plugin, including how to show the current item in the status line.
   project's Architecture tab and optionally kept current by the server.
 - Runs as a launchd or systemd user service, binds to 127.0.0.1 only, and upgrades in one command.
 
-`slate arch`, the Architecture tab and the touched-components map are on main and ship in the release after 0.1.0.
 
 ## Working from the board
 
