@@ -119,6 +119,29 @@ describe("slate shipped", () => {
     await expect(shipped(port, app, { ...opts, since: "nope" })).rejects.toThrow("nope is not a commit");
   });
 
+  it("keeps to release tags when slate.releaseTags says which, and reverts finish nothing", { timeout: 60_000 }, async () => {
+    const { port, app, add, status } = await setup();
+    const early = await add("Before the other tag", "to_test");
+    const undone = await add("Reverted", "to_test");
+    commit(app, "init 2");
+    git(app, "tag", "v1");
+    commit(app, `feat: early\n\nslate: ${early}`);
+    git(app, "tag", "ext-0.1.4");
+    commit(app, `Revert "feat: ${undone}"\n\nThis reverts commit abc.`);
+    commit(app, "release: 2\n\nslate: none");
+    git(app, "tag", "v2");
+    git(app, "tag", "nightly");
+
+    // Any tag: nightly is taken for the release, and ext-0.1.4 cuts the range.
+    expect((await shipped(port, app, { ...opts, dryRun: true })).lines[0]).toBe("nightly (2 commits since ext-0.1.4) in app");
+    git(app, "config", "slate.releaseTags", "v*");
+    const out = await shipped(port, app, opts);
+    expect(out.lines[0]).toBe("v2 (3 commits since v1) in app");
+    expect(out.lines.at(-1)).toBe("1 moved to Done, 0 already there");
+    expect(await status(early)).toBe("done");
+    expect(await status(undone)).toBe("to_test");
+  });
+
   it("has nothing to say without a tag, a repository or a project when checking, and says why otherwise", { timeout: 60_000 }, async () => {
     const { port, app } = await setup();
     expect(await shipped(port, app, { ...opts, check: true })).toEqual({ lines: [], code: 0 });

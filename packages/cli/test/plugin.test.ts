@@ -138,8 +138,10 @@ describe("plugin scripts", () => {
     expect(told.stderr).toContain("v1 names 1 item of app not in Done:");
     expect(told.stderr).toContain(`${key}`);
     expect(told.stderr).toContain("when v1 is out: slate shipped v1");
-    // The second try of the same stop goes through.
+    // The second try of the same stop goes through, and so do later stops of that session.
     expect(await runScript("stop.sh", "/", env, stopInput(true))).toMatchObject({ code: 0, stderr: "" });
+    expect(await runScript("stop.sh", "/", env, stopInput(false))).toMatchObject({ code: 0, stderr: "" });
+    expect((await runScript("stop.sh", "/", env, stopInput(false).replace('"s"', '"other"'))).code).toBe(2);
 
     // The commands themselves, through the real entry point.
     const message = path.join(app, "MSG");
@@ -147,8 +149,10 @@ describe("plugin scripts", () => {
     expect(await slate("hooks", "check", message)).toMatchObject({ code: 0, stderr: "" });
     writeFileSync(message, "fix: ZZZ-999 in UTF-8\n");
     const refused = await slate("hooks", "check", message);
-    expect(refused.code).toBe(1);
+    expect(refused.code).toBe(4);
     expect(refused.stderr).toContain("no item is named ZZZ-999 or UTF-8");
+    // Its own failures are exit 1, which the hook lets through.
+    expect(await slate("hooks", "check", path.join(app, "no-such-file"))).toMatchObject({ code: 1 });
     expect(await slate("shipped", "--check")).toMatchObject({ code: 3 });
     const moved = await slate("shipped");
     expect(moved.code).toBe(0);

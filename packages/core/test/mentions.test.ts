@@ -16,6 +16,10 @@ describe("mentionsIn", () => {
     expect(found("wip\n\nSlate : slt-42 ( PART ), SLT-7")).toEqual({ "SLT-42": true, "SLT-7": false });
     expect(found("SLT-42 (part) of the story, said in the text")).toEqual({ "SLT-42": false });
     expect(found("wip\n\nslate: SLT-420 (part)\nslate: SLT-42")).toEqual({ "SLT-42": false });
+    // Another slate: line naming it plainly lifts the marker; the key in the subject does not.
+    expect(found("wip\n\nslate: SLT-42 (part)\nslate: SLT-42")).toEqual({ "SLT-42": false });
+    expect(found("SLT-42: first step\n\nslate: SLT-42 (part)")).toEqual({ "SLT-42": true });
+    expect(found("wip\n\nslate: SLT-42 (partial), SLT-7 (part 2/3)")).toEqual({ "SLT-42": true, "SLT-7": true });
   });
 });
 

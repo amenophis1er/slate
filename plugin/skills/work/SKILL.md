@@ -19,7 +19,7 @@ Work one slate item from the board to a commit. The item is `$ARGUMENTS` (a key 
 4. **Implement it.** Do what the details and refs ask, no more. Run the project's tests and typecheck before committing. If the spec is ambiguous in a way that changes the result, ask.
 
 5. **Commit.** Conventional, focused commits.
-   - Run `slate hooks status` once. If the hook is installed, it adds the `slate: <KEY>` trailer on this branch. If not, suggest `slate hooks install` once, and meanwhile end every message with a trailing line `slate: <KEY>`.
+   - Run `slate hooks status` once. If the hook is installed, it adds the `slate: <KEY>` trailer on this branch. If not, suggest `slate hooks install` once, and meanwhile end every message with a trailing line `slate: <KEY>`. A commit that is only one step of the item ends with `slate: <KEY> (part)` instead, so it does not finish the item.
    - Do not push or open a PR unless the user asks.
 
 6. **Hand it over.**

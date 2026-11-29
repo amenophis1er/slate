@@ -8,8 +8,9 @@ import { type Runner, run } from "./run.js";
  * The commits are the ones new in `<ref>`: reachable from it and not from `since` (default: the tag
  * before it). Every item of the cwd's project that one of them names, and that is not in a done
  * column yet, moves to the first done column with the newest such commit attached. A commit that
- * marks its mention `(part)` (`slate: SLT-42 (part)`) finishes nothing. Read from the repository at
- * cwd with git; the moves go through the server like `slate done`.
+ * marks its mention `(part)` (`slate: SLT-42 (part)`), and a revert or reapply, finish nothing. Tags
+ * are any tag, or those matching git config `slate.releaseTags` (a glob, as `git describe --match`
+ * takes). Read from the repository at cwd with git; the moves go through the server like `slate done`.
  */
 export interface ShippedOptions {
   /** A tag, branch or sha. Default: the newest tag reachable from HEAD. */
@@ -30,6 +31,10 @@ export interface ShippedResult {
 
 /** `check` found items the shipped commits name that are not done. */
 export const SHIPPED_PENDING = 3;
+/** Git config: the glob release tags match (`v*`), so other tags neither are nor cut a release. */
+export const RELEASE_TAGS_KEY = "slate.releaseTags";
+/** A commit that undoes or redoes another one: it names that commit's items but finishes none. */
+const UNDOING = /^(Revert|Reapply) "/;
 /** Commits read per run: far more than a release holds. */
 const MAX_COMMITS = 5000;
 
@@ -58,9 +63,11 @@ export async function shipped(port: number, cwd: string, options: ShippedOptions
     if (options.check) return { lines: [], code: 0 };
     throw new Error(`${cwd} is not in a git repository`);
   }
+  const pattern = (await inRepo(["config", "--get", RELEASE_TAGS_KEY])).stdout.trim();
+  const describe = (at: string) => inRepo(["describe", "--tags", "--abbrev=0", ...(pattern ? ["--match", pattern] : []), at]);
   let ref = options.ref;
   if (ref === undefined) {
-    const newest = await inRepo(["describe", "--tags", "--abbrev=0", "HEAD"]);
+    const newest = await describe("HEAD");
     if (newest.code !== 0) {
       if (options.check) return { lines: [], code: 0 };
       throw new Error("no tag is reachable from HEAD; name what shipped: slate shipped <ref>");
@@ -76,7 +83,7 @@ export async function shipped(port: number, cwd: string, options: ShippedOptions
     from = await commitOf(since);
     if (!from) throw new Error(`${since} is not a commit in ${cwd}`);
   } else {
-    const before = await inRepo(["describe", "--tags", "--abbrev=0", `${sha}^`]);
+    const before = await describe(`${sha}^`);
     if (before.code === 0) {
       since = before.stdout.trim();
       from = await commitOf(since);
@@ -119,6 +126,7 @@ export async function shipped(port: number, cwd: string, options: ShippedOptions
   const partOnly = new Map<string, ItemSummary>();
   const unnamed: LogCommit[] = [];
   for (const commit of commits) {
+    if (UNDOING.test(commit.message)) continue;
     const mentions = mentionsIn(commit.message, wanted);
     if (mentions.size === 0) {
       if (!commit.merge && !saysNoItem(commit.message)) unnamed.push(commit);

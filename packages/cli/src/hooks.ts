@@ -20,6 +20,8 @@ const CHAINED = `${HOOK}.slate-chained`;
 
 export const REQUIRE_KEY = "slate.requireItem";
 export const SHIPPED_CHECK_KEY = "slate.shippedCheck";
+/** `slate hooks check`'s exit when it refuses a message: its own code, so a slate that fails (exit 1) never blocks a commit. */
+export const HOOK_REFUSED = 4;
 
 export const HOOK_SCRIPT = `#!/bin/sh
 ${MARKER} (slate hooks install; remove with slate hooks uninstall).
@@ -41,9 +43,9 @@ if [ -n "$key" ] && ! grep -v '^#' "$msg" | grep -qiE "(^|[^A-Za-z0-9_-])$key([^
 fi
 if [ "$(git config --bool --get ${REQUIRE_KEY} 2>/dev/null)" = "true" ]; then
   if command -v slate >/dev/null 2>&1; then
-    # Only a refusal (exit 1) stops the commit: an older slate or a failing one never does.
+    # Only a refusal (exit ${HOOK_REFUSED}) stops the commit: an older slate or a failing one never does.
     SLATE_NO_START=1 slate hooks check "$msg"
-    [ $? -eq 1 ] && exit 1
+    [ $? -eq ${HOOK_REFUSED} ] && exit 1
   else
     echo "slate: not on PATH, so the commit message was not checked" >&2
   fi
@@ -138,7 +140,7 @@ export function messageText(raw: string): string {
 }
 
 /** Messages git writes for commits that fold into or undo another one: they take that commit's item. */
-const DERIVED = /^(fixup!|squash!|amend!|Revert ")/;
+const DERIVED = /^(fixup!|squash!|amend!|Revert "|Reapply ")/;
 
 /**
  * `slate hooks check <file>`: whether a commit message names an item, for the hook under

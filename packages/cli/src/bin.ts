@@ -120,7 +120,7 @@ async function execute(cmd: Command): Promise<number> {
             ),
         });
         for (const line of lines) console.error(line);
-        return ok ? 0 : 1;
+        return ok ? 0 : hooks.HOOK_REFUSED;
       }
       const lines =
         cmd.action === "install"

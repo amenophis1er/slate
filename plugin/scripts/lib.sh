@@ -1,4 +1,4 @@
-# Shared by session-start.sh and statusline.sh. POSIX sh; needs only git and the slate CLI.
+# Shared by session-start.sh, stop.sh and statusline.sh. POSIX sh; needs only git and the slate CLI.
 
 # slate_run <seconds> <args...>: runs `slate <args>` with SLATE_NO_START=1 (never launch a server),
 # printing its stdout; kills it after <seconds>. Returns slate's exit status, or 124 on a timeout.

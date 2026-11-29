@@ -111,6 +111,9 @@ move. A commit that is only one step of a longer item says so and finishes nothi
 slate: SLT-42 (part)
 ```
 
+Reverts finish nothing. If the repository has other tags than releases, say which ones are:
+`git config slate.releaseTags 'v*'`.
+
 To keep the board and the history together, a repository can ask for more (both are kept in its git config):
 
 ```sh

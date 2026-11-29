@@ -78,7 +78,7 @@ const ITEM_ARGS = ["item_id", "from_id", "to_id", "after", "before", "blocked_by
 const itemId = idSchema.describe("The item: its id, its key (SLT-42), or its number (42) when cwd is inside its project.");
 
 const CONVENTION =
-  "Put the item key in commit messages (a trailing `slate: SLT-42` line, the item's `key`) so the board discovers the commits automatically; the item id works too.";
+  "Put the item key in commit messages (a trailing `slate: SLT-42` line, the item's `key`) so the board discovers the commits automatically; the item id works too. A commit that is only one step of a longer item says `slate: SLT-42 (part)`, so it does not finish the item; one that belongs to no item says `slate: none`.";
 
 const READ: ToolAnnotations = { readOnlyHint: true, openWorldHint: false };
 const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };

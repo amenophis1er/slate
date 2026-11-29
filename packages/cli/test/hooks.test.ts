@@ -116,7 +116,7 @@ describe("slate hooks", () => {
     // A stand-in slate: refuses a message without "ok", and records what it was asked.
     const bin = tempDir();
     const asked = path.join(bin, "asked");
-    writeFileSync(path.join(bin, "slate"), `#!/bin/sh\necho "$SLATE_NO_START $1 $2" >> "${asked}"\ncat "$3" >> "${asked}"\ngrep -q ok "$3" || { echo "slate: this commit names no item" >&2; exit 1; }\n`);
+    writeFileSync(path.join(bin, "slate"), `#!/bin/sh\necho "$SLATE_NO_START $1 $2" >> "${asked}"\ncat "$3" >> "${asked}"\ngrep -q ok "$3" || { echo "slate: this commit names no item" >&2; exit 4; }\n`);
     chmodSync(path.join(bin, "slate"), 0o755);
     const env = { ...ENV, PATH: `${bin}:${process.env.PATH}` };
     const commit = (...args: string[]) => spawnSync("git", ["-c", "commit.gpgsign=false", "commit", "-q", ...args], { cwd: dir, env, encoding: "utf8" });
@@ -154,10 +154,13 @@ describe("slate hooks", () => {
     // (Whatever a slate installed beside git made of that commit, start the next ones clean.)
     git(dir, "reset", "-q", "--hard");
 
-    // Only exit 1 refuses: a slate that fails otherwise (an older one, with no `hooks check`) lets the commit through.
+    // Only exit 4 refuses: a slate that fails otherwise (an older one with no `hooks check`, or one that crashes) lets the commit through.
     writeFileSync(path.join(bin, "slate"), "#!/bin/sh\necho 'slate: usage' >&2\nexit 2\n");
     change(dir);
     expect(commit("-m", "an older slate").status).toBe(0);
+    writeFileSync(path.join(bin, "slate"), "#!/bin/sh\necho 'error: bad port' >&2\nexit 1\n");
+    change(dir);
+    expect(commit("-m", "a broken slate").status).toBe(0);
 
     // Policy off: the hook asks nothing.
     git(dir, "config", "--unset", REQUIRE_KEY);
@@ -175,7 +178,7 @@ describe("slate hooks check", () => {
     expect(await checkMessage("fix slt-42 in UTF-8", up(["SLT-42"]))).toEqual({ ok: true, lines: [] });
     expect(await checkMessage("wip\n\nslate: SLT-42 (part)", up(["SLT-42"]))).toEqual({ ok: true, lines: [] });
     expect(await checkMessage("release: 1.2.0\n\nslate: none", up([]))).toEqual({ ok: true, lines: [] });
-    for (const derived of ["fixup! feat: x", "squash! feat: x", "amend! feat: x", 'Revert "feat: x"\n\nThis reverts commit abc.']) {
+    for (const derived of ["fixup! feat: x", "squash! feat: x", "amend! feat: x", 'Revert "feat: x"\n\nThis reverts commit abc.', 'Reapply "feat: x"']) {
       expect(await checkMessage(derived, up([]))).toEqual({ ok: true, lines: [] });
     }
     expect(await checkMessage("\n# only comments\n", up([]))).toEqual({ ok: true, lines: [] });
