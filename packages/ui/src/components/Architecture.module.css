@@ -190,3 +190,6 @@
     position: static;
   }
 }
+.body[hidden] {
+  display: none;
+}

@@ -63,6 +63,7 @@ const cache = new Map<string, CacheEntry>();
 /** Drops every cached walk and lookup. */
 export function clearGitCache(): void {
   cache.clear();
+  diffs.clear();
 }
 
 function isDir(p: string): boolean {
@@ -289,6 +290,107 @@ export async function findCommitsMentioning(repoPath: string, ids: string[], opt
     );
     mentioned.delete(null);
     for (const id of mentioned as Set<string>) out.push({ itemId: id, ...info(c.sha, c.message, c.author, c.timestamp) });
+  }
+  return out;
+}
+
+/** The files a commit changed, against its first parent (every file for a root commit), repository-relative with `/`. */
+export interface ChangedFiles {
+  files: string[];
+  /** The commit changed more than the cap; `files` holds the first ones found. */
+  truncated: boolean;
+}
+
+/** A commit changing more files than this is cut short: a vendored drop or a mass rename says little about components. */
+export const MAX_CHANGED_FILES = 2000;
+/** Diffs kept in memory; commits are immutable, so an entry never goes stale, only old. */
+const MAX_DIFFS = 20_000;
+const diffs = new Map<string, Promise<ChangedFiles | null>>();
+
+/** The directory a repository's paths are relative to: the nearest ancestor of `repoPath` with a `.git` dir or file. Null for a bare repository or none. */
+export function workTreeOf(repoPath: string): string | null {
+  try {
+    for (let dir = path.resolve(repoPath); ; dir = path.dirname(dir)) {
+      if (fs.existsSync(path.join(dir, ".git"))) return dir;
+      if (path.dirname(dir) === dir) return null;
+    }
+  } catch {
+    return null;
+  }
+}
+
+async function diffCommit(git: Git, gitdir: string, sha: string, max: number, cache: object): Promise<ChangedFiles | null> {
+  let parent: string | undefined;
+  try {
+    const { commit } = await git.readCommit({ fs, gitdir, oid: sha, cache });
+    parent = commit.parent[0];
+  } catch {
+    return null;
+  }
+  const files: string[] = [];
+  let truncated = false;
+  const trees = parent ? [git.TREE({ ref: parent }), git.TREE({ ref: sha })] : [git.TREE({ ref: sha })];
+  try {
+    await git.walk({
+      fs,
+      gitdir,
+      cache,
+      trees,
+      // One child at a time, so a commit past the cap stops reading trees at once.
+      iterate: async (walk, children) => {
+        const out: unknown[] = [];
+        for (const child of children) {
+          if (truncated) break;
+          out.push(await walk(child));
+        }
+        return out;
+      },
+      map: async (filepath, entries) => {
+        if (filepath === ".") return true;
+        const [a, b] = parent ? entries : [null, entries[0] ?? null];
+        // Same object on both sides: nothing below it changed, so the subtree is not read.
+        if (a && b && (await a.oid()) === (await b.oid())) return null;
+        const types = await Promise.all([a?.type(), b?.type()]);
+        if (types.some((t) => t === "blob" || t === "commit")) {
+          if (files.length >= max) {
+            truncated = true;
+            return null;
+          }
+          files.push(filepath);
+        }
+        return types.includes("tree") ? true : null;
+      },
+      reduce: async () => undefined,
+    });
+  } catch {
+    return null;
+  }
+  return { files: files.sort(), truncated };
+}
+
+/**
+ * The files each commit changed against its first parent, by sha (missing when the sha is not a
+ * commit of the repository at `repoPath`). Diffs are cached per sha, since a commit never changes;
+ * a commit changing more than `max` files reports the first `max` and `truncated`.
+ */
+export async function changedFiles(repoPath: string, shas: string[], max = MAX_CHANGED_FILES): Promise<Map<string, ChangedFiles>> {
+  const out = new Map<string, ChangedFiles>();
+  const repo = locateRepo(repoPath);
+  if (!repo || shas.length === 0) return out;
+  const git = await lib();
+  // One object cache for the batch: packfile indexes are read once, not once per commit.
+  const cache = {};
+  for (const sha of new Set(shas)) {
+    const key = `${repo.gitdir}\u0000${sha}\u0000${max}`;
+    let pending = diffs.get(key);
+    if (!pending) {
+      pending = /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(sha) ? diffCommit(git, repo.gitdir, sha, max, cache) : Promise.resolve(null);
+      diffs.set(key, pending);
+      while (diffs.size > MAX_DIFFS) diffs.delete(diffs.keys().next().value!);
+    }
+    const found = await pending;
+    if (found) out.set(sha, found);
+    else diffs.delete(key);
   }
   return out;
 }

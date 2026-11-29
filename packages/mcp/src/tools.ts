@@ -307,6 +307,18 @@ export function registerTools(server: McpServer, services: Services): void {
   );
 
   tool(
+    "get_touched_components",
+    "Map commits to the architecture model in the project's docs/architecture: components.json components (by file glob) when it has them, else the packages of facts.json (longest directory prefix); files neither claims count as Other. With item_id, the components the item's commits changed, each with files, commits and up to 20 paths. Without it, the aggregate for the project's items in milestone (null: items without one; omitted: every item), each component with items, files and commits. model is null when the project has no architecture model (run `slate arch`). Only commits in the project's own repository count; diffs are against the first parent. Read-only.",
+    {
+      item_id: itemId.optional(),
+      project_id: projectId,
+      milestone: milestoneSchema.nullable().optional().describe("Without item_id: only items in this milestone; null for items without one. Omit for every item."),
+    },
+    READ,
+    (a) => (a.item_id ? services.touch.forItem(a.item_id) : services.touch.forMilestone(project(a).id, a.milestone)),
+  );
+
+  tool(
     "update_item",
     "Edit an item's title, details, milestone, priority or tags. Omitted fields are unchanged; null clears details or milestone. Does not change status or order; use move_item for that.",
     {

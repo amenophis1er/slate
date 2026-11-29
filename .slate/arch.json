@@ -154,7 +154,7 @@
           "from": "gitmod",
           "to": "repo",
           "label": "expandOid + readCommit (isomorphic-git, cached per sha)",
-          "evidence": { "file": "packages/core/src/git.ts", "pattern": "git\\.readCommit\\(" }
+          "evidence": { "file": "packages/core/src/git.ts", "pattern": "git\\.readCommit\\(\\{ fs, gitdir: repo\\.gitdir, oid \\}" }
         },
         {
           "from": "gitmod",

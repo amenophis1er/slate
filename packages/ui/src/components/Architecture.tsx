@@ -1,14 +1,16 @@
 import { X } from "lucide-react";
 import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { Components } from "react-markdown";
-import type { ArchitectureView } from "../api";
+import type { ArchitectureView, Board } from "../api";
 import { type DocLink, nodeLabel, pathLabel, resolveDocLink } from "../architecture";
 import { renderDiagram } from "../mermaid";
-import { useArchitectureView } from "../queries";
+import { useArchitectureView, useTouch } from "../queries";
 import { useTheme } from "../theme";
 import { stamp } from "../time";
+import { TOUCH_VIEW, type TouchScope, scopeFrom } from "../touch";
 import styles from "./Architecture.module.css";
 import { Markdown } from "./Markdown";
+import { TouchMap, defaultScope } from "./TouchMap";
 
 type PathLink = Extract<DocLink, { kind: "path" }>;
 
@@ -25,6 +27,12 @@ interface Props {
   views: ArchitectureView[];
   name: string | null;
   onName: (name: string) => void;
+  /** For the touch map: the project's board (its milestones), the commit index's fingerprint, and the URL's milestone and component. */
+  board: Board | undefined;
+  commits: string;
+  milestone: string | null;
+  component: string | null;
+  onScope: (scope: TouchScope) => void;
 }
 
 /** Text of a hast node, for the source of a ```mermaid block. */
@@ -40,9 +48,14 @@ function textOf(node: unknown): string {
  * blocks drawn. A node's `click` link or a `file:line` link in a table opens its path in the side
  * panel; a link to another view switches to it.
  */
-export function Architecture({ projectId, root, views, name, onName }: Props) {
+export function Architecture({ projectId, root, views, name, onName, board, commits, milestone, component, onScope }: Props) {
+  const scope = scopeFrom(milestone, defaultScope(board));
+  const touch = useTouch(projectId, scope, commits);
+  // The touch map is a segment of its own once the project has an architecture model; a URL naming it shows it regardless.
+  const touching = name === TOUCH_VIEW;
+  const hasModel = touching || (touch.data ? touch.data.model !== null : false);
   const current = views.find((v) => v.name === name) ?? views[0]!;
-  const content = useArchitectureView(projectId, current.name);
+  const content = useArchitectureView(projectId, touching ? null : current.name);
   const [selection, setSelection] = useState<Selection | null>(null);
   const names = useMemo(() => views.map((v) => v.name), [views]);
 
@@ -108,20 +121,28 @@ export function Architecture({ projectId, root, views, name, onName }: Props) {
   return (
     <div className={styles.architecture}>
       <div className={styles.top}>
-        {views.length > 1 && (
+        {views.length + (hasModel ? 1 : 0) > 1 && (
           <div className={styles.segmented} role="tablist" aria-label="Architecture view">
             {views.map((v) => (
-              <button key={v.name} type="button" role="tab" aria-selected={v.name === current.name} onClick={() => onName(v.name)}>
+              <button key={v.name} type="button" role="tab" aria-selected={!touching && v.name === current.name} onClick={() => onName(v.name)}>
                 {v.title}
               </button>
             ))}
+            {hasModel && (
+              <button type="button" role="tab" aria-selected={touching} onClick={() => onName(TOUCH_VIEW)}>
+                Touched by milestone
+              </button>
+            )}
           </div>
         )}
-        <span className="caption">
-          <span className="mono-sm">{current.file}</span> · Updated {stamp(current.mtime, true)}
-        </span>
+        {!touching && (
+          <span className="caption">
+            <span className="mono-sm">{current.file}</span> · Updated {stamp(current.mtime, true)}
+          </span>
+        )}
       </div>
-      <div className={`${styles.body} ${selection ? styles.withPanel : ""}`}>
+      {touching && <TouchMap board={board} scope={scope} touch={touch.data} error={touch.error} highlighted={component} onScope={onScope} />}
+      <div className={`${styles.body} ${selection ? styles.withPanel : ""}`} hidden={touching}>
         <div className={styles.doc} data-view={current.name}>
           {content.error && <p className="caption">{content.error.message}</p>}
           {content.data !== undefined && <Markdown source={content.data} components={components} className={styles.prose} />}

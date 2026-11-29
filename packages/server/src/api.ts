@@ -152,6 +152,12 @@ export function createApi(services: Services): Hono {
   });
   // The Mermaid views `slate arch` writes to docs/architecture; listing one starts the watch that publishes architecture.changed.
   api.get("/projects/:id/architecture", (c) => c.json(services.architecture.list(c.req.param("id"))));
+  // The component touch map: which parts of the architecture model a milestone's commits changed. No `milestone` is every
+  // item; an empty one is the items without a milestone. Not under /architecture/, where it would shadow a view named touch.
+  api.get("/projects/:id/touch", async (c) => {
+    const milestone = c.req.query("milestone");
+    return c.json(await services.touch.forMilestone(c.req.param("id"), milestone === undefined ? undefined : milestone === "" ? null : milestone));
+  });
   api.get("/projects/:id/architecture/:name", (c) => markdown(services.architecture.read(c.req.param("id"), c.req.param("name")).markdown));
   api.get("/projects/:id/export.md", (c) => markdown(services.export.project(c.req.param("id"))));
   // Lists the project's TODO/FIXME comments; `add: true` creates backlog items for the untracked ones. The body is optional.
@@ -181,6 +187,7 @@ export function createApi(services: Services): Hono {
     const { limit } = query(c.req.query());
     return c.json(await items.commits(c.req.param("id"), limit === undefined ? {} : { limit: limit as number }));
   });
+  api.get("/items/:id/components", async (c) => c.json(await services.touch.forItem(c.req.param("id"))));
   api.patch("/items/:id", async (c) => c.json(await items.withCommits(items.update({ ...(await body(c.req)), id: c.req.param("id") }))));
   api.delete("/items/:id", (c) => {
     items.remove(c.req.param("id"));

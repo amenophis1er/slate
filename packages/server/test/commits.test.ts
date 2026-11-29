@@ -135,3 +135,60 @@ describe("git commits over REST", () => {
     expect(moved.data.refs).toEqual([expect.objectContaining({ target: found, commit: expect.objectContaining({ projectName: "code" }) })]);
   });
 });
+
+describe("component touch map over REST", () => {
+  const facts = {
+    schema: 1,
+    nodes: [
+      { id: "package:@x/core", kind: "package", label: "@x/core", file: "packages/core/package.json", attrs: { dir: "packages/core" } },
+      { id: "package:@x/ui", kind: "package", label: "@x/ui", file: "packages/ui/package.json", attrs: { dir: "packages/ui" } },
+    ],
+    edges: [],
+  };
+  function change(dir: string, message: string, files: string[]): void {
+    tick++;
+    for (const f of files) {
+      mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+      writeFileSync(path.join(dir, f), String(tick));
+    }
+    git(dir, "add", "-A");
+    const date = new Date(Date.UTC(2026, 0, 1, 0, 0, tick)).toISOString();
+    execFileSync("git", ["-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", message], {
+      cwd: dir,
+      env: { ...GIT_ENV, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date },
+    });
+  }
+
+  it("GET /items/:id/components and GET /projects/:id/touch map commits to the model's packages", async () => {
+    const { call, repo, project, item } = await setup();
+    mkdirSync(path.join(repo, "docs/architecture"), { recursive: true });
+    writeFileSync(path.join(repo, "docs/architecture/facts.json"), JSON.stringify(facts));
+    change(repo, "chore: model", []);
+    await call("PATCH", `/api/items/${item.id}`, { milestone: "Ship" });
+    const other = (await call("POST", "/api/items", { projectId: project.id, title: "Other" })).data;
+    change(repo, `feat: core ${item.id}`, ["packages/core/a.ts", "packages/core/b.ts", "packages/ui/c.tsx"]);
+    change(repo, `feat: misc ${other.id}`, ["README.md", "packages/ui/c.tsx"]);
+
+    const res = await call("GET", `/api/items/${item.id}/components`);
+    expect(res.status).toBe(200);
+    expect(res.data).toMatchObject({ itemId: item.id, model: "packages", commits: 1, truncated: false });
+    expect(res.data.components.map((c: { id: string; files: number }) => [c.id, c.files])).toEqual([
+      ["package:@x/core", 2],
+      ["package:@x/ui", 1],
+    ]);
+    expect((await call("GET", "/api/items/nope/components")).status).toBe(404);
+
+    const ship = await call("GET", `/api/projects/${project.id}/touch?milestone=Ship`);
+    expect(ship.data).toMatchObject({ milestone: "Ship", all: false, items: 1, commits: 1 });
+    const none = await call("GET", `/api/projects/${project.id}/touch?milestone=`);
+    expect(none.data).toMatchObject({ milestone: null, all: false, items: 1 });
+    expect(none.data.components.map((c: { id: string; items: number; files: number }) => [c.id, c.items, c.files])).toEqual([
+      ["package:@x/ui", 1, 1],
+      ["other", 1, 1],
+    ]);
+    const all = await call("GET", `/api/projects/${project.id}/touch`);
+    expect(all.data).toMatchObject({ all: true, items: 2, commits: 2 });
+    expect(all.data.components.find((c: { id: string }) => c.id === "package:@x/ui")).toMatchObject({ items: 2, files: 1, commits: 2 });
+    expect((await call("GET", "/api/projects/nope/touch")).status).toBe(404);
+  });
+});

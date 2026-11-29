@@ -60,7 +60,7 @@ describe("stdio proxy", () => {
     cleanups.push(() => client.close());
 
     expect(client.getInstructions()).toContain("slate");
-    expect((await client.listTools()).tools).toHaveLength(32);
+    expect((await client.listTools()).tools).toHaveLength(33);
 
     await client.callTool({ name: "create_workspace", arguments: { name: "w", root_path: root } });
     const project = text(await client.callTool({ name: "create_project", arguments: { name: "app", path: "." } }));
