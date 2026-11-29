@@ -136,4 +136,21 @@ describe("in a git repository", () => {
     appendFileSync(at("packages/core/src/store.ts"), "\nexport const more = 1;\n");
     expect(reasons()).toContain(`${SYSTEM}: stale: sources changed since generation (generated when the sources were at ${head.slice(0, 7)}): packages/core/src/store.ts (changed)`);
   });
+
+  it("does not rewrite the files after the commit that carries them, when only the stamp would change", () => {
+    git("init", "-q");
+    git("add", "-A");
+    git("commit", "-q", "-m", "fixture");
+    // A source change and its regenerated docs go in one commit: the docs name the commit before it.
+    appendFileSync(at("packages/core/src/store.ts"), "\nexport const more = 1;\n");
+    regenerate();
+    const before = readFileSync(at(SYSTEM), "utf8");
+    const facts = readFileSync(at(FACTS), "utf8");
+    git("add", "-A");
+    git("commit", "-q", "-m", "change with its docs");
+    regenerate();
+    expect(readFileSync(at(SYSTEM), "utf8")).toBe(before);
+    expect(readFileSync(at(FACTS), "utf8")).toBe(facts);
+    expect(reasons()).toEqual([]);
+  });
 });
