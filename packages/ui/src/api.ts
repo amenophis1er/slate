@@ -1,4 +1,5 @@
 import type {
+  ArchitectureView,
   Board,
   ItemCommit,
   ItemDetail,
@@ -21,6 +22,7 @@ import type {
 } from "@slate/core";
 
 export type {
+  ArchitectureView,
   Board,
   BoardColumn,
   CommitInfo,
@@ -141,6 +143,9 @@ export const api = {
   setProjectStatuses: (id: string, statuses: StatusInput[], remap?: Record<string, string>) =>
     request<Status[]>("PUT", `/projects/${id}/statuses`, { statuses, remap }),
   board: (id: string) => request<Board>("GET", `/projects/${id}/board?includeDone=true`),
+  architecture: (id: string) => request<ArchitectureView[]>("GET", `/projects/${id}/architecture`),
+  /** The view's markdown. */
+  architectureView: (id: string, name: string) => request<string>("GET", `/projects/${id}/architecture/${encodeURIComponent(name)}`),
 
   searchItems: (params: { workspaceId?: string; q?: string; includeDone?: boolean; limit?: number }) =>
     request<Item[]>("GET", `/items${qs(params)}`),

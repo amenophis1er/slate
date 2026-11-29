@@ -11,6 +11,7 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "board", label: "Board" },
   { id: "roadmap", label: "Roadmap" },
+  { id: "architecture", label: "Architecture" },
   { id: "workspace", label: "Workspace" },
 ];
 
@@ -25,6 +26,8 @@ interface HeaderProps {
   projects: Project[];
   /** The workspace holds just this project: its name is shown once and there is no Workspace tab. */
   solo: boolean;
+  /** The project has docs/architecture views: the Architecture tab shows only then. */
+  architecture: boolean;
   view: View;
   onView: (view: View) => void;
   onWorkspace: (id: string) => void;
@@ -34,7 +37,7 @@ interface HeaderProps {
 
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl ";
 
-export function Header({ home, onHome, workspaces, workspaceId, project, projects, solo, view, onView, onWorkspace, onOpenItem, onPalette }: HeaderProps) {
+export function Header({ home, onHome, workspaces, workspaceId, project, projects, solo, architecture, view, onView, onWorkspace, onOpenItem, onPalette }: HeaderProps) {
   const theme = useTheme();
   return (
     <header className={styles.header}>
@@ -64,7 +67,7 @@ export function Header({ home, onHome, workspaces, workspaceId, project, project
             </>
           )}
           <div className={styles.segmented} role="tablist" aria-label="View">
-            {VIEWS.filter((v) => !(solo && v.id === "workspace")).map((v) => (
+            {VIEWS.filter((v) => !(solo && v.id === "workspace") && (architecture || v.id !== "architecture")).map((v) => (
               <button key={v.id} type="button" role="tab" aria-selected={view === v.id} onClick={() => onView(v.id)}>
                 {v.label}
               </button>

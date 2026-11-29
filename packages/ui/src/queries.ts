@@ -9,6 +9,9 @@ export const keys = {
   projects: (workspaceId: string) => ["projects", workspaceId] as const,
   project: (id: string) => ["project", id] as const,
   board: (projectId: string) => ["board", projectId] as const,
+  architecture: (projectId: string) => ["architecture", projectId] as const,
+  /** Under the list's key, so architecture.changed refetches the open view too. */
+  architectureView: (projectId: string, name: string) => ["architecture", projectId, name] as const,
   item: (id: string) => ["item", id] as const,
   /** Under the item's key, so invalidating an item (SSE, refresh) refetches its commits too. */
   itemCommits: (id: string) => ["item", id, "commits"] as const,
@@ -31,6 +34,13 @@ export const useProject = (id: string | null) =>
 
 export const useBoard = (projectId: string | null) =>
   useQuery({ queryKey: keys.board(projectId ?? ""), queryFn: () => api.board(projectId!), enabled: !!projectId });
+
+/** The project's docs/architecture views; listing them starts the server's watch of the directory. */
+export const useArchitecture = (projectId: string | null) =>
+  useQuery({ queryKey: keys.architecture(projectId ?? ""), queryFn: () => api.architecture(projectId!), enabled: !!projectId });
+
+export const useArchitectureView = (projectId: string, name: string | null) =>
+  useQuery({ queryKey: keys.architectureView(projectId, name ?? ""), queryFn: () => api.architectureView(projectId, name!), enabled: !!name });
 
 export const useBoards = (projectIds: string[]) =>
   useQueries({ queries: projectIds.map((id) => ({ queryKey: keys.board(id), queryFn: () => api.board(id) })) });

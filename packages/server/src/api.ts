@@ -150,6 +150,9 @@ export function createApi(services: Services): Hono {
       }),
     );
   });
+  // The Mermaid views `slate arch` writes to docs/architecture; listing one starts the watch that publishes architecture.changed.
+  api.get("/projects/:id/architecture", (c) => c.json(services.architecture.list(c.req.param("id"))));
+  api.get("/projects/:id/architecture/:name", (c) => markdown(services.architecture.read(c.req.param("id"), c.req.param("name")).markdown));
   api.get("/projects/:id/export.md", (c) => markdown(services.export.project(c.req.param("id"))));
   // Lists the project's TODO/FIXME comments; `add: true` creates backlog items for the untracked ones. The body is optional.
   api.post("/projects/:id/scan-todos", async (c) => {

@@ -13,7 +13,9 @@ export type EventType =
   | "project.deleted"
   | "workspace.created"
   | "workspace.updated"
-  | "workspace.deleted";
+  | "workspace.deleted"
+  /** A file in the project's docs/architecture changed on disk (published by the directory's watch, not a transaction). */
+  | "architecture.changed";
 
 export interface SlateEvent {
   type: EventType;
