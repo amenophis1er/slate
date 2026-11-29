@@ -6,7 +6,10 @@ so no npm token is kept anywhere.
 
 ## A release
 
-1. Raise `version` in `packages/cli/package.json` (and nothing else: the other packages are private).
+1. Raise `version` in `packages/cli/package.json` (and nothing else: the other packages are private). Raise the
+   patch number (0.1.0 → 0.1.1) for every release, new features included. Raise the minor number (0.1.x → 0.2.0)
+   only for a breaking change: a command, flag, API route or MCP tool removed or changed incompatibly, or data
+   that an older version can no longer read.
 2. Commit, merge to main.
 3. Tag and push: `git tag v<version> && git push origin v<version>`.
 
@@ -19,7 +22,7 @@ so no npm token is kept anywhere.
 - publishes the tarball to npm with trusted publishing (OIDC);
 - makes a GitHub release with the tarball attached.
 
-A pre-release (`0.2.0-beta.1`) goes under the `next` dist-tag once a stable version exists. Re-running a
+A pre-release (`0.1.2-beta.1`) goes under the `next` dist-tag once a stable version exists. Re-running a
 release whose version npm already has skips the publish and redoes the GitHub release.
 
 Always publish the tarball, as the workflow does: `npm publish` run on the directory drops the `slate` bin
