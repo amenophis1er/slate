@@ -80,7 +80,7 @@ describe("stale check", () => {
     const meta = readMeta<ViewMeta>(md)!;
     const { sources: _drop, ...rest } = meta;
     writeFileSync(at(PACKAGES), md.replace(JSON.stringify(meta, null, 2), JSON.stringify(rest, null, 2)));
-    expect(reasons()).toEqual([`${PACKAGES}: stale: it does not record the sources it was generated from; run \`pnpm --filter @slate/arch arch\``]);
+    expect(reasons()).toEqual([`${PACKAGES}: stale: it does not record the sources it was generated from; run \`slate arch generate\``]);
   });
 
   it("is fixed by regenerating", () => {
@@ -106,7 +106,7 @@ describe("the check command", () => {
     const stale = capture();
     expect(run(["check", "--root", repo.root], fixtureConfig, stale.out)).toBe(1);
     expect(stale.lines).toContain(`${SYSTEM}: stale: sources changed since generation: packages/server/src/app.ts (changed)`);
-    expect(stale.lines.at(-1)).toBe("architecture docs: 3 problems; run `pnpm --filter @slate/arch arch` to regenerate");
+    expect(stale.lines.at(-1)).toBe("architecture docs: 3 problems; run `slate arch generate` to regenerate");
 
     const gen = capture();
     expect(run(["generate", "--root", repo.root], fixtureConfig, gen.out)).toBe(0);

@@ -8,7 +8,7 @@
     {
       "name": "slate",
       "source": "./plugin",
-      "description": "The slate MCP server, a /slate:work skill, and the current branch's item as session context"
+      "description": "The slate MCP server, the /slate:work and /slate:arch skills, and the current branch's item as session context"
     }
   ]
 }

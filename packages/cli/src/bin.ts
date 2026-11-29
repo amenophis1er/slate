@@ -34,6 +34,12 @@ Usage:
   slate import <file> [--project <p>] [--dry-run] [--prune] [--force]
                                      apply a board file; --dry-run shows the plan, --prune deletes
                                      what the file lacks, --force overwrites items changed since export
+  slate arch generate|check [--root <dir>]
+                                     the architecture map of this repository (docs/architecture: facts.json
+                                     and views), from .slate/arch.json or a config derived from the layout;
+                                     check (the default) exits 1 when it is stale; generate needs TypeScript 7+
+  slate arch verify [file] [--write] check agent-proposed components.json against facts.json; --write drops
+                                     unsupported edges and writes components.json and components.md
 
 Every command that talks to the server takes --port <n> (default 4848, or SLATE_PORT).
 Data lives in $SLATE_HOME (default ~/.slate). With SLATE_NO_START=1, commands fail instead of
@@ -48,6 +54,10 @@ async function execute(cmd: Command): Promise<number> {
   if (cmd.name === "help") {
     process.stdout.write(USAGE);
     return 0;
+  }
+  if (cmd.name === "arch") {
+    // Local to the repository: no server, no slate home.
+    return (await import("./arch.js")).archCommand(cmd);
   }
   const { resolvePort, home, health } = await import("./local.js");
   const { serviceFor } = await import("./service.js");

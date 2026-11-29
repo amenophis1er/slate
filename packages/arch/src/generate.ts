@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ArchConfig } from "./config.js";
+import { type ArchConfig, commandsOf } from "./config.js";
 import { type FactGraph, extractFacts, serializeFacts } from "./extract.js";
 import { type FlowSpec, type VerifiedFlow, flowFile, renderFlow, verifyFlow } from "./flows.js";
 import { aggregateHash, lastCommit, matchesAny } from "./sources.js";
@@ -11,8 +11,8 @@ export type ViewName = keyof typeof VIEW_FILES;
 
 export function buildViews(facts: FactGraph, config: ArchConfig): Record<ViewName, View> {
   return {
-    system: systemView(facts, config.views.system.maxNodes),
-    packages: packagesView(facts, config.views.packages.maxNodes),
+    system: systemView(facts, config.views.system.maxNodes, config.views.system.intro),
+    packages: packagesView(facts, config.views.packages.maxNodes, config.views.packages.intro),
   };
 }
 
@@ -49,11 +49,11 @@ export function generate(root: string, config: ArchConfig): Generated {
   const views = buildViews(facts, config);
   const files: Record<string, string> = { [`${config.outDir}/facts.json`]: serializeFacts(facts) };
   for (const name of Object.keys(VIEW_FILES) as ViewName[]) {
-    files[`${config.outDir}/${VIEW_FILES[name]}`] = renderView(views[name], config.outDir, viewSources(root, facts, config, name));
+    files[`${config.outDir}/${VIEW_FILES[name]}`] = renderView(views[name], config.outDir, viewSources(root, facts, config, name), commandsOf(config));
   }
   // a flow whose spec no longer holds is still written (unmatched evidence shown as such); `check` says why
   const flows = (config.flows ?? []).map((spec) => ({ spec, verified: verifyFlow(spec, facts, root) }));
-  for (const { spec, verified } of flows) files[flowFile(config.outDir, spec)] = renderFlow(spec, verified, config.outDir, sourcesFor(root, facts, spec.sources));
+  for (const { spec, verified } of flows) files[flowFile(config.outDir, spec)] = renderFlow(spec, verified, config.outDir, sourcesFor(root, facts, spec.sources), commandsOf(config));
   return { facts, views, flows, files };
 }
 

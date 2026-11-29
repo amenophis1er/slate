@@ -2,11 +2,18 @@
   "name": "@slate/arch",
   "version": "0.1.0",
   "private": true,
-  "description": "Architecture fact extractor and generated views for this repository (dev tooling, not published)",
+  "description": "Architecture fact extractor and generated views (dev tooling, bundled into the slate CLI as `slate arch`)",
   "type": "module",
+  "exports": {
+    ".": {
+      "@slate/source": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
   "scripts": {
     "arch": "tsx src/cli.ts generate",
     "arch:check": "tsx src/cli.ts check",
+    "arch:verify": "tsx src/cli.ts verify",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   }

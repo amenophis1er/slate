@@ -8,33 +8,13 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { dirname, join, resolve } from "node:path";
-import {
-  type Node,
-  type SourceFile,
-  SyntaxKind,
-  computeLineStarts,
-  isCallExpression,
-  isCaseClause,
-  isConditionalExpression,
-  isExportDeclaration,
-  isIdentifier,
-  isImportDeclaration,
-  isImportTypeNode,
-  isLiteralTypeNode,
-  isNamedImports,
-  isNewExpression,
-  isNoSubstitutionTemplateLiteral,
-  isPropertyAccessExpression,
-  isPropertySignatureDeclaration,
-  isStringLiteral,
-  isTemplateExpression,
-  isTypeAliasDeclaration,
-  isTypeLiteralNode,
-  isUnionTypeNode,
-} from "typescript/unstable/ast";
-import { API } from "typescript/unstable/sync";
-import type { ArchConfig } from "./config.js";
+import type { Node, SourceFile } from "typescript/unstable/ast";
+import { type ArchConfig, manifestGlob } from "./config.js";
 import { type RelPath, aggregateHash, hashFiles, lastCommit, listFiles } from "./sources.js";
+import { type TypeScript, loadTypeScript } from "./ts.js";
+
+/** The compiler API, loaded by `extractFacts` (see ts.ts) before anything here touches a syntax node. */
+let ts: TypeScript;
 
 export interface Evidence {
   file: RelPath;
@@ -132,7 +112,7 @@ export const moduleId = (file: RelPath) => `module:${file}`;
 export const packageId = (name: string) => `package:${name}`;
 
 export function sourceGlobs(config: ArchConfig): string[] {
-  return [...config.packages.map((p) => `${p}/package.json`), ...config.modules, ...config.migrations, ...config.extraSources];
+  return [...config.packages.map(manifestGlob), ...config.modules, ...config.migrations, ...config.extraSources];
 }
 
 function lines(text: string): string[] {
@@ -216,7 +196,7 @@ interface ParsedModule {
 }
 
 function lineFinder(sf: SourceFile): (node: Node) => number {
-  const starts = computeLineStarts(sf.text);
+  const starts = ts.computeLineStarts(sf.text);
   return (node) => {
     const pos = node.getStart(sf);
     let lo = 0;
@@ -240,7 +220,7 @@ function walk(node: Node, visit: (n: Node) => void) {
 
 function stringValue(node: Node | undefined): string | undefined {
   if (!node) return undefined;
-  if (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node)) return node.text;
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
   return undefined;
 }
 
@@ -251,10 +231,10 @@ function stringValue(node: Node | undefined): string | undefined {
  */
 function urlCandidates(arg: Node | undefined): { path: string; prefixOnly: boolean }[] {
   if (!arg) return [];
-  if (isConditionalExpression(arg)) return [...urlCandidates(arg.whenTrue), ...urlCandidates(arg.whenFalse)];
+  if (ts.isConditionalExpression(arg)) return [...urlCandidates(arg.whenTrue), ...urlCandidates(arg.whenFalse)];
   let path = stringValue(arg);
   let prefixOnly = false;
-  if (path === undefined && isTemplateExpression(arg)) {
+  if (path === undefined && ts.isTemplateExpression(arg)) {
     path = arg.head.text || arg.templateSpans[0]?.literal.text;
     prefixOnly = arg.head.text ? true : arg.templateSpans.length > 1;
   }
@@ -270,16 +250,16 @@ function collectImports(sf: SourceFile, lineOf: (n: Node) => number): ImportSite
     sites.push({ spec, node: specNode, line: lineOf(at), typeOnly, dynamic });
   };
   walk(sf, (n) => {
-    if (isImportDeclaration(n)) {
+    if (ts.isImportDeclaration(n)) {
       const clause = n.importClause;
       const named = clause?.namedBindings;
-      const allTypeSpecifiers = !!named && isNamedImports(named) && named.elements.length > 0 && !clause?.name && named.elements.every((e) => e.isTypeOnly);
-      add(n.moduleSpecifier, n, clause?.phaseModifier === SyntaxKind.TypeKeyword || allTypeSpecifiers, false);
-    } else if (isExportDeclaration(n)) {
+      const allTypeSpecifiers = !!named && ts.isNamedImports(named) && named.elements.length > 0 && !clause?.name && named.elements.every((e) => e.isTypeOnly);
+      add(n.moduleSpecifier, n, clause?.phaseModifier === ts.SyntaxKind.TypeKeyword || allTypeSpecifiers, false);
+    } else if (ts.isExportDeclaration(n)) {
       add(n.moduleSpecifier, n, n.isTypeOnly, false);
-    } else if (isCallExpression(n) && n.expression.kind === SyntaxKind.ImportKeyword) {
+    } else if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword) {
       add(n.arguments[0], n, false, true);
-    } else if (isImportTypeNode(n) && isLiteralTypeNode(n.argument)) {
+    } else if (ts.isImportTypeNode(n) && ts.isLiteralTypeNode(n.argument)) {
       add(n.argument.literal, n, true, false);
     }
   });
@@ -287,7 +267,7 @@ function collectImports(sf: SourceFile, lineOf: (n: Node) => number): ImportSite
 }
 
 function readPackages(root: string, config: ArchConfig): Pkg[] {
-  const manifests = listFiles(root, config.packages.map((p) => `${p}/package.json`), config.ignore);
+  const manifests = listFiles(root, config.packages.map(manifestGlob), config.ignore);
   return manifests
     .map((manifest) => {
       const json = JSON.parse(readFileSync(join(root, manifest), "utf8")) as { name?: string };
@@ -297,11 +277,12 @@ function readPackages(root: string, config: ArchConfig): Pkg[] {
 }
 
 function packageOf(pkgs: Pkg[], file: RelPath): Pkg | undefined {
-  return pkgs.filter((p) => file.startsWith(`${p.dir}/`)).sort((a, b) => b.dir.length - a.dir.length)[0];
+  return pkgs.filter((p) => p.dir === "." || file.startsWith(`${p.dir}/`)).sort((a, b) => b.dir.length - a.dir.length)[0];
 }
 
 export function extractFacts(root: string, config: ArchConfig): FactGraph {
   root = realpathSync(resolve(root)); // the compiler reports real paths (symlinks resolved)
+  ts = loadTypeScript(root);
   const g = new Graph();
   const unresolved: FactGraph["unresolved"] = [];
   const pkgs = readPackages(root, config);
@@ -336,7 +317,7 @@ export function extractFacts(root: string, config: ArchConfig): FactGraph {
   const moduleFiles = listFiles(root, config.modules, config.ignore);
   const byLowerAbs = new Map(moduleFiles.map((f) => [join(root, f).toLowerCase(), f]));
   const parsed = new Map<RelPath, ParsedModule>();
-  const api = new API({ cwd: root });
+  const api = new ts.API({ cwd: root });
   try {
     const abs = moduleFiles.map((f) => join(root, f));
     const snapshot = api.updateSnapshot({ openFiles: abs });
@@ -404,11 +385,11 @@ export function extractFacts(root: string, config: ArchConfig): FactGraph {
   if (cli && cliMod) {
     const names: { name: string; line: number }[] = [];
     for (const st of cliMod.sf.statements) {
-      if (!isTypeAliasDeclaration(st) || st.name.text !== cli.typeName || !isUnionTypeNode(st.type)) continue;
+      if (!ts.isTypeAliasDeclaration(st) || st.name.text !== cli.typeName || !ts.isUnionTypeNode(st.type)) continue;
       for (const member of st.type.types) {
-        if (!isTypeLiteralNode(member)) continue;
+        if (!ts.isTypeLiteralNode(member)) continue;
         for (const prop of member.members) {
-          if (!isPropertySignatureDeclaration(prop) || !isIdentifier(prop.name) || prop.name.text !== "name" || !prop.type || !isLiteralTypeNode(prop.type)) continue;
+          if (!ts.isPropertySignatureDeclaration(prop) || !ts.isIdentifier(prop.name) || prop.name.text !== "name" || !prop.type || !ts.isLiteralTypeNode(prop.type)) continue;
           const value = stringValue(prop.type.literal);
           if (value !== undefined) names.push({ name: value, line: cliMod.lineOf(prop.type.literal) });
         }
@@ -418,7 +399,7 @@ export function extractFacts(root: string, config: ArchConfig): FactGraph {
     const dispatchMod = cli.dispatchFile ? moduleOf(cli.dispatchFile) : undefined;
     if (dispatchMod) {
       walk(dispatchMod.sf, (n) => {
-        const v = isCaseClause(n) ? stringValue(n.expression) : undefined;
+        const v = ts.isCaseClause(n) ? stringValue(n.expression) : undefined;
         if (v !== undefined && !dispatch.has(v)) dispatch.set(v, dispatchMod.lineOf(n));
       });
     }
@@ -435,10 +416,10 @@ export function extractFacts(root: string, config: ArchConfig): FactGraph {
     const mod = moduleOf(src.file);
     if (!mod) continue;
     walk(mod.sf, (n) => {
-      if (!isCallExpression(n) || !isPropertyAccessExpression(n.expression)) return;
+      if (!ts.isCallExpression(n) || !ts.isPropertyAccessExpression(n.expression)) return;
       const recv = n.expression.expression;
-      const method = isIdentifier(n.expression.name) ? n.expression.name.text : undefined;
-      if (!isIdentifier(recv) || recv.text !== src.receiver || !method || !METHODS.has(method)) return;
+      const method = ts.isIdentifier(n.expression.name) ? n.expression.name.text : undefined;
+      if (!ts.isIdentifier(recv) || recv.text !== src.receiver || !method || !METHODS.has(method)) return;
       const path = stringValue(n.arguments[0]);
       if (path === undefined || path.includes("*")) return;
       const full = path === "/" && src.prefix ? src.prefix : `${src.prefix}${path}`;
@@ -460,7 +441,7 @@ export function extractFacts(root: string, config: ArchConfig): FactGraph {
   const toolsMod = tools && moduleOf(tools.file);
   if (tools && toolsMod) {
     walk(toolsMod.sf, (n) => {
-      if (!isCallExpression(n) || !isIdentifier(n.expression) || n.expression.text !== tools.callee) return;
+      if (!ts.isCallExpression(n) || !ts.isIdentifier(n.expression) || n.expression.text !== tools.callee) return;
       const name = stringValue(n.arguments[0]);
       if (name === undefined) return;
       declare(moduleId(tools.file), { id: `mcp:${name}`, kind: "mcp-tool", label: name, ...withPkg(tools.file), file: tools.file, evidence: [{ file: tools.file, line: toolsMod.lineOf(n.arguments[0]!) }] });
@@ -471,10 +452,10 @@ export function extractFacts(root: string, config: ArchConfig): FactGraph {
   const eventsMod = events && moduleOf(events.file);
   if (events && eventsMod) {
     for (const st of eventsMod.sf.statements) {
-      if (!isTypeAliasDeclaration(st) || st.name.text !== events.typeName) continue;
-      const members = isUnionTypeNode(st.type) ? st.type.types : [st.type];
+      if (!ts.isTypeAliasDeclaration(st) || st.name.text !== events.typeName) continue;
+      const members = ts.isUnionTypeNode(st.type) ? st.type.types : [st.type];
       for (const t of members) {
-        const value = isLiteralTypeNode(t) ? stringValue(t.literal) : undefined;
+        const value = ts.isLiteralTypeNode(t) ? stringValue(t.literal) : undefined;
         if (value === undefined) continue;
         declare(moduleId(events.file), { id: `event:${value}`, kind: "sse-event", label: value, ...withPkg(events.file), file: events.file, evidence: [{ file: events.file, line: eventsMod.lineOf(t) }] });
       }
@@ -495,8 +476,8 @@ export function extractFacts(root: string, config: ArchConfig): FactGraph {
   // --- HTTP calls from clients (fetch / EventSource with a path the routes serve)
   for (const m of parsed.values()) {
     walk(m.sf, (n) => {
-      const isFetch = isCallExpression(n) && isIdentifier(n.expression) && n.expression.text === "fetch";
-      const isSse = isNewExpression(n) && isIdentifier(n.expression) && n.expression.text === "EventSource";
+      const isFetch = ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "fetch";
+      const isSse = ts.isNewExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "EventSource";
       if (!isFetch && !isSse) return;
       const arg = (n as { arguments?: readonly Node[] }).arguments?.[0];
       for (const url of urlCandidates(arg)) {

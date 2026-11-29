@@ -5,6 +5,9 @@ export class UsageError extends Error {}
 export const SERVICE_ACTIONS = ["install", "uninstall", "start", "stop", "restart", "status"] as const;
 export type ServiceAction = (typeof SERVICE_ACTIONS)[number];
 
+export const ARCH_ACTIONS = ["generate", "check", "verify"] as const;
+export type ArchAction = (typeof ARCH_ACTIONS)[number];
+
 export type Command =
   | { name: "start"; daemon: boolean; service: boolean; open: boolean; port?: string }
   | { name: "stop"; port?: string }
@@ -24,6 +27,8 @@ export type Command =
   | { name: "start-item"; item: string; port?: string }
   | { name: "current"; port?: string }
   | { name: "hooks"; action: "install" | "uninstall" | "status" }
+  /** `slate arch`: the architecture map of the repository (no server involved). */
+  | { name: "arch"; action: ArchAction; root?: string; file?: string; write: boolean }
   | { name: "ls"; all: boolean; status?: string; milestone?: string; port?: string }
   | { name: "show"; item?: string; port?: string }
   | { name: "mv"; item: string; column: string; top: boolean; port?: string }
@@ -125,6 +130,20 @@ export function parseCommand(argv: string[]): Command {
       if (action !== "install" && action !== "uninstall" && action !== "status") throw new UsageError(`usage: ${usage}`);
       parse(more, {}, 0, usage);
       return { name: "hooks", action };
+    }
+    case "arch": {
+      const usage = "slate arch [generate|check|verify [file] [--write]] [--root <dir>]";
+      const [first, ...more] = rest;
+      const action = (ARCH_ACTIONS as readonly string[]).includes(first ?? "") ? (first as ArchAction) : undefined;
+      const { values, positionals } = parse(action ? more : rest, { root: { type: "string" }, write: { type: "boolean" } }, [0, action === "verify" ? 1 : 0], usage);
+      if (values.write && action !== "verify") throw new UsageError(`--write is for slate arch verify; usage: ${usage}`);
+      return {
+        name: "arch",
+        action: action ?? "check",
+        ...(str(values.root) ? { root: str(values.root)! } : {}),
+        ...(positionals[0] ? { file: positionals[0] } : {}),
+        write: values.write === true,
+      };
     }
     case "upgrade": {
       const { values } = parse(rest, { check: { type: "boolean" } }, 0, "slate upgrade [--check]");
