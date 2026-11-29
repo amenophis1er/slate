@@ -1,7 +1,7 @@
 /**
  * A Mermaid diagram (drawn by ../mermaid) in a frame to pan and zoom: − / + / Fit / 100% / Expand, drag (or Shift + scroll)
  * to pan, Ctrl/⌘ + scroll or a pinch to zoom, a double-click to zoom in. Diagram or Code: the switch shows its source instead.
- * Ported from sideora's viewer. A node with a `click` line is a link: a click (not the end of a drag) goes to `onLink`.
+ * A node with a `click` line is a link: a click (not the end of a drag) goes to `onLink`.
  */
 import { CircleAlert, CodeXml, Maximize2, Minus, Plus, Workflow, X } from "lucide-react";
 import { type MouseEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";

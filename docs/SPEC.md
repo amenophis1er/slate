@@ -2,7 +2,7 @@
 
 Version: 0.2 (draft)
 Date: 2026-10-01
-Status: design, pre-implementation
+Status: implemented; kept up to date with the code
 
 Changes from 0.1: server is the sole database writer; status replacement rules;
 `get_next` and completion rules; ordering rules; item links promoted to v1;
@@ -331,7 +331,7 @@ Every item has a readable key, `SLT-42`: its project's key and its number.
 
 - **Project key:** 2 to 5 letters, stored upper case, unique across the store.
   Suggested from the name when a project is created (`slate` → `SLT`, initials for
-  several words: `buddi-plugins` → `BPL`), editable (`projects.update { key }`).
+  several words: `widget-plugins` → `WPL`), editable (`projects.update { key }`).
   `project_keys` keeps every key a project has had, so old keys keep resolving
   and are never given to another project.
 - **Item number:** `projects.next_number`, taken in the transaction that creates
@@ -882,6 +882,7 @@ slate hooks install|uninstall|status      the commit-msg hook that adds `slate: 
                                    <item> is a key (SLT-42), a bare number inside the project, or an id
 slate export [project] [-o <file>]   board file to stdout or a file
 slate import <file> [--project <p>] [--dry-run] [--prune] [--force]   apply a board file; exits 1 when items conflict
+slate arch [generate|check|verify]   the architecture map of the repository (plugin/README.md); no server involved
 slate doctor                 checks: db readable, schema version, lock file, service unit, port, missing project paths
 ```
 

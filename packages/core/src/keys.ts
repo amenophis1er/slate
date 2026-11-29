@@ -10,9 +10,9 @@ export const PROJECT_KEY = /^[A-Z]{2,5}$/;
 const ITEM_KEY = /^([A-Za-z]{2,5})-(\d{1,9})$/;
 
 /**
- * A key suggested from a project name: initials when it has several words (`buddi-plugins` → BP,
+ * A key suggested from a project name: initials when it has several words (`widget-plugins` → WPL,
  * then the last word's consonants), else the first letter and the consonants after it (`slate` → SLT,
- * `buddi` → BD),
+ * `moss` → MS),
  * longer or with a changed last letter when taken.
  */
 export function suggestKey(name: string, taken: (key: string) => boolean): string {
@@ -26,7 +26,7 @@ export function suggestKey(name: string, taken: (key: string) => boolean): strin
   const consonants = (w: string) => w[0]! + w.slice(1).replace(/[AEIOU]/g, "").replace(/(.)\1+/g, "$1");
   const base = words.length > 1 ? words.map((w) => w[0]).join("") + consonants(words.at(-1)!).slice(1) : consonants(letters);
   const pool = `${base}${letters}`;
-  // Two consonants make a two-letter key (`buddi` → BD) rather than one padded with a repeat.
+  // Two consonants make a two-letter key (`moss` → MS) rather than one padded with a repeat.
   for (let length = Math.min(3, Math.max(2, base.length)); length <= 5; length++) {
     const key = pool.slice(0, length).padEnd(2, "X");
     if (key.length >= 2 && !taken(key)) return key;

@@ -40,5 +40,4 @@ await build({
 
 cpSync(at("../core/migrations"), at("migrations"), { recursive: true });
 cpSync(ui, at("dist/ui"), { recursive: true });
-cpSync(at("../../README.md"), at("README.md"));
 chmodSync(at("dist/bin.js"), 0o755);

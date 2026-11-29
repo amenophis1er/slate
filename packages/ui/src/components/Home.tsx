@@ -78,7 +78,7 @@ export function Home({ overview, onProject, onWorkspace }: Props) {
   );
 }
 
-/** The workspace name adds something only when the project's name doesn't already carry it ("web" in vonzio, not "buddi-site" in buddi). */
+/** The workspace name adds something only when the project's name doesn't already carry it ("web" in acme, not "acme-site" in acme). */
 const differs = (l: ProjectLine) => !l.project.name.toLowerCase().includes(l.workspace.name.toLowerCase());
 
 function Count({ kind, n, words }: { kind: "active" | "review" | "blocked"; n: number; words: string }) {
