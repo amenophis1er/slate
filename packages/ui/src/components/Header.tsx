@@ -7,11 +7,12 @@ import { Logo } from "./Logo";
 import { SearchField } from "./SearchField";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
-const VIEWS: { id: View; label: string }[] = [
+/** `short`: the label on narrow screens, where the tabs share one row of 390px. */
+const VIEWS: { id: View; label: string; short?: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "board", label: "Board" },
   { id: "roadmap", label: "Roadmap" },
-  { id: "architecture", label: "Architecture" },
+  { id: "architecture", label: "Architecture", short: "Arch" },
   { id: "workspace", label: "Workspace" },
 ];
 
@@ -69,7 +70,16 @@ export function Header({ home, onHome, workspaces, workspaceId, project, project
           <div className={styles.segmented} role="tablist" aria-label="View">
             {VIEWS.filter((v) => !(solo && v.id === "workspace") && (architecture || v.id !== "architecture")).map((v) => (
               <button key={v.id} type="button" role="tab" aria-selected={view === v.id} onClick={() => onView(v.id)}>
-                {v.label}
+                {v.short ? (
+                  <>
+                    <span className={styles.long}>{v.label}</span>
+                    <span className={styles.short} aria-hidden="true">
+                      {v.short}
+                    </span>
+                  </>
+                ) : (
+                  v.label
+                )}
               </button>
             ))}
           </div>

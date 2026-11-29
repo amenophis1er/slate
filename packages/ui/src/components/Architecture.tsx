@@ -2,13 +2,12 @@ import { X } from "lucide-react";
 import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { Components } from "react-markdown";
 import type { ArchitectureView, Board } from "../api";
-import { type DocLink, nodeLabel, pathLabel, resolveDocLink } from "../architecture";
-import { renderDiagram } from "../mermaid";
+import { type DocLink, pathLabel, resolveDocLink } from "../architecture";
 import { useArchitectureView, useTouch } from "../queries";
-import { useTheme } from "../theme";
 import { stamp } from "../time";
 import { TOUCH_VIEW, type TouchScope, scopeFrom } from "../touch";
 import styles from "./Architecture.module.css";
+import { Diagram } from "./Diagram";
 import { Markdown } from "./Markdown";
 import { TouchMap, defaultScope } from "./TouchMap";
 
@@ -63,7 +62,8 @@ export function Architecture({ projectId, root, views, name, onName, board, comm
   useEffect(() => {
     if (!selection) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      // (an expanded diagram takes its own Escape first)
+      if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
       e.preventDefault();
       e.stopPropagation();
       setSelection(null);
@@ -151,65 +151,6 @@ export function Architecture({ projectId, root, views, name, onName, board, comm
       </div>
     </div>
   );
-}
-
-/** A node's label as read, its line breaks (`<br/>` in the source) as spaces. */
-function labelOf(a: Element): string {
-  const copy = a.cloneNode(true) as Element;
-  for (const br of copy.querySelectorAll("br")) br.replaceWith(" ");
-  return nodeLabel(copy.textContent ?? "");
-}
-
-/** A Mermaid block, drawn once mermaid has loaded, at its natural size (wide diagrams scroll sideways). */
-function Diagram({ source, onLink }: { source: string; onLink: (href: string, title: string) => boolean }) {
-  const { dark } = useTheme();
-  const [svg, setSvg] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    renderDiagram(source, dark).then(
-      (out) => {
-        if (!live) return;
-        setSvg(out);
-        setError(null);
-      },
-      (err: unknown) => live && setError(err instanceof Error ? err.message : String(err)),
-    );
-    return () => {
-      live = false;
-    };
-  }, [source, dark]);
-
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = box.current?.querySelector("svg");
-    if (!el) return;
-    // Natural size rather than squeezed to the column: mermaid writes it as max-width.
-    const natural = el.style.maxWidth;
-    if (natural) {
-      el.style.width = natural;
-      el.style.maxWidth = "none";
-    }
-    for (const a of el.querySelectorAll("a")) a.setAttribute("aria-label", labelOf(a));
-  }, [svg]);
-
-  if (error) {
-    return (
-      <div className={styles.diagramError}>
-        <p className="caption">Diagram did not render: {error}</p>
-        <pre>{source}</pre>
-      </div>
-    );
-  }
-  // Nodes with a `click` line are links: intercepted, so they open the side panel instead of navigating.
-  const onClick = (e: MouseEvent<HTMLDivElement>) => {
-    const a = (e.target as Element).closest("a");
-    if (!a || !e.currentTarget.contains(a)) return;
-    const href = a.getAttribute("href") ?? a.getAttributeNS("http://www.w3.org/1999/xlink", "href");
-    e.preventDefault();
-    if (href && !onLink(href, labelOf(a))) window.open(href, "_blank", "noopener");
-  };
-  return <div ref={box} className={styles.diagram} data-diagram="" onClick={onClick} dangerouslySetInnerHTML={svg ? { __html: svg } : undefined} />;
 }
 
 /** The paths behind a clicked node or link, each copyable. */

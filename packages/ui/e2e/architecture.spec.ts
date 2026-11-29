@@ -171,6 +171,79 @@ test("re-renders the diagram from the dark tokens on a theme change", async ({ p
   await page.getByRole("button", { name: "Toggle theme" }).click();
 });
 
+test("the viewer: Code and back, zoom, Fit and 100%, Expand, and a drag that opens nothing", async ({ page }) => {
+  await page.goto(`${base}/?project=${withViews}&view=architecture`);
+  const diagram = page.locator("[data-diagram] svg");
+  await expect(diagram).toBeVisible();
+  const showAs = page.getByRole("group", { name: "Show as" });
+  const zoom = page.getByRole("status", { name: "Zoom" });
+  // Small enough to fit: drawn at its natural size.
+  await expect(zoom).toHaveText("100%");
+
+  await showAs.getByRole("button", { name: "Code" }).click();
+  await expect(showAs.getByRole("button", { name: "Code" })).toHaveAttribute("aria-pressed", "true");
+  await expect(diagram).toHaveCount(0);
+  await expect(page.locator("pre code", { hasText: "flowchart LR" })).toBeVisible();
+  await showAs.getByRole("button", { name: "Diagram" }).click();
+  await expect(diagram).toBeVisible();
+
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await expect(zoom).toHaveText("125%");
+  await page.getByRole("button", { name: "Zoom out" }).click();
+  await page.getByRole("button", { name: "Zoom out" }).click();
+  await expect(zoom).toHaveText("80%");
+  await page.getByRole("button", { name: "100%" }).click();
+  await expect(zoom).toHaveText("100%");
+
+  // A drag that starts on a node pans the diagram and opens nothing; a click on the node still does.
+  const node = diagram.locator("a", { hasText: "@app/core" });
+  const box = (await node.boundingBox())!;
+  const before = await page.locator("[data-diagram]").evaluate((el) => (el as HTMLElement).style.transform);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 - 40, box.y + box.height / 2 + 10, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(() => page.locator("[data-diagram]").evaluate((el) => (el as HTMLElement).style.transform)).not.toBe(before);
+  const panel = page.getByRole("complementary", { name: "Files" });
+  await expect(panel).toBeHidden();
+  await node.click();
+  await expect(panel.locator("code")).toHaveText(["packages/core/"]);
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+
+  // Expand: the same viewer over the window, fitted (enlarged, the diagram being small); Escape closes it.
+  await page.getByRole("button", { name: "Expand" }).click();
+  const dialog = page.getByRole("dialog", { name: "Diagram" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator("[data-diagram] svg")).toBeVisible();
+  const big = dialog.getByRole("status", { name: "Zoom" });
+  await expect(big).not.toHaveText("100%");
+  await dialog.getByRole("button", { name: "100%" }).click();
+  await expect(big).toHaveText("100%");
+  await dialog.getByRole("button", { name: "Fit" }).click();
+  await expect(big).not.toHaveText("100%");
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "architecture-expanded.png") });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/view=architecture/);
+
+  // A node clicked in the expanded window closes it and opens the side panel.
+  await page.getByRole("button", { name: "Expand" }).click();
+  await dialog.locator("[data-diagram] a", { hasText: "Browser" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(panel.locator("code")).toHaveText(["packages/ui/index.html:22"]);
+});
+
+test("on a phone the Architecture tab reads in full, as Arch", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${base}/?project=${withViews}&view=architecture`);
+  const tab = tabs(page).getByRole("tab", { name: "Architecture" });
+  await expect(tab).toHaveText(/Arch/);
+  expect(await tab.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(page.locator("[data-diagram] svg")).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "architecture-mobile.png"), fullPage: true });
+});
+
 test("updates live when the files change", async ({ page }) => {
   await page.goto(`${base}/?project=${withViews}&view=architecture`);
   const picker = page.getByRole("tablist", { name: "Architecture view" });

@@ -6,7 +6,14 @@
 type Mermaid = (typeof import("mermaid"))["default"];
 
 let loading: Promise<Mermaid> | null = null;
-const load = () => (loading ??= import("mermaid").then((m) => m.default));
+const load = () =>
+  (loading ??= import("mermaid").then(
+    (m) => m.default,
+    (e: unknown) => {
+      loading = null;
+      throw e;
+    },
+  ));
 
 function token(style: CSSStyleDeclaration, name: string): string {
   return style.getPropertyValue(`--${name}`).trim();
@@ -58,15 +65,70 @@ export function themeVariables(dark: boolean, style = getComputedStyle(document.
   };
 }
 
+/** A drawn diagram: Mermaid's SVG and its natural size, from the viewBox (Mermaid writes a max-width, not a size). */
+export interface Drawn {
+  svg: string;
+  width: number;
+  height: number;
+}
+
+const cache = new Map<string, Drawn>();
+let queue: Promise<unknown> = Promise.resolve();
 let counter = 0;
 
 /**
- * Renders `source` to SVG markup. `securityLevel: strict` keeps scripts and callbacks out; a
- * `click` line with a URL still becomes a link around its node, which the caller intercepts.
+ * Draws `source` to SVG, one diagram at a time (Mermaid's state is shared), cached by theme and source.
+ * `securityLevel: strict` keeps scripts and callbacks out; a `click` line with a URL still becomes a
+ * link around its node, which the caller intercepts.
  */
-export async function renderDiagram(source: string, dark: boolean): Promise<string> {
-  const mermaid = await load();
-  mermaid.initialize({ startOnLoad: false, securityLevel: "strict", look: "classic", theme: "base", themeVariables: themeVariables(dark), flowchart: { htmlLabels: true } });
-  const { svg } = await mermaid.render(`slate-mermaid-${++counter}`, source);
-  return svg;
+export function drawDiagram(source: string, dark: boolean): Promise<Drawn> {
+  const key = `${dark ? "d" : "l"}\n${source}`;
+  const hit = cache.get(key);
+  if (hit) return Promise.resolve(hit);
+  const run = queue.then(async () => {
+    const mermaid = await load();
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: "strict",
+      look: "classic",
+      theme: "base",
+      themeVariables: themeVariables(dark),
+      flowchart: { htmlLabels: true },
+      suppressErrorRendering: true,
+    });
+    const id = `slate-mermaid-${++counter}`;
+    try {
+      const { svg } = await mermaid.render(id, source);
+      const drawn = { svg, ...sizeOf(svg) };
+      if (cache.size > 40) cache.delete(cache.keys().next().value as string);
+      cache.set(key, drawn);
+      return drawn;
+    } finally {
+      // What Mermaid leaves in the page while it measures, gone either way.
+      document.getElementById(id)?.remove();
+      document.getElementById(`d${id}`)?.remove();
+    }
+  });
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+/** The SVG's own size, from its viewBox. */
+export function sizeOf(svg: string): { width: number; height: number } {
+  const box = /viewBox="\s*([-\d.e]+)[\s,]+([-\d.e]+)[\s,]+([\d.e]+)[\s,]+([\d.e]+)\s*"/.exec(svg);
+  const width = box ? Number(box[3]) : 600;
+  const height = box ? Number(box[4]) : 400;
+  return { width: Number.isFinite(width) && width > 0 ? width : 600, height: Number.isFinite(height) && height > 0 ? height : 400 };
+}
+
+/** Why Mermaid could not draw it, in one line. */
+export function diagramError(e: unknown): string {
+  const text = e instanceof Error ? e.message : String(e);
+  const line = text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(0, 3)
+    .join(" ");
+  return line.slice(0, 300) || "The diagram could not be drawn.";
 }
