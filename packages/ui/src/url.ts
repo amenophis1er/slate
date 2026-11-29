@@ -1,8 +1,8 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { TOUCH_VIEW } from "./touch";
 
-export type View = "overview" | "board" | "roadmap" | "architecture" | "workspace" | "settings";
-const VIEWS: View[] = ["overview", "board", "roadmap", "architecture", "workspace", "settings"];
+export type View = "overview" | "board" | "roadmap" | "architecture" | "notes" | "workspace" | "settings";
+const VIEWS: View[] = ["overview", "board", "roadmap", "architecture", "notes", "workspace", "settings"];
 
 export interface UrlState {
   view: View;

@@ -9,6 +9,7 @@ import type {
   Link,
   MilestoneTouch,
   LinkKind,
+  ProjectMemories,
   Overview,
   Placement,
   ProjectCommits,
@@ -26,6 +27,8 @@ import type {
 
 export type {
   ArchRun,
+  Memory,
+  ProjectMemories,
   ArchitectureStatus,
   ArchitectureView,
   Board,
@@ -156,6 +159,8 @@ export const api = {
   /** Whether components.json follows facts.json. */
   architectureStatus: (id: string) => request<ArchitectureStatus>("GET", `/projects/${id}/architecture-status`),
   /** The view's markdown. */
+  /** Claude Code's memories of the project (read-only), each with what it names that the code no longer has. */
+  memories: (id: string) => request<ProjectMemories>("GET", `/projects/${id}/memories`),
   /** Generate the views now (the tab's Generate button); 409 when the project is not TypeScript or JavaScript. */
   generateArchitecture: (id: string) => request<ArchitectureStatus & { queued: boolean }>("POST", `/projects/${id}/architecture-generate`),
   architectureView: (id: string, name: string) => request<string>("GET", `/projects/${id}/architecture/${encodeURIComponent(name)}`),

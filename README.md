@@ -50,6 +50,8 @@ for the plugin, including how to show the current item in the status line.
 - Optional git-driven moves: a first commit moves an item to active, landing on the default branch moves it to review.
 - `slate shipped` after a release moves the items its commits name to done; `slate hooks install --require`
   refuses a commit that names no item.
+- A Notes tab with Claude Code's memories of the project, read where Claude keeps them, each flagged when it names a
+  file, function or flag the code no longer has.
 - Board files: the board as a markdown checklist you can edit and import back, optionally kept in your repository.
 - TODO and FIXME comments turned into backlog items (`slate scan todos --add`).
 - An architecture map of a TypeScript or JavaScript repository (`slate arch`, `/slate:arch`), shown in the

@@ -761,6 +761,7 @@ GET    /projects/:id/export.md        board file
 GET    /projects/:id/architecture     [{ name, title, file, mtime, size }] of docs/architecture/*.md (or slate's cached copy); starts the directory's watch, and asks for a cached copy when there are no views anywhere
 GET    /projects/:id/architecture/:name   that view's markdown; only a .md file directly in docs/architecture (no traversal, no symlink out), max 256 KB
 GET    /projects/:id/architecture-status   { components, source, supported, running, run }: components.json against facts.json, where the views come from, the cached copy's last run
+GET    /projects/:id/memories          Claude Code's memories of the project (read-only): { dir, exists, index, memories: [{ file, name, description, type, body, mtime, stale }], checked }
 POST   /projects/:id/architecture-generate   generate the views now (202 with the status; 409 when not TypeScript or JavaScript)
 POST   /projects/:id/import           { markdown, dryRun?, prune?, force? } -> import report
 POST   /projects/:id/scan-todos       { add? } (body optional) -> { todos, files, created, truncated }
@@ -912,6 +913,18 @@ Single-page app at `http://127.0.0.1:4848`.
   `file:line` link in a table opens its path in a side panel with a Copy button;
   a link to another view switches to it. Listing the views starts a watch on the
   directory (at most 32 projects at once), and `architecture.changed` refetches them.
+- **Notes view**: shown for a project Claude Code keeps memories of. They are read
+  where Claude Code keeps them, `~/.claude/projects/<slug>/memory/*.md` (or under
+  `CLAUDE_CONFIG_DIR`; the slug is the project path with every character other than a
+  letter or digit made `-`), and never copied or written: each file's frontmatter gives
+  `name`, `description` and `metadata.type`, the rest is its body, shown on demand.
+  Each memory's backticked mentions are checked against the code: a path the repository
+  does not have (relative to the root, or a file name no source in facts.json has), and,
+  when the project has a facts.json (its views, in the repository or slate's cache), a
+  camelCase, snake_case or `name()` identifier or a `--flag` that none of the sources
+  facts.json lists contains. Such a memory is listed first, with what it names that the
+  code no longer has. Plain words, commands with spaces and paths outside the repository
+  are not checked. Read again when the window regains focus.
 - **Workspace view**: all `active` and `review` items across the workspace's
   projects, blocked items flagged.
 - **Item drawer**: title, details (markdown editor with preview, rendered HTML

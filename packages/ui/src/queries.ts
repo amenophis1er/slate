@@ -10,6 +10,7 @@ export const keys = {
   project: (id: string) => ["project", id] as const,
   board: (projectId: string) => ["board", projectId] as const,
   architecture: (projectId: string) => ["architecture", projectId] as const,
+  memories: (projectId: string) => ["memories", projectId] as const,
   /** Under the list's key, so architecture.changed refetches the open view too. */
   architectureView: (projectId: string, name: string) => ["architecture", projectId, name] as const,
   /** Under the list's key, so architecture.changed refetches it. */
@@ -45,6 +46,10 @@ export const useBoard = (projectId: string | null) =>
 /** The project's docs/architecture views; listing them starts the server's watch of the directory. */
 export const useArchitecture = (projectId: string | null) =>
   useQuery({ queryKey: keys.architecture(projectId ?? ""), queryFn: () => api.architecture(projectId!), enabled: !!projectId });
+
+/** Claude Code's memories of the project; the files change outside slate, so they are read again on focus. */
+export const useMemories = (projectId: string | null) =>
+  useQuery({ queryKey: keys.memories(projectId ?? ""), queryFn: () => api.memories(projectId!), enabled: !!projectId, refetchOnWindowFocus: "always" });
 
 export const useArchitectureStatus = (projectId: string | null) =>
   useQuery({ queryKey: keys.architectureStatus(projectId ?? ""), queryFn: () => api.architectureStatus(projectId!), enabled: !!projectId });
