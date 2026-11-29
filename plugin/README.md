@@ -13,6 +13,9 @@ A Claude Code plugin that brings the slate board into every session:
   TypeScript or JavaScript repository, no board needed.
 - **SessionStart hook**: on a `slate/<KEY>-…` branch, adds the item (`slate show`: key, title,
   column, details, refs, commits) to the session's context. Silent otherwise.
+- **Stop hook**: in a repository that asked for it (`slate hooks install --shipped-check`), when the
+  newest tag names items that are not done, Claude is told before it ends its turn, so it runs
+  `slate shipped <tag>` once that release is out. Silent otherwise.
 - **Status line script**: `slate: SLT-42 · Ship the importer · In motion` on an item branch.
   Plugins cannot set the status line, so you opt in (below).
 
@@ -57,15 +60,33 @@ status line, call the script from yours and print its line.
 
 ## Behaviour of the scripts
 
-Both scripts are POSIX `sh` and need only `git` and `slate`:
+The scripts are POSIX `sh` and need only `git` and `slate`:
 
 - They never start a slate server: they run slate with `SLATE_NO_START=1`, so with no server running
   they print nothing.
-- They always exit 0 and print nothing on any failure: no `slate` on `PATH`, not a git repository, a
+- They exit 0 and print nothing on any failure (the Stop hook's one exit 2 is its message): no `slate` on `PATH`, not a git repository, a
   branch naming no item of the project, or an error.
-- They kill slate after a timeout: `SLATE_HOOK_TIMEOUT` (default 3 s) for the hook,
-  `SLATE_STATUS_TIMEOUT` (default 2 s) for the status line. The hook also has a 5 s `timeout` in
+- They kill slate after a timeout: `SLATE_HOOK_TIMEOUT` (default 3 s) for the hooks,
+  `SLATE_STATUS_TIMEOUT` (default 2 s) for the status line. The hooks also have a 5 s `timeout` in
   `hooks/hooks.json` as a backstop.
+
+The Stop hook (`stop.sh`) does nothing unless the repository's git config has
+`slate.shippedCheck` true. Then it runs `slate shipped --check`: when the newest tag reachable from
+HEAD names items that are not in a done column, it exits 2 with the list, which Claude Code hands to
+Claude in place of ending the turn. It blocks a stop once: on the retry (`stop_hook_active`) it lets
+Claude stop, and later stops of the same session stay silent until the list changes, so a release
+that is not out yet, or an item rightly still open, costs one sentence per session.
+
+Without the plugin (the MCP server added by hand, say), the Stop hook works from a copy too, like
+the status line: copy `stop.sh` and `lib.sh` to `~/.claude/slate/` and add to `~/.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "Stop": [{ "hooks": [{ "type": "command", "command": "sh ~/.claude/slate/stop.sh", "timeout": 5 }] }]
+  }
+}
+```
 
 ## Architecture map (`/slate:arch`)
 
@@ -158,7 +179,7 @@ after slateboard 0.1.0). In this repository it is
 plugin/
 ├── .claude-plugin/plugin.json   manifest
 ├── .mcp.json                    the slate MCP server (slate mcp)
-├── hooks/hooks.json             SessionStart → scripts/session-start.sh
+├── hooks/hooks.json             SessionStart → scripts/session-start.sh, Stop → scripts/stop.sh
 ├── skills/work/SKILL.md         /slate:work
 ├── skills/arch/SKILL.md         /slate:arch
 ├── agents/
@@ -168,6 +189,7 @@ plugin/
 └── scripts/
     ├── lib.sh                   shared helpers (timeout, branch key, cwd from stdin JSON)
     ├── session-start.sh
+    ├── stop.sh
     └── statusline.sh
 ```
 

@@ -7,28 +7,50 @@ import { type Runner, run } from "./run.js";
  * `slate/SLT-42-…` (made by `slate start`). It reads the key from the branch name, so it needs no
  * server. commit-msg rather than prepare-commit-msg: it runs after the message is written, so an empty
  * message still aborts the commit instead of committing a lone trailer.
+ *
+ * Two policies of the repository, kept in its git config so every worktree shares them:
+ * `slate.requireItem` (`--require`) makes the hook refuse a commit whose message names no item
+ * (`slate hooks check`, below); `slate.shippedCheck` (`--shipped-check`) is read by the Claude Code
+ * plugin's Stop hook, which then says when the newest tag names items that are not done.
  */
 export const HOOK = "commit-msg";
 export const MARKER = "# slate commit-msg hook";
 /** An existing hook we found in place is kept under this name and run first. */
 const CHAINED = `${HOOK}.slate-chained`;
 
+export const REQUIRE_KEY = "slate.requireItem";
+export const SHIPPED_CHECK_KEY = "slate.shippedCheck";
+/** `slate hooks check`'s exit when it refuses a message: its own code, so a slate that fails (exit 1) never blocks a commit. */
+export const HOOK_REFUSED = 4;
+
 export const HOOK_SCRIPT = `#!/bin/sh
 ${MARKER} (slate hooks install; remove with slate hooks uninstall).
 # On a slate/<KEY>-... branch, adds "slate: <KEY>" to the message unless it already names <KEY>.
+# With ${REQUIRE_KEY} on (slate hooks install --require), refuses a message that names no item.
 chained="$(dirname "$0")/${CHAINED}"
 if [ -x "$chained" ]; then "$chained" "$@" || exit $?; fi
 msg="$1"
 # Merges keep their message.
 [ -f "$(git rev-parse --git-path MERGE_HEAD)" ] && exit 0
-branch=$(git symbolic-ref --short -q HEAD) || exit 0
-key=$(printf '%s\\n' "$branch" | sed -n 's#^slate/\\([A-Za-z][A-Za-z]*-[0-9][0-9]*\\).*$#\\1#p' | tr '[:lower:]' '[:upper:]')
-[ -n "$key" ] || exit 0
-# Nothing written (git aborts empty messages) or the key is already there: leave it alone.
+# Nothing written (git aborts empty messages): leave it alone.
 body=$(grep -v '^#' "$msg" | tr -d '[:space:]')
 [ -n "$body" ] || exit 0
-grep -v '^#' "$msg" | grep -qiE "(^|[^A-Za-z0-9_-])$key([^A-Za-z0-9_-]|$)" && exit 0
-git interpret-trailers --in-place --trailer "slate: $key" "$msg"
+branch=$(git symbolic-ref --short -q HEAD) || branch=
+key=$(printf '%s\\n' "$branch" | sed -n 's#^slate/\\([A-Za-z][A-Za-z]*-[0-9][0-9]*\\).*$#\\1#p' | tr '[:lower:]' '[:upper:]')
+# The key is already there: leave the message alone.
+if [ -n "$key" ] && ! grep -v '^#' "$msg" | grep -qiE "(^|[^A-Za-z0-9_-])$key([^A-Za-z0-9_-]|$)"; then
+  git interpret-trailers --in-place --trailer "slate: $key" "$msg"
+fi
+if [ "$(git config --bool --get ${REQUIRE_KEY} 2>/dev/null)" = "true" ]; then
+  if command -v slate >/dev/null 2>&1; then
+    # Only a refusal (exit ${HOOK_REFUSED}) stops the commit: an older slate or a failing one never does.
+    SLATE_NO_START=1 slate hooks check "$msg"
+    [ $? -eq ${HOOK_REFUSED} ] && exit 1
+  else
+    echo "slate: not on PATH, so the commit message was not checked" >&2
+  fi
+fi
+exit 0
 `;
 
 /** The repository's hooks directory for `cwd` (honours core.hooksPath and worktrees). */
@@ -44,8 +66,24 @@ export async function hookInstalled(cwd: string, git: Runner = run): Promise<boo
   return isOurs(path.join(await hooksDir(cwd, git), HOOK));
 }
 
-/** Installs the hook, keeping an existing one as the chained hook. Running it again only refreshes the script. */
-export async function installHook(cwd: string, git: Runner = run): Promise<string[]> {
+export interface HookPolicy {
+  /** The hook refuses a commit whose message names no item (`slate.requireItem`). */
+  require: boolean;
+  /** The Claude Code plugin's Stop hook checks the newest tag's items (`slate.shippedCheck`). */
+  shippedCheck: boolean;
+}
+
+/** The repository's policies, read from its git config. */
+export async function hookPolicy(cwd: string, git: Runner = run): Promise<HookPolicy> {
+  const on = async (key: string) => (await git("git", ["-C", cwd, "config", "--bool", "--get", key])).stdout.trim() === "true";
+  return { require: await on(REQUIRE_KEY), shippedCheck: await on(SHIPPED_CHECK_KEY) };
+}
+
+/**
+ * Installs the hook, keeping an existing one as the chained hook. Running it again only refreshes the
+ * script. A policy passed as true is turned on; one left out stays as it was (`uninstall` turns both off).
+ */
+export async function installHook(cwd: string, git: Runner = run, policy: Partial<HookPolicy> = {}): Promise<string[]> {
   const dir = await hooksDir(cwd, git);
   const file = path.join(dir, HOOK);
   const lines: string[] = [];
@@ -58,6 +96,15 @@ export async function installHook(cwd: string, git: Runner = run): Promise<strin
   writeFileSync(file, HOOK_SCRIPT);
   chmodSync(file, 0o755);
   lines.unshift(fresh ? `installed ${file}` : `updated ${file}`);
+  for (const [wanted, key, says] of [
+    [policy.require, REQUIRE_KEY, "commits must name an item, or say `slate: none`"],
+    [policy.shippedCheck, SHIPPED_CHECK_KEY, "the Claude Code plugin says when a tag names items that are not done"],
+  ] as const) {
+    if (!wanted) continue;
+    const set = await git("git", ["-C", cwd, "config", "--local", key, "true"]);
+    if (set.code !== 0) throw new Error(`git config ${key} failed: ${(set.stderr || set.stdout).trim().split("\n")[0]}`);
+    lines.push(`${says} (${key})`);
+  }
   return lines;
 }
 
@@ -67,10 +114,54 @@ export async function uninstallHook(cwd: string, git: Runner = run): Promise<str
   const file = path.join(dir, HOOK);
   if (!isOurs(file)) return [`no slate ${HOOK} hook in ${dir}`];
   rmSync(file);
+  for (const key of [REQUIRE_KEY, SHIPPED_CHECK_KEY]) await git("git", ["-C", cwd, "config", "--local", "--unset-all", key]);
   const chained = path.join(dir, CHAINED);
   if (existsSync(chained)) {
     renameSync(chained, file);
     return [`removed slate's hook; restored the previous ${HOOK} hook`];
   }
   return [`removed ${file}`];
+}
+
+/** What `slate hooks check` needs from the server; `health` false means no server answers. */
+export interface CheckDeps {
+  health: () => Promise<boolean>;
+  /** Whether an item with this key exists. */
+  exists: (key: string) => Promise<boolean>;
+}
+
+/** A commit message as git keeps it: no comment lines, nothing from the scissors line of `commit -v` on. */
+export function messageText(raw: string): string {
+  const cut = raw.search(/^# -+ >8 -+$/m);
+  return (cut === -1 ? raw : raw.slice(0, cut))
+    .split("\n")
+    .filter((line) => !line.startsWith("#"))
+    .join("\n");
+}
+
+/** Messages git writes for commits that fold into or undo another one: they take that commit's item. */
+const DERIVED = /^(fixup!|squash!|amend!|Revert "|Reapply ")/;
+
+/**
+ * `slate hooks check <file>`: whether a commit message names an item, for the hook under
+ * `slate.requireItem`. It passes when the message names an item that exists (any key-shaped token,
+ * `slate: SLT-42` or `SLT-42` in the text), says `slate: none`, or is a fixup, squash, amend or
+ * revert. With no server running, or one that fails, the item cannot be looked up: a key-shaped
+ * token is then enough, and a line says it was not checked, so a stopped board never blocks a commit.
+ */
+export async function checkMessage(raw: string, deps: CheckDeps): Promise<{ ok: boolean; lines: string[] }> {
+  const { keyTokens, saysNoItem } = await import("@slate/core");
+  const message = messageText(raw);
+  if (!message.trim() || DERIVED.test(message.trimStart()) || saysNoItem(message)) return { ok: true, lines: [] };
+  const keys = keyTokens(message);
+  const how = 'add a line "slate: <KEY>" (slate ls lists the items), or "slate: none" when it belongs to none';
+  if (keys.length === 0) return { ok: false, lines: [`slate: this commit names no item; ${how}`] };
+  if (!(await deps.health())) return { ok: true, lines: [`slate: no server running, so ${keys.join(", ")} was not looked up`] };
+  try {
+    for (const key of keys) if (await deps.exists(key)) return { ok: true, lines: [] };
+  } catch (err) {
+    // A server that answers badly is not the committer's problem either.
+    return { ok: true, lines: [`slate: ${keys.join(", ")} was not looked up: ${err instanceof Error ? err.message : String(err)}`] };
+  }
+  return { ok: false, lines: [`slate: no item is named ${keys.join(" or ")}; ${how}`] };
 }

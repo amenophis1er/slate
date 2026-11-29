@@ -28,6 +28,15 @@ describe("parseCommand", () => {
     expect(parseCommand(["hooks", "status"])).toEqual({ name: "hooks", action: "status" });
     expect(() => parseCommand(["hooks"])).toThrow(/usage: slate hooks/);
     expect(() => parseCommand(["hooks", "install", "extra"])).toThrow(UsageError);
+    expect(parseCommand(["hooks", "install", "--require", "--shipped-check"])).toEqual({ name: "hooks", action: "install", require: true, shippedCheck: true });
+    expect(parseCommand(["hooks", "check", ".git/COMMIT_EDITMSG", "--port", "5000"])).toEqual({ name: "hooks", action: "check", file: ".git/COMMIT_EDITMSG", port: "5000" });
+    expect(() => parseCommand(["hooks", "check"])).toThrow(/usage: slate hooks/);
+    expect(() => parseCommand(["hooks", "status", "--require"])).toThrow(UsageError);
+    expect(parseCommand(["shipped"])).toEqual({ name: "shipped", check: false, dryRun: false });
+    expect(parseCommand(["shipped", "v1.2.0", "--since", "v1.1.0", "--dry-run"])).toEqual({ name: "shipped", ref: "v1.2.0", since: "v1.1.0", check: false, dryRun: true });
+    expect(parseCommand(["shipped", "--check", "--port", "5000"])).toEqual({ name: "shipped", check: true, dryRun: false, port: "5000" });
+    expect(() => parseCommand(["shipped", "--check", "--dry-run"])).toThrow(/cannot be combined/);
+    expect(() => parseCommand(["shipped", "a", "b"])).toThrow(/usage: slate shipped/);
   });
 
   it("parses lifecycle, doctor and upgrade", () => {

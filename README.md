@@ -48,6 +48,8 @@ for the plugin, including how to show the current item in the status line.
   `slate hooks install` adds the `slate: SLT-42` trailer to commits on that branch.
 - Claims, so two agents don't take the same item from `get_next`.
 - Optional git-driven moves: a first commit moves an item to active, landing on the default branch moves it to review.
+- `slate shipped` after a release moves the items its commits name to done; `slate hooks install --require`
+  refuses a commit that names no item.
 - Board files: the board as a markdown checklist you can edit and import back, optionally kept in your repository.
 - TODO and FIXME comments turned into backlog items (`slate scan todos --add`).
 - An architecture map of a TypeScript or JavaScript repository (`slate arch`, `/slate:arch`), shown in the
@@ -94,6 +96,31 @@ slate done SLT-42 --commit HEAD
 or, from an agent, `move_item` with `status` and `commit`. The sha is looked up in the item's repository, then the
 workspace's other repositories, and attached as a commit ref in the same step. The MCP server's instructions tell
 agents to follow these conventions.
+
+After a release, one command finishes everything it carried:
+
+```sh
+slate shipped            # the newest tag; or: slate shipped v1.4.0
+```
+
+It reads the commits between the tag before and that tag, and moves every item they name to the first done column,
+each with its newest commit attached. It also lists the commits that name no item. `--dry-run` shows what would
+move. A commit that is only one step of a longer item says so and finishes nothing:
+
+```
+slate: SLT-42 (part)
+```
+
+Reverts finish nothing. If the repository has other tags than releases, say which ones are:
+`git config slate.releaseTags 'v*'`.
+
+To keep the board and the history together, a repository can ask for more (both are kept in its git config):
+
+```sh
+slate hooks install --require         # a commit must name an item that exists, or say "slate: none"
+slate hooks install --shipped-check   # with the Claude Code plugin: Claude is told, when it ends a turn,
+                                      # that the newest tag names items that are not done
+```
 
 Agents can `claim_item` while they work: `get_next` skips items under someone else's live claim, and a claim
 expires after two hours unless renewed. Project settings can turn on git-driven moves: every minute, an item not
@@ -205,8 +232,11 @@ slate current                      the item the current branch names
 slate mv <item> <column> [--top]   move an item to a column (key or label)
 slate done [item] [--commit <sha>|HEAD]
                                    to the first done column; --commit attaches the commit
-slate hooks install | uninstall | status
-                                   the commit-msg hook that adds "slate: <key>" on slate/<key> branches
+slate shipped [<ref>] [--since <ref>] [--check | --dry-run]
+                                   <ref> is out (default: the newest tag): the items its commits name move to done
+slate hooks install [--require] [--shipped-check] | uninstall | status
+                                   the commit-msg hook that adds "slate: <key>" on slate/<key> branches;
+                                   --require refuses a commit that names no item
 slate scan todos [--add]           TODO/FIXME comments in this project; --add makes backlog items of the untracked ones
 slate export [project] [-o <file>] the board file to stdout or a file; works without a running server
 slate import <file> [--project <p>] [--dry-run] [--prune] [--force]

@@ -113,6 +113,61 @@ describe("plugin scripts", () => {
     expect(await health(port)).toBeNull();
   });
 
+  it("the Stop hook names the newest tag's items that are not done, where the repository asked for it", { timeout: 120_000 }, async () => {
+    const { app, key, env, port, stop } = await setup();
+    const slate = (...args: string[]) =>
+      new Promise<Run>((resolve) => {
+        const started = Date.now();
+        execFile("slate", args, { cwd: app, env: { ...env, SLATE_NO_START: "1" }, encoding: "utf8" }, (err, stdout, stderr) =>
+          resolve({ code: err ? ((err as { code?: number }).code ?? 1) : 0, stdout, stderr, ms: Date.now() - started }),
+        );
+      });
+    const stopInput = (active: boolean) => JSON.stringify({ session_id: "s", hook_event_name: "Stop", stop_hook_active: active, cwd: app });
+    writeFileSync(path.join(app, "f.txt"), "1\n");
+    git(app, "add", ".");
+    git(app, "commit", "-q", "-m", `feat: the importer\n\nslate: ${key}`);
+    git(app, "tag", "v1");
+
+    // Not asked for: silent.
+    expect(await runScript("stop.sh", "/", env, stopInput(false))).toMatchObject({ code: 0, stdout: "", stderr: "" });
+
+    git(app, "config", "slate.shippedCheck", "true");
+    const told = await runScript("stop.sh", "/", env, stopInput(false));
+    expect(told.code).toBe(2);
+    expect(told.stdout).toBe("");
+    expect(told.stderr).toContain("v1 names 1 item of app not in Done:");
+    expect(told.stderr).toContain(`${key}`);
+    expect(told.stderr).toContain("when v1 is out: slate shipped v1");
+    // The second try of the same stop goes through, and so do later stops of that session.
+    expect(await runScript("stop.sh", "/", env, stopInput(true))).toMatchObject({ code: 0, stderr: "" });
+    expect(await runScript("stop.sh", "/", env, stopInput(false))).toMatchObject({ code: 0, stderr: "" });
+    expect((await runScript("stop.sh", "/", env, stopInput(false).replace('"s"', '"other"'))).code).toBe(2);
+
+    // The commands themselves, through the real entry point.
+    const message = path.join(app, "MSG");
+    writeFileSync(message, `fix: more\n\nslate: ${key}\n`);
+    expect(await slate("hooks", "check", message)).toMatchObject({ code: 0, stderr: "" });
+    writeFileSync(message, "fix: ZZZ-999 in UTF-8\n");
+    const refused = await slate("hooks", "check", message);
+    expect(refused.code).toBe(4);
+    expect(refused.stderr).toContain("no item is named ZZZ-999 or UTF-8");
+    // Its own failures are exit 1, which the hook lets through.
+    expect(await slate("hooks", "check", path.join(app, "no-such-file"))).toMatchObject({ code: 1 });
+    expect(await slate("shipped", "--check")).toMatchObject({ code: 3 });
+    const moved = await slate("shipped");
+    expect(moved.code).toBe(0);
+    expect(moved.stdout).toContain(`  done        ${key}`);
+    expect(await runScript("stop.sh", "/", env, stopInput(false))).toMatchObject({ code: 0, stdout: "", stderr: "" });
+
+    // No server: silent, and a message that names something is not held back.
+    await stop();
+    expect(await runScript("stop.sh", "/", env, stopInput(false))).toMatchObject({ code: 0, stdout: "", stderr: "" });
+    const offline = await slate("hooks", "check", message);
+    expect(offline.code).toBe(0);
+    expect(offline.stderr).toContain("no server running");
+    expect(await health(port)).toBeNull();
+  });
+
   it("stay silent without slate and give up on a slate that hangs", { timeout: 30_000 }, async () => {
     const repo = tempDir();
     git(repo, "init", "-q", "-b", "slate/SLT-1-x");
@@ -129,8 +184,17 @@ describe("plugin scripts", () => {
       expect(run.ms).toBeLessThan(5000);
     }
 
+    // The Stop hook too, in a repository that asked for it.
+    git(repo, "config", "slate.shippedCheck", "true");
+    const stopping = JSON.stringify({ hook_event_name: "Stop", stop_hook_active: false, cwd: repo });
+    expect(await runScript("stop.sh", repo, missing, stopping)).toMatchObject({ code: 0, stdout: "", stderr: "" });
+    const hung = await runScript("stop.sh", repo, hangs, stopping);
+    expect(hung).toMatchObject({ code: 0, stdout: "", stderr: "" });
+    expect(hung.ms).toBeLessThan(5000);
+
     const fails = { PATH: `${binDir("echo partial; exit 1")}:/usr/bin:/bin` };
     expect(await runScript("session-start.sh", repo, fails, input)).toMatchObject({ code: 0, stdout: "" });
+    expect(await runScript("stop.sh", repo, fails, stopping)).toMatchObject({ code: 0, stdout: "", stderr: "" });
     rmSync(repo, { recursive: true, force: true });
     expect(await runScript("statusline.sh", "/", fails, input)).toMatchObject({ code: 0, stdout: "" });
   });
@@ -146,5 +210,6 @@ describe("plugin manifests", () => {
     expect(json("plugin/.mcp.json").mcpServers.slate).toEqual({ command: "slate", args: ["mcp"] });
     const hook = json("plugin/hooks/hooks.json").hooks.SessionStart[0].hooks[0];
     expect(hook.command).toContain("${CLAUDE_PLUGIN_ROOT}/scripts/session-start.sh");
+    expect(json("plugin/hooks/hooks.json").hooks.Stop[0].hooks[0].command).toContain("${CLAUDE_PLUGIN_ROOT}/scripts/stop.sh");
   });
 });
