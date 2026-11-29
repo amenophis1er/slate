@@ -11,11 +11,11 @@ describe("suggestKey", () => {
   it("takes the first letter and the consonants after it, or the initials of several words", () => {
     const free = () => false;
     expect(suggestKey("slate", free)).toBe("SLT");
-    expect(suggestKey("deputy", free)).toBe("DPT");
-    expect(suggestKey("Keel", free)).toBe("KL");
-    expect(suggestKey("buddi", free)).toBe("BD");
-    expect(suggestKey("buddi-plugins-private", free)).toBe("BPP");
-    expect(suggestKey("withBuddiGithub", free)).toBe("WBG");
+    expect(suggestKey("widget", free)).toBe("WDG");
+    expect(suggestKey("Hub", free)).toBe("HB");
+    expect(suggestKey("moss", free)).toBe("MS");
+    expect(suggestKey("widget-plugins-private", free)).toBe("WPP");
+    expect(suggestKey("withAcmeGithub", free)).toBe("WAG");
     expect(suggestKey("web", free)).toBe("WB");
     expect(suggestKey("42", free)).toMatch(/^[A-Z]{2,5}$/);
   });
