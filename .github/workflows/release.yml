@@ -20,6 +20,7 @@ jobs:
 
   publish:
     needs: gate
+    # GitHub's runner on purpose: npm trusted publishing (OIDC) only accepts GitHub-hosted runners.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
