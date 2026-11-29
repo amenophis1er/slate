@@ -82,46 +82,6 @@
   white-space: nowrap;
 }
 
-.diagram {
-  width: fit-content;
-  max-width: 100%;
-  overflow-x: auto;
-  margin: 0 0 var(--space-4);
-  padding: var(--space-4);
-  background: var(--bg-elevated);
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-md);
-  min-height: 48px;
-}
-.diagram svg {
-  display: block;
-  height: auto;
-}
-/* Mermaid's label groups carry class "label", which the app's global .label (a bold section label) would restyle. */
-.diagram :global(.label) {
-  font: inherit;
-  letter-spacing: normal;
-}
-/* Nodes with a click line: the border moves to accent on hover and focus, as cards move theirs. */
-.diagram a {
-  cursor: pointer;
-}
-.diagram a:hover :is(rect, polygon, circle, ellipse, path.basic, .label-container),
-.diagram a:focus-visible :is(rect, polygon, circle, ellipse, path.basic, .label-container) {
-  stroke: var(--accent) !important;
-}
-.diagram a:focus-visible {
-  outline: var(--focus-ring) solid var(--accent);
-  outline-offset: 2px;
-}
-.diagramError pre {
-  font: var(--type-mono);
-  background: var(--bg-subtle);
-  border-radius: var(--radius-sm);
-  padding: var(--space-2) var(--space-3);
-  overflow-x: auto;
-}
-
 .panel {
   position: sticky;
   top: 0;

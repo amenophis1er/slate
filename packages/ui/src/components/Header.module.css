@@ -76,6 +76,23 @@
     display: none;
   }
 }
+/* A tab with a short label (Architecture) shows it only on narrow screens; the full name stays its accessible name. */
+.short {
+  display: none;
+}
+@media (max-width: 640px) {
+  .long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .short {
+    display: inline;
+  }
+}
 @media (max-width: 640px) {
   /* The view tabs take a second row of their own: four tabs and three icons don't share 390px. */
   .header {
