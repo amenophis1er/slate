@@ -7,6 +7,7 @@ import type { Command } from "../commands";
 import { useArchitecture, useBoard, useBoards, useItem, useMoveItem, useOverview, useProject, useProjectCommits, useProjects, useWorkspaces } from "../queries";
 import { load, save } from "../storage";
 import { useTheme } from "../theme";
+import { TOUCH_VIEW, type TouchScope, commitStamp, scopeParam } from "../touch";
 import { type View, useUrlState } from "../url";
 import styles from "./App.module.css";
 import { Architecture } from "./Architecture";
@@ -151,6 +152,9 @@ export function App() {
     setMilestoneTarget({ name, at: Date.now() });
     go({ view: "roadmap", item: null });
   };
+  /** From the drawer's Components field: the touch map of the item's milestone, with the component highlighted. */
+  const showComponent = (projectId: string, scope: TouchScope, component: string) =>
+    go({ project: projectId, view: "architecture", arch: TOUCH_VIEW, milestone: scopeParam(scope), component });
   const selectProject = (id: string) => go({ project: id, item: null, view: view === "settings" || view === "workspace" ? "overview" : view });
   const statusLabel = (projectId: string, key: string) =>
     boards.get(projectId)?.columns.find((c) => c.key === key)?.label ?? key.replace(/_/g, " ");
@@ -242,7 +246,18 @@ export function App() {
             )}
             {!firstRun && view === "roadmap" && url.project && board.data && <Roadmap board={board.data} selectedId={url.item} target={milestoneTarget} onOpen={(id) => openItem(id)} />}
             {!firstRun && view === "architecture" && url.project && project.data && views.length > 0 && (
-              <Architecture projectId={url.project} root={project.data.path} views={views} name={url.arch} onName={(name) => go({ arch: name })} />
+              <Architecture
+                projectId={url.project}
+                root={project.data.path}
+                views={views}
+                name={url.arch}
+                onName={(name) => go({ arch: name })}
+                board={board.data}
+                commits={commitStamp(commitIndex.data?.items)}
+                milestone={url.milestone}
+                component={url.component}
+                onScope={(scope) => go({ milestone: scopeParam(scope), component: null }, { replace: true })}
+              />
             )}
             {!firstRun && view === "workspace" && (
               <WorkspaceView
@@ -275,6 +290,7 @@ export function App() {
               projects={projectList}
               blockerRequest={blockerRequest}
               onOpen={(id) => openItem(id)}
+              onComponent={views.length > 0 ? showComponent : undefined}
               onClose={() => go({ item: null })}
             />
           )}

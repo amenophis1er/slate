@@ -578,7 +578,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     });
   }
 
-  return { list, board, get, getResolved, withCommits, commits, projectCommits, syncFromGit, create, createMany, restore, update, move, remove, next, claim, release };
+  return { list, board, get, getResolved, withCommits, commits, relatedCommits, projectCommits, syncFromGit, create, createMany, restore, update, move, remove, next, claim, release };
 }
 
 export type ItemService = ReturnType<typeof createItemService>;

@@ -12,6 +12,11 @@ export const keys = {
   architecture: (projectId: string) => ["architecture", projectId] as const,
   /** Under the list's key, so architecture.changed refetches the open view too. */
   architectureView: (projectId: string, name: string) => ["architecture", projectId, name] as const,
+  /** Under the architecture key, so architecture.changed refetches it; `stamp` changes when the project's commits do. */
+  touch: (projectId: string, milestone: string | null | undefined, stamp: string) =>
+    ["architecture", projectId, "\u0000touch", milestone === undefined ? "\u0000all" : milestone, stamp] as const,
+  /** Like `touch`: the components of one item's commits, refetched when its commits or the model change. */
+  itemComponents: (projectId: string, id: string, stamp: string) => ["architecture", projectId, "\u0000item", id, stamp] as const,
   item: (id: string) => ["item", id] as const,
   /** Under the item's key, so invalidating an item (SSE, refresh) refetches its commits too. */
   itemCommits: (id: string) => ["item", id, "commits"] as const,
@@ -41,6 +46,22 @@ export const useArchitecture = (projectId: string | null) =>
 
 export const useArchitectureView = (projectId: string, name: string | null) =>
   useQuery({ queryKey: keys.architectureView(projectId, name ?? ""), queryFn: () => api.architectureView(projectId, name!), enabled: !!name });
+
+/** The components a milestone's commits changed; `stamp` is the commit index's fingerprint (see `commitStamp`). */
+export const useTouch = (projectId: string, milestone: string | null | undefined, stamp: string) =>
+  useQuery({
+    queryKey: keys.touch(projectId, milestone, stamp),
+    queryFn: () => api.touch(projectId, milestone),
+    // While a new commit is read, the same milestone's previous counts stay up; another milestone's never do.
+    placeholderData: (prev, query) => (query?.queryKey[1] === projectId && query.queryKey[3] === keys.touch(projectId, milestone, stamp)[3] ? prev : undefined),
+  });
+
+export const useItemComponents = (projectId: string, id: string, stamp: string) =>
+  useQuery({
+    queryKey: keys.itemComponents(projectId, id, stamp),
+    queryFn: () => api.itemComponents(id),
+    placeholderData: (prev, query) => (query?.queryKey[3] === id ? prev : undefined),
+  });
 
 export const useBoards = (projectIds: string[]) =>
   useQueries({ queries: projectIds.map((id) => ({ queryKey: keys.board(id), queryFn: () => api.board(id) })) });

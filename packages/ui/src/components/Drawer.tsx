@@ -5,6 +5,7 @@ import { ApiError, type ItemDetail, type ItemPatch, type Project, type Ref, type
 import { keys, useItem, useItemCommits, useMoveItem, useProject, useUpdateItem } from "../queries";
 import { stamp } from "../time";
 import { CommitList } from "./CommitList";
+import { ComponentList } from "./ComponentList";
 import { ConfirmDelete } from "./ConfirmDelete";
 import styles from "./Drawer.module.css";
 import { FileViewer } from "./FileViewer";
@@ -26,10 +27,12 @@ interface Props {
   /** Playing the exit animation; the drawer no longer takes input. */
   leaving?: boolean;
   onOpen: (id: string) => void;
+  /** Opens the Architecture tab's touch map at a component; without it the Components field is not clickable. */
+  onComponent?: ((projectId: string, scope: string | null, component: string) => void) | undefined;
   onClose: () => void;
 }
 
-export function Drawer({ itemId, workspaceId, projects, blockerRequest, leaving = false, onOpen, onClose }: Props) {
+export function Drawer({ itemId, workspaceId, projects, blockerRequest, leaving = false, onOpen, onComponent, onClose }: Props) {
   const item = useItem(itemId);
   const className = `${styles.drawer} ${leaving ? styles.leaving : ""}`;
   if (leaving && !item.data) return null;
@@ -58,6 +61,7 @@ export function Drawer({ itemId, workspaceId, projects, blockerRequest, leaving 
       className={className}
       leaving={leaving}
       onOpen={onOpen}
+      onComponent={onComponent}
       onClose={onClose}
     />
   );
@@ -71,6 +75,7 @@ function DrawerBody({
   className,
   leaving,
   onOpen,
+  onComponent,
   onClose,
 }: Omit<Props, "itemId"> & { item: ItemDetail; className: string }) {
   const qc = useQueryClient();
@@ -227,6 +232,7 @@ function DrawerBody({
           projectId={item.projectId}
           onAttach={(c) => api.addRef(item.id, { type: "commit", target: c.sha }).then(refresh, fail)}
         />
+        <ComponentList item={item} onOpen={onComponent ? (key) => onComponent(item.projectId, item.milestone, key) : undefined} />
         <LinkList
           item={item}
           workspaceId={workspaceId}

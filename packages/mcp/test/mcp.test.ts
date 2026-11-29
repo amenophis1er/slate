@@ -69,7 +69,7 @@ describe("mcp surface", () => {
       [
         "list_workspaces", "create_workspace", "update_workspace", "delete_workspace", "scan_workspace",
         "list_projects", "create_project", "update_project", "delete_project", "resolve_context",
-        "get_board", "export_board", "import_board", "scan_todos", "add_item", "add_items", "get_item", "get_item_commits", "update_item", "move_item", "delete_item",
+        "get_board", "export_board", "import_board", "scan_todos", "add_item", "add_items", "get_item", "get_item_commits", "get_touched_components", "update_item", "move_item", "delete_item",
         "get_next", "claim_item", "release_item", "get_overview", "attach_ref", "remove_ref", "read_ref", "link_items", "unlink_items", "search_items", "set_statuses",
       ].sort(),
     );
@@ -461,6 +461,24 @@ describe("mcp git commits", () => {
       [c1, "discovered"],
     ]);
     expect(commits[0].ref_id).toBe(byTarget(c2.slice(0, 7)).id);
+  });
+
+  it("get_touched_components maps an item's commits, or a milestone's, to the model's packages", async () => {
+    const { repo } = await seed();
+    rmSync(path.join(repo, ".git"), { recursive: true });
+    git(repo, "init", "-q");
+    const item = await call("add_item", { cwd: repo, title: "Touch me", milestone: "Ship" });
+    expect(await call("get_touched_components", { item_id: item.id })).toMatchObject({ model: null, commits: 0, components: [] });
+    mkdirSync(path.join(repo, "docs/architecture"), { recursive: true });
+    const pkg = { id: "package:app", kind: "package", label: "app", file: "package.json", attrs: { dir: "." } };
+    writeFileSync(path.join(repo, "docs/architecture/facts.json"), JSON.stringify({ schema: 1, nodes: [pkg], edges: [] }));
+    commit(repo, `feat: touch ${item.id}`);
+    const touched = await call("get_touched_components", { item_id: item.id });
+    expect(touched).toMatchObject({ item_id: item.id, model: "packages", commits: 1 });
+    expect(touched.components.map((c: Json) => [c.id, c.files])).toEqual([["package:app", 1]]);
+    const ship = await call("get_touched_components", { cwd: repo, milestone: "Ship" });
+    expect(ship).toMatchObject({ milestone: "Ship", all: false, items: 1 });
+    expect(ship.components).toEqual([expect.objectContaining({ id: "package:app", items: 1, files: 1, commits: 1 })]);
   });
 
   it("move_item with commit finishes the item and attaches the commit, rejecting unknown shas", async () => {

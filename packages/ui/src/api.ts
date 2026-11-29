@@ -3,8 +3,10 @@ import type {
   Board,
   ItemCommit,
   ItemDetail,
+  ItemTouch,
   Item,
   Link,
+  MilestoneTouch,
   LinkKind,
   Overview,
   Placement,
@@ -31,8 +33,12 @@ export type {
   ItemCommitSummary,
   ItemDetail,
   ItemSummary,
+  ItemTouch,
+  ItemTouchedComponent,
   Item,
   LinkKind,
+  MilestoneTouch,
+  MilestoneTouchedComponent,
   LinkedItem,
   Overview,
   OverviewProject,
@@ -156,6 +162,11 @@ export const api = {
   deleteItem: (id: string) => request<{ ok: true }>("DELETE", `/items/${id}`),
   itemCommits: (id: string) => request<ItemCommit[]>("GET", `/items/${id}/commits`),
   projectCommits: (projectId: string) => request<ProjectCommits>("GET", `/projects/${projectId}/commits?recent=5`),
+  /** The architecture components the item's commits changed. */
+  itemComponents: (id: string) => request<ItemTouch>("GET", `/items/${id}/components`),
+  /** The components a milestone's commits changed: null for items without a milestone, undefined for every item. */
+  touch: (projectId: string, milestone: string | null | undefined) =>
+    request<MilestoneTouch>("GET", `/projects/${projectId}/touch${milestone === undefined ? "" : `?milestone=${encodeURIComponent(milestone ?? "")}`}`),
 
   addRef: (itemId: string, body: { type: RefType; target: string; label?: string | null }) => request<Ref>("POST", `/items/${itemId}/refs`, body),
   removeRef: (itemId: string, refId: string) => request<{ ok: true }>("DELETE", `/items/${itemId}/refs/${refId}`),

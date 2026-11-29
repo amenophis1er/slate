@@ -1,0 +1,92 @@
+.touch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-left: calc(-1 * var(--space-2));
+}
+.flag {
+  color: var(--fg-subtle);
+}
+.none {
+  color: var(--fg-muted);
+}
+.legend {
+  margin: 0;
+  max-width: 80ch;
+}
+
+.scroll {
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  background: var(--bg-elevated);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-md);
+}
+.heat {
+  border-collapse: collapse;
+  font: var(--type-body);
+}
+.heat thead th {
+  font: var(--type-label);
+  color: var(--fg-muted);
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--hairline) solid var(--border);
+  white-space: nowrap;
+}
+.heat tbody tr + tr > * {
+  border-top: var(--hairline) solid var(--border);
+}
+.name {
+  font-weight: 400;
+  text-align: left;
+  padding: 0 var(--space-4) 0 var(--space-3);
+  height: 36px;
+  min-width: 200px;
+  white-space: nowrap;
+}
+.other {
+  color: var(--fg-muted);
+}
+/* The row the drawer opened the map on. */
+.selected {
+  background: var(--accent-subtle);
+  color: var(--fg);
+}
+.num {
+  text-align: right;
+}
+.heat thead th.num {
+  width: 88px;
+  text-align: right;
+}
+.cell {
+  padding: 0 var(--space-3);
+  width: 88px;
+  color: var(--fg);
+}
+/* Done-blue steps by thirds of the column's busiest component; the number is always written, so the shade never stands alone. */
+.cell[data-step="0"] {
+  color: var(--fg-subtle);
+}
+.cell[data-step="1"] {
+  background: var(--done-soft);
+}
+.cell[data-step="2"] {
+  background: color-mix(in srgb, var(--done) 50%, var(--done-soft));
+}
+.cell[data-step="3"] {
+  background: var(--done);
+  color: var(--accent-fg);
+}
+.cell + .cell {
+  border-left: var(--hairline) solid var(--border);
+}

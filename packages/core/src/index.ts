@@ -9,6 +9,16 @@ export { DEFAULT_STATUSES } from "./services/workspaces.js";
 export { MAX_REF_BYTES, MAX_WORKSPACE_REPOS, type CommitSource, type LineRange, lineSuffix, splitFileTarget } from "./services/refs.js";
 export { itemMarkdown } from "./services/export.js";
 export { ARCHITECTURE_DIR, MAX_ARCHITECTURE_VIEWS, type ArchitectureContent, type ArchitectureView } from "./services/architecture.js";
+export {
+  MAX_TOUCH_PATHS,
+  type ItemTouch,
+  type ItemTouchedComponent,
+  type MilestoneTouch,
+  type MilestoneTouchedComponent,
+  type TouchKind,
+  type TouchModel,
+  type TouchedComponent,
+} from "./services/touch.js";
 export { DEFAULT_ROADMAP_FILE, type RoadmapState, type RoadmapStatus } from "./services/roadmap-file.js";
 export { MAX_TODOS, MAX_TODO_FILES, MAX_TODO_FILE_BYTES, findTodos, type TodoScanInput } from "./services/todos.js";
 export { BOARD_FORMAT_VERSION, parseBoard, renderBoard } from "./services/board-format.js";
@@ -17,4 +27,4 @@ export type { ImportOptions, ImportResult } from "./services/import.js";
 export { worktreeMainRepo } from "./services/projects.js";
 export { PROJECT_KEY, resolveItemId, suggestKey } from "./keys.js";
 export { currentBranch, keyFromBranch } from "./git.js";
-export { resolveCommit, findCommitsMentioning, clearGitCache, GIT_CACHE_TTL_MS, DEFAULT_COMMIT_SCAN } from "./git.js";
+export { resolveCommit, findCommitsMentioning, changedFiles, clearGitCache, GIT_CACHE_TTL_MS, DEFAULT_COMMIT_SCAN, MAX_CHANGED_FILES, type ChangedFiles } from "./git.js";
