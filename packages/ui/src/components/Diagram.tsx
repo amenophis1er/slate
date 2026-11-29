@@ -148,6 +148,8 @@ function Viewer({ drawn, tall, onExpand, onLink }: { drawn: Drawn; tall?: boolea
   const [height, setHeight] = useState(0);
   const viewRef = useRef(view);
   viewRef.current = view;
+  const drawnRef = useRef(drawn);
+  drawnRef.current = drawn;
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ d: number; s: number } | null>(null);
   const press = useRef<{ x: number; y: number } | null>(null);
@@ -219,7 +221,8 @@ function Viewer({ drawn, tall, onExpand, onLink }: { drawn: Drawn; tall?: boolea
     setView({ s: 1, x: at(f.clientWidth, drawn.width), y: at(f.clientHeight, drawn.height) });
   };
 
-  // Ctrl/⌘ + scroll (a trackpad's pinch is one) zooms; Shift + scroll or a sideways swipe pans; a plain scroll scrolls the page.
+  // Ctrl/⌘ + scroll (a trackpad's pinch is one) zooms. Shift + scroll or a sideways swipe pans sideways. A plain scroll pans
+  // up and down while the drawing has more to show that way, then hands over to the page, so the page never gets stuck.
   useEffect(() => {
     const f = frame.current;
     if (!f) return;
@@ -230,11 +233,27 @@ function Viewer({ drawn, tall, onExpand, onLink }: { drawn: Drawn; tall?: boolea
         zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
         return;
       }
-      const dx = e.shiftKey ? e.deltaX || e.deltaY : Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : 0;
-      if (!dx) return;
+      const unit = e.deltaMode === 1 ? 16 : 1;
+      const sideways = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY);
+      if (sideways) {
+        const dx = (e.shiftKey ? e.deltaX || e.deltaY : e.deltaX) * unit;
+        if (!dx) return;
+        e.preventDefault();
+        moved.current = true;
+        setView((v) => ({ ...v, x: v.x - dx }));
+        return;
+      }
+      const dy = e.deltaY * unit;
+      const v = viewRef.current;
+      const h = f.clientHeight;
+      const tall = (drawnRef.current?.height ?? 0) * v.s;
+      // Room left to pan: the drawing's bottom below the frame's (scrolling down), its top above the frame's (scrolling up).
+      const room = dy > 0 ? v.y + tall - (h - PAD) : PAD - v.y;
+      if (!dy || room <= 0) return;
       e.preventDefault();
       moved.current = true;
-      setView((v) => ({ ...v, x: v.x - dx * (e.deltaMode === 1 ? 16 : 1) }));
+      const step = dy > 0 ? Math.min(dy, room) : Math.max(dy, -room);
+      setView((w) => ({ ...w, y: w.y - step }));
     };
     f.addEventListener("wheel", wheel, { passive: false });
     return () => f.removeEventListener("wheel", wheel);
@@ -326,7 +345,7 @@ function Viewer({ drawn, tall, onExpand, onLink }: { drawn: Drawn; tall?: boolea
             Expand
           </button>
         )}
-        <span className={`caption ${styles.hint}`}>Drag or Shift + scroll to pan · Ctrl/⌘ + scroll or pinch to zoom · double-click to zoom in</span>
+        <span className={`caption ${styles.hint}`}>Drag or scroll to pan (Shift + scroll sideways) · Ctrl/⌘ + scroll or pinch to zoom · double-click to zoom in</span>
         <span className={`caption ${styles.zoom}`} role="status" aria-label="Zoom">
           {Math.round(view.s * 100)}%
         </span>

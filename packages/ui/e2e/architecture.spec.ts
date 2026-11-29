@@ -189,6 +189,17 @@ test("the viewer: Code and back, zoom, Fit and 100%, Expand, and a drag that ope
 
   await page.getByRole("button", { name: "Zoom in" }).click();
   await expect(zoom).toHaveText("125%");
+  // Taller than its frame now: a plain scroll over it pans the drawing up, and stops at its bottom edge.
+  const transform = () => page.locator("[data-diagram]").evaluate((el) => (el as HTMLElement).style.transform);
+  const frameBox = (await page.locator("[data-diagram]").locator("xpath=..").boundingBox())!;
+  await page.mouse.move(frameBox.x + frameBox.width / 2, frameBox.y + frameBox.height / 2);
+  const top = await transform();
+  await page.mouse.wheel(0, 40);
+  await expect.poll(transform).not.toBe(top);
+  await page.mouse.wheel(0, 5000);
+  const bottom = await transform();
+  await page.mouse.wheel(0, 200);
+  await expect.poll(transform).toBe(bottom);
   await page.getByRole("button", { name: "Zoom out" }).click();
   await page.getByRole("button", { name: "Zoom out" }).click();
   await expect(zoom).toHaveText("80%");

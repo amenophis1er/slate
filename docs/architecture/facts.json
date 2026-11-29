@@ -14,8 +14,8 @@
     "ignore": [
       "packages/arch/**"
     ],
-    "commit": "a460b5ed629df9a2ce5de883513e8d4d0f4022fe",
-    "hash": "bf525b8493727b335a96acb50a0b39cec9ae5ab8a765dfb5eaf80c1bdff28ff3",
+    "commit": "fe518f37366b4a19dd26f5bc4f096dfe599147ed",
+    "hash": "46164b57c399651534d1f90ac717caf183ac3b00c3519760a617ce8a25a92e97",
     "files": {
       ".slate/arch.json": "f237044a59f2cb0f",
       "packages/cli/package.json": "0ff9c7ddbed3b947",
@@ -113,7 +113,7 @@
       "packages/ui/src/components/ComponentList.tsx": "1b243c86be40742f",
       "packages/ui/src/components/ConfirmDelete.tsx": "c1f4fe1ad2ea332e",
       "packages/ui/src/components/ConnectAgent.tsx": "1da56d3249a58bc4",
-      "packages/ui/src/components/Diagram.tsx": "f09ad9244d0c8606",
+      "packages/ui/src/components/Diagram.tsx": "0fd9f0d3117816c2",
       "packages/ui/src/components/Drawer.tsx": "494f85992e12f8f2",
       "packages/ui/src/components/FileViewer.tsx": "3ed52fcd54aa6b2d",
       "packages/ui/src/components/FirstRun.tsx": "b5f1e825d429220a",
