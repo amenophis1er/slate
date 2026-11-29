@@ -139,6 +139,11 @@ export function createProjectService(ctx: Ctx) {
         sets.push("roadmap_file = ?", "roadmap_hash = ?");
         params.push(file, null);
       }
+      if (parsed.archAuto !== undefined && parsed.archAuto !== (row.arch_auto === 1)) {
+        // Turned on, it runs once for the current HEAD; the record of the last run starts over either way.
+        sets.push("arch_auto = ?", "arch_head = NULL", "arch_at = NULL", "arch_state = NULL", "arch_error = NULL");
+        params.push(parsed.archAuto ? 1 : 0);
+      }
       if (parsed.gitTransitions !== undefined) {
         sets.push("git_transitions = ?");
         params.push(parsed.gitTransitions ? 1 : 0);

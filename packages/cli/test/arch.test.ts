@@ -1,8 +1,9 @@
 // `slate arch`: argument parsing, the wiring to @slate/arch, and the real bin on a small repository.
 import { execFile, execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { cliArchRunner } from "@slate/server";
 import { describe, expect, it } from "vitest";
 import { archCommand, archRoot } from "../src/arch.js";
 import { UsageError, parseCommand } from "../src/args.js";
@@ -114,5 +115,22 @@ describe("slate arch (the bin)", () => {
     expect(await bin("arch", "generate", "--root", root)).toMatchObject({ code: 0, stdout: expect.stringContaining("wrote docs/architecture/system.md") });
     expect(await bin("arch", "check")).toEqual({ code: 0, stdout: "architecture docs are current\n", stderr: "" });
     expect(await bin("arch", "nope")).toMatchObject({ code: 2, stderr: expect.stringContaining("usage: slate arch") });
+  }, 60_000);
+});
+
+describe("the server's arch runner on the real bin", () => {
+  it("generates in a child process, leaves components.json alone, and rewrites nothing when nothing changed", async () => {
+    const root = smallRepo();
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    const run = cliArchRunner([tsx, "--conditions=@slate/source", path.join(cli, "src/bin.ts"), "arch"]);
+    expect(await run(root)).toEqual({ state: "generated", reason: null });
+    const system = path.join(root, "docs/architecture/system.md");
+    const components = path.join(root, "docs/architecture/components.json");
+    writeFileSync(components, "not json, and not slate's to touch\n");
+    const before = statSync(system).mtimeMs;
+    // check reports the broken components.json, which stays as it is
+    expect(await run(root)).toMatchObject({ state: "generated", reason: expect.stringContaining("components.json") });
+    expect(readFileSync(components, "utf8")).toBe("not json, and not slate's to touch\n");
+    expect(statSync(system).mtimeMs).toBe(before);
   }, 60_000);
 });

@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import type { Server } from "node:http";
 import { createAdaptorServer } from "@hono/node-server";
 import { Store, createServices, slateHome } from "@slate/core";
+import { type ArchRunner, createArchAuto } from "./arch-auto.js";
 import { createApp } from "./app.js";
 import { clearUpgradeMarker, migrationFailure } from "./backups.js";
 import { acquireLock, releaseLock } from "./lock.js";
@@ -19,6 +20,13 @@ export interface StartOptions {
   migrationsDir?: string;
   /** Latest-version lookup for the daily update check; null disables it. Defaults to the npm registry unless SLATE_NO_UPDATE_CHECK is set. */
   fetchLatest?: LatestVersionFetcher | null;
+  /**
+   * Runs the architecture generator for projects that keep their views current (arch_auto); the CLI passes one that spawns
+   * `slate arch generate`. Without one (tests, an embedded server) those projects are left alone.
+   */
+  archRunner?: ArchRunner | null;
+  /** How often those projects' HEADs are read; default ARCH_POLL_MS. */
+  archPollMs?: number;
 }
 
 export interface RunningServer {
@@ -121,6 +129,8 @@ export async function start(options: StartOptions = {}): Promise<RunningServer |
       if (event.projectId && services.roadmapFile.enabled().includes(event.projectId)) writeRoadmap(event.projectId);
     });
     for (const id of services.roadmapFile.enabled()) writeRoadmap(id);
+    // Opt-in architecture views follow HEAD, generated in a child process one project at a time.
+    const archAuto = options.archRunner ? createArchAuto({ services, run: options.archRunner, ...(options.archPollMs ? { pollMs: options.archPollMs } : {}) }) : null;
     const opened = store;
     let closing: Promise<void> | null = null;
     return {
@@ -131,6 +141,7 @@ export async function start(options: StartOptions = {}): Promise<RunningServer |
         (closing ??= new Promise<void>((resolve) => {
           clearInterval(gitTimer);
           unsubscribe();
+          archAuto?.close();
           services.architecture.close();
           for (const timer of pendingRoadmaps.values()) clearTimeout(timer);
           server.close(() => resolve());

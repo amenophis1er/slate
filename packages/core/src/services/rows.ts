@@ -3,7 +3,7 @@ import { SlateError, notFound } from "../errors.js";
 import type { StatusKind } from "../schemas.js";
 import { itemKey, resolveItemId } from "../keys.js";
 import type { Store } from "../store.js";
-import type { Claim, Item, Project, Ref, Status, Workspace } from "../types.js";
+import type { ArchRunState, Claim, Item, Project, Ref, Status, Workspace } from "../types.js";
 
 export interface WorkspaceRow {
   id: string;
@@ -28,6 +28,11 @@ export interface ProjectRow {
   git_transitions: number;
   roadmap_file: string | null;
   roadmap_hash: string | null;
+  arch_auto: number;
+  arch_head: string | null;
+  arch_at: string | null;
+  arch_state: string | null;
+  arch_error: string | null;
 }
 
 export interface StatusRow {
@@ -88,6 +93,10 @@ export function toProject(row: ProjectRow): Project {
     key: row.key,
     gitTransitions: row.git_transitions === 1,
     roadmapFile: row.roadmap_file,
+    archAuto: row.arch_auto === 1,
+    archRun: row.arch_head && row.arch_at && row.arch_state
+      ? { state: row.arch_state as ArchRunState, head: row.arch_head, at: row.arch_at, reason: row.arch_error }
+      : null,
     workspaceId: row.workspace_id,
     name: row.name,
     path: row.path,

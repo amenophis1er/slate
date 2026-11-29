@@ -169,6 +169,9 @@ describe("mcp tools", () => {
     const updated = await call("update_project", { cwd: repo, description: "the app", milestones: ["v1", "v2"], archived: true });
     expect(updated).toMatchObject({ id: project.id, description: "the app", milestones: ["v1", "v2"], archived: true });
     expect(await call("list_projects", { workspace_id: ws.id })).toEqual([]);
+    expect(await call("update_project", { project_id: project.id, arch_auto: true })).toMatchObject({ arch_auto: true, arch_run: null });
+    expect(store.db.prepare("SELECT arch_auto FROM projects WHERE id = ?").get(project.id)).toEqual({ arch_auto: 1 });
+    expect((await call("update_project", { project_id: project.id, arch_auto: false })).arch_auto).toBe(false);
     expect(await call("list_projects", { include_archived: true })).toHaveLength(1);
     await call("add_item", { project_id: project.id, title: "x", milestone: "v1" });
     const inUse = await callError("update_project", { project_id: project.id, milestones: ["v2"] });

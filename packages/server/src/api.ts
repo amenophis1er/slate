@@ -152,6 +152,8 @@ export function createApi(services: Services): Hono {
   });
   // The Mermaid views `slate arch` writes to docs/architecture; listing one starts the watch that publishes architecture.changed.
   api.get("/projects/:id/architecture", (c) => c.json(services.architecture.list(c.req.param("id"))));
+  // Whether components.json follows facts.json; not under /architecture/, where it would shadow a view.
+  api.get("/projects/:id/architecture-status", (c) => c.json(services.architecture.status(c.req.param("id"))));
   // The component touch map: which parts of the architecture model a milestone's commits changed. No `milestone` is every
   // item; an empty one is the items without a milestone. Not under /architecture/, where it would shadow a view named touch.
   api.get("/projects/:id/touch", async (c) => {

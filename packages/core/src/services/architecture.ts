@@ -14,6 +14,8 @@ export const ARCHITECTURE_DIR = "docs/architecture";
 export const MAX_ARCHITECTURE_VIEWS = 50;
 /** At most this many projects are watched at once; the oldest watch is dropped first. */
 export const MAX_ARCHITECTURE_WATCHES = 32;
+/** facts.json and components.json larger than this are not read for the status. */
+const MAX_MODEL_BYTES = 8 * 1024 * 1024;
 /** How long after the last change in the directory `architecture.changed` is published. */
 export const ARCHITECTURE_DEBOUNCE_MS = 200;
 
@@ -27,6 +29,18 @@ export interface ArchitectureView {
   file: string;
   mtime: string;
   size: number;
+}
+
+/**
+ * Whether the agent-written component descriptions (components.json) follow the generated facts.json:
+ * - none: no components.json (or no facts.json to compare it with);
+ * - current: it was last verified against this facts.json;
+ * - behind: facts.json was regenerated since (the code moved on); `/slate:arch` refreshes it.
+ */
+export type ComponentsState = "none" | "current" | "behind";
+
+export interface ArchitectureStatus {
+  components: ComponentsState;
 }
 
 export interface ArchitectureContent extends ArchitectureView {
@@ -121,6 +135,32 @@ export function createArchitectureService(ctx: Ctx, events: EventBus) {
     }
     const markdown = readFileSync(file.abs, "utf8");
     return { ...view(name, file, markdown), markdown };
+  }
+
+  /**
+   * Compares the facts hash components.json was stamped with (`verify --write` stamps it) with facts.json's; a file without
+   * a stamp is behind when it is older than facts.json. Reads two files, hashes nothing.
+   */
+  function status(projectId: string): ArchitectureStatus {
+    const { dir } = locate(projectId);
+    if (!dir) return { components: "none" };
+    const json = (name: string) => {
+      const abs = path.join(dir, name);
+      try {
+        const stat = statSync(abs);
+        if (!stat.isFile() || stat.size > MAX_MODEL_BYTES) return null;
+        return { mtime: stat.mtimeMs, data: JSON.parse(readFileSync(abs, "utf8")) as Record<string, unknown> };
+      } catch {
+        return null;
+      }
+    };
+    const components = json("components.json");
+    const facts = components ? json("facts.json") : null;
+    if (!components || !facts) return { components: "none" };
+    const hash = (facts.data.sources as { hash?: unknown } | undefined)?.hash;
+    const stamp = components.data.facts;
+    const behind = typeof stamp === "string" && typeof hash === "string" ? stamp !== hash : components.mtime < facts.mtime;
+    return { components: behind ? "behind" : "current" };
   }
 
   const watches = new Map<string, { root: string; close(): void }>();
@@ -219,7 +259,7 @@ export function createArchitectureService(ctx: Ctx, events: EventBus) {
     for (const id of [...watches.keys()]) unwatch(id);
   }
 
-  return { list, read, close, watching: () => [...watches.keys()] };
+  return { list, read, status, close, watching: () => [...watches.keys()] };
 }
 
 export type ArchitectureService = ReturnType<typeof createArchitectureService>;

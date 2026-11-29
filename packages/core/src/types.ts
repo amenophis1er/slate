@@ -24,6 +24,10 @@ export interface Project {
   gitTransitions: boolean;
   /** The opt-in roadmap file slate keeps in the board-file format, relative to the project root; null when off. */
   roadmapFile: string | null;
+  /** The server regenerates docs/architecture (facts.json, views, flows) when the repository's HEAD moves. */
+  archAuto: boolean;
+  /** The last of those runs; null before the first (and after the flag is turned on again). */
+  archRun: ArchRun | null;
   workspaceId: string;
   name: string;
   path: string;
@@ -33,6 +37,19 @@ export interface Project {
   createdAt: string;
   updatedAt: string;
   missing: boolean;
+}
+
+/** generated: the files follow HEAD; skipped: TypeScript 7 is missing (reason says how to install it); failed: reason says why. */
+export type ArchRunState = "generated" | "skipped" | "failed";
+
+export interface ArchRun {
+  state: ArchRunState;
+  /** The HEAD commit the run was for. */
+  head: string;
+  /** When it ended. */
+  at: string;
+  /** Why it was skipped or failed; when generated, what `slate arch check` still reports (else null). */
+  reason: string | null;
 }
 
 export interface ProjectDetail extends Project {

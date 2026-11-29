@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { type ProjectDetail, api } from "../api";
+import { type ArchRun, type ProjectDetail, api } from "../api";
+import { stamp } from "../time";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { LineField } from "./LineField";
 import styles from "./Settings.module.css";
@@ -85,6 +86,17 @@ export function ProjectSettings({ project, onDeleted }: Props) {
           edit: slate doctor tells you to import it.
         </p>
       </div>
+      <div className={styles.form}>
+        <label className={styles.inline}>
+          <input type="checkbox" checked={project.archAuto} onChange={(e) => run(() => api.updateProject(project.id, { archAuto: e.target.checked }))} />
+          Keep architecture views current
+        </label>
+        <p className="caption">
+          slate regenerates <span className="mono-sm">docs/architecture</span> (facts.json, the views and flows) in the background when the
+          checked-out commit changes. It never commits, and leaves the component descriptions to /slate:arch.
+        </p>
+        {project.archAuto && <p className="caption">{archRunLine(project.archRun)}</p>}
+      </div>
       <div className={styles.inline}>
         <button type="button" className="btn" onClick={() => run(() => api.updateProject(project.id, { archived: !project.archived }))}>
           {project.archived ? "Unarchive project" : "Archive project"}
@@ -98,4 +110,17 @@ export function ProjectSettings({ project, onDeleted }: Props) {
       {error && <p className={styles.error}>{error}</p>}
     </div>
   );
+}
+
+/** The last automatic run, one line. */
+function archRunLine(run: ArchRun | null) {
+  if (!run) return "Not run yet: it runs within seconds, once the repository has a commit.";
+  const at = (
+    <>
+      <span className="mono-sm">{run.head.slice(0, 7)}</span>, {stamp(run.at, true)}
+    </>
+  );
+  if (run.state === "skipped") return <>Needs TypeScript 7: npm i -g typescript@7, or npm i -D typescript@7 in the repository. Checked at {at}.</>;
+  if (run.state === "failed") return <>Failed at {at}: {run.reason}</>;
+  return run.reason ? <>Generated at {at}; slate arch check still reports: {run.reason}</> : <>Generated at {at}.</>;
 }
