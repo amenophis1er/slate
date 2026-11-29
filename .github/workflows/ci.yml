@@ -1,16 +1,22 @@
 # The gate for pull requests, main, and releases (release.yml calls it): typecheck, unit tests in every
 # package, the build, and the Playwright end-to-end suite against the built CLI.
 name: ci
+#
+# It runs on our own runner (github.com/amenophis1er/runner, label `slate`), not GitHub's: no Actions minutes or billing.
+# Push only, never pull_request, so a fork's pull request can't run code on it; a pushed PR branch is tested on push.
+# While the runner is off, jobs wait in the queue.
 on:
-  pull_request:
   push:
-    branches: [main]
+    branches: ["**"]
   workflow_call:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   check:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, slate]
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
