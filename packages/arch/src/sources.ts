@@ -29,7 +29,9 @@ export function matchesAny(path: RelPath, globs: readonly string[]): boolean {
 /** Files matching any glob and no ignore glob, sorted. */
 export function listFiles(root: string, globs: readonly string[], ignore: readonly string[]): RelPath[] {
   const found = new Set<RelPath>();
-  for (const g of globs) for (const f of globSync(g, { cwd: root })) found.add(f.split("\\").join("/"));
+  // node_modules is never walked unless a glob names it: dependencies are not the repository's modules
+  const exclude = (p: string) => /(^|[\\/])node_modules$/.test(p);
+  for (const g of globs) for (const f of globSync(g, { cwd: root, ...(g.includes("node_modules") ? {} : { exclude }) })) found.add(f.split("\\").join("/"));
   return [...found].filter((f) => !matchesAny(f, ignore)).sort();
 }
 

@@ -47,6 +47,7 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.31.0",
+    "@slate/arch": "workspace:*",
     "@slate/core": "workspace:*",
     "@slate/server": "workspace:*",
     "@slate/ui": "workspace:*",

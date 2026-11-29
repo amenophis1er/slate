@@ -2,7 +2,7 @@
   "name": "slate",
   "displayName": "slate",
   "version": "0.1.0",
-  "description": "The slate roadmap board in Claude Code: its MCP server, a /slate:work skill that takes an item from the board to a commit, and the current branch's item as session context",
+  "description": "The slate roadmap board in Claude Code: its MCP server, a /slate:work skill that takes an item from the board to a commit, a /slate:arch skill that maps the architecture with agents checked against a deterministic fact graph, and the current branch's item as session context",
   "author": {
     "name": "Amen"
   },

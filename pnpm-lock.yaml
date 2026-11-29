@@ -28,6 +28,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.31.0
         version: 1.31.0(zod@4.6.5)
+      '@slate/arch':
+        specifier: workspace:*
+        version: link:../arch
       '@slate/core':
         specifier: workspace:*
         version: link:../core
