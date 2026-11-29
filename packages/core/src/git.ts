@@ -29,6 +29,8 @@ export interface MentioningCommit extends CommitInfo {
   itemId: string;
   /** The message marks the mention as only part of the item's work (`slate: SLT-42 (part)`). */
   partial: boolean;
+  /** A `slate:` line names the item, not only the text. */
+  trailer: boolean;
 }
 
 export interface FindOptions {
@@ -277,7 +279,7 @@ export async function ignoreChecker(dir: string): Promise<IgnoreCheck> {
 /**
  * Commits reachable from HEAD (newest first, at most `limit` walked) whose message mentions any of
  * `ids` as a whole token (item keys such as `SLT-42` in any case; see mentions.ts). A commit mentioning two ids appears once per id,
- * with `partial` when it marks that mention `(part)`. Shallow clones stop at their boundary.
+ * with `partial` when it marks that mention `(part)` and `trailer` when a `slate:` line names it. Shallow clones stop at their boundary.
  */
 export async function findCommitsMentioning(repoPath: string, ids: string[], options: FindOptions = {}): Promise<MentioningCommit[]> {
   const wanted = new Set(ids.filter((id) => id.length > 0));
@@ -289,7 +291,7 @@ export async function findCommitsMentioning(repoPath: string, ids: string[], opt
   if (!entry) return [];
   const out: MentioningCommit[] = [];
   for (const c of await walk(repo, entry, limit)) {
-    for (const [id, { partial }] of mentionsIn(c.message, wanted)) out.push({ itemId: id, partial, ...info(c.sha, c.message, c.author, c.timestamp) });
+    for (const [id, { partial, trailer }] of mentionsIn(c.message, wanted)) out.push({ itemId: id, partial, trailer, ...info(c.sha, c.message, c.author, c.timestamp) });
   }
   return out;
 }

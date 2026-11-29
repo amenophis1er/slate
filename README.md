@@ -103,9 +103,11 @@ After a release, one command finishes everything it carried:
 slate shipped            # the newest tag; or: slate shipped v1.4.0
 ```
 
-It reads the commits between the tag before and that tag, and moves every item they name to the first done column,
-each with its newest commit attached. It also lists the commits that name no item. `--dry-run` shows what would
-move. A commit that is only one step of a longer item says so and finishes nothing:
+It reads the commits between the tag before and that tag, and moves every item they name on a `slate:` line to the
+first done column, each with its newest commit attached; a commit attached to an item (`slate done --commit`,
+`attach_ref`) finishes it too. A key only in the text ("fix: regression introduced by SLT-12") is listed and finishes
+nothing. It also lists the commits that name no item. `--dry-run` shows what would move. A commit that is only one
+step of a longer item says so and finishes nothing:
 
 ```
 slate: SLT-42 (part)

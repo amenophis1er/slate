@@ -1,4 +1,4 @@
-import type { Board, Context, ItemSummary, ProjectDetail } from "@slate/core";
+import type { Board, Context, ItemDetail, ItemSummary, ProjectDetail } from "@slate/core";
 import { ApiError, api } from "./http.js";
 import { type Runner, run } from "./run.js";
 
@@ -6,9 +6,11 @@ import { type Runner, run } from "./run.js";
  * `slate shipped [<ref>]`: what `<ref>` carries is out, so the items its commits name are done.
  *
  * The commits are the ones new in `<ref>`: reachable from it and not from `since` (default: the tag
- * before it). Every item of the cwd's project that one of them names, and that is not in a done
- * column yet, moves to the first done column with the newest such commit attached. A commit that
- * marks its mention `(part)` (`slate: SLT-42 (part)`), and a revert or reapply, finish nothing. Tags
+ * before it). Every item of the cwd's project that one of them finishes, and that is not in a done
+ * column yet, moves to the first done column with the newest such commit attached. A commit finishes
+ * an item it names on a `slate:` line (`slate: SLT-42`), and one it is attached to as a commit ref
+ * whatever its message says. A key only in the text ("fix: regression from SLT-12") is listed and
+ * finishes nothing, and so do a `(part)` mention (`slate: SLT-42 (part)`) and a revert or reapply. Tags
  * are any tag, or those matching git config `slate.releaseTags` (a glob, as `git describe --match`
  * takes). Read from the repository at cwd with git; the moves go through the server like `slate done`.
  */
@@ -120,33 +122,58 @@ export async function shipped(port: number, cwd: string, options: ShippedOptions
     }
   }
   const wanted = new Set(items.keys());
+  const kind = (item: ItemSummary) => project.statuses.find((s) => s.key === item.status)?.kind;
+
+  // Commits attached to an item finish it whatever their message says. Only items not done that
+  // have refs at all can hold one, so only theirs are read; a ref's target is a sha or a prefix of one.
+  const attached = new Map<string, ItemSummary[]>();
+  const holders = [...new Set(items.values())].filter((item) => item.refCount > 0 && kind(item) !== "done");
+  const targets = await Promise.all(
+    holders.map(async (item) =>
+      (await api<ItemDetail>(port, "GET", `/items/${q(item.id)}`)).refs.filter((r) => r.type === "commit").map((r) => r.target.toLowerCase()),
+    ),
+  );
+  for (const commit of commits) {
+    const owners = holders.filter((_, i) => targets[i]!.some((target) => commit.sha.startsWith(target)));
+    if (owners.length) attached.set(commit.sha, owners);
+  }
 
   // Newest first, as git logs them: the first commit that finishes an item is its newest.
   const finishing = new Map<string, { item: ItemSummary; sha: string }>();
   const partOnly = new Map<string, ItemSummary>();
+  const textOnly = new Map<string, ItemSummary>();
   const unnamed: LogCommit[] = [];
   for (const commit of commits) {
+    const pinned = attached.get(commit.sha) ?? [];
+    for (const item of pinned) if (!finishing.has(item.id)) finishing.set(item.id, { item, sha: commit.sha });
     if (UNDOING.test(commit.message)) continue;
     const mentions = mentionsIn(commit.message, wanted);
     if (mentions.size === 0) {
-      if (!commit.merge && !saysNoItem(commit.message)) unnamed.push(commit);
+      if (pinned.length === 0 && !commit.merge && !saysNoItem(commit.message)) unnamed.push(commit);
       continue;
     }
-    // By item: a commit can name one by id and by key, and one plain mention finishes it.
-    const plain = new Map<string, boolean>();
-    for (const [token, { partial }] of mentions) {
+    // By item: a commit can name one by id and by key. A plain `slate:` line naming either finishes
+    // it; else a `(part)` one makes it part; else it stands only in the text.
+    const how = new Map<string, "finishes" | "part" | "text">();
+    for (const [token, { partial, trailer }] of mentions) {
       const id = items.get(token)!.id;
-      plain.set(id, (plain.get(id) ?? false) || !partial);
+      const now = !trailer ? "text" : partial ? "part" : "finishes";
+      const was = how.get(id);
+      if (was === undefined || now === "finishes" || (now === "part" && was === "text")) how.set(id, now);
     }
-    for (const [id, finishes] of plain) {
+    for (const [id, says] of how) {
       const item = items.get(id)!;
-      if (finishes && !finishing.has(id)) finishing.set(id, { item, sha: commit.sha });
-      else if (!finishes) partOnly.set(id, item);
+      if (says === "finishes") {
+        if (!finishing.has(id)) finishing.set(id, { item, sha: commit.sha });
+      } else (says === "part" ? partOnly : textOnly).set(id, item);
     }
   }
-  for (const id of finishing.keys()) partOnly.delete(id);
+  for (const id of finishing.keys()) {
+    partOnly.delete(id);
+    textOnly.delete(id);
+  }
+  for (const id of partOnly.keys()) textOnly.delete(id);
 
-  const kind = (item: ItemSummary) => project.statuses.find((s) => s.key === item.status)?.kind;
   const column = (item: ItemSummary) => project.statuses.find((s) => s.key === item.status)?.label ?? item.status;
   const pending = [...finishing.values()].filter(({ item }) => kind(item) !== "done");
   const already = finishing.size - pending.length;
@@ -181,14 +208,17 @@ export async function shipped(port: number, cwd: string, options: ShippedOptions
       lines.push(`  failed      ${label(item).padEnd(9)} ${item.title}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
-  for (const item of partOnly.values()) {
-    if (kind(item) !== "done") lines.push(`  part        ${label(item).padEnd(9)} ${item.title}  [${column(item)}]`);
-  }
+  const listed = (list: Map<string, ItemSummary>) => [...list.values()].filter((item) => kind(item) !== "done");
+  const parts = listed(partOnly);
+  const texts = listed(textOnly);
+  for (const item of parts) lines.push(`  part        ${label(item).padEnd(9)} ${item.title}  [${column(item)}]`);
+  for (const item of texts) lines.push(`  mentioned   ${label(item).padEnd(9)} ${item.title}  [${column(item)}]`);
   for (const commit of unnamed) lines.push(`  no item     ${short(commit.sha)}   ${subject(commit.message)}`);
   const counts = [
     options.dryRun ? `${pending.length} to move to ${done.label}` : `${moved} moved to ${done.label}`,
     `${already} already there`,
     ...(failed ? [`${failed} failed`] : []),
+    ...(texts.length ? [`${plural(texts.length, "item")} named only in the text`] : []),
     ...(unnamed.length ? [`${plural(unnamed.length, "commit")} ${unnamed.length === 1 ? "names" : "name"} no item`] : []),
   ];
   lines.push(counts.join(", "));

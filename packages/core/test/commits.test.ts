@@ -279,4 +279,25 @@ describe("items.syncFromGit", () => {
     clearGitCache();
     expect((await services.items.syncFromGit(project.id)).map((m) => [m.id, m.to])).toEqual([[long.id, "to_test"]]);
   });
+
+  it("reads a commit naming an item by id and by key as one mention of it", async () => {
+    const { add, services, project } = withRepo();
+    const both = add("both");
+    const half = add("half");
+    commit(project.path, "init");
+    sh(project.path, "branch", "-M", "main");
+    // A (part) on the id is lifted by a plain slate: line naming the key; the id only in the text does not lift one on the key.
+    const done = commit(project.path, `feat: ${both.key} again\n\nslate: ${both.id} (part)\nslate: ${both.key}`);
+    commit(project.path, `feat: ${half.id} again\n\nslate: ${half.key} (part)`);
+    services.projects.update({ id: project.id, gitTransitions: true });
+    expect((await services.items.syncFromGit(project.id)).map((m) => [m.id, m.to]).sort()).toEqual(
+      [
+        [both.id, "to_test"],
+        [half.id, "in_motion"],
+      ].sort(),
+    );
+    // Listed once each.
+    expect((await services.items.commits(both.id)).map((c) => c.sha)).toEqual([done]);
+    expect(await services.items.commits(half.id)).toHaveLength(1);
+  });
 });

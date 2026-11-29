@@ -106,7 +106,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     }
     found.forEach((list, i) => {
       const { id: projectId, name: projectName, path: projectPath } = sources[i]!;
-      for (const { itemId: _, partial: _part, ...c } of list) {
+      for (const { itemId: _, partial: _part, trailer: _trailer, ...c } of list) {
         if (seen.has(c.sha)) continue;
         seen.add(c.sha);
         out.push({ ...c, projectId, projectName, projectPath, source: "discovered", refId: null });
@@ -160,14 +160,17 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     }
     found.forEach((list, i) => {
       const { id: projectId, name: projectName, path: projectPath } = sources[i]!;
-      for (const { itemId, partial, ...c } of list) {
+      for (const { itemId, partial, trailer, ...c } of list) {
         const owner = owners.get(itemId)!;
+        const at = `${c.sha} ${owner}`;
         add(owner, { ...c, projectId, projectName, projectPath });
-        // A commit can name an item by id and by key: one plain mention is enough to finish it.
-        if (partial && !pinned.has(`${c.sha} ${owner}`)) partials?.add(`${c.sha} ${owner}`);
-        else {
-          pinned.add(`${c.sha} ${owner}`);
-          partials?.delete(`${c.sha} ${owner}`);
+        // A commit can name an item by id and by key. A `(part)` on one is lifted by a plain `slate:`
+        // line naming the other, as for one token, but not by the other standing only in the text.
+        if (partial) {
+          if (!pinned.has(at)) partials?.add(at);
+        } else if (trailer) {
+          pinned.add(at);
+          partials?.delete(at);
         }
       }
     });
