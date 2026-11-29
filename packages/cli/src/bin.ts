@@ -26,11 +26,13 @@ Usage:
   slate done [item] [--commit HEAD]  to the first done column; --commit attaches the sha (HEAD works)
   slate shipped [<ref>] [--since <ref>] [--check|--dry-run]
                                      <ref> is out (default: the newest tag): the items its commits since the
-                                     tag before name move to done, each with its commit; "slate: <key> (part)"
-                                     in a message finishes nothing; --check exits 3 when items are left
+                                     tag before name on a "slate: <key>" line, or are attached to, move to
+                                     done, each with its commit; "slate: <key> (part)" and a key only in the
+                                     text finish nothing; --check exits 3 when items are left
   slate hooks install [--require] [--shipped-check] | uninstall | status
                                      a git commit-msg hook adding "slate: <key>" on slate/<key> branches;
-                                     --require refuses a commit that names no item ("slate: none" passes);
+                                     --require refuses a commit that names no item of this project
+                                     ("slate: none" passes);
                                      --shipped-check lets the Claude Code plugin say when a tag's items are not done
   slate next [--milestone <name>]    the next unblocked item for the project in this directory;
                                      --milestone none keeps to items without a milestone
@@ -107,18 +109,32 @@ async function execute(cmd: Command): Promise<number> {
       }
       if (cmd.action === "check") {
         const [{ readFileSync }, { api, ApiError }] = await Promise.all([import("node:fs"), import("./http.js")]);
-        const { ok, lines } = await hooks.checkMessage(readFileSync(cmd.file!, "utf8"), {
-          health: async () => (await health(port)) !== null,
-          exists: (key) =>
-            api(port, "GET", `/items/${encodeURIComponent(key)}`).then(
-              () => true,
-              (err: unknown) => {
-                // 404: no such item; 400: a token that only looks like a key.
-                if (err instanceof ApiError && (err.status === 404 || err.status === 400)) return false;
-                throw err;
-              },
-            ),
-        });
+        const q = encodeURIComponent;
+        const { ok, lines } = await hooks.checkMessage(
+          readFileSync(cmd.file!, "utf8"),
+          {
+            health: async () => (await health(port)) !== null,
+            // Outside every workspace the server answers with an error; inside one, with no project.
+            project: () =>
+              api<{ project: { id: string } | null }>(port, "GET", `/context?cwd=${q(process.cwd())}`).then(
+                (ctx) => ctx.project?.id ?? null,
+                (err: unknown) => {
+                  if (err instanceof ApiError && err.status < 500) return null;
+                  throw err;
+                },
+              ),
+            projectOf: (key) =>
+              api<{ projectId: string }>(port, "GET", `/items/${q(key)}`).then(
+                (item) => item.projectId,
+                (err: unknown) => {
+                  // 404: no such item; 400: a token that only looks like a key.
+                  if (err instanceof ApiError && (err.status === 404 || err.status === 400)) return null;
+                  throw err;
+                },
+              ),
+          },
+          await hooks.commentChar(process.cwd()),
+        );
         for (const line of lines) console.error(line);
         return ok ? 0 : hooks.HOOK_REFUSED;
       }

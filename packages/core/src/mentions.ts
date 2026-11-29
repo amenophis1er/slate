@@ -4,6 +4,8 @@
  * only part of the item's work: `slate: SLT-42 (part)` (also `(partial)`, `(part 2/3)`). Such a commit
  * starts the item and is listed with it, but never finishes it (git-driven moves, `slate shipped`).
  * Another `slate:` line naming the item without the marker lifts it; a mention in the text does not.
+ * Discovery (listing commits, git-driven moves) reads every mention; `slate shipped` finishes an item
+ * only from a `slate:` line, so "fix: regression from SLT-12" in the text never ships SLT-12.
  */
 
 /** Whole tokens an item id can be: a mention is an id not touching another id character. */
@@ -21,16 +23,24 @@ function named(token: string, wanted: ReadonlySet<string>): string | null {
   return KEY_TOKEN.test(token) && wanted.has(token.toUpperCase()) ? token.toUpperCase() : null;
 }
 
+/** How a message mentions an id. */
+export interface Mention {
+  /** A `slate:` line marks it `(part)` and no `slate:` line names it plainly. */
+  partial: boolean;
+  /** A `slate:` line names it (with or without the marker), not only the text. */
+  trailer: boolean;
+}
+
 /**
- * The ids of `wanted` a message mentions, each with `partial`: true when a `slate:` line marks it
- * `(part)`. The message is split into tokens once, so many ids cost no more than one.
+ * The ids of `wanted` a message mentions, each with how (`Mention`). The message is split into tokens
+ * once, so many ids cost no more than one.
  */
-export function mentionsIn(message: string, wanted: ReadonlySet<string>): Map<string, { partial: boolean }> {
-  const out = new Map<string, { partial: boolean }>();
+export function mentionsIn(message: string, wanted: ReadonlySet<string>): Map<string, Mention> {
+  const out = new Map<string, Mention>();
   if (wanted.size === 0) return out;
   for (const token of message.match(TOKEN) ?? []) {
     const id = named(token, wanted);
-    if (id && !out.has(id)) out.set(id, { partial: false });
+    if (id && !out.has(id)) out.set(id, { partial: false, trailer: false });
   }
   if (out.size === 0) return out;
   const part = new Set<string>();
@@ -45,7 +55,8 @@ export function mentionsIn(message: string, wanted: ReadonlySet<string>): Map<st
       if (id) plain.add(id);
     }
   }
-  for (const id of part) if (!plain.has(id)) out.set(id, { partial: true });
+  for (const id of plain) out.set(id, { partial: false, trailer: true });
+  for (const id of part) if (!plain.has(id)) out.set(id, { partial: true, trailer: true });
   return out;
 }
 

@@ -374,7 +374,9 @@ Every item has a readable key, `SLT-42`: its project's key and its number.
   does not send the item to review, and `slate shipped` does not move it to done. The
   marker covers the key wherever else the text names it; another `slate:` line naming
   the item without the marker lifts it, and so does attaching the commit to the item
-  as a ref (for git-driven moves; `slate shipped` reads messages only). The marker is read only on a `slate:` line (`mentions.ts`).
+  as a ref. The marker is read only on a `slate:` line (`mentions.ts`). A commit that
+  names an item by id and by key is one mention of it: a `slate:` line naming either
+  without the marker lifts it, the other standing only in the text does not.
 - **Shipped:** `slate shipped [<ref>] [--since <ref>] [--check | --dry-run]` says `<ref>`
   is out (default: the newest tag reachable from HEAD, `git describe --tags --abbrev=0`;
   with git config `slate.releaseTags` set to a glob such as `v*`, only tags matching it
@@ -382,15 +384,22 @@ Every item has a readable key, `SLT-42`: its project's key and its number.
   nor cuts a release).
   Its commits are those reachable from `<ref>` and not from `--since` (default: the
   newest tag reachable from the commit before `<ref>`; without one, everything up to
-  `<ref>`), at most 5000. Every item of the cwd's project that one of them names
-  without `(part)`, in a commit that is not a revert or reapply (`Revert "…"`,
-  `Reapply "…"`), and that is not in a done column, moves to the first done column
-  with the newest such commit attached (`items.move` with `commit`). It prints what
-  moved, the items named only as `(part)`, and the commits that name no item (merges
-  and messages with a `slate: none` line are not listed). The CLI reads the repository
-  at cwd with `git`, like `slate start`; the server is not involved in reading it.
-  `--dry-run` changes nothing. `--check` changes nothing and exits 3 when items are
-  left to move, 0 otherwise, and is silent with exit 0 when there is no repository,
+  `<ref>`), at most 5000. One of them finishes an item of the cwd's project when it
+  names the item on a `slate:` line without `(part)` and is not a revert or reapply
+  (`Revert "…"`, `Reapply "…"`), or when it is attached to the item as a commit ref
+  (the ref's target is its sha or a prefix of it), whatever its message says. Every
+  item one of them finishes that is not in a done column moves to the first done
+  column with the newest such commit attached (`items.move` with `commit`). A key or
+  id only in the text ("fix: regression introduced by SLT-12") finishes nothing:
+  discovery and git-driven moves read it, `slate shipped` only lists it. It prints
+  what moved, what failed to, the items named only as `(part)` (`part`), those named
+  only in the text (`mentioned`), and the commits that name no item and are attached
+  to none (merges and messages with a `slate: none` line are not listed); the last
+  line counts them. Only items not in a done column that have refs are read in full
+  (`GET /items/:id`) for their commit refs. The CLI reads the repository at cwd with
+  `git`, like `slate start`; the server is not involved in reading it.
+  `--dry-run` changes nothing. A failed move exits 1, after the others are made.
+  `--check` changes nothing and exits 3 when items are left to move, 0 otherwise, and is silent with exit 0 when there is no repository,
   no tag or no project. After a release that failed and was cut again under a new
   tag, name the last good one: `slate shipped v3 --since v1`.
 - **Commit hook:** `slate hooks install` writes a `commit-msg` hook to the
@@ -409,10 +418,20 @@ Every item has a readable key, `SLT-42`: its project's key and its number.
   - `slate.requireItem` (`--require`): after adding the trailer, the hook runs
     `slate hooks check <message file>` (with `SLATE_NO_START=1`) and refuses the commit
     when it exits 4, its refusal (any other exit, such as an older slate's usage error or
-    a slate that fails with 1, lets it through). The check passes a message that names an item that exists (any
-    key-shaped token: a `slate:` line or the key in the text), has a `slate: none`
-    line, or starts with `fixup!`, `squash!`, `amend!`, `Revert "` or `Reapply "`. Comment lines and
-    everything from the scissors line of `commit -v` on are not read. With no server
+    a slate that fails with 1, lets it through). The check passes a message that names an item of the cwd's
+    project (any key-shaped token: a `slate:` line or the key in the text; an item of
+    another project is refused, since keys resolve across projects; with the cwd in no
+    project, any project's item passes), has a `slate: none`
+    line, or starts with `fixup!`, `squash!`, `amend!`, `Revert "` or `Reapply "`.
+  - Comment lines and everything from the scissors line of `commit -v` on are not read,
+    by the hook's shell part (the trailer and its "key already there" test) and by the
+    check alike. The comment character is `core.commentChar` (read as a string;
+    `core.commentString` is not read), `#` when unset, and `#` too when `auto`, for
+    which git picks a character per message that a hook cannot know. A limit: the hook
+    cannot tell whether git will strip comment lines (`--cleanup`, `-m` against an
+    editor), so it always treats them as comments. A message given with `-m` whose
+    every line starts with the comment character (`git commit -m "#123 tidy"`), which
+    git keeps, reads as empty: it gets no trailer and passes the check. With no server
     running, or one that fails, the item cannot be looked up: a key-shaped token is then enough and a line
     says it was not checked; a message naming nothing is still refused. Without
     `slate` on `PATH` the hook says so and lets the commit through. Merges are not
@@ -941,9 +960,9 @@ slate ls [--all] [--status <col>] [--milestone <m>]   the project's items by col
 slate show [item]                  one item in full with its commits; default: the branch's item
 slate mv <item> <column> [--top]   move to a column by key or label
 slate done [item] [--commit <sha>|HEAD]   to the first done column; --commit attaches the commit (HEAD resolved locally)
-slate shipped [<ref>] [--since <ref>] [--check|--dry-run]   <ref> is out (default: the newest tag): the items its commits name move to done; --check exits 3 when items are left
+slate shipped [<ref>] [--since <ref>] [--check|--dry-run]   <ref> is out (default: the newest tag): the items its commits name on a `slate:` line, or are attached to, move to done; --check exits 3 when items are left
 slate hooks install [--require] [--shipped-check]|uninstall|status   the commit-msg hook that adds `slate: <KEY>` on slate/<key> branches, and the repository's hook policies
-slate hooks check <message-file>          what the hook runs under slate.requireItem: exit 4 when the message names no item
+slate hooks check <message-file>          what the hook runs under slate.requireItem: exit 4 when the message names no item of the cwd's project
                                    <item> is a key (SLT-42), a bare number inside the project, or an id
 slate export [project] [-o <file>]   board file to stdout or a file
 slate import <file> [--project <p>] [--dry-run] [--prune] [--force]   apply a board file; exits 1 when items conflict

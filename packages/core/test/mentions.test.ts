@@ -21,6 +21,18 @@ describe("mentionsIn", () => {
     expect(found("SLT-42: first step\n\nslate: SLT-42 (part)")).toEqual({ "SLT-42": true });
     expect(found("wip\n\nslate: SLT-42 (partial), SLT-7 (part 2/3)")).toEqual({ "SLT-42": true, "SLT-7": true });
   });
+
+  it("says which mentions stand on a slate: line, and which only in the text", () => {
+    const how = (message: string) => Object.fromEntries(mentionsIn(message, wanted));
+    expect(how("fix: a regression from SLT-7\n\nslate: slt-42")).toEqual({
+      "SLT-7": { partial: false, trailer: false },
+      "SLT-42": { partial: false, trailer: true },
+    });
+    expect(how("SLT-42: a step\n\nslate: SLT-42 (part)")).toEqual({ "SLT-42": { partial: true, trailer: true } });
+    expect(how("see aB3xY9_-qZ\n\nslate: aB3xY9_-qZ")).toEqual({ "aB3xY9_-qZ": { partial: false, trailer: true } });
+    // Only a line that starts with "slate:" is one.
+    expect(how("SLT-42 in the text, not slate: SLT-42")).toEqual({ "SLT-42": { partial: false, trailer: false } });
+  });
 });
 
 describe("saysNoItem and keyTokens", () => {

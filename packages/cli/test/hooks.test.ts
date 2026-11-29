@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { HOOK, REQUIRE_KEY, SHIPPED_CHECK_KEY, checkMessage, hookInstalled, hookPolicy, hooksDir, installHook, messageText, uninstallHook } from "../src/hooks.js";
@@ -52,6 +52,36 @@ describe("slate hooks", () => {
     const empty = spawnSync("git", ["-c", "commit.gpgsign=false", "commit", "-q", "-m", ""], { cwd: dir, env: ENV, encoding: "utf8" });
     expect(empty.status).not.toBe(0);
     git(dir, "reset", "-q");
+  });
+
+  it("reads the message as git keeps it: comment lines by core.commentChar, nothing below the scissors", async () => {
+    const dir = repo();
+    await installHook(dir);
+    git(dir, "switch", "-q", "-c", "slate/SLT-5-verbose");
+    // commit -v: the diff below the scissors names the key, and is not the message.
+    writeFileSync(path.join(dir, "f.txt"), "slt-5\n");
+    git(dir, "add", ".");
+    const editor = path.join(tempDir(), "editor");
+    writeFileSync(editor, '#!/bin/sh\n{ printf "feat: verbose\\n"; cat "$1"; } > "$1.new" && mv "$1.new" "$1"\n');
+    chmodSync(editor, 0o755);
+    execFileSync("git", ["-c", "commit.gpgsign=false", "commit", "-q", "-v"], { cwd: dir, env: { ...ENV, GIT_EDITOR: editor }, encoding: "utf8" });
+    expect(lastMessage(dir)).toBe("feat: verbose\n\nslate: SLT-5");
+
+    // With another comment character, a "#" line is text and names the key; a ";" line does not.
+    git(dir, "config", "core.commentChar", ";");
+    change(dir);
+    git(dir, "commit", "-q", "--cleanup=strip", "-m", "feat: semicolons", "-m", "; SLT-5 in a comment");
+    expect(lastMessage(dir)).toBe("feat: semicolons\n\nslate: SLT-5");
+    change(dir);
+    git(dir, "commit", "-q", "-m", "feat: hashes", "-m", "# see SLT-5");
+    expect(lastMessage(dir)).toBe("feat: hashes\n\n# see SLT-5");
+
+    // The limit (SPEC): git keeps the comment lines of a -m message, but the hook cannot tell, so a
+    // message whose every line starts with the comment character reads as empty and is left alone.
+    git(dir, "config", "--unset", "core.commentChar");
+    change(dir);
+    git(dir, "commit", "-q", "-m", "#123 tidy");
+    expect(lastMessage(dir)).toBe("#123 tidy");
   });
 
   it("leaves merge commits alone", async () => {
@@ -144,15 +174,12 @@ describe("slate hooks", () => {
     git(dir, "switch", "-q", "slate/SLT-9-thing");
     expect(spawnSync("git", ["-c", "commit.gpgsign=false", "merge", "-q", "--no-ff", "--no-edit", "side"], { cwd: dir, env, encoding: "utf8" }).status).toBe(0);
     change(dir);
-    const gitDir = path.dirname(execFileSync("which", ["git"], { encoding: "utf8" }).trim());
-    const noSlate = spawnSync("git", ["-c", "commit.gpgsign=false", "commit", "-q", "-m", "nothing named"], { cwd: dir, env: { ...ENV, PATH: `${gitDir}:/usr/bin:/bin` }, encoding: "utf8" });
-    if (!existsSync(path.join(gitDir, "slate")) && !existsSync("/usr/bin/slate") && !existsSync("/bin/slate")) {
-      expect(noSlate.status).toBe(0);
-      expect(noSlate.stderr).toContain("not on PATH");
-    }
-
-    // (Whatever a slate installed beside git made of that commit, start the next ones clean.)
-    git(dir, "reset", "-q", "--hard");
+    // A PATH of links to git and the tools the hook runs, and nothing else, so no slate is on it.
+    const only = tempDir();
+    for (const tool of ["git", "awk", "dirname", "grep", "sed", "tr"]) symlinkSync(execFileSync("which", [tool], { encoding: "utf8" }).trim(), path.join(only, tool));
+    const noSlate = spawnSync("git", ["-c", "commit.gpgsign=false", "commit", "-q", "-m", "nothing named"], { cwd: dir, env: { ...ENV, PATH: only }, encoding: "utf8" });
+    expect(noSlate.status).toBe(0);
+    expect(noSlate.stderr).toContain("not on PATH");
 
     // Only exit 4 refuses: a slate that fails otherwise (an older one with no `hooks check`, or one that crashes) lets the commit through.
     writeFileSync(path.join(bin, "slate"), "#!/bin/sh\necho 'slate: usage' >&2\nexit 2\n");
@@ -170,8 +197,14 @@ describe("slate hooks", () => {
 });
 
 describe("slate hooks check", () => {
-  const up = (known: string[]) => ({ health: async () => true, exists: async (key: string) => known.includes(key) });
-  const down = { health: async () => false, exists: async () => Promise.reject(new Error("no server")) };
+  // `known` are items of the cwd's project, `other` of another one; `here` is the cwd's project.
+  const up = (known: string[], other: string[] = [], here: string | null = "app") => ({
+    health: async () => true,
+    project: async () => here,
+    projectOf: async (key: string) => (known.includes(key) ? "app" : other.includes(key) ? "lib" : null),
+  });
+  const fail = () => Promise.reject(new Error("no server"));
+  const down = { health: async () => false, project: fail, projectOf: fail };
 
   it("passes a message that names an item that exists, says none, or follows another commit", async () => {
     expect(await checkMessage("feat: x\n\nslate: SLT-42\n", up(["SLT-42"]))).toEqual({ ok: true, lines: [] });
@@ -195,6 +228,22 @@ describe("slate hooks check", () => {
     const verbose = "chore: tidy\n# ------------------------ >8 ------------------------\ndiff --git a/SLT-42 b/SLT-42\n";
     expect(messageText(verbose)).toBe("chore: tidy\n");
     expect((await checkMessage(verbose, up(["SLT-42"]))).ok).toBe(false);
+  });
+
+  it("accepts only the cwd's project's items, or any project's when the cwd is in none", async () => {
+    const other = await checkMessage("fix: LIB-3", up(["SLT-42"], ["LIB-3"]));
+    expect(other.ok).toBe(false);
+    expect(other.lines[0]).toMatch(/^slate: LIB-3 is an item of another project; add a line "slate: <KEY>"/);
+    expect(await checkMessage("fix: LIB-3 for SLT-42", up(["SLT-42"], ["LIB-3"]))).toEqual({ ok: true, lines: [] });
+    expect(await checkMessage("fix: LIB-3", up([], ["LIB-3"], null))).toEqual({ ok: true, lines: [] });
+  });
+
+  it("reads comment lines and the scissors line by core.commentChar", async () => {
+    const raw = "chore: tidy\n# SLT-42 is not a comment here\n; slate: SLT-7\n; ------------------------ >8 ------------------------\ndiff SLT-9\n";
+    expect(messageText(raw, ";")).toBe("chore: tidy\n# SLT-42 is not a comment here\n");
+    expect(await checkMessage(raw, up(["SLT-7", "SLT-9"]), ";")).toMatchObject({ ok: false });
+    expect(await checkMessage(raw, up(["SLT-42"]), ";")).toEqual({ ok: true, lines: [] });
+    expect(messageText("x\n// y\n", "//")).toBe("x\n");
   });
 
   it("does not block a commit when no server runs or it fails, as long as the message names something", async () => {

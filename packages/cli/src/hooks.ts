@@ -9,7 +9,7 @@ import { type Runner, run } from "./run.js";
  * message still aborts the commit instead of committing a lone trailer.
  *
  * Two policies of the repository, kept in its git config so every worktree shares them:
- * `slate.requireItem` (`--require`) makes the hook refuse a commit whose message names no item
+ * `slate.requireItem` (`--require`) makes the hook refuse a commit whose message names no item of the project
  * (`slate hooks check`, below); `slate.shippedCheck` (`--shipped-check`) is read by the Claude Code
  * plugin's Stop hook, which then says when the newest tag names items that are not done.
  */
@@ -32,13 +32,20 @@ if [ -x "$chained" ]; then "$chained" "$@" || exit $?; fi
 msg="$1"
 # Merges keep their message.
 [ -f "$(git rev-parse --git-path MERGE_HEAD)" ] && exit 0
+# The message as git keeps it: without comment lines (core.commentChar; "auto" cannot be told, so "#"),
+# and without everything from the scissors line of commit -v on. slate hooks check reads it the same way.
+cc=$(git config --get core.commentChar 2>/dev/null) || cc=
+case "$cc" in ""|auto) cc="#" ;; esac
+text() {
+  SLATE_CC="$cc" awk 'BEGIN { c = ENVIRON["SLATE_CC"] } index($0, c) == 1 { if (substr($0, length(c) + 1) ~ /^ -+ >8 -+$/) exit; next } { print }' "$msg"
+}
 # Nothing written (git aborts empty messages): leave it alone.
-body=$(grep -v '^#' "$msg" | tr -d '[:space:]')
+body=$(text | tr -d '[:space:]')
 [ -n "$body" ] || exit 0
 branch=$(git symbolic-ref --short -q HEAD) || branch=
 key=$(printf '%s\\n' "$branch" | sed -n 's#^slate/\\([A-Za-z][A-Za-z]*-[0-9][0-9]*\\).*$#\\1#p' | tr '[:lower:]' '[:upper:]')
 # The key is already there: leave the message alone.
-if [ -n "$key" ] && ! grep -v '^#' "$msg" | grep -qiE "(^|[^A-Za-z0-9_-])$key([^A-Za-z0-9_-]|$)"; then
+if [ -n "$key" ] && ! text | grep -qiE "(^|[^A-Za-z0-9_-])$key([^A-Za-z0-9_-]|$)"; then
   git interpret-trailers --in-place --trailer "slate: $key" "$msg"
 fi
 if [ "$(git config --bool --get ${REQUIRE_KEY} 2>/dev/null)" = "true" ]; then
@@ -126,16 +133,28 @@ export async function uninstallHook(cwd: string, git: Runner = run): Promise<str
 /** What `slate hooks check` needs from the server; `health` false means no server answers. */
 export interface CheckDeps {
   health: () => Promise<boolean>;
-  /** Whether an item with this key exists. */
-  exists: (key: string) => Promise<boolean>;
+  /** The id of the cwd's project, or null when the cwd is in none. */
+  project: () => Promise<string | null>;
+  /** The id of the project the item with this key is in, or null when there is no such item. */
+  projectOf: (key: string) => Promise<string | null>;
+}
+
+/**
+ * The repository's comment string (`core.commentChar`): `#` when unset, and when `auto`, for which git
+ * picks a character per message that a hook cannot know.
+ */
+export async function commentChar(cwd: string, git: Runner = run): Promise<string> {
+  const set = (await git("git", ["-C", cwd, "config", "--get", "core.commentChar"])).stdout.replace(/\n$/, "");
+  return set === "" || set === "auto" ? "#" : set;
 }
 
 /** A commit message as git keeps it: no comment lines, nothing from the scissors line of `commit -v` on. */
-export function messageText(raw: string): string {
-  const cut = raw.search(/^# -+ >8 -+$/m);
+export function messageText(raw: string, comment = "#"): string {
+  const escaped = comment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const cut = raw.search(new RegExp(`^${escaped} -+ >8 -+$`, "m"));
   return (cut === -1 ? raw : raw.slice(0, cut))
     .split("\n")
-    .filter((line) => !line.startsWith("#"))
+    .filter((line) => !line.startsWith(comment))
     .join("\n");
 }
 
@@ -144,24 +163,33 @@ const DERIVED = /^(fixup!|squash!|amend!|Revert "|Reapply ")/;
 
 /**
  * `slate hooks check <file>`: whether a commit message names an item, for the hook under
- * `slate.requireItem`. It passes when the message names an item that exists (any key-shaped token,
- * `slate: SLT-42` or `SLT-42` in the text), says `slate: none`, or is a fixup, squash, amend or
- * revert. With no server running, or one that fails, the item cannot be looked up: a key-shaped
- * token is then enough, and a line says it was not checked, so a stopped board never blocks a commit.
+ * `slate.requireItem`. It passes when the message names an item of the cwd's project (any key-shaped
+ * token, `slate: SLT-42` or `SLT-42` in the text; any project's item when the cwd is in none), says
+ * `slate: none`, or is a fixup, squash, amend or revert. Lines starting with `comment` are not read.
+ * With no server running, or one that fails, the item cannot be looked up: a key-shaped token is then
+ * enough, and a line says it was not checked, so a stopped board never blocks a commit.
  */
-export async function checkMessage(raw: string, deps: CheckDeps): Promise<{ ok: boolean; lines: string[] }> {
+export async function checkMessage(raw: string, deps: CheckDeps, comment = "#"): Promise<{ ok: boolean; lines: string[] }> {
   const { keyTokens, saysNoItem } = await import("@slate/core");
-  const message = messageText(raw);
+  const message = messageText(raw, comment);
   if (!message.trim() || DERIVED.test(message.trimStart()) || saysNoItem(message)) return { ok: true, lines: [] };
   const keys = keyTokens(message);
   const how = 'add a line "slate: <KEY>" (slate ls lists the items), or "slate: none" when it belongs to none';
   if (keys.length === 0) return { ok: false, lines: [`slate: this commit names no item; ${how}`] };
   if (!(await deps.health())) return { ok: true, lines: [`slate: no server running, so ${keys.join(", ")} was not looked up`] };
+  // Keys resolve across every project, so one of another project's items must not pass for this one's.
+  const elsewhere: string[] = [];
   try {
-    for (const key of keys) if (await deps.exists(key)) return { ok: true, lines: [] };
+    const here = await deps.project();
+    for (const key of keys) {
+      const owner = await deps.projectOf(key);
+      if (owner !== null && (here === null || owner === here)) return { ok: true, lines: [] };
+      if (owner !== null) elsewhere.push(key);
+    }
   } catch (err) {
     // A server that answers badly is not the committer's problem either.
     return { ok: true, lines: [`slate: ${keys.join(", ")} was not looked up: ${err instanceof Error ? err.message : String(err)}`] };
   }
+  if (elsewhere.length) return { ok: false, lines: [`slate: ${elsewhere.join(" and ")} ${elsewhere.length === 1 ? "is an item" : "are items"} of another project; ${how}`] };
   return { ok: false, lines: [`slate: no item is named ${keys.join(" or ")}; ${how}`] };
 }
