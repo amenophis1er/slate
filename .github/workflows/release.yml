@@ -2,10 +2,9 @@
 # (ci.yml) first; then the CLI package `slateboard` is packed (prepack builds it and strips the monorepo-only
 # fields) and published to npmjs.com, and a GitHub release is made with the tarball.
 #
-# npm: trusted publishing (OIDC), so no npm token lives in this repository. Once, on npmjs.com: package
-# `slateboard` → Settings → Trusted Publisher → GitHub Actions: user `amenophis1er`, repository `slate`, workflow
-# `release.yml`, no environment. (npm only offers this for a package that exists: the first version goes out by
-# hand, docs/RELEASE.md.)
+# npm: trusted publishing (OIDC), so no npm token lives in this repository. The trusted publisher is set on
+# npmjs.com (package `slateboard` → Settings → Trusted Publisher → GitHub Actions, workflow `release.yml`).
+# See docs/RELEASE.md.
 #
 # A pre-release (0.2.0-beta.1) goes under `next` once a stable version exists, under `latest` before.
 name: release
@@ -20,7 +19,7 @@ jobs:
 
   publish:
     needs: gate
-    # GitHub's runner on purpose: npm trusted publishing (OIDC) only accepts GitHub-hosted runners.
+    # npm trusted publishing (OIDC) only accepts GitHub-hosted runners.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
