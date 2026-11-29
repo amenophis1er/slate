@@ -15,7 +15,8 @@ main() {
   dir=$(printf '%s' "$json" | slate_cwd)
   [ "$(git -C "$dir" config --bool --get slate.shippedCheck 2>/dev/null)" = "true" ] || return 0
   cd "$dir" 2>/dev/null || return 0
-  left=$(slate_run "${SLATE_HOOK_TIMEOUT:-3}" shipped --check)
+  # (2>/dev/null: dash reports a killed slate as "Terminated" on stderr, which Claude would read.)
+  left=$(slate_run "${SLATE_HOOK_TIMEOUT:-3}" shipped --check 2>/dev/null)
   [ $? -eq 3 ] || return 0
   [ -n "$left" ] || return 0
   printf '%s\n\nIf that release is out and verified, run the command above (or move the items yourself). If it is not out yet, or an item is rightly still open, say so and stop.\n' "$left" >&2
