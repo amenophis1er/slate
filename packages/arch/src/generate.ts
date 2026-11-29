@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ArchConfig } from "./config.js";
 import { type FactGraph, extractFacts, serializeFacts } from "./extract.js";
+import { type FlowSpec, type VerifiedFlow, flowFile, renderFlow, verifyFlow } from "./flows.js";
 import { aggregateHash, lastCommit, matchesAny } from "./sources.js";
 import { type View, type ViewSources, packagesView, renderView, systemView } from "./views.js";
 
@@ -20,7 +21,11 @@ export function buildViews(facts: FactGraph, config: ArchConfig): Record<ViewNam
  * hashes recorded in facts.json, so a view and the facts it was drawn from always agree.
  */
 export function viewSources(root: string, facts: FactGraph, config: ArchConfig, name: ViewName): ViewSources {
-  const globs = config.views[name].sources;
+  return sourcesFor(root, facts, config.views[name].sources);
+}
+
+/** The same for any globs (a flow's). */
+export function sourcesFor(root: string, facts: FactGraph, globs: string[]): ViewSources {
   const files = Object.fromEntries(Object.entries(facts.sources.files).filter(([f]) => matchesAny(f, globs)));
   return {
     globs: [...globs],
@@ -34,6 +39,7 @@ export function viewSources(root: string, facts: FactGraph, config: ArchConfig, 
 export interface Generated {
   facts: FactGraph;
   views: Record<ViewName, View>;
+  flows: { spec: FlowSpec; verified: VerifiedFlow }[];
   files: Record<string, string>;
 }
 
@@ -45,7 +51,10 @@ export function generate(root: string, config: ArchConfig): Generated {
   for (const name of Object.keys(VIEW_FILES) as ViewName[]) {
     files[`${config.outDir}/${VIEW_FILES[name]}`] = renderView(views[name], config.outDir, viewSources(root, facts, config, name));
   }
-  return { facts, views, files };
+  // a flow whose spec no longer holds is still written (unmatched evidence shown as such); `check` says why
+  const flows = (config.flows ?? []).map((spec) => ({ spec, verified: verifyFlow(spec, facts, root) }));
+  for (const { spec, verified } of flows) files[flowFile(config.outDir, spec)] = renderFlow(spec, verified, config.outDir, sourcesFor(root, facts, spec.sources));
+  return { facts, views, flows, files };
 }
 
 export function writeGenerated(root: string, generated: Generated): void {

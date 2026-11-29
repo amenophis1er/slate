@@ -30,10 +30,11 @@ export function run(argv: string[], config: ArchConfig, out: Output = { log: con
   if (command === "generate") {
     const generated = generate(root, config);
     writeGenerated(root, generated);
-    const { facts, views } = generated;
+    const { facts, views, flows } = generated;
     const n = Object.entries(facts.counts.nodes).map(([k, v]) => `${v} ${k}`).join(", ");
     out.log(`wrote ${config.outDir}/facts.json: ${facts.nodes.length} nodes (${n}), ${facts.edges.length} edges`);
     for (const v of Object.values(views)) out.log(`wrote ${config.outDir}/${v.name}.md: ${v.nodes.length} nodes, ${v.edges.length} edges`);
+    for (const f of flows) out.log(`wrote ${config.outDir}/${f.spec.name}.md: ${f.spec.participants.length} participants, ${f.spec.steps.length} steps`);
     for (const u of facts.unresolved) out.error(`unresolved import ${u.specifier} at ${u.file}:${u.line}`);
     return report().length ? 1 : 0;
   }
