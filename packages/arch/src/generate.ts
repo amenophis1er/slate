@@ -58,10 +58,17 @@ export function generate(root: string, config: ArchConfig): Generated {
 }
 
 /** Writes the files whose content changed (an unchanged file keeps its mtime, and a watcher of the directory hears nothing). */
+/**
+ * A generated file without its "last changed in <sha>" stamps. The stamp names the last commit touching the sources, and
+ * committing the regenerated files makes a new one; without this, every commit would leave them to rewrite for the stamp alone.
+ */
+export const unstamped = (text: string) => text.replace(/last changed in [0-9a-f]{7,40}/g, "last changed in _").replace(/"commit":(\s*)"[0-9a-f]{40}"/g, '"commit":$1"_"');
+
 export function writeGenerated(root: string, generated: Generated): void {
   for (const [path, text] of Object.entries(generated.files)) {
     const abs = join(root, path);
-    if (existsSync(abs) && readFileSync(abs, "utf8") === text) continue;
+    // Unchanged but for the stamp: keep the file as it is (its content hash still matches, so `check` agrees).
+    if (existsSync(abs) && unstamped(readFileSync(abs, "utf8")) === unstamped(text)) continue;
     mkdirSync(join(abs, ".."), { recursive: true });
     writeFileSync(abs, text);
   }
