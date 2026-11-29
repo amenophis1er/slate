@@ -154,6 +154,8 @@ export function createApi(services: Services): Hono {
   api.get("/projects/:id/architecture", (c) => c.json(services.architecture.list(c.req.param("id"))));
   // Whether components.json follows facts.json; not under /architecture/, where it would shadow a view.
   api.get("/projects/:id/architecture-status", (c) => c.json(services.architecture.status(c.req.param("id"))));
+  // Claude Code's memories of the project, read from ~/.claude/projects/<slug>/memory, each with what it names that the code no longer has.
+  api.get("/projects/:id/memories", (c) => c.json(services.memories.list(c.req.param("id"))));
   // Generate the views now (the tab's Generate button): into the repository when they live there, else slate's cache.
   // 202 with the status; 409 when nothing can (not TypeScript or JavaScript, or a server without a generator).
   api.post("/projects/:id/architecture-generate", (c) => {

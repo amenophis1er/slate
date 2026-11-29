@@ -4,13 +4,14 @@ import { useExit } from "../flip";
 import { useKeys } from "../keys";
 import { useLiveEvents } from "../live";
 import type { Command } from "../commands";
-import { useArchitecture, useArchitectureStatus, useBoard, useBoards, useItem, useMoveItem, useOverview, useProject, useProjectCommits, useProjects, useWorkspaces } from "../queries";
+import { useArchitecture, useArchitectureStatus, useBoard, useMemories, useBoards, useItem, useMoveItem, useOverview, useProject, useProjectCommits, useProjects, useWorkspaces } from "../queries";
 import { load, save } from "../storage";
 import { useTheme } from "../theme";
 import { TOUCH_VIEW, type TouchScope, commitStamp, scopeParam } from "../touch";
 import { type View, useUrlState } from "../url";
 import styles from "./App.module.css";
 import { Architecture, ArchitectureEmpty } from "./Architecture";
+import { Notes } from "./Notes";
 import { Board, BoardKeys } from "./Board";
 import { CommitIndex } from "./Commits";
 import { CommandPalette } from "./CommandPalette";
@@ -58,6 +59,8 @@ export function App() {
   const archStatus = useArchitectureStatus(url.project);
   // The tab shows when the project has views, or could: a TypeScript or JavaScript project gets them generated.
   const archTab = views.length > 0 || archStatus.data?.supported === true;
+  const memories = useMemories(url.project);
+  const notesTab = (memories.data?.memories.length ?? 0) > 0;
   const noWorkspaces = workspaces.data?.length === 0;
   const view = url.view;
   const firstRun = noWorkspaces && view !== "settings";
@@ -80,6 +83,11 @@ export function App() {
   useEffect(() => {
     if (view === "architecture" && architecture.data?.length === 0 && archStatus.data && !archStatus.data.supported) go({ view: "overview" }, { replace: true });
   }, [view, architecture.data, archStatus.data, go]);
+
+  // Likewise the Notes tab, while there are none.
+  useEffect(() => {
+    if (view === "notes" && memories.data && memories.data.memories.length === 0) go({ view: "overview" }, { replace: true });
+  }, [view, memories.data, go]);
 
   useEffect(() => {
     if (url.item) setSelectedId(url.item);
@@ -191,8 +199,9 @@ export function App() {
         });
       });
     }
-    for (const [id, label] of [["overview", "Overview"], ["board", "Board"], ["roadmap", "Roadmap"], ["architecture", "Architecture"], ["workspace", "Workspace"]] as [View, string][]) {
+    for (const [id, label] of [["overview", "Overview"], ["board", "Board"], ["roadmap", "Roadmap"], ["architecture", "Architecture"], ["notes", "Notes"], ["workspace", "Workspace"]] as [View, string][]) {
       if (id === "architecture" && !archTab) continue;
+      if (id === "notes" && !notesTab) continue;
       if (id !== view && (url.project || id === "workspace")) list.push({ id: `view:${id}`, label: `Switch to ${label} view`, run: () => go({ view: id }) });
     }
     if (!home) list.push({ id: "home", label: "Go home", hint: "g h", run: goHome });
@@ -219,6 +228,7 @@ export function App() {
         projects={projectList}
         solo={solo}
         architecture={!home && archTab}
+        notes={!home && notesTab}
         view={view}
         onView={(v) => go({ view: v })}
         onWorkspace={selectWorkspace}
@@ -263,6 +273,7 @@ export function App() {
                 onScope={(scope) => go({ milestone: scopeParam(scope), component: null }, { replace: true })}
               />
             )}
+            {!firstRun && view === "notes" && url.project && <Notes projectId={url.project} />}
             {!firstRun && view === "workspace" && (
               <WorkspaceView
                 projects={projectList}
