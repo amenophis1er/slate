@@ -81,19 +81,19 @@ describe("architecture status", () => {
   it("says whether components.json was verified against the facts.json there now", () => {
     const { services, project } = setup();
     const dir = path.join(project.path, "docs", "architecture");
-    expect(services.architecture.status(project.id)).toEqual({ components: "none" });
+    expect(services.architecture.status(project.id)).toMatchObject({ components: "none" });
     write(path.join(dir, "facts.json"), JSON.stringify({ sources: { hash: "aaa" } }));
-    expect(services.architecture.status(project.id)).toEqual({ components: "none" });
+    expect(services.architecture.status(project.id)).toMatchObject({ components: "none" });
     write(path.join(dir, "components.json"), JSON.stringify({ schema: 1, facts: "aaa", components: [], edges: [] }));
-    expect(services.architecture.status(project.id)).toEqual({ components: "current" });
+    expect(services.architecture.status(project.id)).toMatchObject({ components: "current" });
     write(path.join(dir, "facts.json"), JSON.stringify({ sources: { hash: "bbb" } }));
-    expect(services.architecture.status(project.id)).toEqual({ components: "behind" });
+    expect(services.architecture.status(project.id)).toMatchObject({ components: "behind" });
 
     // Without a stamp, an older components.json is behind.
     const unstamped = write(path.join(dir, "components.json"), JSON.stringify({ schema: 1, components: [], edges: [] }));
     utimesSync(unstamped, new Date(2020, 0, 1), new Date(2020, 0, 1));
-    expect(services.architecture.status(project.id)).toEqual({ components: "behind" });
+    expect(services.architecture.status(project.id)).toMatchObject({ components: "behind" });
     utimesSync(unstamped, new Date(), new Date(Date.now() + 60_000));
-    expect(services.architecture.status(project.id)).toEqual({ components: "current" });
+    expect(services.architecture.status(project.id)).toMatchObject({ components: "current" });
   });
 });

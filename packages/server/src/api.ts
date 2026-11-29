@@ -154,6 +154,13 @@ export function createApi(services: Services): Hono {
   api.get("/projects/:id/architecture", (c) => c.json(services.architecture.list(c.req.param("id"))));
   // Whether components.json follows facts.json; not under /architecture/, where it would shadow a view.
   api.get("/projects/:id/architecture-status", (c) => c.json(services.architecture.status(c.req.param("id"))));
+  // Generate the views now (the tab's Generate button): into the repository when they live there, else slate's cache.
+  // 202 with the status; 409 when nothing can (not TypeScript or JavaScript, or a server without a generator).
+  api.post("/projects/:id/architecture-generate", (c) => {
+    const id = c.req.param("id");
+    const queued = services.architecture.request(id);
+    return c.json({ queued, ...services.architecture.status(id) }, queued ? 202 : 409);
+  });
   // The component touch map: which parts of the architecture model a milestone's commits changed. No `milestone` is every
   // item; an empty one is the items without a milestone. Not under /architecture/, where it would shadow a view named touch.
   api.get("/projects/:id/touch", async (c) => {

@@ -156,6 +156,8 @@ export const api = {
   /** Whether components.json follows facts.json. */
   architectureStatus: (id: string) => request<ArchitectureStatus>("GET", `/projects/${id}/architecture-status`),
   /** The view's markdown. */
+  /** Generate the views now (the tab's Generate button); 409 when the project is not TypeScript or JavaScript. */
+  generateArchitecture: (id: string) => request<ArchitectureStatus & { queued: boolean }>("POST", `/projects/${id}/architecture-generate`),
   architectureView: (id: string, name: string) => request<string>("GET", `/projects/${id}/architecture/${encodeURIComponent(name)}`),
 
   searchItems: (params: { workspaceId?: string; q?: string; includeDone?: boolean; limit?: number }) =>

@@ -3,7 +3,9 @@ import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState }
 import type { Components } from "react-markdown";
 import type { ArchitectureView, Board } from "../api";
 import { type DocLink, pathLabel, resolveDocLink } from "../architecture";
+import { api } from "../api";
 import { useArchitectureStatus, useArchitectureView, useTouch } from "../queries";
+import { archRunLine } from "./ProjectSettings";
 import { stamp } from "../time";
 import { TOUCH_VIEW, type TouchScope, scopeFrom } from "../touch";
 import styles from "./Architecture.module.css";
@@ -214,6 +216,47 @@ function CopyPath({ text }: { text: string }): ReactNode {
       <button type="button" className={`btn ${styles.copy}`} aria-label={`Copy ${text}`} onClick={() => void copy()}>
         {copied ? "Copied" : "Copy"}
       </button>
+    </div>
+  );
+}
+
+/**
+ * The tab of a project with no views yet: they are being generated (the first open asks for them), or the last run says
+ * why there are none, with a button to try again.
+ */
+export function ArchitectureEmpty({ projectId }: { projectId: string }) {
+  const status = useArchitectureStatus(projectId);
+  const [error, setError] = useState<string | null>(null);
+  const s = status.data;
+  if (!s) return null;
+  const generate = () => {
+    setError(null);
+    api.generateArchitecture(projectId).then(
+      () => status.refetch(),
+      (err: unknown) => setError(err instanceof Error ? err.message : String(err)),
+    );
+  };
+  return (
+    <div className={styles.emptyState}>
+      <h2>No architecture views yet</h2>
+      {!s.supported ? (
+        <p className="caption">slate draws the architecture of TypeScript and JavaScript projects: this one has no package.json, tsconfig.json or jsconfig.json.</p>
+      ) : s.running ? (
+        <p className="caption">Generating the views from the code. This takes a few seconds to a minute.</p>
+      ) : (
+        <>
+          <p className="caption">
+            {s.run ? archRunLine(s.run) : "slate generates the system, package and flow views from the code, and keeps them current as you commit."}{" "}
+            They are kept in slate&apos;s own copy, outside the repository.
+          </p>
+          <div>
+            <button type="button" className="btn" onClick={generate}>
+              Generate
+            </button>
+          </div>
+        </>
+      )}
+      {error && <p className="caption">{error}</p>}
     </div>
   );
 }

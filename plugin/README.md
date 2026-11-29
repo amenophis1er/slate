@@ -128,7 +128,12 @@ repository's own `typescript`, or one installed next to slate (`npm i -g typescr
 slate, `npx -p slateboard -p typescript@7 slate arch generate` with npx); it is not bundled because it
 is a native binary.
 
-**Self-updating views (opt-in).** Project settings, "Keep architecture views current" (MCP
+**Self-updating views.** Every TypeScript or JavaScript project's Architecture tab works without setup: the
+first time the project is opened in slate, the server generates the views into its own copy (`~/.slate/arch/<project>`), outside the
+repository, and regenerates them as the checked-out commit changes. A repository that has `docs/architecture` is
+shown from there instead.
+
+To keep the views in the repository, project settings, "Keep the architecture views in the repository" (MCP
 `update_project arch_auto: true`), has the running slate server run `slate arch generate` for the
 project in a child process whenever its checked-out commit changes, and once when turned on. It
 writes facts.json and the views and flows, never commits, and never touches `components.json` or

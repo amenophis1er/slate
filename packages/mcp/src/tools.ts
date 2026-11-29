@@ -201,7 +201,7 @@ export function registerTools(server: McpServer, services: Services): void {
         .boolean()
         .optional()
         .describe(
-          "Keep docs/architecture current: the server regenerates facts.json and the views (as `slate arch generate`) when HEAD moves, and once now; it never commits or touches components.json. Needs TypeScript 7.",
+          "Keep the architecture views in the repository's docs/architecture: the server regenerates facts.json and the views (as `slate arch generate`) when HEAD moves, and once now; it never commits or touches components.json. Off, they are kept in slate's own copy outside the repository. Needs TypeScript 7.",
         ),
       git_transitions: z
         .boolean()

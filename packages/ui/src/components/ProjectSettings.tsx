@@ -89,11 +89,13 @@ export function ProjectSettings({ project, onDeleted }: Props) {
       <div className={styles.form}>
         <label className={styles.inline}>
           <input type="checkbox" checked={project.archAuto} onChange={(e) => run(() => api.updateProject(project.id, { archAuto: e.target.checked }))} />
-          Keep architecture views current
+          Keep the architecture views in the repository
         </label>
         <p className="caption">
           slate regenerates <span className="mono-sm">docs/architecture</span> (facts.json, the views and flows) in the background when the
-          checked-out commit changes. It never commits, and leaves the component descriptions to /slate:arch.
+          checked-out commit changes, for you to commit. It never commits, and leaves the component descriptions to /slate:arch. Off, a
+          TypeScript or JavaScript project's views are kept in slate's own copy (<span className="mono-sm">~/.slate/arch</span>), outside the
+          repository, unless it has a <span className="mono-sm">docs/architecture</span> of its own.
         </p>
         {project.archAuto && <p className="caption">{archRunLine(project.archRun)}</p>}
       </div>
@@ -113,12 +115,14 @@ export function ProjectSettings({ project, onDeleted }: Props) {
 }
 
 /** The last automatic run, one line. */
-function archRunLine(run: ArchRun | null) {
+export function archRunLine(run: ArchRun | null) {
   if (!run) return "Not run yet: it runs within seconds, once the repository has a commit.";
-  const at = (
+  const at = run.head ? (
     <>
       <span className="mono-sm">{run.head.slice(0, 7)}</span>, {stamp(run.at, true)}
     </>
+  ) : (
+    stamp(run.at, true)
   );
   if (run.state === "skipped") return <>Needs TypeScript 7: npm i -g typescript@7, or npm i -D typescript@7 in the repository. Checked at {at}.</>;
   if (run.state === "failed") return <>Failed at {at}: {run.reason}</>;

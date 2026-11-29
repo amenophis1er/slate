@@ -169,9 +169,11 @@ as a CI step. The `/slate:arch` skill adds agent-proposed components on top, and
 supports. `generate` needs TypeScript 7 or later, from the repository or installed next to slate
 (`npm i -g typescript@7`).
 
-The project's Architecture tab shows the views with their diagrams. With "Keep architecture views current" in
-project settings (MCP `update_project arch_auto`), the server regenerates them whenever the checked-out commit
-changes; it never commits. Details, and the optional `.slate/arch.json` config, are in
+The project's Architecture tab shows the views with their diagrams, for every TypeScript or JavaScript project: the
+first time you open the project, the server generates them into its own copy (`~/.slate/arch`), outside the repository, and
+keeps them current as the checked-out commit changes. A repository that has `docs/architecture` is shown from
+there. With "Keep the architecture views in the repository" in project settings (MCP `update_project arch_auto`),
+the server regenerates `docs/architecture` instead, for you to commit; it never commits. Details, and the optional `.slate/arch.json` config, are in
 [plugin/README.md](plugin/README.md#architecture-map-slatearch).
 
 ## Run as a service

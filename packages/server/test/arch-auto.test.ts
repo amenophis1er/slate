@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { type ArchRunResult, Store, createServices } from "@slate/core";
@@ -147,7 +147,73 @@ describe("architecture views on HEAD changes", () => {
     expect(await call("PATCH", `/projects/${project.id}`, { archAuto: true })).toMatchObject({ archAuto: true, archRun: null });
     await expect.poll(async () => (await call("GET", `/projects/${project.id}`)).archRun?.head, { timeout: 4000 }).toBe(head);
     expect(runner.calls).toEqual([dir]);
-    expect(await call("GET", `/projects/${project.id}/architecture-status`)).toEqual({ components: "none" });
+    expect(await call("GET", `/projects/${project.id}/architecture-status`)).toMatchObject({ components: "none", source: "repo", run: null });
+  });
+});
+
+describe("slate's cached copy", () => {
+  it("generates a TypeScript project's views into the cache on first open, follows HEAD, and generates on request", { timeout: 20_000 }, async () => {
+    const home = temp();
+    const root = temp();
+    const dir = path.join(root, "app");
+    mkdirSync(dir);
+    git(dir, "init", "-q");
+    const calls: { root: string; out?: string }[] = [];
+    const run = async (r: string, out?: string): Promise<ArchRunResult> => {
+      calls.push({ root: r, ...(out ? { out } : {}) });
+      if (out) {
+        mkdirSync(out, { recursive: true });
+        writeFileSync(path.join(out, "system.md"), "# System view\n");
+      }
+      return { state: "generated", reason: null };
+    };
+    const port = 49000 + Math.floor(Math.random() * 1000);
+    const server = await start({ home, port, version: "test", fetchLatest: null, archRunner: run, archPollMs: 100 });
+    if (server.status !== "started") throw new Error("expected start");
+    cleanups.push(() => server.close());
+    const call = async (method: string, url: string, body?: unknown) => {
+      const res = await fetch(`http://127.0.0.1:${port}/api${url}`, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+      return { status: res.status, data: (await res.json()) as any };
+    };
+    await call("POST", "/workspaces", { name: "w", rootPath: root });
+    const project = (await call("POST", "/projects", { name: "app", path: dir })).data;
+    const cache = path.join(home, "arch", project.id);
+
+    // Not TypeScript or JavaScript: nothing runs, and Generate says so.
+    expect((await call("GET", `/projects/${project.id}/architecture`)).data).toEqual([]);
+    expect((await call("GET", `/projects/${project.id}/architecture-status`)).data).toMatchObject({ source: "none", supported: false, running: false, run: null });
+    expect((await call("POST", `/projects/${project.id}/architecture-generate`)).status).toBe(409);
+
+    // A package.json: the first open generates into the cache, never the repository.
+    writeFileSync(path.join(dir, "package.json"), "{}\n");
+    git(dir, "add", "package.json");
+    const head = commit(dir);
+    expect((await call("GET", `/projects/${project.id}/architecture`)).data).toEqual([]);
+    await expect.poll(async () => (await call("GET", `/projects/${project.id}/architecture-status`)).data.run?.head, { timeout: 4000 }).toBe(head);
+    expect(calls).toEqual([{ root: dir, out: cache }]);
+    expect((await call("GET", `/projects/${project.id}/architecture-status`)).data).toMatchObject({ source: "cache", supported: true, running: false, run: { state: "generated", head } });
+    expect((await call("GET", `/projects/${project.id}/architecture`)).data).toMatchObject([{ name: "system", title: "System view" }]);
+    expect(git(dir, "status", "--porcelain")).toBe("");
+
+    // HEAD moves: again; a request: again, for the same HEAD.
+    const next = commit(dir);
+    await expect.poll(async () => (await call("GET", `/projects/${project.id}/architecture-status`)).data.run?.head, { timeout: 4000 }).toBe(next);
+    expect((await call("POST", `/projects/${project.id}/architecture-generate`)).status).toBe(202);
+    await expect.poll(() => calls.length, { timeout: 4000 }).toBe(3);
+
+    // Views in the repository win, and the cache no longer follows HEAD.
+    mkdirSync(path.join(dir, "docs/architecture"), { recursive: true });
+    writeFileSync(path.join(dir, "docs/architecture/packages.md"), "# Packages\n");
+    git(dir, "add", "docs");
+    expect((await call("GET", `/projects/${project.id}/architecture-status`)).data).toMatchObject({ source: "repo", run: null });
+    expect((await call("GET", `/projects/${project.id}/architecture`)).data).toMatchObject([{ name: "packages" }]);
+    commit(dir);
+    await new Promise((r) => setTimeout(r, 400));
+    expect(calls.length).toBe(3);
+
+    // A deleted project's cache goes on the next poll.
+    await call("DELETE", `/projects/${project.id}?confirm=true`);
+    await expect.poll(() => existsSync(cache), { timeout: 4000 }).toBe(false);
   });
 });
 

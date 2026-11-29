@@ -258,8 +258,8 @@ describe("the commands without a config", () => {
     expect(run(["check", "--root", "/no/such/dir"], undefined, c.out)).toBe(2);
     expect(c.lines).toEqual([
       "unknown command: draw (expected generate, check or verify)",
-      "usage: arch [generate|check|verify [file] [--write]] [--root <dir>]",
-      "usage: arch [generate|check|verify [file] [--write]] [--root <dir>]",
+      "usage: arch [generate [--out <dir>]|check|verify [file] [--write]] [--root <dir>]",
+      "usage: arch [generate [--out <dir>]|check|verify [file] [--write]] [--root <dir>]",
       "no such directory: /no/such/dir",
     ]);
   });

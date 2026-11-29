@@ -3,7 +3,7 @@ import path from "node:path";
 import { changedFiles, workTreeOf } from "../git.js";
 import { idSchema, milestoneSchema } from "../schemas.js";
 import type { ProjectCommit } from "../types.js";
-import { ARCHITECTURE_DIR } from "./architecture.js";
+import { ARCHITECTURE_DIR, archSourceOf } from "./architecture.js";
 import { type Ctx, parse } from "./context.js";
 import type { ItemService } from "./items.js";
 import { type ProjectRow, itemRow, projectRow } from "./rows.js";
@@ -187,7 +187,7 @@ export function createTouchService(ctx: Ctx, items: ItemService) {
 
   /** The project's model, re-read when components.json or facts.json changed; null when neither gives anything. */
   function modelOf(project: ProjectRow): Model | null {
-    const dir = path.join(project.path, ARCHITECTURE_DIR);
+    const dir = archSourceOf(store, project).dir ?? path.join(project.path, ARCHITECTURE_DIR);
     const componentsFile = path.join(dir, "components.json");
     const factsFile = path.join(dir, "facts.json");
     const stamp = `${stampOf(componentsFile)}|${stampOf(factsFile)}`;

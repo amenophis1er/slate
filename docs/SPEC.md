@@ -529,8 +529,8 @@ reports `off | current | stale | edited | missing`; `slate doctor` warns on `edi
 and suggests `slate import`. Nothing is committed. This replaces the v1 decision to
 export on demand only.
 
-**Architecture views (opt-in).** `projects.update { archAuto: true }` (MCP
-`update_project arch_auto`; the "Keep architecture views current" checkbox in project
+**Architecture views in the repository (opt-in).** `projects.update { archAuto: true }` (MCP
+`update_project arch_auto`; the "Keep the architecture views in the repository" checkbox in project
 settings) makes the server keep the project's `docs/architecture` current: when the
 checked-out commit changes (HEAD read in-process every 10 s, plus a read right after
 any project update, so turning the flag on runs at once) it runs the bundled
@@ -545,7 +545,22 @@ check` still reports, if anything), `skipped` when TypeScript 7 is missing (the
 settings say `npm i -g typescript@7`), or `failed` with the reason. A HEAD is tried
 once; toggling the flag off and on starts the record over. Only the CLI's server has a
 runner (`start({ archRunner })`); an embedded server leaves such projects alone.
-`GET /projects/:id/architecture-status` reports `{ components: none | current | behind }`:
+**Architecture views in slate's cache (every project).** A project whose repository has no
+`docs/architecture` and that is not `archAuto` keeps its views in slate's own copy,
+`~/.slate/arch/<project id>/` (the files `generate` writes, flat, plus `run.json`, the last
+run: `{ state, head, at, reason }`), so the repository is never written to. The generator
+can read a project with a `package.json`, `tsconfig.json` or `jsconfig.json` at its root
+(`supported`); for those the Architecture tab is shown even without views. The first
+listing of such a project's views with no cached copy yet asks for one; from then on the
+cached copy follows HEAD like `archAuto` (the same poll, the same queue, `slate arch
+generate --out <cache> --root <project>`). A project gets nothing before its views are first
+listed (the UI lists them when the project is opened), so a server with many projects starts no burst of runs. Views in the repository
+win: once it has a `docs/architecture` (or `archAuto` is on) the cache is not read or run,
+and a cache directory whose project was deleted is removed on the next poll. `POST
+/projects/:id/architecture-generate` (the tab's Generate button) runs once now, even for
+a HEAD already done: into the repository when the views live there, else into the cache;
+409 when the project is not supported or the server has no runner.
+`GET /projects/:id/architecture-status` reports `{ components: none | current | behind, source: repo | cache | none, supported, running, run }`:
 behind when components.json's `facts` stamp (from `slate arch verify --write`) differs
 from facts.json's source hash, or, unstamped, when it is older than facts.json; the
 Architecture tab then shows a caption that `/slate:arch` refreshes the descriptions.
@@ -724,9 +739,10 @@ GET    /projects/:id/statuses
 PUT    /projects/:id/statuses         { statuses, remap? }   empty list = inherit
 GET    /projects/:id/next?milestone=   empty milestone= means items without one
 GET    /projects/:id/export.md        board file
-GET    /projects/:id/architecture     [{ name, title, file, mtime, size }] of docs/architecture/*.md; starts the directory's watch
+GET    /projects/:id/architecture     [{ name, title, file, mtime, size }] of docs/architecture/*.md (or slate's cached copy); starts the directory's watch, and asks for a cached copy when there are no views anywhere
 GET    /projects/:id/architecture/:name   that view's markdown; only a .md file directly in docs/architecture (no traversal, no symlink out), max 256 KB
-GET    /projects/:id/architecture-status   { components: none | current | behind }: components.json against facts.json
+GET    /projects/:id/architecture-status   { components, source, supported, running, run }: components.json against facts.json, where the views come from, the cached copy's last run
+POST   /projects/:id/architecture-generate   generate the views now (202 with the status; 409 when not TypeScript or JavaScript)
 POST   /projects/:id/import           { markdown, dryRun?, prune?, force? } -> import report
 POST   /projects/:id/scan-todos       { add? } (body optional) -> { todos, files, created, truncated }
 
@@ -868,8 +884,10 @@ Single-page app at `http://127.0.0.1:4848`.
 - **Roadmap view**: items grouped by milestone in the project's milestone order,
   then by status kind (done, review, active, backlog), then column position,
   then `sort_key`. Unscheduled last.
-- **Architecture view**: shown only for a project with `docs/architecture/*.md`
-  (the views `slate arch` writes). A picker of the views, then the chosen one's
+- **Architecture view**: shown for a project with views (`docs/architecture/*.md`,
+  or slate's cached copy) or that could have them (TypeScript or JavaScript); without
+  views yet, it says they are being generated, or why the last run made none, with a
+  Generate button. A picker of the views, then the chosen one's
   markdown with its Mermaid blocks drawn (mermaid loads on first use, themed from
   the design tokens, redrawn on a theme change). A node's `click` link or a
   `file:line` link in a table opens its path in a side panel with a Copy button;
