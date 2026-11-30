@@ -170,8 +170,8 @@ it. The format is specified in [docs/SPEC.md](docs/SPEC.md), section 3, "Board f
 (`docs/architecture/facts.json`: packages, modules, imports, entry points, external surfaces, each with its
 `file:line`) and Mermaid views drawn only from it. `slate arch check` exits 1 when any of them is stale, so it works
 as a CI step. The `/slate:arch` skill adds agent-proposed components on top, and keeps only the edges the fact graph
-supports. `generate` needs TypeScript 7 or later, from the repository or installed next to slate
-(`npm i -g typescript@7`).
+supports. `generate` uses TypeScript 7, which slate installs with itself (the repository's own is used when it is 7
+or later).
 
 The project's Architecture tab shows the views with their diagrams, for every TypeScript or JavaScript project: the
 first time you open the project, the server generates them into its own copy (`~/.slate/arch`), outside the repository, and
