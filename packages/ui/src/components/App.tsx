@@ -273,7 +273,7 @@ export function App() {
                 onScope={(scope) => go({ milestone: scopeParam(scope), component: null }, { replace: true })}
               />
             )}
-            {!firstRun && view === "notes" && url.project && <Notes projectId={url.project} />}
+            {!firstRun && view === "notes" && url.project && <Notes projectId={url.project} open={url.memory} onOpen={(memory) => go({ memory })} />}
             {!firstRun && view === "workspace" && (
               <WorkspaceView
                 projects={projectList}

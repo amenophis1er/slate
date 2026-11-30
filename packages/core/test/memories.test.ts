@@ -43,7 +43,7 @@ describe("Claude Code's memories of a project", () => {
     const body = [
       "Here: `src/arch-auto.ts:12`, `arch-auto.ts`, `src/gone.ts`, `gone.ts`, `docs/architecture/`.",
       "Code: `createArchAuto()`, `removedThing()`, `parseArgs`, `--shipped-check`, `--old-flag`.",
-      "Not checked: `slate restart`, `~/.slate/slate.db`, `ls`, `https://x.dev/a/b`.",
+      "Not checked: `slate restart`, `~/.slate/slate.db`, `ls`, `https://x.dev/a/b`, `owner/repo`, `feature/calendar-backends`, `@scope/...`, `relay/scripts/x.sh`.",
       "```sh\n`inFence()`\n```",
     ].join("\n");
     write(path.join(dir, "m.md"), memory("name: m", body));
@@ -61,7 +61,10 @@ describe("Claude Code's memories of a project", () => {
     write(path.join(claudeMemoryDir(other.project.path), "m.md"), memory("name: m", body));
     const plain = other.services.memories.list(other.project.id);
     expect(plain.checked.identifiers).toBe(false);
-    expect(plain.memories[0]!.stale.map((s) => s.text)).toEqual(["src/arch-auto.ts:12", "src/gone.ts", "docs/architecture/"]);
+    // (src/ and docs/ are not in that repository at all, so nothing under them can be told apart from another repository's.)
+    expect(plain.memories[0]!.stale.map((s) => s.text)).toEqual([]);
+    write(path.join(other.project.path, "src/kept.ts"), "");
+    expect(other.services.memories.list(other.project.id).memories[0]!.stale.map((s) => s.text)).toEqual(["src/arch-auto.ts:12", "src/gone.ts"]);
   });
 });
 
