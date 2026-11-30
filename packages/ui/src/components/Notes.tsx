@@ -1,5 +1,6 @@
 import { Copy, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import type { Components } from "react-markdown";
 import type { Memory } from "../api";
 import { useMemories } from "../queries";
 import { stamp } from "../time";
@@ -95,12 +96,48 @@ export function Notes({ projectId, open, onOpen }: Props) {
         </ul>
       )}
 
-      {current && <MemorySheet memory={current} dir={data.dir} onClose={() => onOpen(null)} />}
+      {current && <MemorySheet memory={current} dir={data.dir} all={all} onOpen={onOpen} onClose={() => onOpen(null)} />}
     </div>
   );
 }
 
-function MemorySheet({ memory: m, dir, onClose }: { memory: Memory; dir: string; onClose: () => void }) {
+/** `[[name]]` in a memory names another one (Claude Code's convention); `#memory:` links stand for them in the markdown. */
+const LINK = "#memory:";
+/** The current URL with another memory open, for a link opened in a new tab. */
+function hrefFor(file: string): string {
+  const params = new URLSearchParams(location.search);
+  params.set("memory", file);
+  return `${location.pathname}?${params}`;
+}
+function withLinks(body: string): string {
+  return body.replace(/\[\[([^\]\n]+)\]\]/g, (_, name: string) => `[${name}](${LINK}${encodeURIComponent(name.trim())})`);
+}
+
+function MemorySheet({ memory: m, dir, all, onOpen, onClose }: { memory: Memory; dir: string; all: Memory[]; onOpen: (file: string) => void; onClose: () => void }) {
+  const components = useMemo<Components>(
+    () => ({
+      a: ({ node: _, href, children, ...props }) => {
+        if (!href?.startsWith(LINK)) return <a {...props} href={href} target="_blank" rel="noreferrer">{children}</a>;
+        const name = decodeURIComponent(href.slice(LINK.length));
+        const target = all.find((x) => x.name === name || x.file === `${name}.md`);
+        // A memory that is not written yet (Claude Code links them ahead of time) stays plain text.
+        if (!target) return <span className={styles.missing}>{children}</span>;
+        return (
+          <a
+            href={hrefFor(target.file)}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+              e.preventDefault();
+              onOpen(target.file);
+            }}
+          >
+            {children}
+          </a>
+        );
+      },
+    }),
+    [all, onOpen],
+  );
   const [copied, setCopied] = useState(false);
   const file = `${dir}/${m.file}`;
   useEffect(() => {
@@ -139,7 +176,7 @@ function MemorySheet({ memory: m, dir, onClose }: { memory: Memory; dir: string;
             <p className="caption">Ask Claude to update or forget this memory if it no longer holds.</p>
           </section>
         )}
-        {m.body === null ? <p className={styles.empty}>Too large to show here.</p> : <Markdown source={m.body} className={styles.memoryBody} />}
+        {m.body === null ? <p className={styles.empty}>Too large to show here.</p> : <Markdown source={withLinks(m.body)} components={components} className={styles.memoryBody} />}
       </div>
       <footer className={styles.sheetFooter}>
         <span className={`mono-sm ${styles.path}`} title={file}>

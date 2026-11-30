@@ -46,7 +46,7 @@ test.beforeAll(async () => {
   writeFileSync(path.join(memory, "MEMORY.md"), "- [Be brief](brief.md) — lead with the result\n");
   writeFileSync(
     path.join(memory, "brief.md"),
-    '---\nname: be-brief\ndescription: "Lead with the result; detail on request"\nmetadata:\n  type: feedback\n---\n\nSay the result first.\n\n**Why:** they read the first line.\n',
+    '---\nname: be-brief\ndescription: "Lead with the result; detail on request"\nmetadata:\n  type: feedback\n---\n\nSay the result first.\n\n**Why:** they read the first line. See [[store-entry]] and [[not-written]].\n',
   );
   writeFileSync(path.join(memory, "store.md"), "---\nname: store-entry\ndescription: The store opens in src/store.ts\nmetadata:\n  type: project\n---\n\nOpen it with `src/store.ts`, not `src/db.ts`.\n");
   const port = await freePort();
@@ -107,6 +107,13 @@ test("the Notes tab lists Claude's memories and flags what the code no longer ha
   await expect(sheet).toHaveCount(0);
   await rows.filter({ hasText: "be-brief" }).click();
   await expect(sheet).toContainText("they read the first line");
+  // [[name]] opens that memory; one not written yet stays text.
+  await expect(sheet.getByRole("link", { name: "not-written" })).toHaveCount(0);
+  await sheet.getByRole("link", { name: "store-entry" }).click();
+  await expect(sheet.getByRole("heading", { name: "store-entry" })).toBeVisible();
+  await expect(page).toHaveURL(/memory=store\.md/);
+  await page.goBack();
+  await expect(sheet.getByRole("heading", { name: "be-brief" })).toBeVisible();
   await page.reload();
   await expect(sheet.getByRole("heading", { name: "be-brief" })).toBeVisible();
   if (SHOTS) {

@@ -207,6 +207,9 @@
 .memoryBody {
   min-width: 0;
 }
+.missing {
+  color: var(--fg-subtle);
+}
 .sheetFooter {
   display: flex;
   align-items: center;
