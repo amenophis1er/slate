@@ -132,7 +132,8 @@ test("an artifact an agent makes appears as a tab, opens on its own page and fol
 
   // An edit in place: the open page shows it, and says so.
   await mcp("update_artifact", { artifact_id: made.id, edits: [{ old: "- [ ] Shipping rates for the EU", new: "- [x] Shipping rates for the EU: Colis Privé" }], note: "Rates settled" });
-  await expect(doc).toContainText("Shipping rates for the EU: Colis Privé");
+  // (The card's acceptance: within a second of the write.)
+  await expect(doc).toContainText("Shipping rates for the EU: Colis Privé", { timeout: 1000 });
   await expect(doc).toContainText("Updated to revision 2");
   await expect(doc.getByRole("checkbox", { checked: true })).toHaveCount(2);
   await expect(doc).toContainText("Revision 2", { timeout: 6000 });
@@ -264,7 +265,7 @@ test("a sheet artifact is a grid an agent and the user both write in", async ({ 
 
   // An agent changes a cell and adds a row: the open grid shows both.
   await mcp("update_artifact", { artifact_id: made.id, ops: [{ op: "set", row: 2, column: "Notes", value: "Same-day pickup" }, { op: "append", rows: [["Chronopost", 11.2, true]] }] });
-  await expect(cell(1, 3)).toHaveText("Same-day pickup");
+  await expect(cell(1, 3)).toHaveText("Same-day pickup", { timeout: 1000 });
   await expect(cell(3, 0)).toHaveText("Chronopost");
 
   // The user edits a cell by a double click; a number column reads "9,90" as a number.
@@ -274,6 +275,11 @@ test("a sheet artifact is a grid an agent and the user both write in", async ({ 
   await editor.press("Enter");
   await expect(cell(1, 1)).toHaveText("9.9");
   await expect.poll(async () => (await read()).rows[1]![1]).toBe(9.9);
+  // An agent reading it back sees the edit, and that the user made it.
+  const seen = await mcp<{ content: string; author: string; revision: number; revisions: { revision: number; author: string }[] }>("read_artifact", { artifact_id: made.id, include_revisions: true });
+  expect(seen.author).toBe("user");
+  expect((JSON.parse(seen.content) as { rows: unknown[][] }).rows[1]![1]).toBe(9.9);
+  expect(seen.revisions[0]).toMatchObject({ revision: seen.revision, author: "user" });
   // Enter moved to the cell below; typing replaces what it holds.
   await expect(cell(2, 1)).toHaveAttribute("aria-selected", "true");
   await page.keyboard.type("8.5");
