@@ -1,6 +1,6 @@
 import { Excalidraw, convertToExcalidrawElements, getSceneVersion, restoreElements } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { connectArrows, isSkeleton, readScene, writeScene } from "../canvas";
 import styles from "./CanvasBoard.module.css";
 
@@ -17,6 +17,19 @@ const SAVE_AFTER_MS = 700;
 function drawn(stored: Record<string, unknown>[]): Elements {
   if (isSkeleton(stored)) return convertToExcalidrawElements(connectArrows(stored) as never, { regenerateIds: false }) as Elements;
   return restoreElements(stored as never, null);
+}
+
+/** The hand-drawn font labels are set in; a label is measured in it to fit its shape. */
+const LABEL_FONT = "Excalifont";
+
+/** Resolves once Excalidraw has registered and loaded `family`, or after `ms` if it never does. */
+async function fontLoaded(family: string, ms = 3000): Promise<void> {
+  const loaded = () => [...document.fonts].some((f) => f.family.replace(/["']/g, "") === family && f.status === "loaded");
+  void document.fonts.load(`20px ${family}`).catch(() => {});
+  for (let waited = 0; waited < ms && !loaded(); waited += 50) {
+    void document.fonts.load(`20px ${family}`).catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 }
 
 interface Props {
@@ -37,6 +50,7 @@ interface Props {
  */
 export default function CanvasBoard({ content, title, readOnly, dark, onSave }: Props) {
   const api = useRef<Api | null>(null);
+  const [ready, setReady] = useState(false);
   const scene = useMemo(() => readScene(content), [content]);
   const initial = useRef<{ elements: Elements; version: number } | null>(null);
   if (!initial.current) {
@@ -60,6 +74,29 @@ export default function CanvasBoard({ content, title, readOnly, dark, onSave }: 
   // Leaving the page saves what was drawn in the last moment.
   useEffect(() => flush, []);
 
+  // An agent's short elements were completed before Excalidraw had its font, so their labels were measured in another
+  // and overflow their shapes. Once the font is there they are completed again, unless the user has drawn meanwhile;
+  // then the whole drawing is brought into view.
+  const opened = useRef(scene);
+  useEffect(() => {
+    if (!ready) return;
+    let gone = false;
+    void fontLoaded(LABEL_FONT).then(() => {
+      const current = api.current;
+      if (gone || !current) return;
+      if (isSkeleton(opened.current.elements) && getSceneVersion(current.getSceneElementsIncludingDeleted()) === settled.current) {
+        const elements = drawn(opened.current.elements);
+        settled.current = getSceneVersion(elements);
+        current.updateScene({ elements });
+      }
+      // Clear of Excalidraw's own toolbar and hint above, and its zoom controls below.
+      current.scrollToContent(undefined, { fitToViewport: true, viewportZoomFactor: 0.9, maxZoom: 1, animate: false, canvasOffsets: { top: 96, bottom: 64, left: 0, right: 0 } });
+    });
+    return () => {
+      gone = true;
+    };
+  }, [ready]);
+
   // A revision from elsewhere: when it is not the scene already on show, it replaces it.
   const first = useRef(true);
   useEffect(() => {
@@ -68,6 +105,7 @@ export default function CanvasBoard({ content, title, readOnly, dark, onSave }: 
       return;
     }
     if (!api.current) return;
+    opened.current = scene;
     const elements = drawn(scene.elements);
     const version = getSceneVersion(elements);
     if (version === getSceneVersion(api.current.getSceneElementsIncludingDeleted())) return;
@@ -83,6 +121,7 @@ export default function CanvasBoard({ content, title, readOnly, dark, onSave }: 
       <Excalidraw
         excalidrawAPI={(next) => {
           api.current = next;
+          setReady(true);
         }}
         initialData={{
           elements: initial.current.elements,
