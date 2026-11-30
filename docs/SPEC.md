@@ -995,7 +995,8 @@ Single-page app at `http://127.0.0.1:4848`.
   needs and ids as GitHub makes them (so `#open-questions` links land); an outline of
   its headings beside it on a wide window, which follows the reading and scrolls to a
   heading; fenced `mermaid` blocks drawn in the diagram viewer (Diagram or Code, zoom,
-  pan, Expand); other code highlighted (highlight.js through rehype-highlight, in the
+  pan, Expand), and so is a block without a language whose first line opens a diagram
+  (`flowchart TD`, `sequenceDiagram`, ...); other code highlighted (highlight.js through rehype-highlight, in the
   design tokens' colours) with its language and a Copy button; GitHub's alerts
   (`> [!NOTE]`, TIP, IMPORTANT, WARNING, CAUTION) as callouts; wide tables scrolling in
   place. A task's checkbox ticks the task in the markdown, as a step of the user's

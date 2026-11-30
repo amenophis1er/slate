@@ -4,7 +4,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
-import { type OutlineEntry, firstLine, outlineOf, remarkCallouts, slug } from "../doc";
+import { type OutlineEntry, firstLine, looksLikeMermaid, outlineOf, remarkCallouts, slug } from "../doc";
 import styles from "./ArtifactDoc.module.css";
 import { Diagram } from "./Diagram";
 import { PROSE, remarkHtmlAsText } from "./Markdown";
@@ -104,7 +104,7 @@ export default function ArtifactDoc({ content, title, onToggleTask }: Props) {
         const code = node?.children[0] as { tagName?: string; properties?: { className?: unknown } } | undefined;
         const classes = code?.tagName === "code" && Array.isArray(code.properties?.className) ? (code.properties.className as string[]) : [];
         const lang = classes.find((c) => c.startsWith("language-"))?.slice("language-".length) ?? null;
-        if (lang === "mermaid") return <Diagram source={textOf(code)} onLink={() => false} />;
+        if (lang === "mermaid" || (lang === null && looksLikeMermaid(textOf(code)))) return <Diagram source={textOf(code)} onLink={() => false} />;
         return (
           <Code lang={lang} text={textOf(code)}>
             <pre {...props}>{children}</pre>

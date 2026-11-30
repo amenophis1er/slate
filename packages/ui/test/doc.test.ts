@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstLine, outlineOf, remarkCallouts, slug, toggleTask } from "../src/doc";
+import { firstLine, looksLikeMermaid, outlineOf, remarkCallouts, slug, toggleTask } from "../src/doc";
 
 describe("a document's headings", () => {
   it("get the ids a hand-written link expects, and repeats are told apart", () => {
@@ -58,6 +58,17 @@ describe("callouts", () => {
       const tree = quote(text);
       remarkCallouts()(tree);
       expect((tree.children[0] as { data?: unknown }).data).toBeUndefined();
+    }
+  });
+});
+
+describe("a code block without a language", () => {
+  it("is taken for a Mermaid diagram when its first line opens one", () => {
+    for (const code of ["flowchart TD\n  A --> B", "  graph LR\nA-->B", "sequenceDiagram\n  A->>B: hi", "%% a note\nstateDiagram-v2\n  [*] --> On", "erDiagram\n", "pie title Pets"]) {
+      expect(looksLikeMermaid(code), code).toBe(true);
+    }
+    for (const code of ["This is a snippet", "graph the results by week", "flowchart of the process", "const pie = 3.14;", "piece of cake", ""]) {
+      expect(looksLikeMermaid(code), code).toBe(false);
     }
   });
 });
