@@ -176,7 +176,7 @@ function MemorySheet({ memory: m, dir, all, onOpen, onClose }: { memory: Memory;
             <p className="caption">Ask Claude to update or forget this memory if it no longer holds.</p>
           </section>
         )}
-        {m.body === null ? <p className={styles.empty}>Too large to show here.</p> : <Markdown source={withLinks(m.body)} components={components} className={styles.memoryBody} />}
+        {m.body === null ? <p className={styles.empty}>Too large to show here.</p> : <Markdown source={withLinks(m.body)} components={components} className={styles.memoryBody} breaks />}
       </div>
       <footer className={styles.sheetFooter}>
         <span className={`mono-sm ${styles.path}`} title={file}>
