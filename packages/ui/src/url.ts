@@ -1,8 +1,8 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { TOUCH_VIEW } from "./touch";
 
-export type View = "overview" | "board" | "roadmap" | "architecture" | "notes" | "workspace" | "settings";
-const VIEWS: View[] = ["overview", "board", "roadmap", "architecture", "notes", "workspace", "settings"];
+export type View = "overview" | "board" | "roadmap" | "architecture" | "notes" | "artifacts" | "workspace" | "settings";
+const VIEWS: View[] = ["overview", "board", "roadmap", "architecture", "notes", "artifacts", "workspace", "settings"];
 
 export interface UrlState {
   view: View;
@@ -16,6 +16,8 @@ export interface UrlState {
   component: string | null;
   /** The memory open in the Notes view (its file name), only with that view. */
   memory: string | null;
+  /** The artifact open in the Artifacts view (its id), only with that view. */
+  artifact: string | null;
 }
 
 const CHANGE = "slate:navigate";
@@ -31,6 +33,7 @@ function read(): UrlState {
     milestone: params.get("milestone"),
     component: params.get("component"),
     memory: params.get("memory"),
+    artifact: params.get("artifact"),
   };
 }
 
@@ -60,6 +63,7 @@ export function navigate(patch: Partial<UrlState>, { replace = false } = {}): vo
     if (next.component) params.set("component", next.component);
   }
   if (next.view === "notes" && next.memory) params.set("memory", next.memory);
+  if (next.view === "artifacts" && next.artifact) params.set("artifact", next.artifact);
   if (next.item) params.set("item", next.item);
   const search = params.size ? `?${params}` : "";
   if (search === location.search) return;

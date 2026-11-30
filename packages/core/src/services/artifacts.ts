@@ -1,0 +1,230 @@
+/**
+ * Artifacts: documents made in a project, by agents over MCP and by the user in the UI, optionally attached to an item.
+ * The `artifacts` row holds the current title and content; every change of either is also kept as a revision (who,
+ * when, an optional note), so a change can be seen and undone. Only the last MAX_ARTIFACT_REVISIONS are kept.
+ *
+ * A write is the whole new content or a list of exact replacements (`edits`), which keeps an agent's update of a long
+ * document small. `expectedRevision` makes a write fail with `conflict` when someone else wrote in between.
+ */
+import { SlateError, invalid, notFound } from "../errors.js";
+import { itemKey, resolveItemId } from "../keys.js";
+import {
+  type ArtifactCreateInput,
+  type ArtifactListInput,
+  type ArtifactRestoreInput,
+  type ArtifactUpdateInput,
+  MAX_ARTIFACT_BYTES,
+  artifactCreateSchema,
+  artifactListSchema,
+  artifactRestoreSchema,
+  artifactUpdateSchema,
+  idSchema,
+} from "../schemas.js";
+import type { Artifact, ArtifactAuthor, ArtifactKind, ArtifactRevision, ArtifactSummary } from "../types.js";
+import { type Ctx, parse } from "./context.js";
+import { itemRow, projectRow } from "./rows.js";
+
+/** Revisions kept per artifact; older ones are dropped as new ones are written. */
+export const MAX_ARTIFACT_REVISIONS = 50;
+
+interface Row {
+  id: string;
+  project_id: string;
+  item_id: string | null;
+  kind: string;
+  title: string;
+  content: string;
+  revision: number;
+  created_at: string;
+  updated_at: string;
+  size: number;
+  author: string | null;
+  item_title: string | null;
+  item_number: number | null;
+  project_key: string | null;
+}
+
+/** `content` is left out of lists: `columns` is `a.content` or a placeholder. */
+const select = (content: boolean) =>
+  `SELECT a.id, a.project_id, a.item_id, a.kind, a.title, ${content ? "a.content" : "'' AS content"}, a.revision, a.created_at, a.updated_at,
+     LENGTH(CAST(a.content AS BLOB)) AS size, r.author, i.title AS item_title, i.number AS item_number, p.key AS project_key
+   FROM artifacts a
+   LEFT JOIN artifact_revisions r ON r.artifact_id = a.id AND r.revision = a.revision
+   LEFT JOIN items i ON i.id = a.item_id
+   LEFT JOIN projects p ON p.id = i.project_id`;
+
+function summary(row: Row): ArtifactSummary {
+  return {
+    id: row.id,
+    projectId: row.project_id,
+    item: row.item_id && row.item_title !== null ? { id: row.item_id, key: itemKey(row.project_key, row.item_number), title: row.item_title } : null,
+    kind: row.kind as ArtifactKind,
+    title: row.title,
+    revision: row.revision,
+    author: (row.author ?? "agent") as ArtifactAuthor,
+    size: row.size,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+const bytes = (text: string) => Buffer.byteLength(text, "utf8");
+
+export function createArtifactService(ctx: Ctx) {
+  const { store } = ctx;
+  const db = store.db;
+
+  function row(id: string): Row {
+    const found = db.prepare(`${select(true)} WHERE a.id = ?`).get(parse(idSchema, id)) as unknown as Row | undefined;
+    if (!found) throw notFound("artifact", id);
+    return found;
+  }
+
+  function sized(content: string): string {
+    const size = bytes(content);
+    if (size > MAX_ARTIFACT_BYTES) throw new SlateError("too_large", `an artifact's content is at most ${MAX_ARTIFACT_BYTES} bytes; this is ${size}`, { size, max: MAX_ARTIFACT_BYTES });
+    return content;
+  }
+
+  /** The item an artifact is attached to must be in the artifact's project. */
+  function itemIn(projectId: string, ref: string): string {
+    const item = itemRow(store, resolveItemId(store, ref, projectId));
+    if (item.project_id !== projectId) throw invalid(`item ${ref} is in another project; an artifact attaches to an item of its own project`);
+    return item.id;
+  }
+
+  function keep(id: string, revision: number, title: string, content: string, author: ArtifactAuthor, note: string | undefined, at: string): void {
+    db.prepare("INSERT INTO artifact_revisions (artifact_id, revision, title, content, author, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+      id,
+      revision,
+      title,
+      content,
+      author,
+      note ?? null,
+      at,
+    );
+    db.prepare("DELETE FROM artifact_revisions WHERE artifact_id = ? AND revision <= ?").run(id, revision - MAX_ARTIFACT_REVISIONS);
+  }
+
+  /** `content` with each edit applied in order; an `old` that is missing, or there more than once, fails and names itself. */
+  function applyEdits(content: string, edits: { old: string; new: string }[]): string {
+    let out = content;
+    edits.forEach((edit, index) => {
+      const at = out.indexOf(edit.old);
+      const short = edit.old.length > 80 ? `${edit.old.slice(0, 80)}…` : edit.old;
+      if (at === -1) throw invalid(`edit ${index + 1}: the text to replace is not in the artifact: ${JSON.stringify(short)}`, { edit: index });
+      if (out.indexOf(edit.old, at + 1) !== -1) throw invalid(`edit ${index + 1}: the text to replace occurs more than once; include more of its surroundings: ${JSON.stringify(short)}`, { edit: index });
+      out = out.slice(0, at) + edit.new + out.slice(at + edit.old.length);
+    });
+    return out;
+  }
+
+  function create(input: ArtifactCreateInput): Artifact {
+    const parsed = parse(artifactCreateSchema, input);
+    return store.tx(() => {
+      const project = projectRow(store, parsed.projectId);
+      const itemId = parsed.itemId === undefined ? null : itemIn(project.id, parsed.itemId);
+      const id = ctx.newId();
+      const now = ctx.now();
+      const content = sized(parsed.content);
+      db.prepare("INSERT INTO artifacts (id, project_id, item_id, kind, title, content, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)").run(
+        id,
+        project.id,
+        itemId,
+        parsed.kind ?? "markdown",
+        parsed.title,
+        content,
+        now,
+        now,
+      );
+      keep(id, 1, parsed.title, content, parsed.author ?? "agent", parsed.note, now);
+      ctx.emit("artifact.created", { workspaceId: project.workspace_id, projectId: project.id, id, revision: 1 });
+      return get(id);
+    });
+  }
+
+  /**
+   * Change the title, the content (whole, or by `edits`) or the item it is attached to. A new title or content makes
+   * a new revision; a write that changes neither makes none.
+   */
+  function update(input: ArtifactUpdateInput): Artifact {
+    const parsed = parse(artifactUpdateSchema, input);
+    return store.tx(() => {
+      const current = row(parsed.id);
+      if (parsed.expectedRevision !== undefined && parsed.expectedRevision !== current.revision) {
+        throw new SlateError("conflict", `artifact ${current.id} is at revision ${current.revision}, not ${parsed.expectedRevision}; read it again and retry`, {
+          artifact: { ...summary(current), content: current.content },
+        });
+      }
+      const project = projectRow(store, current.project_id);
+      const title = parsed.title ?? current.title;
+      const content = sized(parsed.edits ? applyEdits(current.content, parsed.edits) : (parsed.content ?? current.content));
+      const itemId = parsed.itemId === undefined ? current.item_id : parsed.itemId === null ? null : itemIn(project.id, parsed.itemId);
+      const rewritten = title !== current.title || content !== current.content;
+      if (!rewritten && itemId === current.item_id) return get(current.id);
+      const now = ctx.now();
+      const revision = rewritten ? current.revision + 1 : current.revision;
+      db.prepare("UPDATE artifacts SET title = ?, content = ?, item_id = ?, revision = ?, updated_at = ? WHERE id = ?").run(title, content, itemId, revision, now, current.id);
+      if (rewritten) keep(current.id, revision, title, content, parsed.author ?? "agent", parsed.note, now);
+      ctx.emit("artifact.updated", { workspaceId: project.workspace_id, projectId: project.id, id: current.id, revision });
+      return get(current.id);
+    });
+  }
+
+  /** The artifact as it is, or as it was at `revision` (its title and content then; the rest as now). */
+  function get(id: string, revision?: number): Artifact {
+    const current = row(id);
+    const artifact = { ...summary(current), content: current.content };
+    if (revision === undefined || revision === current.revision) return artifact;
+    const old = db.prepare("SELECT title, content, author, created_at FROM artifact_revisions WHERE artifact_id = ? AND revision = ?").get(current.id, revision) as
+      | { title: string; content: string; author: string; created_at: string }
+      | undefined;
+    if (!old) throw notFound(`revision ${revision} of artifact`, id);
+    return { ...artifact, title: old.title, content: old.content, revision, author: old.author as ArtifactAuthor, size: bytes(old.content), updatedAt: old.created_at };
+  }
+
+  /** The project's artifacts, or one item's, most recently changed first; without their content. */
+  function list(input: ArtifactListInput): ArtifactSummary[] {
+    const parsed = parse(artifactListSchema, input);
+    const project = projectRow(store, parsed.projectId);
+    const params: string[] = [project.id];
+    let where = "a.project_id = ?";
+    if (parsed.itemId !== undefined) {
+      where += " AND a.item_id = ?";
+      params.push(resolveItemId(store, parsed.itemId, project.id));
+    }
+    return (db.prepare(`${select(false)} WHERE ${where} ORDER BY a.updated_at DESC, a.id`).all(...params) as unknown as Row[]).map(summary);
+  }
+
+  /** The kept revisions, newest first. */
+  function revisions(id: string): ArtifactRevision[] {
+    const current = row(id);
+    return db
+      .prepare(
+        "SELECT revision, title, author, note, LENGTH(CAST(content AS BLOB)) AS size, created_at AS createdAt FROM artifact_revisions WHERE artifact_id = ? ORDER BY revision DESC",
+      )
+      .all(current.id) as unknown as ArtifactRevision[];
+  }
+
+  /** Make an earlier revision the current one, as a new revision: nothing in between is lost. */
+  function restore(input: ArtifactRestoreInput): Artifact {
+    const parsed = parse(artifactRestoreSchema, input);
+    return store.tx(() => {
+      const old = get(parsed.id, parsed.revision);
+      return update({ id: parsed.id, title: old.title, content: old.content, author: parsed.author ?? "user", note: `Restored revision ${parsed.revision}` });
+    });
+  }
+
+  function remove(id: string): void {
+    store.tx(() => {
+      const current = row(id);
+      const project = projectRow(store, current.project_id);
+      db.prepare("DELETE FROM artifacts WHERE id = ?").run(current.id);
+      ctx.emit("artifact.deleted", { workspaceId: project.workspace_id, projectId: project.id, id: current.id });
+    });
+  }
+
+  return { create, update, get, list, revisions, restore, remove };
+}
+
+export type ArtifactService = ReturnType<typeof createArtifactService>;

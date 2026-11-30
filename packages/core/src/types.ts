@@ -282,3 +282,38 @@ export type RefContent =
     }
   | { ref: Ref; path: string; state: "binary"; size: number }
   | { ref: Ref; path: string; state: "missing" };
+
+export type ArtifactKind = "markdown";
+export type ArtifactAuthor = "agent" | "user";
+
+/** An artifact as lists show it: everything but its content. */
+export interface ArtifactSummary {
+  id: string;
+  projectId: string;
+  /** The item it is attached to, if any. */
+  item: { id: string; key: string | null; title: string } | null;
+  kind: ArtifactKind;
+  title: string;
+  /** The current revision's number; the first is 1. */
+  revision: number;
+  /** Who wrote the current revision. */
+  author: ArtifactAuthor;
+  /** The content's size in bytes. */
+  size: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Artifact extends ArtifactSummary {
+  content: string;
+}
+
+/** One kept revision of an artifact, without its content. */
+export interface ArtifactRevision {
+  revision: number;
+  title: string;
+  author: ArtifactAuthor;
+  note: string | null;
+  size: number;
+  createdAt: string;
+}

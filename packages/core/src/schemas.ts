@@ -181,3 +181,47 @@ export type ItemClaimInput = z.input<typeof itemClaimSchema>;
 export type ItemReleaseInput = z.input<typeof itemReleaseSchema>;
 export type RefAddInput = z.input<typeof refAddSchema>;
 export type LinkInput = z.input<typeof linkSchema>;
+
+/** How an artifact is rendered. */
+export const ARTIFACT_KINDS = ["markdown"] as const;
+export const artifactKindSchema = z.enum(ARTIFACT_KINDS);
+/** Who wrote a revision: an agent (over MCP) or the user (in the UI). */
+export const artifactAuthorSchema = z.enum(["agent", "user"]);
+/** An artifact's content is capped at 1 MB; the service checks bytes, this only bounds the string. */
+export const MAX_ARTIFACT_BYTES = 1024 * 1024;
+const artifactContentSchema = z.string().max(MAX_ARTIFACT_BYTES);
+const artifactNoteSchema = z.string().trim().min(1).max(500);
+/** One exact replacement: `old` must occur once in the content as it is when the edit is applied. */
+export const artifactEditSchema = z.object({ old: z.string().min(1), new: z.string() });
+
+export const artifactCreateSchema = z.object({
+  projectId: idSchema,
+  /** The item it belongs to: an id or a key. */
+  itemId: idSchema.optional(),
+  kind: artifactKindSchema.optional(),
+  title: titleSchema,
+  content: artifactContentSchema,
+  author: artifactAuthorSchema.optional(),
+  note: artifactNoteSchema.optional(),
+});
+export const artifactUpdateSchema = z
+  .object({
+    id: idSchema,
+    title: titleSchema.optional(),
+    /** The whole new content; or `edits`, not both. */
+    content: artifactContentSchema.optional(),
+    edits: z.array(artifactEditSchema).min(1).max(200).optional(),
+    /** Attach it to another item, or null to detach it. */
+    itemId: idSchema.nullable().optional(),
+    expectedRevision: z.int().min(1).optional(),
+    author: artifactAuthorSchema.optional(),
+    note: artifactNoteSchema.optional(),
+  })
+  .refine((u) => u.content === undefined || u.edits === undefined, { message: "pass content or edits, not both" });
+export const artifactListSchema = z.object({ projectId: idSchema, itemId: idSchema.optional() });
+export const artifactRestoreSchema = z.object({ id: idSchema, revision: z.int().min(1), author: artifactAuthorSchema.optional() });
+
+export type ArtifactCreateInput = z.input<typeof artifactCreateSchema>;
+export type ArtifactUpdateInput = z.input<typeof artifactUpdateSchema>;
+export type ArtifactListInput = z.input<typeof artifactListSchema>;
+export type ArtifactRestoreInput = z.input<typeof artifactRestoreSchema>;

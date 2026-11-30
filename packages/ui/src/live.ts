@@ -19,12 +19,17 @@ const TYPES = [
   "workspace.updated",
   "workspace.deleted",
   "architecture.changed",
+  "artifact.created",
+  "artifact.updated",
+  "artifact.deleted",
 ] as const;
 
 function keysFor(e: SlateEvent): string[][] {
   const [family] = e.type.split(".");
   // A file in docs/architecture changed: only that project's views.
   if (family === "architecture") return [["architecture", e.projectId ?? e.id]];
+  // An artifact was written: the project's lists and the open document. Nothing on a board shows artifacts.
+  if (family === "artifact") return [["artifacts", e.projectId ?? ""], ["artifact", e.id]];
   // Every event can change a count or the next item on Home.
   const overview = ["overview"];
   switch (family) {
@@ -36,7 +41,8 @@ function keysFor(e: SlateEvent): string[][] {
       return [overview, ["project"], ["board"], ["statuses"], ["item"]];
     default:
       // Blocked flags cross projects, so every board and open item may change.
-      return [overview, ["board"], ["item"], ["items"]];
+      // (An artifact names its item: a renamed or deleted one shows there.)
+      return [overview, ["board"], ["item"], ["items"], ["artifacts"], ["artifact"]];
   }
 }
 

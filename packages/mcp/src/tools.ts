@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import {
   type Placement,
+  artifactKindSchema,
   commitShaSchema,
   SlateError,
   type Services,
@@ -453,6 +454,59 @@ export function registerTools(server: McpServer, services: Services): void {
 
   tool("unlink_items", "Remove a link between two items. Removing the last unfinished blocks link unblocks the target item.", { from_id: itemId, to_id: itemId, kind: linkKindSchema }, WRITE, (a) => {
     services.links.remove({ fromId: a.from_id, toId: a.to_id, kind: a.kind });
+    return { ok: true };
+  });
+
+  tool(
+    "create_artifact",
+    "Make an artifact: a document the user sees in the project's Artifacts tab the moment it is written, and again each time you update it. Use it for what is worth reading on its own page (a plan, a report, a comparison, research notes) rather than an item's details. kind is 'markdown' (GitHub-flavored; raw HTML is shown as text). Pass item_id to attach it to the item it belongs to. Content is at most 1 MB.",
+    {
+      project_id: projectId,
+      item_id: itemId.optional(),
+      kind: artifactKindSchema.optional().describe("Default: markdown."),
+      title: titleSchema,
+      content: z.string(),
+      note: z.string().optional().describe("One line on this revision, shown in its history."),
+    },
+    WRITE,
+    (a) => services.artifacts.create({ projectId: project(a).id, itemId: a.item_id, kind: a.kind, title: a.title, content: a.content, note: a.note, author: "agent" }),
+  );
+
+  tool(
+    "update_artifact",
+    "Change an artifact; the open page updates at once. Pass edits to change parts of a long document: each replaces one exact piece of the current text (old must occur once; include enough of its surroundings), applied in order, and nothing is written if one fails. Or pass content to replace everything. Every change of title or content is kept as a revision. The user can edit artifacts too: read it first when it may have changed, and pass expected_revision to fail with 'conflict' (which returns the current artifact) rather than overwrite their edit.",
+    {
+      artifact_id: idSchema,
+      title: titleSchema.optional(),
+      content: z.string().optional().describe("The whole new content. Not with edits."),
+      edits: z.array(z.object({ old: z.string().min(1), new: z.string() })).optional().describe("Exact replacements, applied in order."),
+      item_id: itemId.nullable().optional().describe("Attach it to this item (id, key, or number with cwd), or null to detach it."),
+      expected_revision: z.int().min(1).optional(),
+      note: z.string().optional().describe("One line on this revision, shown in its history."),
+    },
+    WRITE,
+    (a) =>
+      services.artifacts.update({ id: a.artifact_id, title: a.title, content: a.content, edits: a.edits, itemId: a.item_id, expectedRevision: a.expected_revision, note: a.note, author: "agent" }),
+  );
+
+  tool(
+    "read_artifact",
+    "Read an artifact with its content, as it is now or as it was at an earlier revision. author is who wrote that revision ('agent' or 'user'). With include_revisions, also the kept revisions (number, author, note, size, time), newest first. Read-only.",
+    { artifact_id: idSchema, revision: z.int().min(1).optional(), include_revisions: z.boolean().optional() },
+    READ,
+    (a) => ({ ...services.artifacts.get(a.artifact_id, a.revision), ...(a.include_revisions ? { revisions: services.artifacts.revisions(a.artifact_id) } : {}) }),
+  );
+
+  tool(
+    "list_artifacts",
+    "List a project's artifacts, or one item's with item_id, most recently changed first: id, title, kind, item, revision, author of the last change, size. Without content; use read_artifact for that. Read-only.",
+    { project_id: projectId, item_id: itemId.optional() },
+    READ,
+    (a) => services.artifacts.list({ projectId: project(a).id, itemId: a.item_id }),
+  );
+
+  tool("delete_artifact", "Permanently delete an artifact and its revisions. Irreversible. Requires confirm: true. Only when the user explicitly asks.", { artifact_id: idSchema, confirm }, DESTROY, (a) => {
+    services.artifacts.remove(a.artifact_id);
     return { ok: true };
   });
 

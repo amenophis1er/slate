@@ -1,4 +1,7 @@
 import type {
+  Artifact,
+  ArtifactRevision,
+  ArtifactSummary,
   ArchitectureStatus,
   ArchitectureView,
   Board,
@@ -27,6 +30,10 @@ import type {
 
 export type {
   ArchRun,
+  Artifact,
+  ArtifactKind,
+  ArtifactRevision,
+  ArtifactSummary,
   Memory,
   ProjectMemories,
   ArchitectureStatus,
@@ -161,6 +168,14 @@ export const api = {
   /** The view's markdown. */
   /** Claude Code's memories of the project (read-only), each with what it names that the code no longer has. */
   memories: (id: string) => request<ProjectMemories>("GET", `/projects/${id}/memories`),
+  /** The project's artifacts (or one item's), most recently changed first, without their content. */
+  artifacts: (projectId: string, itemId?: string) => request<ArtifactSummary[]>("GET", `/projects/${projectId}/artifacts${itemId ? `?itemId=${encodeURIComponent(itemId)}` : ""}`),
+  artifact: (id: string, revision?: number) => request<Artifact>("GET", `/artifacts/${id}${revision ? `?revision=${revision}` : ""}`),
+  updateArtifact: (id: string, patch: { title?: string; content?: string; itemId?: string | null; expectedRevision?: number; note?: string }) =>
+    request<Artifact>("PATCH", `/artifacts/${id}`, patch),
+  deleteArtifact: (id: string) => request<{ ok: true }>("DELETE", `/artifacts/${id}`),
+  artifactRevisions: (id: string) => request<ArtifactRevision[]>("GET", `/artifacts/${id}/revisions`),
+  restoreArtifact: (id: string, revision: number) => request<Artifact>("POST", `/artifacts/${id}/restore`, { revision }),
   /** Generate the views now (the tab's Generate button); 409 when the project is not TypeScript or JavaScript. */
   generateArchitecture: (id: string) => request<ArchitectureStatus & { queued: boolean }>("POST", `/projects/${id}/architecture-generate`),
   architectureView: (id: string, name: string) => request<string>("GET", `/projects/${id}/architecture/${encodeURIComponent(name)}`),

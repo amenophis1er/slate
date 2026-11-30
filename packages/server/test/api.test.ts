@@ -479,3 +479,32 @@ describe("static UI", () => {
     expect(res.data).toContain("pnpm -r build");
   });
 });
+
+describe("artifacts", () => {
+  it("are created, edited, listed by project or item, read at a revision, restored and deleted; the user is the author here", async () => {
+    const api = setup();
+    const { a } = await seed(api);
+    const item = (await api.call("POST", "/api/items", { projectId: a.id, title: "Plan" })).data;
+    const made = await api.call("POST", `/api/projects/${a.id}/artifacts`, { itemId: item.id, title: "Plan", content: "one", author: "agent" });
+    expect(made.status).toBe(201);
+    expect(made.data).toMatchObject({ projectId: a.id, kind: "markdown", revision: 1, author: "agent", item: { id: item.id } });
+    const id = made.data.id;
+
+    const edited = await api.call("PATCH", `/api/artifacts/${id}`, { content: "two", expectedRevision: 1 });
+    expect(edited.data).toMatchObject({ content: "two", revision: 2, author: "user" });
+    const stale = await api.call("PATCH", `/api/artifacts/${id}`, { content: "three", expectedRevision: 1 });
+    expect(stale.status).toBe(409);
+    expect(stale.data.error.data.artifact).toMatchObject({ revision: 2, content: "two" });
+
+    expect((await api.call("GET", `/api/projects/${a.id}/artifacts`)).data).toMatchObject([{ id, title: "Plan", revision: 2, size: 3 }]);
+    expect((await api.call("GET", `/api/projects/${a.id}/artifacts?itemId=${item.id}`)).data).toHaveLength(1);
+    expect((await api.call("GET", `/api/artifacts/${id}?revision=1`)).data).toMatchObject({ content: "one", revision: 1, author: "agent" });
+    expect((await api.call("GET", `/api/artifacts/${id}/revisions`)).data.map((r: { revision: number }) => r.revision)).toEqual([2, 1]);
+    expect((await api.call("POST", `/api/artifacts/${id}/restore`, { revision: 1 })).data).toMatchObject({ content: "one", revision: 3, author: "user" });
+
+    const big = await api.call("PATCH", `/api/artifacts/${id}`, { content: "x".repeat(1024 * 1024 + 1) });
+    expect(big.status).toBe(400);
+    expect((await api.call("DELETE", `/api/artifacts/${id}`)).data).toEqual({ ok: true });
+    expect((await api.call("GET", `/api/artifacts/${id}`)).status).toBe(404);
+  });
+});

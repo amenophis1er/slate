@@ -2,6 +2,7 @@ import { EventBus } from "../events.js";
 import type { Store } from "../store.js";
 import { createArchAutoService } from "./arch-auto.js";
 import { createArchitectureService } from "./architecture.js";
+import { createArtifactService } from "./artifacts.js";
 import { type ServiceOptions, createCtx } from "./context.js";
 import { createExportService } from "./export.js";
 import { createRoadmapFileService } from "./roadmap-file.js";
@@ -36,7 +37,8 @@ export function createServices(store: Store, options: ServiceOptions = {}) {
   const touch = createTouchService(ctx, items);
   const memories = createMemoryService(ctx);
   const archAuto = createArchAutoService(ctx);
-  return { store, events, workspaces, projects, statuses, items, refs, links, export: exporter, import: importer, overview, todos, roadmapFile, architecture, archAuto, touch, memories };
+  const artifacts = createArtifactService(ctx);
+  return { store, events, workspaces, projects, statuses, items, refs, links, export: exporter, import: importer, overview, todos, roadmapFile, architecture, archAuto, touch, memories, artifacts };
 }
 
 export type Services = ReturnType<typeof createServices>;
