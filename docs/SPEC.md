@@ -989,8 +989,19 @@ Single-page app at `http://127.0.0.1:4848`.
   Edit, Copy, Delete) and the artifact fills the rest: a document as a sheet of paper in
   the middle, a sheet's grid, a web page's frame or a canvas edge to edge. Back or Esc
   returns to the list. `artifact.*` events refetch the list and the open artifact, so a
-  write shows as it lands and the bar says "Updated to revision N" for a moment. A first
-  heading that repeats the title is not shown twice. An item's panel lists its artifacts.
+  write shows as it lands and the bar says "Updated to revision N" for a moment. An
+  item's panel lists its artifacts.
+  A **document** (markdown) is rendered for reading: GFM, with heading levels a document
+  needs and ids as GitHub makes them (so `#open-questions` links land); an outline of
+  its headings beside it on a wide window, which follows the reading and scrolls to a
+  heading; fenced `mermaid` blocks drawn in the diagram viewer (Diagram or Code, zoom,
+  pan, Expand); other code highlighted (highlight.js through rehype-highlight, in the
+  design tokens' colours) with its language and a Copy button; GitHub's alerts
+  (`> [!NOTE]`, TIP, IMPORTANT, WARNING, CAUTION) as callouts; wide tables scrolling in
+  place. A task's checkbox ticks the task in the markdown, as a step of the user's
+  revision, refused if the artifact was rewritten meanwhile. A first heading that
+  repeats the title is not shown twice. Raw HTML is still shown as text, and everything
+  is sanitized before it is highlighted.
   **History** (or the revision in the bar) opens the kept revisions in a panel on the
   right: one on show at a time, as Document or as Changes, the lines it added and
   removed against the revision before it (Myers' diff by line, long unchanged stretches

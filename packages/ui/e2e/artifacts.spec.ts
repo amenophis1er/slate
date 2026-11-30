@@ -72,6 +72,23 @@ The store opens on **3 March**. Three things have to be true before then.
 \`\`\`sh
 pnpm run rates --zone eu --max-weight 2
 \`\`\`
+
+## How an order moves
+
+\`\`\`mermaid
+flowchart LR
+  Shop -->|charge| Provider[Payment provider]
+  Provider -->|paid| Carrier
+\`\`\`
+
+\`\`\`ts
+// The cheapest carrier under two kilos.
+const rate: number = 6.9;
+export const label = "Colis Privé";
+\`\`\`
+
+> [!WARNING]
+> Rates change on 1 March.
 `;
 
 test.beforeAll(async () => {
@@ -139,6 +156,23 @@ test("an artifact an agent makes appears as a tab, opens on its own page and fol
   await expect(doc.getByRole("cell", { name: "Colis Privé" })).toBeVisible();
   await expect(doc).toContainText("Revision 1");
   await expect(doc.getByRole("checkbox")).toHaveCount(3);
+  // The document is more than text: a Mermaid block is drawn, code is highlighted and can be copied, an alert is a callout.
+  await expect(doc.locator("svg").getByText("Payment provider")).toBeVisible();
+  const code = doc.locator("pre", { hasText: "const rate" });
+  await expect(code.locator(".hljs-keyword").first()).toHaveText("const");
+  await expect(code.locator(".hljs-comment")).toHaveText("// The cheapest carrier under two kilos.");
+  await expect(doc.getByRole("button", { name: "Copy code" })).toHaveCount(2);
+  await expect(doc.locator('aside[data-callout="warning"]')).toContainText("Warning");
+  await expect(doc.locator('aside[data-callout="warning"]')).toContainText("Rates change on 1 March.");
+  await expect(doc).not.toContainText("[!WARNING]");
+  // Its headings make an outline beside it, which scrolls to them.
+  const outline = doc.getByRole("navigation", { name: "Outline" });
+  await expect(outline.getByRole("button")).toHaveText(["Checklist", "Carriers compared", "Open questions", "How an order moves"]);
+  await outline.getByRole("button", { name: "How an order moves" }).click();
+  await expect(doc.getByRole("heading", { name: "How an order moves" })).toBeInViewport();
+  await expect(outline.getByRole("button", { name: "How an order moves" })).toHaveAttribute("aria-current", "location");
+  await outline.getByRole("button", { name: "Checklist" }).click();
+  await expect(doc.getByRole("heading", { name: "Checklist" })).toBeInViewport();
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "artifacts-page-light.png"), fullPage: true });
 
   // An edit in place: the open page shows it, and says so.
@@ -148,6 +182,12 @@ test("an artifact an agent makes appears as a tab, opens on its own page and fol
   await expect(doc).toContainText("Updated to revision 2");
   await expect(doc.getByRole("checkbox", { checked: true })).toHaveCount(2);
   await expect(doc).toContainText("Revision 2", { timeout: 6000 });
+  // The user ticks a task in the document: its markdown changes, as a revision of theirs.
+  await doc.getByRole("listitem").filter({ hasText: "Returns policy reviewed" }).getByRole("checkbox").check();
+  await expect(doc.getByRole("checkbox", { checked: true })).toHaveCount(3);
+  await expect
+    .poll(async () => api<{ content: string; author: string; revision: number }>("GET", `/artifacts/${made.id}`))
+    .toMatchObject({ author: "user", revision: 3, content: expect.stringContaining("- [x] Returns policy reviewed") });
 
   // Its item opens from the page, and lists it back.
   await doc.getByRole("button", { name: /Plan the launch/ }).click();
