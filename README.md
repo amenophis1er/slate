@@ -50,9 +50,10 @@ for the plugin, including how to show the current item in the status line.
 - Optional git-driven moves: a first commit moves an item to active, landing on the default branch moves it to review.
 - `slate shipped` after a release moves the items its commits name to done; `slate hooks install --require`
   refuses a commit that names no item.
-- Artifacts: documents, sheets and small web pages an agent writes into the project (a plan, a comparison table, a
-  dashboard), shown on their own page and updated there as the agent rewrites them. You can edit them too, and every
-  revision is kept. Web pages run in a sandboxed frame with no network access.
+- Artifacts: documents, sheets, drawings and small web pages an agent writes into the project (a plan, a comparison
+  table, a diagram, a dashboard), shown on their own page and updated there as the agent rewrites them. You can edit
+  them too, and every revision is kept. Drawings use Excalidraw; web pages run in a sandboxed frame with no network
+  access.
 - A Notes tab with Claude Code's memories of the project, read where Claude keeps them, each flagged when it names a
   file, function or flag the code no longer has.
 - Board files: the board as a markdown checklist you can edit and import back, optionally kept in your repository.

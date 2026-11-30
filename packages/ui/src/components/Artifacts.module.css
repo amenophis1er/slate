@@ -74,7 +74,8 @@
 }
 /* A sheet takes the width there is. */
 .page[data-kind="sheet"],
-.page[data-kind="html"] {
+.page[data-kind="html"],
+.page[data-kind="canvas"] {
   max-width: 1400px;
 }
 .bar {
@@ -206,7 +207,8 @@
     column-gap: var(--space-5);
   }
   .page[data-history][data-kind="sheet"],
-  .page[data-history][data-kind="html"] {
+  .page[data-history][data-kind="html"],
+  .page[data-history][data-kind="canvas"] {
     max-width: 1400px;
     grid-template-columns: minmax(0, 1fr) 300px;
   }

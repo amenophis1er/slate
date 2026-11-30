@@ -11,3 +11,6 @@ packages/cli/package.json.orig
 
 # agent worktrees created by Claude Code
 .claude/worktrees/
+
+# Excalidraw's fonts, copied from its package at build (packages/ui/scripts/excalidraw-fonts.mjs)
+packages/ui/public/excalidraw/

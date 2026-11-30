@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
 
+/** Where a key belongs to what has the focus: a field, or a region with shortcuts of its own (`data-keys-own`, the canvas). */
 export function isEditable(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.closest("[data-keys-own]") !== null;
 }
 
 /**

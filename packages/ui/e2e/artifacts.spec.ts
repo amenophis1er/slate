@@ -425,3 +425,79 @@ test("a web page artifact runs in a frame that cannot reach slate, the network o
   await expect(doc.getByRole("group", { name: "Changed lines" }).locator('[data-kind="add"]')).toContainText("week 2");
   await expect(doc.locator("iframe")).toHaveCount(0);
 });
+
+test("a canvas artifact is a drawing an agent starts and the user goes on with", async ({ page }) => {
+  // Everything the canvas needs comes from slate: no font or script from anywhere else.
+  const elsewhere: string[] = [];
+  page.on("request", (request) => {
+    if (!request.url().startsWith(base) && !request.url().startsWith("data:") && !request.url().startsWith("blob:")) elsewhere.push(request.url());
+  });
+  const made = await mcp<{ id: string }>("create_artifact", {
+    project_id: projectId,
+    kind: "canvas",
+    title: "Order flow",
+    content: JSON.stringify({
+      elements: [
+        { id: "shop", type: "rectangle", x: 0, y: 0, width: 180, height: 70, backgroundColor: "#e6edfc", label: { text: "Shop" } },
+        { id: "pay", type: "rectangle", x: 320, y: 0, width: 180, height: 70, label: { text: "Payment provider" } },
+        { id: "ship", type: "diamond", x: 320, y: 180, width: 180, height: 110, label: { text: "Carrier" } },
+        { type: "arrow", x: 180, y: 35, start: { id: "shop" }, end: { id: "pay" }, label: { text: "charge" } },
+        { type: "arrow", x: 410, y: 70, start: { id: "pay" }, end: { id: "ship" }, label: { text: "paid" } },
+        { type: "text", x: 0, y: -60, text: "Order flow", fontSize: 28 },
+      ],
+    }),
+  });
+  const stored = async () => {
+    const artifact = await api<{ content: string; revision: number; author: string }>("GET", `/artifacts/${made.id}`);
+    return { ...artifact, elements: (JSON.parse(artifact.content) as { elements: { type: string; version?: number }[] }).elements };
+  };
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+  const doc = page.getByRole("article", { name: "Order flow" });
+  await expect(doc).toContainText("Canvas");
+  const board = doc.locator(".excalidraw");
+  await expect(board.locator("canvas.interactive")).toBeVisible();
+  await expect(board).not.toHaveClass(/excalidraw--view-mode/);
+  await page.waitForTimeout(1500);
+  // Looking at it writes nothing: the agent's short elements stay as written.
+  expect(await stored()).toMatchObject({ revision: 1, author: "agent" });
+
+  // The user draws a rectangle; a moment later it is saved, in Excalidraw's full form, as theirs.
+  const box = (await board.locator("canvas.interactive").boundingBox())!;
+  const draw = async (dx: number, dy: number) => {
+    await board.locator('[data-testid="toolbar-rectangle"]').click({ force: true });
+    await page.mouse.move(box.x + dx, box.y + dy);
+    await page.mouse.down();
+    await page.mouse.move(box.x + dx + 120, box.y + dy + 60, { steps: 6 });
+    await page.mouse.up();
+  };
+  // (Right of the panel of styles that opens with the tool.)
+  await draw(360, box.height - 150);
+  await expect.poll(async () => (await stored()).revision, { timeout: 8000 }).toBe(2);
+  const once = await stored();
+  expect(once.author).toBe("user");
+  expect(once.elements.length).toBeGreaterThan(6);
+  expect(once.elements.every((e) => typeof e.version === "number")).toBe(true);
+  // A second stroke soon after is a step of the same revision.
+  await draw(620, box.height - 150);
+  await expect.poll(async () => (await stored()).revision, { timeout: 8000 }).toBe(3);
+  expect((await api<{ revision: number }[]>("GET", `/artifacts/${made.id}/revisions`)).map((r) => r.revision)).toEqual([3, 1]);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "canvas-light.png") });
+
+  // An agent rewrites the scene: the page takes it and does not save it back as the user's.
+  await mcp("update_artifact", { artifact_id: made.id, content: JSON.stringify({ elements: [{ id: "only", type: "ellipse", x: 0, y: 0, width: 200, height: 120, label: { text: "Rewritten" } }] }) });
+  await expect(doc).toContainText("Updated to revision 4");
+  await page.waitForTimeout(1500);
+  expect(await stored()).toMatchObject({ revision: 4, author: "agent" });
+
+  // An earlier revision is looked at, not drawn on.
+  await doc.getByRole("button", { name: "History" }).click();
+  await doc.getByRole("complementary", { name: "History" }).getByRole("listitem").last().getByRole("button").click();
+  await expect(doc).toContainText("This is revision 1.");
+  await expect(doc.locator(".excalidraw")).toHaveClass(/excalidraw--view-mode/);
+  if (SHOTS) {
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(SHOTS, "canvas-history-dark.png") });
+  }
+  expect(elsewhere).toEqual([]);
+});
