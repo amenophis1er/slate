@@ -2,10 +2,8 @@
 .frame {
   display: block;
   width: 100%;
-  height: calc(100dvh - 250px);
-  min-height: 420px;
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-md);
+  height: 100%;
+  border: 0;
   background: #fff;
   color-scheme: light;
 }

@@ -64,6 +64,8 @@ export function App() {
   const notesTab = (memories.data?.memories.length ?? 0) > 0;
   const artifacts = useArtifacts(url.project);
   const artifactsTab = (artifacts.data?.length ?? 0) > 0;
+  /** An open artifact takes the whole window: no header, no sidebar, only its own bar and a way back. */
+  const immersive = url.view === "artifacts" && !!url.project && !!url.artifact && !!artifacts.data?.some((a) => names(a, url.artifact!));
   const noWorkspaces = workspaces.data?.length === 0;
   const view = url.view;
   const firstRun = noWorkspaces && view !== "settings";
@@ -138,6 +140,7 @@ export function App() {
     armedG.current = 0;
     if (e.key !== "Escape") return false;
     if (url.item) go({ item: null });
+    else if (immersive) go({ artifact: null });
     else if (selectedId) setSelectedId(null);
     else return false;
   });
@@ -230,8 +233,8 @@ export function App() {
   }
 
   return (
-    <div className={`${styles.app} ${home || solo ? styles.noSidebar : ""}`}>
-      <Header
+    <div className={`${styles.app} ${home || solo ? styles.noSidebar : ""} ${immersive ? styles.immersive : ""}`}>
+      {!immersive && <Header
         home={home}
         onHome={goHome}
         workspaces={workspaces.data ?? []}
@@ -247,14 +250,14 @@ export function App() {
         onWorkspace={selectWorkspace}
         onOpenItem={openFound}
         onPalette={() => setPalette(true)}
-      />
-      {!home && !solo && <Sidebar projects={projectList} boards={boards} currentId={url.project} onSelect={selectProject} />}
+      />}
+      {!home && !solo && !immersive && <Sidebar projects={projectList} boards={boards} currentId={url.project} onSelect={selectProject} />}
       <CommitIndex.Provider value={commitIndex.data?.items ?? NO_COMMITS}>
         <main className={styles.main}>
           {!firstRun && (view === "board" || view === "roadmap") && url.project && board.data && (
             <ProjectStrip board={board.data} onMilestone={showMilestone} />
           )}
-          <div className={styles.view}>
+          <div className={`${styles.view} ${immersive ? styles.flush : ""}`}>
             {firstRun && <FirstRun onCreated={selectWorkspace} />}
             {home && overview.data && <Home overview={overview.data} onProject={(id) => go({ project: id, item: null, view: "overview" })} onWorkspace={openWorkspace} />}
             {!firstRun && view === "overview" && url.project && board.data && (

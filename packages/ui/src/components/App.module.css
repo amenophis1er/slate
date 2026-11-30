@@ -14,6 +14,16 @@
     "header"
     "main";
 }
+/* An open artifact has the window to itself. */
+.app.immersive {
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "main";
+}
+.view.flush {
+  padding: 0;
+  overflow: hidden;
+}
 .main {
   grid-area: main;
   display: flex;

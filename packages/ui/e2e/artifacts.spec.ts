@@ -126,6 +126,14 @@ test("an artifact an agent makes appears as a tab, opens on its own page and fol
   await expect(page).toHaveURL(new RegExp(`artifact=${made.key}$`));
   const doc = page.getByRole("article", { name: "Launch plan" });
   await expect(doc.getByRole("button", { name: `Copy key ${made.key}` })).toBeVisible();
+  // An open artifact has the window to itself: slate's tabs and search are gone, and Back or Esc returns to them.
+  await expect(page.getByRole("tablist", { name: "View" })).toHaveCount(0);
+  await expect(page.getByRole("searchbox")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/view=artifacts$/);
+  await expect(page.getByRole("tablist", { name: "View" })).toBeVisible();
+  await rows.nth(1).click();
+  await expect(doc).toBeVisible();
   // The document's own first heading repeats the title, so it shows once.
   await expect(doc.getByRole("heading", { name: "Launch plan" })).toHaveCount(1);
   await expect(doc.getByRole("cell", { name: "Colis Privé" })).toBeVisible();

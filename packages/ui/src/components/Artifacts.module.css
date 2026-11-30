@@ -1,8 +1,7 @@
-/* The list of a project's artifacts. */
+/* The project's artifacts: a card each, across the width there is. */
 .index {
   display: grid;
-  gap: var(--space-4);
-  max-width: 880px;
+  gap: var(--space-5);
   min-width: 0;
   padding-bottom: var(--space-8);
 }
@@ -14,50 +13,49 @@
   font: var(--type-heading);
   margin: 0;
 }
-.list {
+.cards {
   list-style: none;
   margin: 0;
   padding: 0;
-  border-top: var(--hairline) solid var(--border);
-}
-.list li {
-  border-bottom: var(--hairline) solid var(--border);
-}
-.row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px var(--space-4);
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--space-3);
+}
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  align-content: start;
   width: 100%;
-  padding: var(--space-3) var(--space-2);
-  border: 0;
-  background: transparent;
+  height: 100%;
+  padding: var(--space-4);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
   color: inherit;
-  text-align: left;
   font: inherit;
+  text-align: left;
   cursor: pointer;
 }
-.row:hover {
-  background: var(--bg-hover);
+.card:hover {
+  border-color: var(--border-strong);
+}
+.cardTop {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+  font: var(--type-caption);
+  color: var(--fg-muted);
+}
+.key {
+  margin-left: auto;
+  color: var(--fg-subtle);
 }
 .name {
   font: var(--type-body-medium);
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.key {
-  margin-right: var(--space-2);
-  font-weight: 400;
-  color: var(--fg-subtle);
-}
-.meta {
-  display: inline-flex;
-  justify-content: flex-end;
-  gap: var(--space-3);
-  font: var(--type-caption);
-  color: var(--fg-subtle);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .sub {
   font: var(--type-caption);
@@ -67,71 +65,64 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.meta {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  font: var(--type-caption);
+  color: var(--fg-subtle);
+  white-space: nowrap;
+}
 
-/* One artifact, on a page of its own. */
+/* One artifact, with the window to itself: a bar of its own, then the artifact in all the room that is left. */
 .page {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
-  max-width: 880px;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   min-width: 0;
-  padding-bottom: var(--space-8);
+  background: var(--bg);
 }
-/* A sheet takes the width there is. */
-.page[data-kind="sheet"],
-.page[data-kind="html"],
-.page[data-kind="canvas"] {
-  max-width: 1400px;
+.top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: 52px;
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
+  border-bottom: var(--hairline) solid var(--border);
+  background: var(--bg-elevated);
 }
-.bar {
+.titles {
+  flex: 1 1 0;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 36px;
+  align-items: baseline;
+  gap: 0 var(--space-4);
+  min-width: 0;
 }
-.back {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding-left: 0;
-}
-.grow {
-  flex: 1;
-}
-.action {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 10px;
-  font: var(--type-label);
-  color: var(--fg-muted);
-}
-.action[aria-pressed="true"] {
-  background: var(--accent-subtle);
-  border-color: var(--accent-subtle);
-  color: var(--accent);
-}
-.action:global(.btn-primary) {
-  color: var(--accent-fg);
-}
-.head {
-  display: grid;
-  gap: var(--space-2);
-}
-.head h1 {
-  font: var(--type-title);
-  letter-spacing: var(--tracking-title);
+.titles h1 {
+  font: var(--type-heading);
+  letter-spacing: var(--tracking-heading);
   margin: 0;
-  overflow-wrap: anywhere;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.titleInput {
+  flex: 1 1 280px;
+  max-width: 560px;
+  height: 32px;
+  font: var(--type-body-medium);
 }
 .facts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--space-3);
+  gap: 0 var(--space-3);
   margin: 0;
+  min-width: 0;
   font: var(--type-caption);
   color: var(--fg-subtle);
 }
@@ -163,10 +154,8 @@
   }
 }
 .item {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  max-width: 100%;
+  display: inline-block;
+  max-width: 36ch;
   padding: 0;
   border: 0;
   background: transparent;
@@ -182,49 +171,131 @@
   color: var(--fg);
   text-decoration: underline;
 }
-.paper {
-  min-height: 240px;
-  padding: var(--space-6) var(--space-8);
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-elevated);
+.actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  font: var(--type-label);
+  color: var(--fg-muted);
+}
+.action[aria-pressed="true"] {
+  background: var(--accent-subtle);
+  border-color: var(--accent-subtle);
+  color: var(--accent);
+}
+.action:global(.btn-primary) {
+  color: var(--accent-fg);
 }
 
-/* With the history open and room for it, it sits beside the document; otherwise above it. */
-.page > * {
-  grid-column: 1;
+.notice {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-5);
+  border-bottom: var(--hairline) solid var(--border);
+  background: var(--doing-soft);
+  color: var(--fg);
 }
-.history {
-  display: grid;
-  gap: var(--space-2);
-  align-content: start;
-  padding: var(--space-3) var(--space-4);
+.notice > span {
+  flex: 1 1 320px;
+}
+.notice :global(.btn) {
+  height: 30px;
+  font: var(--type-label);
+  color: var(--fg);
+  text-decoration: underline;
+}
+
+/* The artifact, and the history beside it when open. */
+.stage {
+  flex: 1 1 0;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+}
+.stage > :first-child {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+/* A document scrolls in the stage, as a sheet of paper in its middle. */
+.scroller {
+  height: 100%;
+  overflow: auto;
+  padding: var(--space-6) var(--space-5) var(--space-8);
+}
+.paper {
+  max-width: 860px;
+  min-height: 240px;
+  margin: 0 auto;
+  padding: var(--space-8) 56px 56px;
   border: var(--hairline) solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg-elevated);
-  max-height: 260px;
-  overflow: auto;
 }
-@media (min-width: 1240px) {
-  .page[data-history] {
-    max-width: calc(880px + 300px + var(--space-5));
-    grid-template-columns: minmax(0, 880px) 300px;
-    column-gap: var(--space-5);
-  }
-  .page[data-history][data-kind="sheet"],
-  .page[data-history][data-kind="html"],
-  .page[data-history][data-kind="canvas"] {
-    max-width: 1400px;
-    grid-template-columns: minmax(0, 1fr) 300px;
-  }
-  .page[data-history] .history {
-    grid-column: 2;
-    grid-row: 1 / span 5;
-    align-self: start;
-    position: sticky;
-    top: 0;
-    max-height: calc(100dvh - 140px);
-  }
+.paper[data-wide] {
+  max-width: 1100px;
+  padding: var(--space-6);
+}
+/* A sheet has the stage, with room around it. */
+.fill {
+  height: 100%;
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  overflow: hidden;
+}
+
+/* Editing: the text, and beside it what it makes when it is a document or a page. */
+.editing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+}
+.editing[data-split] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.editor {
+  font: var(--type-mono);
+  line-height: 22px;
+  width: 100%;
+  height: 100%;
+  resize: none;
+  margin: 0;
+  padding: var(--space-5) var(--space-6);
+  border: 0;
+  border-radius: 0;
+  background: var(--bg-elevated);
+  color: var(--fg);
+  tab-size: 2;
+  outline: none;
+}
+.preview {
+  min-width: 0;
+  min-height: 0;
+  border-left: var(--hairline) solid var(--border);
+}
+
+.history {
+  flex: none;
+  width: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-left: var(--hairline) solid var(--border);
+  background: var(--bg-elevated);
+  overflow: auto;
 }
 .historyTop {
   display: flex;
@@ -285,33 +356,9 @@
   color: var(--fg-muted);
   overflow-wrap: anywhere;
 }
-
-.notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
-  margin: 0;
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-sm);
-  background: var(--doing-soft);
-  color: var(--fg);
-}
-.notice > span {
-  flex: 1 1 320px;
-}
-.notice :global(.btn) {
-  height: 30px;
-  font: var(--type-label);
-  color: var(--fg);
-  text-decoration: underline;
-}
-.viewbar {
-  display: flex;
-  justify-content: flex-end;
-}
 .segmented {
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 2px;
   padding: 3px;
   border-radius: var(--radius-sm);
@@ -330,28 +377,6 @@
   background: var(--bg-elevated);
   border-color: var(--border);
   color: var(--fg);
-}
-
-/* Editing: the markdown as text, in the document's place. */
-.titleInput {
-  font: var(--type-display);
-  height: 44px;
-  width: 100%;
-}
-.editor {
-  font: var(--type-mono);
-  line-height: 22px;
-  width: 100%;
-  min-height: 360px;
-  field-sizing: content;
-  resize: vertical;
-  margin: 0;
-  padding: var(--space-5) var(--space-6);
-  border: var(--hairline) solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background: var(--bg-elevated);
-  color: var(--fg);
-  tab-size: 2;
 }
 
 /* What a revision changed. */
@@ -475,15 +500,50 @@
   margin: var(--space-6) 0;
 }
 
+/* A narrow window: the bar wraps, labels give way to icons, and the history covers the artifact. */
+@media (max-width: 900px) {
+  .top {
+    flex-wrap: wrap;
+  }
+  .actions {
+    margin-left: auto;
+  }
+  .action > span {
+    display: none;
+  }
+  .editing[data-split] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .preview {
+    border-left: 0;
+    border-top: var(--hairline) solid var(--border);
+  }
+  .stage {
+    position: relative;
+  }
+  .history {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: min(320px, 100%);
+    z-index: 5;
+    box-shadow: var(--shadow-popover);
+  }
+}
 @media (max-width: 640px) {
-  .paper {
+  /* The title and facts take the first line, the actions the next. */
+  .titles {
+    flex-basis: calc(100% - 56px);
+  }
+  .scroller {
+    padding: var(--space-3);
+  }
+  .paper,
+  .paper[data-wide] {
     padding: var(--space-4);
   }
-  .row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .meta {
-    justify-content: flex-start;
+  .fill {
+    padding: var(--space-3);
   }
 }
 
