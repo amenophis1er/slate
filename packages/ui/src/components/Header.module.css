@@ -102,19 +102,23 @@
     min-height: var(--header-height);
     padding: var(--space-1) var(--space-2);
   }
+  /* Every label in full: the tabs share the row when they fit, and scroll sideways when they don't. */
   .segmented {
     order: 1;
     flex: 1 0 100%;
     min-width: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .segmented::-webkit-scrollbar {
+    display: none;
   }
   .segmented button {
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 1 0 auto;
     justify-content: center;
     text-align: center;
-    padding: 0 var(--space-1);
-    overflow: hidden;
-    text-overflow: ellipsis;
+    padding: 0 var(--space-3);
     white-space: nowrap;
   }
 }

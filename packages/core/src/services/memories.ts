@@ -99,7 +99,7 @@ const FLAG = /^--[a-z][\w-]*$/;
  * (`~/`, `/`) are not checked.
  */
 export function checkable(span: string): { kind: StaleMention["kind"]; value: string } | null {
-  if (/\s/.test(span) || span.startsWith("~") || span.startsWith("/") || /^[a-z]+:\/\//i.test(span)) return null;
+  if (/\s/.test(span) || /^[~/@]/.test(span) || span.includes("...") || span.includes("…") || /^[a-z]+:\/\//i.test(span)) return null;
   const bare = span.replace(/(?::\d+(?::\d+)?|#L\d+(?:-L?\d+)?)$/, "");
   if (PATH.test(bare)) return { kind: "path", value: bare.replace(/^\.\//, "").replace(/\/$/, "") };
   if (FLAG.test(span)) return { kind: "flag", value: span.replace(/^-+/, "") };
@@ -154,8 +154,13 @@ export function createMemoryService(ctx: Ctx, env: NodeJS.ProcessEnv = process.e
     return out;
   }
 
-  /** Whether a path a memory names is in the project: relative to its root, or a file name some source has. */
-  function pathExists(root: string, value: string, sources: string[] | null): boolean {
+  /**
+   * Whether a path a memory names is in the project: relative to its root, or a file name some source has. Null when it
+   * cannot be told: a path whose first directory the repository does not have is taken to be somewhere else (another
+   * repository, an `owner/repo` slug, a branch such as `feature/x`) and is not checked.
+   */
+  function pathExists(root: string, value: string, sources: string[] | null): boolean | null {
+    if (value.includes("/") && !existsSync(path.join(root, value.split("/")[0]!))) return null;
     const abs = path.resolve(root, value);
     if (isInside(abs, root) && existsSync(abs)) return true;
     if (!value.includes("/")) return sources?.some((f) => f === value || f.endsWith(`/${value}`)) ?? true;
@@ -194,8 +199,8 @@ export function createMemoryService(ctx: Ctx, env: NodeJS.ProcessEnv = process.e
         const c = checkable(span);
         if (!c || seen.has(span)) continue;
         seen.add(span);
-        const ok = c.kind === "path" ? pathExists(project.path, c.value, words?.files ?? null) : words ? words.words.has(c.value) : true;
-        if (!ok) stale.push({ text: span, kind: c.kind });
+        const ok = c.kind === "path" ? pathExists(project.path, c.value, words?.files ?? null) : words ? words.words.has(c.value) : null;
+        if (ok === false) stale.push({ text: span, kind: c.kind });
       }
       result.memories.push({
         file,

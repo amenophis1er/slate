@@ -14,8 +14,8 @@
     "ignore": [
       "packages/arch/**"
     ],
-    "commit": "3e75a1b74a399d512d04aaf6a553523e14b7d213",
-    "hash": "08d1a7b437b65fcf18676140c392e309fbfe46dd79cc66bfb3ce9fec36acb15a",
+    "commit": "81d00d3321978a4ccbd76ac870af8849883c851e",
+    "hash": "fca844c3678327d7cfbe3e31d620daa3a8a66f35fc0f81937d96566672149e2c",
     "files": {
       ".slate/arch.json": "f237044a59f2cb0f",
       "packages/cli/package.json": "9a804cd18f0a922a",
@@ -68,7 +68,7 @@
       "packages/core/src/services/index.ts": "c56a32e2af55fd8d",
       "packages/core/src/services/items.ts": "213b941afe6a8df7",
       "packages/core/src/services/links.ts": "ebb8be1489d7f982",
-      "packages/core/src/services/memories.ts": "c5e3159fd76eb8b4",
+      "packages/core/src/services/memories.ts": "66cacc4512b1206a",
       "packages/core/src/services/ordering.ts": "b23bbc0e4ecbc39d",
       "packages/core/src/services/overview.ts": "3ab1b4b38cea207e",
       "packages/core/src/services/projects.ts": "65f7198481062f0a",
@@ -108,7 +108,7 @@
       "packages/ui/src/architecture.ts": "fc3e5fe11a474dd5",
       "packages/ui/src/board.ts": "8bf2ad83852a736c",
       "packages/ui/src/commands.ts": "f1bc17943ab2eb4d",
-      "packages/ui/src/components/App.tsx": "26d214ff858accf1",
+      "packages/ui/src/components/App.tsx": "46d4617b7ee38d43",
       "packages/ui/src/components/Architecture.tsx": "d162d1cdaf882199",
       "packages/ui/src/components/Board.tsx": "5cd6980dae7e52b4",
       "packages/ui/src/components/Card.tsx": "04c25ad19cf134cc",
@@ -136,7 +136,7 @@
       "packages/ui/src/components/MilestonesEditor.tsx": "740fb27b095206e5",
       "packages/ui/src/components/NewItem.tsx": "e2b17775c7239297",
       "packages/ui/src/components/NewWorkspaceForm.tsx": "11521a2163fcb3ec",
-      "packages/ui/src/components/Notes.tsx": "d47dbab364cb64a5",
+      "packages/ui/src/components/Notes.tsx": "89ef90900fbb3f9f",
       "packages/ui/src/components/Overview.tsx": "59a9569c42dc6bbd",
       "packages/ui/src/components/Popover.tsx": "74d422b88b66731b",
       "packages/ui/src/components/PriorityGlyph.tsx": "d35097022eb02d8f",
@@ -172,7 +172,7 @@
       "packages/ui/src/theme.ts": "4051efa1d69b2884",
       "packages/ui/src/time.ts": "ac298219d1ea1f63",
       "packages/ui/src/touch.ts": "63e941ef7807293f",
-      "packages/ui/src/url.ts": "d7a8e565eca37abc",
+      "packages/ui/src/url.ts": "8875542dec7ce18c",
       "packages/ui/tsconfig.json": "075392dee160cc0d"
     }
   },
@@ -194,7 +194,7 @@
       "declares": 134,
       "depends": 7,
       "http": 4,
-      "imports": 667,
+      "imports": 668,
       "invokes": 4,
       "uses": 6
     }
@@ -1214,11 +1214,12 @@
     {"from":"module:packages/ui/src/components/NewWorkspaceForm.tsx","to":"external:@tanstack/react-query","kind":"imports","detail":["@tanstack/react-query"],"evidence":["packages/ui/src/components/NewWorkspaceForm.tsx:1"]},
     {"from":"module:packages/ui/src/components/NewWorkspaceForm.tsx","to":"external:react","kind":"imports","detail":["react"],"evidence":["packages/ui/src/components/NewWorkspaceForm.tsx:2"]},
     {"from":"module:packages/ui/src/components/NewWorkspaceForm.tsx","to":"module:packages/ui/src/api.ts","kind":"imports","detail":["../api"],"evidence":["packages/ui/src/components/NewWorkspaceForm.tsx:3"]},
-    {"from":"module:packages/ui/src/components/Notes.tsx","to":"external:react","kind":"imports","detail":["react"],"evidence":["packages/ui/src/components/Notes.tsx:1"]},
-    {"from":"module:packages/ui/src/components/Notes.tsx","to":"module:packages/ui/src/api.ts","kind":"imports","detail":["../api"],"typeOnly":true,"evidence":["packages/ui/src/components/Notes.tsx:2"]},
-    {"from":"module:packages/ui/src/components/Notes.tsx","to":"module:packages/ui/src/components/Markdown.tsx","kind":"imports","detail":["./Markdown"],"evidence":["packages/ui/src/components/Notes.tsx:5"]},
-    {"from":"module:packages/ui/src/components/Notes.tsx","to":"module:packages/ui/src/queries.ts","kind":"imports","detail":["../queries"],"evidence":["packages/ui/src/components/Notes.tsx:3"]},
-    {"from":"module:packages/ui/src/components/Notes.tsx","to":"module:packages/ui/src/time.ts","kind":"imports","detail":["../time"],"evidence":["packages/ui/src/components/Notes.tsx:4"]},
+    {"from":"module:packages/ui/src/components/Notes.tsx","to":"external:lucide-react","kind":"imports","detail":["lucide-react"],"evidence":["packages/ui/src/components/Notes.tsx:1"]},
+    {"from":"module:packages/ui/src/components/Notes.tsx","to":"external:react","kind":"imports","detail":["react"],"evidence":["packages/ui/src/components/Notes.tsx:2"]},
+    {"from":"module:packages/ui/src/components/Notes.tsx","to":"module:packages/ui/src/api.ts","kind":"imports","detail":["../api"],"typeOnly":true,"evidence":["packages/ui/src/components/Notes.tsx:3"]},
+    {"from":"module:packages/ui/src/components/Notes.tsx","to":"module:packages/ui/src/components/Markdown.tsx","kind":"imports","detail":["./Markdown"],"evidence":["packages/ui/src/components/Notes.tsx:6"]},
+    {"from":"module:packages/ui/src/components/Notes.tsx","to":"module:packages/ui/src/queries.ts","kind":"imports","detail":["../queries"],"evidence":["packages/ui/src/components/Notes.tsx:4"]},
+    {"from":"module:packages/ui/src/components/Notes.tsx","to":"module:packages/ui/src/time.ts","kind":"imports","detail":["../time"],"evidence":["packages/ui/src/components/Notes.tsx:5"]},
     {"from":"module:packages/ui/src/components/Overview.tsx","to":"external:lucide-react","kind":"imports","detail":["lucide-react"],"evidence":["packages/ui/src/components/Overview.tsx:1"]},
     {"from":"module:packages/ui/src/components/Overview.tsx","to":"module:packages/ui/src/api.ts","kind":"imports","detail":["../api"],"typeOnly":true,"evidence":["packages/ui/src/components/Overview.tsx:2"]},
     {"from":"module:packages/ui/src/components/Overview.tsx","to":"module:packages/ui/src/components/PriorityGlyph.tsx","kind":"imports","detail":["./PriorityGlyph"],"evidence":["packages/ui/src/components/Overview.tsx:7"]},

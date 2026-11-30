@@ -77,20 +77,49 @@ test("the Notes tab lists Claude's memories and flags what the code no longer ha
   await tabs(page).getByRole("tab", { name: "Notes" }).click();
   await expect(page).toHaveURL(/view=notes/);
   await expect(page.getByRole("heading", { name: "Claude's memory" })).toBeVisible();
-  await expect(page.getByRole("status")).toHaveText("1 memory mentions code that is no longer there.");
-  const cards = page.getByRole("listitem");
-  await expect(cards).toHaveCount(2);
-  // The stale one first.
-  await expect(cards.first()).toContainText("store-entry");
-  await expect(cards.first()).toContainText("No longer in the code: src/db.ts (path)");
-  await expect(cards.nth(1)).toContainText("be-brief");
-  await expect(cards.nth(1)).toContainText("feedback");
-  await cards.nth(1).getByRole("button", { name: "Show the memory" }).click();
-  await expect(cards.nth(1)).toContainText("they read the first line");
+  const rows = page.getByRole("list", { name: "Memories" }).getByRole("button");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: "store-entry" })).toContainText("1 gone");
+  await expect(rows.filter({ hasText: "be-brief" })).not.toContainText("gone");
+
+  // Filters: by type, by stale, by text.
+  await page.getByRole("radio", { name: "Feedback" }).click();
+  await expect(rows).toHaveCount(1);
+  await page.getByRole("radio", { name: "All" }).click();
+  await page.getByRole("button", { name: /^Stale/ }).click();
+  await expect(rows).toHaveText([/store-entry/]);
+  await page.getByRole("button", { name: /^Stale/ }).click();
+  await page.getByRole("searchbox", { name: "Filter memories" }).fill("first line");
+  await expect(rows).toHaveText([/be-brief/]);
+  await page.getByRole("searchbox", { name: "Filter memories" }).fill("");
+
+  // A row opens the sheet, in the URL; Esc closes it.
+  await rows.filter({ hasText: "store-entry" }).click();
+  const sheet = page.getByRole("complementary", { name: "Memory" });
+  await expect(sheet.getByRole("heading", { name: "store-entry" })).toBeVisible();
+  await expect(sheet.getByRole("region", { name: "No longer in the code" })).toContainText("src/db.ts");
+  await expect(page).toHaveURL(/memory=store\.md/);
+  if (SHOTS) {
+    await page.waitForTimeout(300); // the sheet slides in
+    await page.screenshot({ path: path.join(SHOTS, "notes-sheet-light.png") });
+  }
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await rows.filter({ hasText: "be-brief" }).click();
+  await expect(sheet).toContainText("they read the first line");
+  await page.reload();
+  await expect(sheet.getByRole("heading", { name: "be-brief" })).toBeVisible();
   if (SHOTS) {
     mkdirSync(SHOTS, { recursive: true });
-    await page.screenshot({ path: path.join(SHOTS, "notes-light.png"), fullPage: true });
     await page.emulateMedia({ colorScheme: "dark" });
-    await page.screenshot({ path: path.join(SHOTS, "notes-dark.png"), fullPage: true });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(SHOTS, "notes-sheet-dark.png") });
+    await page.keyboard.press("Escape");
+    await page.screenshot({ path: path.join(SHOTS, "notes-list-dark.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: path.join(SHOTS, "notes-phone-list.png") });
+    await rows.first().click();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(SHOTS, "notes-phone.png") });
   }
 });
