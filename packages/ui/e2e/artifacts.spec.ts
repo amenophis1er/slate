@@ -339,3 +339,89 @@ test("a sheet artifact is a grid an agent and the user both write in", async ({ 
     await page.screenshot({ path: path.join(SHOTS, "sheet-phone.png") });
   }
 });
+
+test("a web page artifact runs in a frame that cannot reach slate, the network or the browser's storage", async ({ page }) => {
+  // A page that tries everything and writes down what happened. Its own policy asks for more; a second policy can only narrow the first.
+  const probe = `<!doctype html>
+<html>
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src * 'unsafe-inline' data: blob:; connect-src *">
+<style>body { font: 16px system-ui; margin: 24px; } h1 { color: #2453c9; }</style>
+</head>
+<body>
+<h1>Launch dashboard</h1>
+<pre id="out">not run</pre>
+<script src="${base}/assets/outside.js"></script>
+<script>
+(async () => {
+  const out = { ran: true };
+  const attempt = async (name, fn) => {
+    // An attempt that never answers got nowhere either.
+    const silent = new Promise((_, reject) => setTimeout(reject, 1500));
+    try { out[name] = "reached: " + String(await Promise.race([fn(), silent])).slice(0, 40); } catch (err) { out[name] = "blocked"; }
+  };
+  await attempt("fetch", () => fetch("${base}/api/overview").then((r) => r.status));
+  await attempt("fetchNoCors", () => fetch("${base}/api/overview", { mode: "no-cors" }).then((r) => r.type));
+  await attempt("post", () => fetch("${base}/api/workspaces", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then((r) => r.status));
+  await attempt("mcp", () => fetch("${base}/mcp", { method: "POST", body: "{}" }).then((r) => r.status));
+  await attempt("image", () => new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve("loaded"); i.onerror = reject; i.src = "${base}/api/health?" + Date.now(); }));
+  await attempt("events", () => new Promise((resolve, reject) => { const s = new EventSource("${base}/api/events"); s.onopen = () => resolve("open"); s.onerror = reject; }));
+  await attempt("parent", () => parent.document.title);
+  await attempt("top", () => { top.location.href = "about:blank"; return "navigated"; });
+  await attempt("storage", () => { localStorage.setItem("k", "v"); return "written"; });
+  await attempt("cookie", () => { document.cookie = "k=v"; return document.cookie || Promise.reject(); });
+  await attempt("popup", () => window.open("about:blank") ? "opened" : Promise.reject());
+  out.outsideScript = typeof window.outside;
+  document.getElementById("out").textContent = JSON.stringify(out);
+})();
+</script>
+</body>
+</html>`;
+  // What the frame asks the browser for: each request must be refused before it is sent, and none answered.
+  const refused: string[] = [];
+  const answered: string[] = [];
+  page.on("requestfailed", (request) => {
+    if (request.frame() !== page.mainFrame()) refused.push(request.failure()?.errorText ?? "");
+  });
+  page.on("response", (response) => {
+    if (response.request().frame() !== page.mainFrame()) answered.push(response.url());
+  });
+  const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "html", title: "Launch dashboard", content: probe });
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+  const doc = page.getByRole("article", { name: "Launch dashboard" });
+  await expect(doc).toContainText("Web page");
+  const frame = doc.locator("iframe");
+  await expect(frame).toHaveAttribute("sandbox", "allow-scripts");
+  const inside = page.frameLocator('iframe[title="Launch dashboard"]');
+  await expect(inside.getByRole("heading", { name: "Launch dashboard" })).toBeVisible();
+  await expect(inside.locator("#out")).not.toHaveText("not run");
+  expect(JSON.parse((await inside.locator("#out").textContent())!)).toEqual({
+    ran: true,
+    fetch: "blocked",
+    fetchNoCors: "blocked",
+    post: "blocked",
+    mcp: "blocked",
+    image: "blocked",
+    events: "blocked",
+    parent: "blocked",
+    top: "blocked",
+    storage: "blocked",
+    cookie: "blocked",
+    popup: "blocked",
+    outsideScript: "undefined",
+  });
+  // Nothing left the frame: what it asked for was stopped by its policy. And slate's own page is where it was.
+  expect(answered).toEqual([]);
+  expect(refused.length).toBeGreaterThan(0);
+  expect(new Set(refused)).toEqual(new Set(["csp"]));
+  await expect(page).toHaveURL(new RegExp(`artifact=${made.id}`));
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "html-light.png") });
+
+  // A rewrite replaces the page; its source is edited as text and compared like any other.
+  await mcp("update_artifact", { artifact_id: made.id, edits: [{ old: "<h1>Launch dashboard</h1>", new: "<h1>Launch dashboard, week 2</h1>" }] });
+  await expect(inside.getByRole("heading", { name: "Launch dashboard, week 2" })).toBeVisible();
+  await doc.getByRole("button", { name: "History" }).click();
+  await doc.getByRole("radio", { name: "Changes" }).click();
+  await expect(doc.getByRole("group", { name: "Changed lines" }).locator('[data-kind="add"]')).toContainText("week 2");
+  await expect(doc.locator("iframe")).toHaveCount(0);
+});
