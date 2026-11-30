@@ -8,10 +8,13 @@ import { keys, useArtifact, useArtifactAt, useArtifactRevisions, useItemArtifact
 import { readSheet, toTsv, withOps } from "../sheet";
 import styles from "./Artifacts.module.css";
 import { ConfirmDelete } from "./ConfirmDelete";
+import { HtmlFrame } from "./HtmlFrame";
 import { Markdown } from "./Markdown";
 import { SheetGrid } from "./SheetGrid";
 
-const KIND: Record<ArtifactSummary["kind"], string> = { markdown: "Markdown", sheet: "Sheet" };
+const KIND: Record<ArtifactSummary["kind"], string> = { markdown: "Markdown", sheet: "Sheet", html: "Web page" };
+/** What Copy copies, by kind. */
+const COPY: Record<ArtifactSummary["kind"], string> = { markdown: "Copy markdown", sheet: "Copy table", html: "Copy HTML" };
 const by = (a: Pick<ArtifactSummary, "author">) => (a.author === "user" ? "you" : "an agent");
 const lines = (n: number) => (n === 1 ? "1 line" : `${n} lines`);
 
@@ -209,10 +212,10 @@ function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; o
                 setDraft({ base: artifact.revision, title: artifact.title, content: artifact.content });
               }}
             >
-              <Pencil size={14} strokeWidth={1.5} aria-hidden="true" /> {isSheet ? "Edit as text" : "Edit"}
+              <Pencil size={14} strokeWidth={1.5} aria-hidden="true" /> {latest.kind === "markdown" ? "Edit" : latest.kind === "html" ? "Edit source" : "Edit as text"}
             </button>
             <button type="button" className={`btn ${styles.action}`} onClick={copy} disabled={!doc}>
-              {copied ? <Check size={14} strokeWidth={1.5} aria-hidden="true" /> : <Copy size={14} strokeWidth={1.5} aria-hidden="true" />} {copied ? "Copied" : isSheet ? "Copy table" : "Copy markdown"}
+              {copied ? <Check size={14} strokeWidth={1.5} aria-hidden="true" /> : <Copy size={14} strokeWidth={1.5} aria-hidden="true" />} {copied ? "Copied" : COPY[latest.kind]}
             </button>
             <ConfirmDelete label="Delete" onConfirm={() => void api.deleteArtifact(summary.id).then(onBack, failed)} />
           </>
@@ -304,6 +307,8 @@ function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; o
         />
       ) : sheet && mode === "document" ? (
         <SheetGrid sheet={viewing === null ? (optimistic ?? sheet) : sheet} readOnly={viewing !== null} onOps={sendOps} />
+      ) : latest.kind === "html" && mode === "document" ? (
+        doc ? <HtmlFrame content={doc.content} title={shown.title} /> : null
       ) : (
         <div className={styles.paper}>
           {!doc ? null : mode === "changes" ? (

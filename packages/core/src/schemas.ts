@@ -184,7 +184,7 @@ export type RefAddInput = z.input<typeof refAddSchema>;
 export type LinkInput = z.input<typeof linkSchema>;
 
 /** How an artifact is rendered. */
-export const ARTIFACT_KINDS = ["markdown", "sheet"] as const;
+export const ARTIFACT_KINDS = ["markdown", "sheet", "html"] as const;
 export const artifactKindSchema = z.enum(ARTIFACT_KINDS);
 /** Who wrote a revision: an agent (over MCP) or the user (in the UI). */
 export const artifactAuthorSchema = z.enum(["agent", "user"]);

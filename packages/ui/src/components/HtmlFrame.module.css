@@ -1,0 +1,11 @@
+/* The page is the artifact's own: a light sheet by default, whatever slate's theme, since most pages assume one. */
+.frame {
+  display: block;
+  width: 100%;
+  height: calc(100dvh - 250px);
+  min-height: 420px;
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-md);
+  background: #fff;
+  color-scheme: light;
+}

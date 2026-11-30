@@ -52,6 +52,8 @@ describe("app", () => {
       { host: "evil.com" },
       { host: "127.0.0.1:9999" },
       { host: "127.0.0.1:4848", origin: "http://evil.com" },
+      // What a sandboxed frame sends: an HTML artifact's page, whose origin is opaque.
+      { host: "127.0.0.1:4848", origin: "null" },
       { host: "127.0.0.1:4848", origin: "http://localhost:5173" },
       {},
     ];

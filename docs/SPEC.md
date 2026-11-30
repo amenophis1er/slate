@@ -155,7 +155,7 @@ CREATE TABLE artifacts (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   item_id TEXT REFERENCES items(id) ON DELETE SET NULL,
-  kind TEXT NOT NULL,                 -- 'markdown' or 'sheet'; validated in code, so a new kind needs no rebuild
+  kind TEXT NOT NULL,                 -- 'markdown', 'sheet' or 'html'; validated in code, so a new kind needs no rebuild
   title TEXT NOT NULL,
   content TEXT NOT NULL,              -- the current revision's, at most 1 MB
   revision INTEGER NOT NULL DEFAULT 1,
@@ -879,7 +879,9 @@ context can resolve it.
 | `list_artifacts` | project_id?, cwd?, item_id? | artifacts without content |
 | `delete_artifact` | artifact_id, confirm: true | ok |
 
-`kind` is `markdown` or `sheet`. A sheet's content is JSON,
+`kind` is `markdown`, `sheet` or `html`. An `html` artifact is a self-contained web
+page (inline CSS and JavaScript, images as `data:` URIs), shown in a sandboxed frame
+with no network access (section 10). A sheet's content is JSON,
 `{"columns": [name | {name, type?}], "rows": [[cell, ...]]}`: a column type is `text`,
 `number` or `checkbox` (inferred from the cells when left out), a cell is text, a
 number, true, false or null, and short rows are padded. It is stored in one canonical
@@ -987,6 +989,9 @@ Single-page app at `http://127.0.0.1:4848`.
   type, and deletes the active row or column; a double click on a header renames it.
   Each edit is sent as ops and shown at once. Copy table copies tab-separated text;
   Edit as text opens the JSON. An earlier revision is read-only.
+  A **web page** (`html`) runs in a frame in the document's place, as wide as the
+  page and on a light background whatever the theme. A new revision replaces the page.
+  Edit source opens its HTML; Copy HTML copies it.
 - **Notes view**: shown for a project Claude Code keeps memories of. They are read
   where Claude Code keeps them, `~/.claude/projects/<slug>/memory/*.md` (or under
   `CLAUDE_CONFIG_DIR`; the slug is the project path with every character other than a
@@ -1165,6 +1170,19 @@ swap in better-sqlite3 behind the same `store` interface.
   traversal and symlink escapes are rejected after `realpath`. Reads are capped
   at 256 KB and binary content is reported, not returned.
 - Markdown rendered in the UI is sanitized; no raw HTML passes through.
+- An HTML artifact is written by an agent, so it is treated as untrusted. It runs in
+  `<iframe sandbox="allow-scripts" srcdoc>`: without `allow-same-origin` its origin is
+  opaque, so it has no access to slate's page, cookies or storage, and cannot open
+  windows, submit forms or navigate the top page. The document put in the frame starts
+  with a Content-Security-Policy before any of the artifact's text
+  (`default-src 'none'`, inline script and style, `data:`/`blob:` images, `data:`
+  fonts, `connect-src 'none'`, `form-action 'none'`, `base-uri 'none'`), so it loads
+  and connects to nothing, slate's API and MCP endpoint included; a policy of its own
+  can only narrow that. Behind the policy, a request from the frame would carry
+  `Origin: null`, which the origin check refuses. An end-to-end test runs a page that
+  tries each of these. What is not stopped: a page can navigate its own frame to
+  another address, which sends that address (and anything the page put in it) a
+  request. The page only knows its own content and what the user types into it.
 - No shell execution. `scan_workspace` only reads directories looking for `.git`;
   `scan_todos` reads the project's files and its ignore rules in-process.
   Commit resolution and discovery read the workspace's repositories in-process with
