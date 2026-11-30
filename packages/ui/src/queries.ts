@@ -15,6 +15,9 @@ export const keys = {
   /** Under the list's key, so an artifact event of the project refetches it too. */
   itemArtifacts: (projectId: string, itemId: string) => ["artifacts", projectId, "\u0000item", itemId] as const,
   artifact: (id: string) => ["artifact", id] as const,
+  /** Under the artifact's key, so its events refetch them too. */
+  artifactRevisions: (id: string) => ["artifact", id, "\u0000revisions"] as const,
+  artifactAt: (id: string, revision: number) => ["artifact", id, "\u0000at", revision] as const,
   /** Under the list's key, so architecture.changed refetches the open view too. */
   architectureView: (projectId: string, name: string) => ["architecture", projectId, name] as const,
   /** Under the list's key, so architecture.changed refetches it. */
@@ -63,6 +66,13 @@ export const useItemArtifacts = (projectId: string, itemId: string) =>
   useQuery({ queryKey: keys.itemArtifacts(projectId, itemId), queryFn: () => api.artifacts(projectId, itemId) });
 
 export const useArtifact = (id: string | null) => useQuery({ queryKey: keys.artifact(id ?? ""), queryFn: () => api.artifact(id!), enabled: !!id });
+
+/** The artifact's kept revisions, newest first; asked for only while its history is open. */
+export const useArtifactRevisions = (id: string, enabled: boolean) => useQuery({ queryKey: keys.artifactRevisions(id), queryFn: () => api.artifactRevisions(id), enabled });
+
+/** The artifact as it was at a kept revision. */
+export const useArtifactAt = (id: string, revision: number | null) =>
+  useQuery({ queryKey: keys.artifactAt(id, revision ?? 0), queryFn: () => api.artifact(id, revision!), enabled: revision !== null && revision > 0, retry: false });
 
 export const useArchitectureStatus = (projectId: string | null) =>
   useQuery({ queryKey: keys.architectureStatus(projectId ?? ""), queryFn: () => api.architectureStatus(projectId!), enabled: !!projectId });

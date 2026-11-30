@@ -1,14 +1,16 @@
-import { ArrowLeft, Check, Copy, FileText } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { type Artifact, type ArtifactSummary, api } from "../api";
+import { ArrowLeft, Check, Copy, FileText, History as HistoryIcon, Pencil, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, api } from "../api";
+import { diffCounts, diffLines, foldDiff } from "../diff";
 import { since } from "../home";
-import { useArtifact, useItemArtifacts } from "../queries";
+import { useArtifact, useArtifactAt, useArtifactRevisions, useItemArtifacts } from "../queries";
 import styles from "./Artifacts.module.css";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { Markdown } from "./Markdown";
 
 const KIND: Record<ArtifactSummary["kind"], string> = { markdown: "Markdown" };
 const by = (a: Pick<ArtifactSummary, "author">) => (a.author === "user" ? "you" : "an agent");
+const lines = (n: number) => (n === 1 ? "1 line" : `${n} lines`);
 
 interface Props {
   /** The project's artifacts, most recently changed first. */
@@ -26,7 +28,7 @@ interface Props {
  */
 export function Artifacts({ artifacts, open, onOpen, onItem }: Props) {
   const current = open ? artifacts.find((a) => a.id === open) : undefined;
-  if (current) return <ArtifactPage summary={current} onBack={() => onOpen(null)} onItem={onItem} />;
+  if (current) return <ArtifactPage key={current.id} summary={current} onBack={() => onOpen(null)} onItem={onItem} />;
   return (
     <div className={styles.index}>
       <header className={styles.header}>
@@ -89,46 +91,288 @@ function useJustUpdated(artifact: Artifact | undefined): boolean {
   return fresh;
 }
 
+/** The user's edit in progress, and the revision it started from. */
+interface Draft {
+  base: number;
+  title: string;
+  content: string;
+}
+
 function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; onBack: () => void; onItem: (id: string) => void }) {
   const artifact = useArtifact(summary.id).data;
   const fresh = useJustUpdated(artifact);
+  const [history, setHistory] = useState(false);
+  /** An earlier revision on show; null is the current one. */
+  const [viewing, setViewing] = useState<number | null>(null);
+  const [mode, setMode] = useState<"document" | "changes">("document");
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  useEffect(() => setCopied(false), [artifact?.revision]);
+  useEffect(() => setCopied(false), [artifact?.revision, viewing]);
+
   // The list's row is there before the content is, and after a write it is the newer of the two.
-  const shown = artifact && artifact.revision >= summary.revision ? artifact : summary;
-  const copy = () => artifact && void navigator.clipboard?.writeText(artifact.content).then(() => setCopied(true), () => {});
+  const latest = artifact && artifact.revision >= summary.revision ? artifact : summary;
+  const revisions = useArtifactRevisions(summary.id, history).data;
+  const past = useArtifactAt(summary.id, viewing);
+  const doc = viewing === null ? artifact : past.data;
+  const shown = viewing === null ? latest : (past.data ?? { ...latest, revision: viewing });
+  const before = useArtifactAt(summary.id, mode === "changes" && shown.revision > 1 ? shown.revision - 1 : null);
+
+  const show = (revision: number) => {
+    setViewing(revision === latest.revision ? null : revision);
+    setError(null);
+  };
+  const closeHistory = () => {
+    setHistory(false);
+    setViewing(null);
+    setMode("document");
+  };
+  const copy = () => doc && void navigator.clipboard?.writeText(doc.content).then(() => setCopied(true), () => {});
+  const failed = (err: unknown) => setError(err instanceof Error ? err.message : String(err));
+  const restore = () => {
+    if (viewing === null) return;
+    void api.restoreArtifact(summary.id, viewing).then(() => setViewing(null), failed);
+  };
+
+  const stale = draft !== null && artifact !== undefined && artifact.revision !== draft.base;
+  const dirty = draft !== null && artifact !== undefined && (draft.title.trim() !== artifact.title || draft.content !== artifact.content);
+  const save = () => {
+    if (!draft || !artifact || saving || !draft.title.trim()) return;
+    setSaving(true);
+    setError(null);
+    // Against the revision on the page: saving over a newer one is the user's choice, made with it in view.
+    api.updateArtifact(summary.id, { title: draft.title.trim(), content: draft.content, expectedRevision: artifact.revision }).then(
+      () => setDraft(null),
+      (err: unknown) => {
+        // Rewritten in the moment between: the page is about to show that revision, and says so.
+        if (!(err instanceof ApiError && err.code === "conflict")) failed(err);
+      },
+    ).finally(() => setSaving(false));
+  };
 
   return (
-    <article className={styles.page} aria-label={shown.title}>
+    <article className={styles.page} aria-label={latest.title} data-history={history || undefined}>
       <div className={styles.bar}>
         <button type="button" className={`btn btn-link ${styles.back}`} onClick={onBack}>
           <ArrowLeft size={14} strokeWidth={1.5} aria-hidden="true" /> Artifacts
         </button>
         <span className={styles.grow} />
-        <button type="button" className={`btn ${styles.action}`} onClick={copy} disabled={!artifact}>
-          {copied ? <Check size={14} strokeWidth={1.5} aria-hidden="true" /> : <Copy size={14} strokeWidth={1.5} aria-hidden="true" />} {copied ? "Copied" : "Copy markdown"}
-        </button>
-        <ConfirmDelete label="Delete" onConfirm={() => void api.deleteArtifact(summary.id).then(onBack, () => {})} />
+        {draft ? (
+          <>
+            <button type="button" className={`btn ${styles.action}`} onClick={() => setDraft(null)}>
+              Cancel
+            </button>
+            <button type="button" className={`btn btn-primary ${styles.action}`} onClick={save} disabled={saving || !draft.title.trim() || (!dirty && !stale)}>
+              {stale ? `Save over revision ${artifact?.revision}` : "Save"}
+            </button>
+          </>
+        ) : (
+          <>
+            <button type="button" className={`btn ${styles.action}`} aria-pressed={history} onClick={() => (history ? closeHistory() : setHistory(true))}>
+              <HistoryIcon size={14} strokeWidth={1.5} aria-hidden="true" /> History
+            </button>
+            <button
+              type="button"
+              className={`btn ${styles.action}`}
+              disabled={!artifact || viewing !== null}
+              title={viewing !== null ? "Go back to the current revision to edit" : undefined}
+              onClick={() => {
+                if (!artifact) return;
+                setMode("document");
+                setDraft({ base: artifact.revision, title: artifact.title, content: artifact.content });
+              }}
+            >
+              <Pencil size={14} strokeWidth={1.5} aria-hidden="true" /> Edit
+            </button>
+            <button type="button" className={`btn ${styles.action}`} onClick={copy} disabled={!doc}>
+              {copied ? <Check size={14} strokeWidth={1.5} aria-hidden="true" /> : <Copy size={14} strokeWidth={1.5} aria-hidden="true" />} {copied ? "Copied" : "Copy markdown"}
+            </button>
+            <ConfirmDelete label="Delete" onConfirm={() => void api.deleteArtifact(summary.id).then(onBack, failed)} />
+          </>
+        )}
       </div>
+
       <header className={styles.head}>
-        <h1>{shown.title}</h1>
+        {draft ? (
+          <input className={`input ${styles.titleInput}`} aria-label="Title" value={draft.title} maxLength={500} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+        ) : (
+          <h1>{shown.title}</h1>
+        )}
         <p className={styles.facts}>
           <span>{KIND[shown.kind]}</span>
-          <span className={styles.revision} data-fresh={fresh || undefined} aria-live="polite">
-            {fresh ? `Updated to revision ${shown.revision}` : `Revision ${shown.revision}`}
-          </span>
+          <button type="button" className={styles.revision} data-fresh={(fresh && viewing === null) || undefined} aria-live="polite" title="Show the history" onClick={() => setHistory(true)}>
+            {fresh && viewing === null ? `Updated to revision ${shown.revision}` : `Revision ${shown.revision}`}
+          </button>
           <span title={new Date(shown.updatedAt).toLocaleString()}>
             by {by(shown)}, {since(shown.updatedAt)}
           </span>
-          {shown.item && (
-            <button type="button" className={styles.item} onClick={() => onItem(shown.item!.id)} title="Open the item">
-              {shown.item.key && <span className="mono-sm">{shown.item.key}</span>} {shown.item.title}
+          {latest.item && (
+            <button type="button" className={styles.item} onClick={() => onItem(latest.item!.id)} title="Open the item">
+              {latest.item.key && <span className="mono-sm">{latest.item.key}</span>} {latest.item.title}
             </button>
           )}
         </p>
       </header>
-      <div className={styles.paper}>{artifact ? <Markdown source={body(artifact)} className={styles.doc} /> : null}</div>
+
+      {history && <History revisions={revisions} shown={shown.revision} current={latest.revision} onShow={show} onClose={closeHistory} />}
+
+      {error && (
+        <p className={styles.notice} role="alert">
+          <span>{error}</span>
+          <button type="button" className="btn btn-link" onClick={() => setError(null)}>
+            Dismiss
+          </button>
+        </p>
+      )}
+      {stale && artifact && (
+        <p className={styles.notice} role="status">
+          <span>
+            Rewritten by {by(artifact)} while you were editing: it is now at revision {artifact.revision}. Saving replaces that text with yours; it stays in the history.
+          </span>
+        </p>
+      )}
+      {viewing !== null && (
+        <p className={styles.notice} role="status">
+          <span>
+            {past.isError ? `Revision ${viewing} is no longer kept.` : `This is revision ${viewing}. The current one is revision ${latest.revision}.`}
+          </span>
+          {!past.isError && (
+            <button type="button" className="btn btn-link" onClick={restore}>
+              Restore this revision
+            </button>
+          )}
+          <button type="button" className="btn btn-link" onClick={() => setViewing(null)}>
+            Back to current
+          </button>
+        </p>
+      )}
+
+      {history && !draft && (
+        <div className={styles.viewbar}>
+          <div className={styles.segmented} role="radiogroup" aria-label="Show">
+            <button type="button" role="radio" aria-checked={mode === "document"} onClick={() => setMode("document")}>
+              Document
+            </button>
+            <button type="button" role="radio" aria-checked={mode === "changes"} onClick={() => setMode("changes")}>
+              Changes
+            </button>
+          </div>
+        </div>
+      )}
+
+      {draft ? (
+        <textarea
+          className={styles.editor}
+          aria-label="Content"
+          spellCheck={false}
+          autoFocus
+          value={draft.content}
+          onChange={(e) => setDraft({ ...draft, content: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault();
+              save();
+            }
+          }}
+        />
+      ) : (
+        <div className={styles.paper}>
+          {!doc ? null : mode === "changes" ? (
+            <Changes doc={doc} before={shown.revision === 1 ? "first" : before.isError ? "gone" : before.data} />
+          ) : (
+            <Markdown source={body(doc)} className={styles.doc} />
+          )}
+        </div>
+      )}
     </article>
+  );
+}
+
+/** The kept revisions, newest first; one is on show. */
+function History({ revisions, shown, current, onShow, onClose }: { revisions: ArtifactRevision[] | undefined; shown: number; current: number; onShow: (revision: number) => void; onClose: () => void }) {
+  return (
+    <aside className={styles.history} aria-label="History">
+      <div className={styles.historyTop}>
+        <h2>History</h2>
+        <button type="button" className="btn btn-ghost" aria-label="Close history" onClick={onClose}>
+          <X size={16} strokeWidth={1.5} />
+        </button>
+      </div>
+      <ol className={styles.revisions}>
+        {revisions?.map((r) => (
+          <li key={r.revision}>
+            <button type="button" className={styles.rev} aria-current={r.revision === shown || undefined} onClick={() => onShow(r.revision)}>
+              <span className={styles.revName}>
+                Revision {r.revision}
+                {r.revision === current && <span className={styles.tag}>Current</span>}
+              </span>
+              <span className={styles.revWhen} title={new Date(r.createdAt).toLocaleString()}>
+                {since(r.createdAt)}
+              </span>
+              <span className={styles.revBy}>
+                by {by(r)}
+                {r.note ? `: ${r.note}` : ""}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      {revisions && revisions.length > 0 && revisions.at(-1)!.revision > 1 && <p className="caption">Earlier revisions are no longer kept.</p>}
+    </aside>
+  );
+}
+
+/** What a revision changed: its text against the revision before it, line by line. */
+function Changes({ doc, before }: { doc: Artifact; before: Artifact | "first" | "gone" | undefined }) {
+  const old = before === "first" ? "" : typeof before === "object" ? before.content : null;
+  const diff = useMemo(() => (old === null ? null : diffLines(old, doc.content)), [old, doc.content]);
+  if (before === "gone") return <p className={styles.quiet}>The revision before this one is no longer kept, so there is nothing to compare it with.</p>;
+  if (!diff) return null;
+  const { added, removed } = diffCounts(diff);
+  const retitled = typeof before === "object" && before.title !== doc.title ? before.title : null;
+  return (
+    <div className={styles.changes}>
+      <p className={styles.tally}>
+        {before === "first" ? (
+          `The first revision: ${lines(added)}.`
+        ) : added + removed === 0 ? (
+          retitled === null ? "Nothing changed." : "The text is the same."
+        ) : (
+          <>
+            <span className={styles.plus}>{lines(added)} added</span>, <span className={styles.minus}>{lines(removed)} removed</span>, against revision {doc.revision - 1}.
+          </>
+        )}
+      </p>
+      {retitled !== null && (
+        <p className={styles.tally}>
+          Title: <span className={styles.minus}>{retitled}</span> became <span className={styles.plus}>{doc.title}</span>.
+        </p>
+      )}
+      {added + removed > 0 && (
+        <div className={styles.diff} role="group" aria-label="Changed lines">
+          {foldDiff(diff).map((part, i) =>
+            "skipped" in part ? (
+              <div key={i} className={styles.fold}>
+                {lines(part.skipped)} unchanged
+              </div>
+            ) : (
+              part.lines.map((line, j) => (
+                <div key={`${i}:${j}`} className={styles.line} data-kind={line.kind}>
+                  <span className={styles.sign} aria-hidden="true">
+                    {line.kind === "add" ? "+" : line.kind === "del" ? "−" : ""}
+                  </span>
+                  <span className={styles.text}>
+                    {line.kind !== "same" && <span className="visually-hidden">{line.kind === "add" ? "Added: " : "Removed: "}</span>}
+                    {line.text || " "}
+                  </span>
+                </div>
+              ))
+            ),
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

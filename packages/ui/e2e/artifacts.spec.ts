@@ -170,3 +170,68 @@ test("an artifact an agent makes appears as a tab, opens on its own page and fol
   await expect(page).not.toHaveURL(/view=artifacts/);
   expect(await api<unknown[]>("GET", `/projects/${projectId}/artifacts`)).toEqual([]);
 });
+
+test("an artifact's history shows what each revision changed, restores one, and the user's edit is a revision too", async ({ page }) => {
+  const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, title: "Notes", content: "# Notes\n\nalpha\nbeta\ngamma\n" });
+  await mcp("update_artifact", { artifact_id: made.id, edits: [{ old: "beta", new: "BETA" }], note: "Shout the second" });
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+  const doc = page.getByRole("article", { name: "Notes" });
+  await expect(doc).toContainText("BETA");
+
+  // The revision in the facts opens the history; Changes shows the lines a revision added and removed.
+  await doc.getByRole("button", { name: "Revision 2" }).click();
+  const history = doc.getByRole("complementary", { name: "History" });
+  const kept = history.getByRole("listitem");
+  await expect(kept).toHaveCount(2);
+  await expect(kept.first()).toContainText("Revision 2");
+  await expect(kept.first()).toContainText("Current");
+  await expect(kept.first()).toContainText("by an agent: Shout the second");
+  await doc.getByRole("radio", { name: "Changes" }).click();
+  await expect(doc).toContainText("1 line added, 1 line removed, against revision 1.");
+  const changed = doc.getByRole("group", { name: "Changed lines" });
+  await expect(changed.locator('[data-kind="del"]')).toHaveText("−Removed: beta");
+  await expect(changed.locator('[data-kind="add"]')).toHaveText("+Added: BETA");
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "artifacts-changes-light.png") });
+
+  // An earlier revision, as it was; restoring it makes a new revision by the user.
+  await kept.nth(1).getByRole("button").click();
+  await expect(doc).toContainText("This is revision 1. The current one is revision 2.");
+  await expect(doc).toContainText("The first revision: 5 lines.");
+  await expect(doc.getByRole("button", { name: "Edit" })).toBeDisabled();
+  await doc.getByRole("radio", { name: "Document" }).click();
+  await expect(doc.locator("p", { hasText: "alpha" })).toContainText("beta");
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "artifacts-history-light.png") });
+  await doc.getByRole("button", { name: "Restore this revision" }).click();
+  await expect(kept).toHaveCount(3);
+  await expect(kept.first()).toContainText("by you: Restored revision 1");
+  await expect(doc).not.toContainText("This is revision 1");
+  await expect(doc.getByTitle("Show the history")).toHaveText(/revision 3$/i);
+  await history.getByRole("button", { name: "Close history" }).click();
+  await expect(history).toHaveCount(0);
+
+  // The user edits; an agent writes meanwhile; the page says so, and saving goes over it knowingly.
+  await doc.getByRole("button", { name: "Edit" }).click();
+  await expect(doc.getByRole("textbox", { name: "Content" })).toHaveValue("# Notes\n\nalpha\nbeta\ngamma\n");
+  await expect(doc.getByRole("button", { name: "Save" })).toBeDisabled();
+  await doc.getByRole("textbox", { name: "Title" }).fill("Field notes");
+  await doc.getByRole("textbox", { name: "Content" }).fill("# Field notes\n\nalpha\nbeta\ngamma\ndelta\n");
+  await mcp("update_artifact", { artifact_id: made.id, content: "# Notes\n\nan agent got here first\n" });
+  await expect(doc).toContainText("Rewritten by an agent while you were editing: it is now at revision 4.");
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "artifacts-edit-light.png") });
+  await doc.getByRole("button", { name: "Save over revision 4" }).click();
+  const saved = page.getByRole("article", { name: "Field notes" });
+  await expect(saved.getByRole("heading", { name: "Field notes" })).toHaveCount(1);
+  await expect(saved).toContainText("delta");
+  await expect(saved.getByTitle("Show the history")).toHaveText(/revision 5$/i);
+  await expect(saved).toContainText("by you");
+  expect(await api("GET", `/artifacts/${made.id}`)).toMatchObject({ title: "Field notes", revision: 5, author: "user", content: "# Field notes\n\nalpha\nbeta\ngamma\ndelta\n" });
+  if (SHOTS) {
+    await saved.getByRole("button", { name: "History" }).click();
+    await saved.getByRole("radio", { name: "Changes" }).click();
+    await expect(saved).toContainText("against revision 4");
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+    await page.screenshot({ path: path.join(SHOTS, "artifacts-changes-dark.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: path.join(SHOTS, "artifacts-history-phone.png"), fullPage: true });
+  }
+});
