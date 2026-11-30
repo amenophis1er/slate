@@ -60,9 +60,13 @@ function batcher(qc: QueryClient) {
   };
 }
 
+/** Whether the page has had a stream open before: only the first one starts from data just fetched. */
+let opened = false;
+
 /**
  * Subscribes to the workspace's SSE stream, or to every workspace's with `"all"` (Home); every
- * event invalidates what it touches, a reconnect refetches everything.
+ * event invalidates what it touches. A stream that opens after the first refetches everything: what
+ * happened while none was open (a dropped connection, or the moment between two scopes) was missed.
  */
 export function useLiveEvents(scope: string | "all" | null): void {
   const qc = useQueryClient();
@@ -70,13 +74,9 @@ export function useLiveEvents(scope: string | "all" | null): void {
     if (!scope) return;
     const invalidate = batcher(qc);
     const source = new EventSource(scope === "all" ? "/api/events" : `/api/events?workspaceId=${encodeURIComponent(scope)}`);
-    let dropped = false;
-    source.onerror = () => {
-      dropped = true;
-    };
     source.onopen = () => {
-      if (dropped) void qc.invalidateQueries();
-      dropped = false;
+      if (opened) void qc.invalidateQueries();
+      opened = true;
     };
     const onEvent = (msg: MessageEvent<string>) => invalidate(keysFor(JSON.parse(msg.data) as SlateEvent));
     for (const type of TYPES) source.addEventListener(type, onEvent);
