@@ -10,7 +10,7 @@ import { useTheme } from "../theme";
 import { TOUCH_VIEW, type TouchScope, commitStamp, scopeParam } from "../touch";
 import { type View, useUrlState } from "../url";
 import styles from "./App.module.css";
-import { Artifacts } from "./Artifacts";
+import { Artifacts, names } from "./Artifacts";
 import { Architecture, ArchitectureEmpty } from "./Architecture";
 import { Notes } from "./Notes";
 import { Board, BoardKeys } from "./Board";
@@ -97,7 +97,7 @@ export function App() {
   useEffect(() => {
     if (view !== "artifacts" || !artifacts.data) return;
     if (artifacts.data.length === 0) go({ view: "overview" }, { replace: true });
-    else if (url.artifact && !artifacts.data.some((a) => a.id === url.artifact)) go({ artifact: null }, { replace: true });
+    else if (url.artifact && !artifacts.data.some((a) => names(a, url.artifact!))) go({ artifact: null }, { replace: true });
   }, [view, artifacts.data, url.artifact, go]);
 
   useEffect(() => {

@@ -10,9 +10,22 @@ describe("artifacts", () => {
     expect(made).toMatchObject({ projectId: project.id, kind: "markdown", title: "Plan", content: "# Plan\n\nStep one.", revision: 1, author: "agent", size: 17 });
     expect(made.item).toEqual({ id: item.id, key: item.key, title: "Write the plan" });
     expect(events.map((e) => [e.type, e.id, e.revision])).toEqual([["item.created", item.id, 1], ["artifact.created", made.id, 1]]);
+    events.length = 0;
+    // Its key is the project's, -A and its number; it names the artifact wherever an id does, in any case.
+    expect(made.key).toBe(`${project.key}-A1`);
+    expect(services.artifacts.get(made.key!.toLowerCase()).id).toBe(made.id);
+    expect(services.artifacts.update({ id: made.key!, title: "The plan" }).title).toBe("The plan");
+    expect(services.artifacts.revisions(made.key!)).toHaveLength(2);
+    services.artifacts.update({ id: made.id, title: "Plan" });
 
     const loose = services.artifacts.create({ projectId: project.id, title: "Notes", content: "x", author: "user" });
-    expect(loose).toMatchObject({ item: null, author: "user" });
+    expect(loose).toMatchObject({ item: null, author: "user", key: `${project.key}-A2` });
+    // A number is not used again, and an item's key is not an artifact's.
+    services.artifacts.remove(loose.key!);
+    const next = services.artifacts.create({ projectId: project.id, title: "Notes", content: "x", author: "user" });
+    expect(next.key).toBe(`${project.key}-A3`);
+    expect(codeOf(() => services.artifacts.get(loose.key!))).toBe("not_found");
+    expect(codeOf(() => services.artifacts.get(item.key!))).toBe("not_found");
     const all = services.artifacts.list({ projectId: project.id });
     expect(all.map((a) => a.title).sort()).toEqual(["Notes", "Plan"]);
     expect(all[0]).not.toHaveProperty("content");
