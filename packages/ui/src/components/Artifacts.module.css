@@ -97,6 +97,14 @@
   font: var(--type-label);
   color: var(--fg-muted);
 }
+.action[aria-pressed="true"] {
+  background: var(--accent-subtle);
+  border-color: var(--accent-subtle);
+  color: var(--accent);
+}
+.action:global(.btn-primary) {
+  color: var(--accent-fg);
+}
 .head {
   display: grid;
   gap: var(--space-2);
@@ -119,10 +127,19 @@
 .revision {
   padding: 1px var(--space-2);
   margin: -1px calc(-1 * var(--space-2));
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
   border-radius: var(--radius-pill);
   transition:
     background-color 600ms ease-out,
     color 600ms ease-out;
+}
+.revision:hover {
+  color: var(--fg);
+  text-decoration: underline;
 }
 .revision[data-fresh] {
   background: var(--accent-subtle);
@@ -160,6 +177,224 @@
   border: var(--hairline) solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg-elevated);
+}
+
+/* With the history open and room for it, it sits beside the document; otherwise above it. */
+.page > * {
+  grid-column: 1;
+}
+.history {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  padding: var(--space-3) var(--space-4);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  max-height: 260px;
+  overflow: auto;
+}
+@media (min-width: 1240px) {
+  .page[data-history] {
+    max-width: calc(880px + 300px + var(--space-5));
+    grid-template-columns: minmax(0, 880px) 300px;
+    column-gap: var(--space-5);
+  }
+  .page[data-history] .history {
+    grid-column: 2;
+    grid-row: 1 / span 5;
+    align-self: start;
+    position: sticky;
+    top: 0;
+    max-height: calc(100dvh - 140px);
+  }
+}
+.historyTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-right: calc(-1 * var(--space-2));
+}
+.historyTop h2 {
+  font: var(--type-heading);
+  margin: 0;
+}
+.revisions {
+  list-style: none;
+  margin: 0 calc(-1 * var(--space-2));
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.rev {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-3);
+  width: 100%;
+  padding: 6px var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rev:hover {
+  background: var(--bg-hover);
+}
+.rev[aria-current] {
+  background: var(--accent-subtle);
+}
+.revName {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--type-body-medium);
+}
+.tag {
+  font: var(--type-caption);
+  color: var(--fg-subtle);
+}
+.revWhen {
+  font: var(--type-caption);
+  color: var(--fg-subtle);
+  white-space: nowrap;
+  align-self: center;
+}
+.revBy {
+  grid-column: 1 / -1;
+  font: var(--type-caption);
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--doing-soft);
+  color: var(--fg);
+}
+.notice > span {
+  flex: 1 1 320px;
+}
+.notice :global(.btn) {
+  height: 30px;
+  font: var(--type-label);
+  color: var(--fg);
+  text-decoration: underline;
+}
+.viewbar {
+  display: flex;
+  justify-content: flex-end;
+}
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+}
+.segmented button {
+  font: var(--type-label);
+  height: 26px;
+  padding: 0 12px;
+  border-radius: var(--radius-xs);
+  border: var(--hairline) solid transparent;
+  background: transparent;
+  color: var(--fg-muted);
+}
+.segmented button[aria-checked="true"] {
+  background: var(--bg-elevated);
+  border-color: var(--border);
+  color: var(--fg);
+}
+
+/* Editing: the markdown as text, in the document's place. */
+.titleInput {
+  font: var(--type-display);
+  height: 44px;
+  width: 100%;
+}
+.editor {
+  font: var(--type-mono);
+  line-height: 22px;
+  width: 100%;
+  min-height: 360px;
+  field-sizing: content;
+  resize: vertical;
+  margin: 0;
+  padding: var(--space-5) var(--space-6);
+  border: var(--hairline) solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  color: var(--fg);
+  tab-size: 2;
+}
+
+/* What a revision changed. */
+.changes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.tally,
+.quiet {
+  margin: 0;
+  color: var(--fg-muted);
+}
+.plus {
+  color: var(--done);
+  font-weight: 600;
+}
+.minus {
+  color: var(--danger);
+  font-weight: 600;
+}
+.diff {
+  font: var(--type-mono);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.line {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  min-height: 22px;
+  line-height: 22px;
+}
+.line[data-kind="add"] {
+  background: var(--done-soft);
+}
+.line[data-kind="del"] {
+  background: var(--blocked-soft);
+}
+.sign {
+  text-align: center;
+  font-weight: 700;
+  user-select: none;
+}
+.line[data-kind="add"] .sign {
+  color: var(--done);
+}
+.line[data-kind="del"] .sign {
+  color: var(--danger);
+}
+.text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding-right: var(--space-3);
+}
+.fold {
+  padding: 2px var(--space-3) 2px 28px;
+  font: var(--type-caption);
+  color: var(--fg-subtle);
+  background: var(--bg-subtle);
 }
 
 /* A document reads at a larger scale than an item's details: real heading levels and room between blocks. */

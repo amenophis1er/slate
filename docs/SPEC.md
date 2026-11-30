@@ -961,6 +961,13 @@ Single-page app at `http://127.0.0.1:4848`.
   refetch the list and the open artifact, so a write shows as it lands and the page
   says "Updated to revision N" for a moment. A first heading that repeats the title is
   not shown twice. Copy markdown, Delete. An item's panel lists its artifacts.
+  **History** (or the revision in the facts) opens the kept revisions beside the
+  document: one on show at a time, as Document or as Changes, the lines it added and
+  removed against the revision before it (Myers' diff by line, long unchanged stretches
+  folded). An earlier revision can be restored, which makes a new revision. **Edit**
+  turns the title and the markdown into fields; Save writes a revision by the user. If
+  the artifact is rewritten meanwhile the page says so, and saving then goes over that
+  revision knowingly (it stays in the history).
 - **Notes view**: shown for a project Claude Code keeps memories of. They are read
   where Claude Code keeps them, `~/.claude/projects/<slug>/memory/*.md` (or under
   `CLAUDE_CONFIG_DIR`; the slug is the project path with every character other than a
