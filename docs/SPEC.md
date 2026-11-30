@@ -560,8 +560,8 @@ and never commits or touches the agent-written `components.json`/`components.md`
 Turning the flag on is consent to create the directory. The outcome is recorded per
 HEAD (`projects.arch_head`, `arch_at`, `arch_state`, `arch_error`, schema 6) and shown
 in the settings as the project's `archRun`: `generated` at a sha (with what `slate arch
-check` still reports, if anything), `skipped` when TypeScript 7 is missing (the
-settings say `npm i -g typescript@7`), or `failed` with the reason. A HEAD is tried
+check` still reports, if anything), `skipped` when TypeScript 7 is missing (slateboard
+depends on it, so only a broken install skips; the settings say to reinstall), or `failed` with the reason. A HEAD is tried
 once; toggling the flag off and on starts the record over. Only the CLI's server has a
 runner (`start({ archRunner })`); an embedded server leaves such projects alone.
 **Architecture views in slate's cache (every project).** A project whose repository has no

@@ -1,6 +1,6 @@
 {
   "name": "slateboard",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "A local roadmap board for developers: web UI, REST API and an MCP server for coding agents, over one SQLite database",
   "keywords": [
     "roadmap",
@@ -44,6 +44,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "dev": "tsx watch --conditions=@slate/source src/bin.ts start"
+  },
+  "dependencies": {
+    "typescript": "^7.0.2"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.31.0",

@@ -1,7 +1,7 @@
 /**
  * The TypeScript 7 compiler API, loaded at run time rather than imported. It is a JavaScript wrapper around a native binary
- * (a per-platform npm package), so it cannot be bundled into the `slate` CLI; the CLI uses the repository's own `typescript`
- * when it is version 7 or later, and otherwise one installed next to slate (a global `npm i -g typescript`, or this monorepo's).
+ * (a per-platform npm package), so it cannot be bundled into the `slate` CLI: `slateboard` depends on it instead. The CLI uses
+ * the repository's own `typescript` when it is version 7 or later, and otherwise slate's (its dependency, or this monorepo's).
  */
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -45,7 +45,7 @@ export function loadTypeScript(root: string): TypeScript {
     tried.push(`${where}: ${got}`);
   }
   throw new TypeScriptMissing(
-    `the architecture extractor needs TypeScript 7 or later (${tried.join("; ")}); install it in the repository (npm i -D typescript@7), ` +
-      "or next to slate (npm i -g typescript@7 for a global slate, npx -p slateboard -p typescript@7 slate … with npx)",
+    `the architecture extractor needs TypeScript 7 or later (${tried.join("; ")}); slateboard installs it with itself, so reinstall ` +
+      "slate (npm i -g slateboard), or install it in the repository (npm i -D typescript@7)",
   );
 }

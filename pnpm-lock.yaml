@@ -24,6 +24,10 @@ importers:
   packages/arch: {}
 
   packages/cli:
+    dependencies:
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
     devDependencies:
       '@modelcontextprotocol/sdk':
         specifier: ^1.31.0

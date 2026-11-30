@@ -124,7 +124,7 @@ export function archRunLine(run: ArchRun | null) {
   ) : (
     stamp(run.at, true)
   );
-  if (run.state === "skipped") return <>Needs TypeScript 7: npm i -g typescript@7, or npm i -D typescript@7 in the repository. Checked at {at}.</>;
+  if (run.state === "skipped") return <>TypeScript 7 could not be loaded: reinstall slate (npm i -g slateboard), which installs it. Checked at {at}.</>;
   if (run.state === "failed") return <>Failed at {at}: {run.reason}</>;
   return run.reason ? <>Generated at {at}; slate arch check still reports: {run.reason}</> : <>Generated at {at}.</>;
 }
