@@ -155,7 +155,7 @@ CREATE TABLE artifacts (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   item_id TEXT REFERENCES items(id) ON DELETE SET NULL,
-  kind TEXT NOT NULL,                 -- 'markdown'; validated in code, so a new kind needs no rebuild
+  kind TEXT NOT NULL,                 -- 'markdown' or 'sheet'; validated in code, so a new kind needs no rebuild
   title TEXT NOT NULL,
   content TEXT NOT NULL,              -- the current revision's, at most 1 MB
   revision INTEGER NOT NULL DEFAULT 1,
@@ -789,7 +789,7 @@ GET    /projects/:id/memories          Claude Code's memories of the project (re
 GET    /projects/:id/artifacts         ?itemId -> the project's artifacts (or one item's), most recently changed first, without content
 POST   /projects/:id/artifacts         { title, content, kind?, itemId?, note?, author? } -> artifact (201)
 GET    /artifacts/:id                  ?revision -> the artifact with its content, now or at a kept revision
-PATCH  /artifacts/:id                  { title?, content? | edits?: [{ old, new }], itemId?: id | null, expectedRevision?, note?, author? } -> artifact; 409 `conflict` with the current artifact on a stale expectedRevision
+PATCH  /artifacts/:id                  { title?, content? | edits?: [{ old, new }] | ops?: [op] (sheets), itemId?: id | null, expectedRevision?, note?, author? } -> artifact; 409 `conflict` with the current artifact on a stale expectedRevision
 DELETE /artifacts/:id                  -> ok
 GET    /artifacts/:id/revisions        [{ revision, title, author, note, size, createdAt }], newest first
 POST   /artifacts/:id/restore          { revision } -> artifact, with that revision's title and content as a new revision
@@ -874,10 +874,22 @@ context can resolve it.
 | `search_items` | query, workspace_id?, project_id?, status?, milestone?, tag?, include_done?, limit? | items |
 | `set_statuses` | project_id? or workspace_id, statuses: {key,label,kind,is_default?}[], remap? | statuses |
 | `create_artifact` | project_id?, cwd?, item_id?, kind?, title, content, note? | artifact |
-| `update_artifact` | artifact_id, title?, content? or edits?: {old,new}[], item_id?: id \| null, expected_revision?, note? | artifact; `conflict` returns the current one |
+| `update_artifact` | artifact_id, title?, content? or edits?: {old,new}[] or ops?: op[] (sheets), item_id?: id \| null, expected_revision?, note? | artifact; `conflict` returns the current one |
 | `read_artifact` | artifact_id, revision?, include_revisions? | artifact with content (and its kept revisions) |
 | `list_artifacts` | project_id?, cwd?, item_id? | artifacts without content |
 | `delete_artifact` | artifact_id, confirm: true | ok |
+
+`kind` is `markdown` or `sheet`. A sheet's content is JSON,
+`{"columns": [name | {name, type?}], "rows": [[cell, ...]]}`: a column type is `text`,
+`number` or `checkbox` (inferred from the cells when left out), a cell is text, a
+number, true, false or null, and short rows are padded. It is stored in one canonical
+form, a row per line, so revisions compare by row. `update_artifact` takes `ops` for a
+sheet, applied in order with rows and columns numbered from 1 (a column also by name):
+`set {row, column, value}`, `append {rows}`, `insert {at, rows}`, `remove_rows {rows}`,
+`add_column {name, type?, at?}`, `remove_column {column}`,
+`rename_column {column, name?, type?}`. Ops carry no expected revision by default, so
+a cell the user types and a row an agent appends both land. One author's ops less than
+two minutes apart are kept as a single revision (unless one carries a note).
 
 An artifact is a document worth its own page (a plan, a report, research), shown in
 the Artifacts view and refetched there on every write. `edits` replaces exact pieces
@@ -968,6 +980,13 @@ Single-page app at `http://127.0.0.1:4848`.
   turns the title and the markdown into fields; Save writes a revision by the user. If
   the artifact is rewritten meanwhile the page says so, and saving then goes over that
   revision knowingly (it stays in the history).
+  A **sheet** shows as a grid in the document's place, as wide as the page: one active
+  cell (arrows, Tab, Home, End), Enter, F2, a double click or typing edits it, Space
+  ticks a checkbox, Backspace empties it, and pasted tab-separated text lands from it,
+  adding rows as needed. The bar above adds a row or a column, sets the active column's
+  type, and deletes the active row or column; a double click on a header renames it.
+  Each edit is sent as ops and shown at once. Copy table copies tab-separated text;
+  Edit as text opens the JSON. An earlier revision is read-only.
 - **Notes view**: shown for a project Claude Code keeps memories of. They are read
   where Claude Code keeps them, `~/.claude/projects/<slug>/memory/*.md` (or under
   `CLAUDE_CONFIG_DIR`; the slug is the project path with every character other than a

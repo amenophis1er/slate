@@ -4,7 +4,7 @@
  * when, an optional note), so a change can be seen and undone. Only the last MAX_ARTIFACT_REVISIONS are kept.
  *
  * A write is the whole new content or a list of exact replacements (`edits`), which keeps an agent's update of a long
- * document small. `expectedRevision` makes a write fail with `conflict` when someone else wrote in between.
+ * document small; a sheet also takes `ops` on its cells, rows and columns. `expectedRevision` makes a write fail with `conflict` when someone else wrote in between.
  */
 import { SlateError, invalid, notFound } from "../errors.js";
 import { itemKey, resolveItemId } from "../keys.js";
@@ -21,11 +21,14 @@ import {
   idSchema,
 } from "../schemas.js";
 import type { Artifact, ArtifactAuthor, ArtifactKind, ArtifactRevision, ArtifactSummary } from "../types.js";
+import { applySheetOps, parseSheet, serializeSheet } from "../sheet.js";
 import { type Ctx, parse } from "./context.js";
 import { itemRow, projectRow } from "./rows.js";
 
 /** Revisions kept per artifact; older ones are dropped as new ones are written. */
 export const MAX_ARTIFACT_REVISIONS = 50;
+/** A sheet filled in cell by cell would be a revision per cell: one author's `ops` this close together are kept as one. */
+export const ARTIFACT_BURST_MS = 2 * 60 * 1000;
 
 interface Row {
   id: string;
@@ -86,6 +89,11 @@ export function createArtifactService(ctx: Ctx) {
     return content;
   }
 
+  /** The content as it is stored for its kind: a sheet is checked and written in its canonical form. */
+  function stored(kind: string, content: string): string {
+    return sized(kind === "sheet" ? serializeSheet(parseSheet(content)) : content);
+  }
+
   /** The item an artifact is attached to must be in the artifact's project. */
   function itemIn(projectId: string, ref: string): string {
     const item = itemRow(store, resolveItemId(store, ref, projectId));
@@ -93,7 +101,15 @@ export function createArtifactService(ctx: Ctx) {
     return item.id;
   }
 
-  function keep(id: string, revision: number, title: string, content: string, author: ArtifactAuthor, note: string | undefined, at: string): void {
+  /**
+   * Records a revision. With `burst` (a write by `ops`), the revision before it is dropped when the same author wrote
+   * it, without a note, less than ARTIFACT_BURST_MS ago: the two read as one change. The first revision always stays.
+   */
+  function keep(id: string, revision: number, title: string, content: string, author: ArtifactAuthor, note: string | undefined, at: string, burst = false): void {
+    if (burst && note === undefined && revision > 2) {
+      const since = new Date(Date.parse(at) - ARTIFACT_BURST_MS).toISOString();
+      db.prepare("DELETE FROM artifact_revisions WHERE artifact_id = ? AND revision = ? AND author = ? AND note IS NULL AND created_at >= ?").run(id, revision - 1, author, since);
+    }
     db.prepare("INSERT INTO artifact_revisions (artifact_id, revision, title, content, author, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
       id,
       revision,
@@ -126,7 +142,7 @@ export function createArtifactService(ctx: Ctx) {
       const itemId = parsed.itemId === undefined ? null : itemIn(project.id, parsed.itemId);
       const id = ctx.newId();
       const now = ctx.now();
-      const content = sized(parsed.content);
+      const content = stored(parsed.kind ?? "markdown", parsed.content);
       db.prepare("INSERT INTO artifacts (id, project_id, item_id, kind, title, content, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)").run(
         id,
         project.id,
@@ -158,14 +174,21 @@ export function createArtifactService(ctx: Ctx) {
       }
       const project = projectRow(store, current.project_id);
       const title = parsed.title ?? current.title;
-      const content = sized(parsed.edits ? applyEdits(current.content, parsed.edits) : (parsed.content ?? current.content));
+      if (parsed.ops && current.kind !== "sheet") throw invalid(`ops change a sheet; this artifact is ${current.kind}. Use content or edits`);
+      const content = parsed.ops
+        ? sized(serializeSheet(applySheetOps(parseSheet(current.content), parsed.ops)))
+        : parsed.edits
+          ? stored(current.kind, applyEdits(current.content, parsed.edits))
+          : parsed.content === undefined
+            ? current.content
+            : stored(current.kind, parsed.content);
       const itemId = parsed.itemId === undefined ? current.item_id : parsed.itemId === null ? null : itemIn(project.id, parsed.itemId);
       const rewritten = title !== current.title || content !== current.content;
       if (!rewritten && itemId === current.item_id) return get(current.id);
       const now = ctx.now();
       const revision = rewritten ? current.revision + 1 : current.revision;
       db.prepare("UPDATE artifacts SET title = ?, content = ?, item_id = ?, revision = ?, updated_at = ? WHERE id = ?").run(title, content, itemId, revision, now, current.id);
-      if (rewritten) keep(current.id, revision, title, content, parsed.author ?? "agent", parsed.note, now);
+      if (rewritten) keep(current.id, revision, title, content, parsed.author ?? "agent", parsed.note, now, parsed.ops !== undefined);
       ctx.emit("artifact.updated", { workspaceId: project.workspace_id, projectId: project.id, id: current.id, revision });
       return get(current.id);
     });

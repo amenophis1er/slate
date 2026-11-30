@@ -13,6 +13,7 @@ import {
   positionSchema,
   prioritySchema,
   refTypeSchema,
+  sheetOpSchema,
   statusKeySchema,
   statusKindSchema,
   tagsSchema,
@@ -459,7 +460,7 @@ export function registerTools(server: McpServer, services: Services): void {
 
   tool(
     "create_artifact",
-    "Make an artifact: a document the user sees in the project's Artifacts tab the moment it is written, and again each time you update it. Use it for what is worth reading on its own page (a plan, a report, a comparison, research notes) rather than an item's details. kind is 'markdown' (GitHub-flavored; raw HTML is shown as text). Pass item_id to attach it to the item it belongs to. Content is at most 1 MB.",
+    "Make an artifact: a document the user sees in the project's Artifacts tab the moment it is written, and again each time you update it. Use it for what is worth reading on its own page (a plan, a report, a comparison, research notes) rather than an item's details. kind is 'markdown' (GitHub-flavored; raw HTML is shown as text) or 'sheet', a table the user can edit: its content is JSON, {\"columns\": [\"Name\", {\"name\": \"Price\", \"type\": \"number\"}], \"rows\": [[\"Tea\", 4.5]]}, where a column type is text, number or checkbox (inferred when left out) and a cell is text, a number, true, false or null. Pass item_id to attach it to the item it belongs to. Content is at most 1 MB.",
     {
       project_id: projectId,
       item_id: itemId.optional(),
@@ -474,19 +475,20 @@ export function registerTools(server: McpServer, services: Services): void {
 
   tool(
     "update_artifact",
-    "Change an artifact; the open page updates at once. Pass edits to change parts of a long document: each replaces one exact piece of the current text (old must occur once; include enough of its surroundings), applied in order, and nothing is written if one fails. Or pass content to replace everything. Every change of title or content is kept as a revision. The user can edit artifacts too: read it first when it may have changed, and pass expected_revision to fail with 'conflict' (which returns the current artifact) rather than overwrite their edit.",
+    "Change an artifact; the open page updates at once. Pass edits to change parts of a long document: each replaces one exact piece of the current text (old must occur once; include enough of its surroundings), applied in order, and nothing is written if one fails. Or pass content to replace everything. For a sheet, pass ops to change cells, rows and columns without resending it (rows and columns are numbered from 1; a column may be given by name): {op:'set', row, column, value}, {op:'append', rows}, {op:'insert', at, rows}, {op:'remove_rows', rows:[n]}, {op:'add_column', name, type?, at?}, {op:'remove_column', column}, {op:'rename_column', column, name?, type?}. Ops land beside the user's own cell edits, so prefer them to replacing the content. Every change of title or content is kept as a revision. The user can edit artifacts too: read it first when it may have changed, and pass expected_revision to fail with 'conflict' (which returns the current artifact) rather than overwrite their edit.",
     {
       artifact_id: idSchema,
       title: titleSchema.optional(),
       content: z.string().optional().describe("The whole new content. Not with edits."),
       edits: z.array(z.object({ old: z.string().min(1), new: z.string() })).optional().describe("Exact replacements, applied in order."),
+      ops: z.array(sheetOpSchema).optional().describe("Sheets only: changes to cells, rows and columns, applied in order; nothing is written if one fails."),
       item_id: itemId.nullable().optional().describe("Attach it to this item (id, key, or number with cwd), or null to detach it."),
       expected_revision: z.int().min(1).optional(),
       note: z.string().optional().describe("One line on this revision, shown in its history."),
     },
     WRITE,
     (a) =>
-      services.artifacts.update({ id: a.artifact_id, title: a.title, content: a.content, edits: a.edits, itemId: a.item_id, expectedRevision: a.expected_revision, note: a.note, author: "agent" }),
+      services.artifacts.update({ id: a.artifact_id, title: a.title, content: a.content, edits: a.edits, ops: a.ops, itemId: a.item_id, expectedRevision: a.expected_revision, note: a.note, author: "agent" }),
   );
 
   tool(

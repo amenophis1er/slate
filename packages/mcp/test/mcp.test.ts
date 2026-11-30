@@ -527,4 +527,25 @@ describe("mcp git commits", () => {
     expect(await call("delete_artifact", { artifact_id: made.id, confirm: true })).toEqual({ ok: true });
     expect((await callError("read_artifact", { artifact_id: made.id })).code).toBe("not_found");
   });
+
+  it("a sheet artifact is made from JSON and changed cell by cell", async () => {
+    const { project } = await seed();
+    const made = await call("create_artifact", { project_id: project.id, kind: "sheet", title: "Carriers", content: JSON.stringify({ columns: ["Carrier", "Price"], rows: [["DHL", 9.4]] }) });
+    expect(made).toMatchObject({ kind: "sheet", revision: 1 });
+    const changed = await call("update_artifact", {
+      artifact_id: made.id,
+      ops: [
+        { op: "set", row: 1, column: "Price", value: 9.9 },
+        { op: "append", rows: [["Colis Privé", 6.9]] },
+        { op: "add_column", name: "Tracked", type: "checkbox" },
+      ],
+    });
+    expect(JSON.parse(changed.content)).toEqual({
+      columns: [{ name: "Carrier", type: "text" }, { name: "Price", type: "number" }, { name: "Tracked", type: "checkbox" }],
+      rows: [["DHL", 9.9, null], ["Colis Privé", 6.9, null]],
+    });
+    const bad = await callError("update_artifact", { artifact_id: made.id, ops: [{ op: "set", row: 7, column: "Price", value: 1 }] });
+    expect(bad).toMatchObject({ code: "invalid_argument", message: "op 1 (set): the sheet has 2 rows; there is no row 7" });
+    expect((await callError("create_artifact", { project_id: project.id, kind: "sheet", title: "Bad", content: "a,b" })).message).toContain("a sheet's content is JSON");
+  });
 });
