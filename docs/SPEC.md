@@ -155,7 +155,7 @@ CREATE TABLE artifacts (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   item_id TEXT REFERENCES items(id) ON DELETE SET NULL,
-  kind TEXT NOT NULL,                 -- 'markdown', 'sheet' or 'html'; validated in code, so a new kind needs no rebuild
+  kind TEXT NOT NULL,                 -- 'markdown', 'sheet', 'html' or 'canvas'; validated in code, so a new kind needs no rebuild
   title TEXT NOT NULL,
   content TEXT NOT NULL,              -- the current revision's, at most 1 MB
   revision INTEGER NOT NULL DEFAULT 1,
@@ -879,7 +879,13 @@ context can resolve it.
 | `list_artifacts` | project_id?, cwd?, item_id? | artifacts without content |
 | `delete_artifact` | artifact_id, confirm: true | ok |
 
-`kind` is `markdown`, `sheet` or `html`. An `html` artifact is a self-contained web
+`kind` is `markdown`, `sheet`, `html` or `canvas`. A `canvas` is an Excalidraw scene,
+`{"elements": [...], "appState"?, "files"?}`, stored as an Excalidraw file with an
+element per line. An element may be in Excalidraw's short form
+(`{"id": "api", "type": "rectangle", "x": 0, "y": 0, "width": 180, "height": 70, "label": {"text": "API"}}`,
+or an arrow that names the two elements it joins, `"start": {"id": "api"}, "end": {"id": "db"}`),
+which the page completes when it draws; slate only checks that each element has a type
+and that ids are unique. An `html` artifact is a self-contained web
 page (inline CSS and JavaScript, images as `data:` URIs), shown in a sandboxed frame
 with no network access (section 10). A sheet's content is JSON,
 `{"columns": [name | {name, type?}], "rows": [[cell, ...]]}`: a column type is `text`,
@@ -891,7 +897,8 @@ sheet, applied in order with rows and columns numbered from 1 (a column also by 
 `add_column {name, type?, at?}`, `remove_column {column}`,
 `rename_column {column, name?, type?}`. Ops carry no expected revision by default, so
 a cell the user types and a row an agent appends both land. One author's ops less than
-two minutes apart are kept as a single revision (unless one carries a note).
+two minutes apart are kept as a single revision (unless one carries a note); so is a
+write with `burst: true`, which the page sends as it saves a canvas being drawn.
 
 An artifact is a document worth its own page (a plan, a report, research), shown in
 the Artifacts view and refetched there on every write. `edits` replaces exact pieces
@@ -992,6 +999,13 @@ Single-page app at `http://127.0.0.1:4848`.
   A **web page** (`html`) runs in a frame in the document's place, as wide as the
   page and on a light background whatever the theme. A new revision replaces the page.
   Edit source opens its HTML; Copy HTML copies it.
+  A **canvas** opens in Excalidraw (MIT, loaded only when a canvas is opened, with its
+  fonts served by slate). An agent's short elements are completed for drawing, and an
+  arrow that only names its two shapes is drawn between their edges; looking at a canvas
+  writes nothing. What the user draws is saved 0.7 s after the last stroke, as steps of
+  one revision. A revision from elsewhere replaces the scene, told from the user's own
+  by the scene's version. An earlier revision opens in view mode. Keys typed on the
+  canvas are Excalidraw's, not slate's shortcuts.
 - **Notes view**: shown for a project Claude Code keeps memories of. They are read
   where Claude Code keeps them, `~/.claude/projects/<slug>/memory/*.md` (or under
   `CLAUDE_CONFIG_DIR`; the slug is the project path with every character other than a

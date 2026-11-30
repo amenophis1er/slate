@@ -1,20 +1,24 @@
 import { ArrowLeft, Check, Copy, FileText, History as HistoryIcon, Pencil, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, type Sheet, type SheetOp, api } from "../api";
 import { diffCounts, diffLines, foldDiff } from "../diff";
 import { since } from "../home";
 import { keys, useArtifact, useArtifactAt, useArtifactRevisions, useItemArtifacts } from "../queries";
 import { readSheet, toTsv, withOps } from "../sheet";
+import { useTheme } from "../theme";
 import styles from "./Artifacts.module.css";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { HtmlFrame } from "./HtmlFrame";
 import { Markdown } from "./Markdown";
 import { SheetGrid } from "./SheetGrid";
 
-const KIND: Record<ArtifactSummary["kind"], string> = { markdown: "Markdown", sheet: "Sheet", html: "Web page" };
+/** Excalidraw is large, so it is fetched when a canvas is first opened. */
+const CanvasBoard = lazy(() => import("./CanvasBoard"));
+
+const KIND: Record<ArtifactSummary["kind"], string> = { markdown: "Markdown", sheet: "Sheet", html: "Web page", canvas: "Canvas" };
 /** What Copy copies, by kind. */
-const COPY: Record<ArtifactSummary["kind"], string> = { markdown: "Copy markdown", sheet: "Copy table", html: "Copy HTML" };
+const COPY: Record<ArtifactSummary["kind"], string> = { markdown: "Copy markdown", sheet: "Copy table", html: "Copy HTML", canvas: "Copy JSON" };
 const by = (a: Pick<ArtifactSummary, "author">) => (a.author === "user" ? "you" : "an agent");
 const lines = (n: number) => (n === 1 ? "1 line" : `${n} lines`);
 
@@ -119,6 +123,7 @@ function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; o
   const [copied, setCopied] = useState(false);
   useEffect(() => setCopied(false), [artifact?.revision, viewing]);
   const qc = useQueryClient();
+  const theme = useTheme();
   /** A sheet with the user's edits the server has not answered yet, so a cell shows what was typed at once. */
   const [optimistic, setOptimistic] = useState<Sheet | null>(null);
   const unanswered = useRef(0);
@@ -162,6 +167,12 @@ function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; o
       .finally(() => {
         if (--unanswered.current === 0) setOptimistic(null);
       });
+  };
+
+  /** A canvas saves itself as it is drawn: each save is a step of one revision, and the last write wins. */
+  const saveCanvas = (content: string) => {
+    setError(null);
+    api.updateArtifact(summary.id, { content, burst: true }).then((written) => qc.setQueryData(keys.artifact(summary.id), written), failed);
   };
 
   const stale = draft !== null && artifact !== undefined && artifact.revision !== draft.base;
@@ -307,6 +318,12 @@ function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; o
         />
       ) : sheet && mode === "document" ? (
         <SheetGrid sheet={viewing === null ? (optimistic ?? sheet) : sheet} readOnly={viewing !== null} onOps={sendOps} />
+      ) : latest.kind === "canvas" && mode === "document" ? (
+        doc ? (
+          <Suspense fallback={<div className={styles.paper} />}>
+            <CanvasBoard key={viewing ?? "current"} content={doc.content} title={shown.title} readOnly={viewing !== null} dark={theme.dark} onSave={saveCanvas} />
+          </Suspense>
+        ) : null
       ) : latest.kind === "html" && mode === "document" ? (
         doc ? <HtmlFrame content={doc.content} title={shown.title} /> : null
       ) : (

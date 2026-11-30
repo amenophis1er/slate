@@ -1,0 +1,10 @@
+/* Excalidraw fills the box it is given. */
+.canvas {
+  height: calc(100dvh - 250px);
+  min-height: 480px;
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  /* Its own stacking context, so its menus stay inside it and under slate's panels. */
+  isolation: isolate;
+}

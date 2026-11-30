@@ -177,7 +177,7 @@ export const api = {
   /** The project's artifacts (or one item's), most recently changed first, without their content. */
   artifacts: (projectId: string, itemId?: string) => request<ArtifactSummary[]>("GET", `/projects/${projectId}/artifacts${itemId ? `?itemId=${encodeURIComponent(itemId)}` : ""}`),
   artifact: (id: string, revision?: number) => request<Artifact>("GET", `/artifacts/${id}${revision ? `?revision=${revision}` : ""}`),
-  updateArtifact: (id: string, patch: { title?: string; content?: string; ops?: SheetOp[]; itemId?: string | null; expectedRevision?: number; note?: string }) =>
+  updateArtifact: (id: string, patch: { title?: string; content?: string; ops?: SheetOp[]; itemId?: string | null; expectedRevision?: number; note?: string; burst?: boolean }) =>
     request<Artifact>("PATCH", `/artifacts/${id}`, patch),
   deleteArtifact: (id: string) => request<{ ok: true }>("DELETE", `/artifacts/${id}`),
   artifactRevisions: (id: string) => request<ArtifactRevision[]>("GET", `/artifacts/${id}/revisions`),

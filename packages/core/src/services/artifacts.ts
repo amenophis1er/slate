@@ -21,6 +21,7 @@ import {
   idSchema,
 } from "../schemas.js";
 import type { Artifact, ArtifactAuthor, ArtifactKind, ArtifactRevision, ArtifactSummary } from "../types.js";
+import { parseCanvas, serializeCanvas } from "../canvas.js";
 import { applySheetOps, parseSheet, serializeSheet } from "../sheet.js";
 import { type Ctx, parse } from "./context.js";
 import { itemRow, projectRow } from "./rows.js";
@@ -89,9 +90,9 @@ export function createArtifactService(ctx: Ctx) {
     return content;
   }
 
-  /** The content as it is stored for its kind: a sheet is checked and written in its canonical form. */
+  /** The content as it is stored for its kind: a sheet or a canvas is checked and written in its canonical form. */
   function stored(kind: string, content: string): string {
-    return sized(kind === "sheet" ? serializeSheet(parseSheet(content)) : content);
+    return sized(kind === "sheet" ? serializeSheet(parseSheet(content)) : kind === "canvas" ? serializeCanvas(parseCanvas(content)) : content);
   }
 
   /** The item an artifact is attached to must be in the artifact's project. */
@@ -102,7 +103,7 @@ export function createArtifactService(ctx: Ctx) {
   }
 
   /**
-   * Records a revision. With `burst` (a write by `ops`), the revision before it is dropped when the same author wrote
+   * Records a revision. With `burst` (a write by `ops`, or one that says it is a step of a run), the revision before it is dropped when the same author wrote
    * it, without a note, less than ARTIFACT_BURST_MS ago: the two read as one change. The first revision always stays.
    */
   function keep(id: string, revision: number, title: string, content: string, author: ArtifactAuthor, note: string | undefined, at: string, burst = false): void {
@@ -188,7 +189,7 @@ export function createArtifactService(ctx: Ctx) {
       const now = ctx.now();
       const revision = rewritten ? current.revision + 1 : current.revision;
       db.prepare("UPDATE artifacts SET title = ?, content = ?, item_id = ?, revision = ?, updated_at = ? WHERE id = ?").run(title, content, itemId, revision, now, current.id);
-      if (rewritten) keep(current.id, revision, title, content, parsed.author ?? "agent", parsed.note, now, parsed.ops !== undefined);
+      if (rewritten) keep(current.id, revision, title, content, parsed.author ?? "agent", parsed.note, now, parsed.ops !== undefined || parsed.burst === true);
       ctx.emit("artifact.updated", { workspaceId: project.workspace_id, projectId: project.id, id: current.id, revision });
       return get(current.id);
     });

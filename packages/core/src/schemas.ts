@@ -184,7 +184,7 @@ export type RefAddInput = z.input<typeof refAddSchema>;
 export type LinkInput = z.input<typeof linkSchema>;
 
 /** How an artifact is rendered. */
-export const ARTIFACT_KINDS = ["markdown", "sheet", "html"] as const;
+export const ARTIFACT_KINDS = ["markdown", "sheet", "html", "canvas"] as const;
 export const artifactKindSchema = z.enum(ARTIFACT_KINDS);
 /** Who wrote a revision: an agent (over MCP) or the user (in the UI). */
 export const artifactAuthorSchema = z.enum(["agent", "user"]);
@@ -219,6 +219,8 @@ export const artifactUpdateSchema = z
     expectedRevision: z.int().min(1).optional(),
     author: artifactAuthorSchema.optional(),
     note: artifactNoteSchema.optional(),
+    /** One step of a run of saves (a drawing saved as it is drawn): kept with the author's last revision when that is recent. */
+    burst: z.boolean().optional(),
   })
   .refine((u) => [u.content, u.edits, u.ops].filter((x) => x !== undefined).length <= 1, { message: "pass one of content, edits or ops" });
 export const artifactListSchema = z.object({ projectId: idSchema, itemId: idSchema.optional() });
