@@ -216,6 +216,26 @@ test("Home shows what needs you, a card per project, and a card opens its overvi
   await expect(page.locator('section[aria-labelledby="doing-h"] li [class*=itemTitle]')).toHaveText(["Ship the lib", "Arrives live"]);
 });
 
+test("what changes while the page switches the events it follows still shows", async ({ page }) => {
+  // Going Home closes the workspace's stream and opens every workspace's; held back here, so the write lands in between.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/api\/events$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.keyboard.press("g");
+  await page.keyboard.press("h");
+  const card = page.locator(`[data-project-id="${ids.lib}"]`);
+  await expect(card).toBeVisible();
+  const before = Number((await card.getByText(/^\d+ doing now$/).textContent())!.split(" ")[0]);
+  await api("POST", "/items", { projectId: ids.lib, title: "Between two streams", status: "in_motion" });
+  await page.waitForTimeout(200);
+  await expect(card.getByText(/^\d+ doing now$/)).toHaveText(`${before} doing now`);
+  release();
+  await expect(card.getByText(/^\d+ doing now$/)).toHaveText(`${before + 1} doing now`);
+});
+
 test("the drawer lists commits that mention an item and attaches one as a ref", async ({ page }) => {
   const repo = path.join(home, "ws", "gitapp");
   mkdirSync(repo, { recursive: true });
