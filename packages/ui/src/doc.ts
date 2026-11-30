@@ -51,6 +51,16 @@ export function firstLine(content: string): number {
   return at < 0 ? 1 : at + 1;
 }
 
+const MERMAID = /^\s*(?:(?:flowchart|graph)\s+(?:TB|TD|BT|LR|RL)\b|(?:sequenceDiagram|classDiagram(?:-v2)?|stateDiagram(?:-v2)?|erDiagram|gantt|journey|mindmap|timeline|gitGraph|quadrantChart|pie)\b)/;
+
+/**
+ * Whether a code block written without a language is a Mermaid diagram: its first line opens one (`flowchart TD`,
+ * `sequenceDiagram`, ...). People paste diagrams without the `mermaid` tag and expect them drawn.
+ */
+export function looksLikeMermaid(code: string): boolean {
+  return MERMAID.test(code.replace(/^(?:\s*%%[^\n]*\n)+/, ""));
+}
+
 export const CALLOUTS = ["note", "tip", "important", "warning", "caution"] as const;
 export type Callout = (typeof CALLOUTS)[number];
 const CALLOUT = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\r?\n|$)/i;

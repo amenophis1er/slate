@@ -89,6 +89,11 @@ export const label = "Colis Privé";
 
 > [!WARNING]
 > Rates change on 1 March.
+
+\`\`\`
+sequenceDiagram
+  Shop->>Carrier: Pick up at four
+\`\`\`
 `;
 
 test.beforeAll(async () => {
@@ -158,6 +163,8 @@ test("an artifact an agent makes appears as a tab, opens on its own page and fol
   await expect(doc.getByRole("checkbox")).toHaveCount(3);
   // The document is more than text: a Mermaid block is drawn, code is highlighted and can be copied, an alert is a callout.
   await expect(doc.locator("svg").getByText("Payment provider")).toBeVisible();
+  // (A block that opens a diagram is drawn even without the mermaid tag.)
+  await expect(doc.locator("svg").getByText("Pick up at four")).toBeVisible();
   const code = doc.locator("pre", { hasText: "const rate" });
   await expect(code.locator(".hljs-keyword").first()).toHaveText("const");
   await expect(code.locator(".hljs-comment")).toHaveText("// The cheapest carrier under two kilos.");
