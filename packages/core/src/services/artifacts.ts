@@ -7,7 +7,7 @@
  * document small; a sheet also takes `ops` on its cells, rows and columns. `expectedRevision` makes a write fail with `conflict` when someone else wrote in between.
  */
 import { SlateError, invalid, notFound } from "../errors.js";
-import { itemKey, resolveItemId } from "../keys.js";
+import { artifactKey, itemKey, resolveArtifactId, resolveItemId, takeArtifactNumber } from "../keys.js";
 import {
   type ArtifactCreateInput,
   type ArtifactListInput,
@@ -46,20 +46,22 @@ interface Row {
   item_title: string | null;
   item_number: number | null;
   project_key: string | null;
+  number: number | null;
 }
 
 /** `content` is left out of lists: `columns` is `a.content` or a placeholder. */
 const select = (content: boolean) =>
   `SELECT a.id, a.project_id, a.item_id, a.kind, a.title, ${content ? "a.content" : "'' AS content"}, a.revision, a.created_at, a.updated_at,
-     LENGTH(CAST(a.content AS BLOB)) AS size, r.author, i.title AS item_title, i.number AS item_number, p.key AS project_key
+     LENGTH(CAST(a.content AS BLOB)) AS size, r.author, i.title AS item_title, i.number AS item_number, p.key AS project_key, a.number
    FROM artifacts a
+   JOIN projects p ON p.id = a.project_id
    LEFT JOIN artifact_revisions r ON r.artifact_id = a.id AND r.revision = a.revision
-   LEFT JOIN items i ON i.id = a.item_id
-   LEFT JOIN projects p ON p.id = i.project_id`;
+   LEFT JOIN items i ON i.id = a.item_id`;
 
 function summary(row: Row): ArtifactSummary {
   return {
     id: row.id,
+    key: artifactKey(row.project_key, row.number),
     projectId: row.project_id,
     item: row.item_id && row.item_title !== null ? { id: row.item_id, key: itemKey(row.project_key, row.item_number), title: row.item_title } : null,
     kind: row.kind as ArtifactKind,
@@ -78,9 +80,10 @@ export function createArtifactService(ctx: Ctx) {
   const { store } = ctx;
   const db = store.db;
 
-  function row(id: string): Row {
-    const found = db.prepare(`${select(true)} WHERE a.id = ?`).get(parse(idSchema, id)) as unknown as Row | undefined;
-    if (!found) throw notFound("artifact", id);
+  /** The artifact a reference names: its id, or its key (`SLT-A3`). */
+  function row(ref: string): Row {
+    const found = db.prepare(`${select(true)} WHERE a.id = ?`).get(resolveArtifactId(store, parse(idSchema, ref))) as unknown as Row | undefined;
+    if (!found) throw notFound("artifact", ref);
     return found;
   }
 
@@ -144,8 +147,9 @@ export function createArtifactService(ctx: Ctx) {
       const id = ctx.newId();
       const now = ctx.now();
       const content = stored(parsed.kind ?? "markdown", parsed.content);
-      db.prepare("INSERT INTO artifacts (id, project_id, item_id, kind, title, content, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)").run(
+      db.prepare("INSERT INTO artifacts (id, number, project_id, item_id, kind, title, content, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)").run(
         id,
+        takeArtifactNumber(store, project.id),
         project.id,
         itemId,
         parsed.kind ?? "markdown",

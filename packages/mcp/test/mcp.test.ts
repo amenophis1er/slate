@@ -507,14 +507,16 @@ describe("mcp git commits", () => {
     const made = await call("create_artifact", { cwd: repo, item_id: String(item.key).split("-")[1], title: "Launch plan", content: "# Launch\n\n- [ ] Pick a date\n" });
     expect(made).toMatchObject({ project_id: project.id, kind: "markdown", revision: 1, author: "agent", item: { id: item.id, key: item.key } });
 
-    const edited = await call("update_artifact", { artifact_id: made.id, edits: [{ old: "- [ ] Pick a date", new: "- [x] Pick a date: 3 March" }], note: "Date chosen" });
+    // The key names it in every tool.
+    expect(made.key).toBe(`${project.key}-A1`);
+    const edited = await call("update_artifact", { artifact_id: made.key, edits: [{ old: "- [ ] Pick a date", new: "- [x] Pick a date: 3 March" }], note: "Date chosen" });
     expect(edited).toMatchObject({ revision: 2, content: "# Launch\n\n- [x] Pick a date: 3 March\n" });
     expect((await callError("update_artifact", { artifact_id: made.id, edits: [{ old: "not there", new: "x" }] })).code).toBe("invalid_argument");
     const stale = await callError("update_artifact", { artifact_id: made.id, content: "overwrite", expected_revision: 1 });
     expect(stale.code).toBe("conflict");
     expect(stale.data.artifact).toMatchObject({ revision: 2, content: "# Launch\n\n- [x] Pick a date: 3 March\n" });
 
-    expect(await call("read_artifact", { artifact_id: made.id, revision: 1 })).toMatchObject({ revision: 1, content: "# Launch\n\n- [ ] Pick a date\n" });
+    expect(await call("read_artifact", { artifact_id: String(made.key).toLowerCase(), revision: 1 })).toMatchObject({ revision: 1, content: "# Launch\n\n- [ ] Pick a date\n" });
     const read = await call("read_artifact", { artifact_id: made.id, include_revisions: true });
     expect(read.revisions).toMatchObject([{ revision: 2, note: "Date chosen", author: "agent" }, { revision: 1, note: null }]);
     expect(await call("update_artifact", { artifact_id: made.id, item_id: null })).toMatchObject({ item: null, revision: 2 });

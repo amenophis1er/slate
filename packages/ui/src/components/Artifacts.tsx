@@ -10,6 +10,7 @@ import { useTheme } from "../theme";
 import styles from "./Artifacts.module.css";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { HtmlFrame } from "./HtmlFrame";
+import { ItemKey } from "./ItemKey";
 import { Markdown } from "./Markdown";
 import { SheetGrid } from "./SheetGrid";
 
@@ -22,10 +23,13 @@ const COPY: Record<ArtifactSummary["kind"], string> = { markdown: "Copy markdown
 const by = (a: Pick<ArtifactSummary, "author">) => (a.author === "user" ? "you" : "an agent");
 const lines = (n: number) => (n === 1 ? "1 line" : `${n} lines`);
 
+/** Whether `ref` (the URL's `artifact`) names the artifact: its key, in any case, or its id. */
+export const names = (a: ArtifactSummary, ref: string) => a.id === ref || a.key?.toLowerCase() === ref.toLowerCase();
+
 interface Props {
   /** The project's artifacts, most recently changed first. */
   artifacts: ArtifactSummary[];
-  /** The open artifact's id (the URL's `artifact`), and how to change it. */
+  /** The open artifact's key or id (the URL's `artifact`), and how to change it. */
   open: string | null;
   onOpen: (id: string | null) => void;
   /** Opens an item's panel. */
@@ -37,7 +41,7 @@ interface Props {
  * which follows every write as it lands.
  */
 export function Artifacts({ artifacts, open, onOpen, onItem }: Props) {
-  const current = open ? artifacts.find((a) => a.id === open) : undefined;
+  const current = open ? artifacts.find((a) => names(a, open)) : undefined;
   if (current) return <ArtifactPage key={current.id} summary={current} onBack={() => onOpen(null)} onItem={onItem} />;
   return (
     <div className={styles.index}>
@@ -48,8 +52,11 @@ export function Artifacts({ artifacts, open, onOpen, onItem }: Props) {
       <ul className={styles.list} aria-label="Artifacts">
         {artifacts.map((a) => (
           <li key={a.id}>
-            <button type="button" className={styles.row} data-artifact-id={a.id} onClick={() => onOpen(a.id)}>
-              <span className={styles.name}>{a.title}</span>
+            <button type="button" className={styles.row} data-artifact-id={a.id} onClick={() => onOpen(a.key ?? a.id)}>
+              <span className={styles.name}>
+                {a.key && <span className={`mono-sm ${styles.key}`}>{a.key}</span>}
+                {a.title}
+              </span>
               <span className={styles.meta}>
                 <span>{KIND[a.kind]}</span>
                 <span title={new Date(a.updatedAt).toLocaleString()}>{since(a.updatedAt)}</span>
@@ -240,6 +247,7 @@ function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; o
           <h1>{shown.title}</h1>
         )}
         <p className={styles.facts}>
+          <ItemKey value={latest.key} />
           <span>{KIND[shown.kind]}</span>
           <button type="button" className={styles.revision} data-fresh={(fresh && viewing === null) || undefined} aria-live="polite" title="Show the history" onClick={() => setHistory(true)}>
             {fresh && viewing === null ? `Updated to revision ${shown.revision}` : `Revision ${shown.revision}`}
@@ -436,8 +444,9 @@ export function ArtifactList({ projectId, itemId, onOpen }: { projectId: string;
       <ul className={styles.fieldList}>
         {artifacts.map((a) => (
           <li key={a.id}>
-            <button type="button" className={styles.fieldRow} onClick={() => onOpen(a.id)} title={`Revision ${a.revision}, by ${by(a)}`}>
+            <button type="button" className={styles.fieldRow} onClick={() => onOpen(a.key ?? a.id)} title={`Revision ${a.revision}, by ${by(a)}`}>
               <FileText size={14} strokeWidth={1.5} className={styles.icon} aria-hidden="true" />
+              {a.key && <span className={`mono-sm ${styles.fieldMeta}`}>{a.key}</span>}
               <span className={styles.fieldName}>{a.title}</span>
               <span className={styles.fieldMeta}>{since(a.updatedAt)}</span>
             </button>

@@ -104,7 +104,8 @@ test("an artifact an agent makes appears as a tab, opens on its own page and fol
   await expect(tab).toHaveCount(0);
 
   // The agent writes; the tab arrives without a reload.
-  const made = await mcp<{ id: string; revision: number }>("create_artifact", { project_id: projectId, item_id: itemKey, title: "Launch plan", content: PLAN });
+  const made = await mcp<{ id: string; key: string; revision: number }>("create_artifact", { project_id: projectId, item_id: itemKey, title: "Launch plan", content: PLAN });
+  expect(made.key).toMatch(/^[A-Z]{2,5}-A1$/);
   await mcp("create_artifact", { project_id: projectId, title: "Carrier research", content: "Notes so far.\n" });
   await tab.click();
   await expect(page).toHaveURL(/view=artifacts/);
@@ -121,8 +122,10 @@ test("an artifact an agent makes appears as a tab, opens on its own page and fol
   }
 
   await rows.nth(1).click();
-  await expect(page).toHaveURL(new RegExp(`artifact=${made.id}`));
+  // The page's address and facts carry its key, the name to call it by.
+  await expect(page).toHaveURL(new RegExp(`artifact=${made.key}$`));
   const doc = page.getByRole("article", { name: "Launch plan" });
+  await expect(doc.getByRole("button", { name: `Copy key ${made.key}` })).toBeVisible();
   // The document's own first heading repeats the title, so it shows once.
   await expect(doc.getByRole("heading", { name: "Launch plan" })).toHaveCount(1);
   await expect(doc.getByRole("cell", { name: "Colis Privé" })).toBeVisible();
@@ -147,7 +150,7 @@ test("an artifact an agent makes appears as a tab, opens on its own page and fol
   await page.keyboard.press("Escape");
   await page.goto(`${base}/?project=${projectId}&view=board&item=${itemId}`);
   await page.getByRole("region", { name: "Artifacts" }).getByRole("button", { name: /Launch plan/ }).click();
-  await expect(page).toHaveURL(new RegExp(`view=artifacts&artifact=${made.id}$`));
+  await expect(page).toHaveURL(new RegExp(`view=artifacts&artifact=${made.key}$`));
 
   await expect(page.locator('aside[aria-label="Item"]')).toHaveCount(0); // the item panel has slid away
   if (SHOTS) {
@@ -162,7 +165,7 @@ test("an artifact an agent makes appears as a tab, opens on its own page and fol
   }
 
   // Deleted elsewhere while open: back to the list; the last one gone, the tab goes too.
-  await mcp("delete_artifact", { artifact_id: made.id, confirm: true });
+  await mcp("delete_artifact", { artifact_id: made.key, confirm: true });
   await expect(page.getByRole("list", { name: "Artifacts" }).getByRole("button")).toHaveCount(1);
   await page.getByRole("list", { name: "Artifacts" }).getByRole("button").click();
   await page.getByRole("button", { name: "Delete" }).click();

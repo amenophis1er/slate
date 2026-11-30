@@ -153,6 +153,7 @@ CREATE INDEX item_links_to ON item_links(to_id, kind);
 -- Artifacts: documents made in a project, optionally attached to one of its items.
 CREATE TABLE artifacts (
   id TEXT PRIMARY KEY,
+  number INTEGER,                     -- per project, never reused: its key is <project key>-A<number>, SLT-A3
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   item_id TEXT REFERENCES items(id) ON DELETE SET NULL,
   kind TEXT NOT NULL,                 -- 'markdown', 'sheet', 'html' or 'canvas'; validated in code, so a new kind needs no rebuild
@@ -899,6 +900,11 @@ sheet, applied in order with rows and columns numbered from 1 (a column also by 
 a cell the user types and a row an agent appends both land. One author's ops less than
 two minutes apart are kept as a single revision (unless one carries a note); so is a
 write with `burst: true`, which the page sends as it saves a canvas being drawn.
+
+An artifact has a readable key, the project's key, `-A` and a per-project number
+(`SLT-A3`), which is the name people and agents call it by: every tool and route that
+takes an artifact's id takes its key too, in any case, under the project's current or
+an old key. The page's address carries it (`?artifact=SLT-A3`).
 
 An artifact is a document worth its own page (a plan, a report, research), shown in
 the Artifacts view and refetched there on every write. `edits` replaces exact pieces

@@ -289,6 +289,8 @@ export type ArtifactAuthor = "agent" | "user";
 /** An artifact as lists show it: everything but its content. */
 export interface ArtifactSummary {
   id: string;
+  /** Its readable key, `SLT-A3`: the name to call it by. Every tool takes it in place of the id. */
+  key: string | null;
   projectId: string;
   /** The item it is attached to, if any. */
   item: { id: string; key: string | null; title: string } | null;

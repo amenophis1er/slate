@@ -46,6 +46,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.key {
+  margin-right: var(--space-2);
+  font-weight: 400;
+  color: var(--fg-subtle);
+}
 .meta {
   display: inline-flex;
   justify-content: flex-end;
