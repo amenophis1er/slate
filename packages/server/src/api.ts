@@ -248,6 +248,21 @@ export function createApi(services: Services): Hono {
     return c.json({ ok: true });
   });
 
+  // Artifacts: documents made in a project, by agents over MCP or here. Writes from this API are the user's unless they say otherwise.
+  api.get("/projects/:id/artifacts", (c) => c.json(services.artifacts.list({ projectId: c.req.param("id"), itemId: c.req.query("itemId") || undefined })));
+  api.post("/projects/:id/artifacts", async (c) => c.json(services.artifacts.create({ author: "user", ...(await body(c.req)), projectId: c.req.param("id") }), 201));
+  api.get("/artifacts/:id", (c) => {
+    const revision = c.req.query("revision");
+    return c.json(services.artifacts.get(c.req.param("id"), revision ? Number(revision) : undefined));
+  });
+  api.patch("/artifacts/:id", async (c) => c.json(services.artifacts.update({ author: "user", ...(await body(c.req)), id: c.req.param("id") })));
+  api.delete("/artifacts/:id", (c) => {
+    services.artifacts.remove(c.req.param("id"));
+    return c.json({ ok: true });
+  });
+  api.get("/artifacts/:id/revisions", (c) => c.json(services.artifacts.revisions(c.req.param("id"))));
+  api.post("/artifacts/:id/restore", async (c) => c.json(services.artifacts.restore({ author: "user", ...(await body(c.req)), id: c.req.param("id") })));
+
   api.all("*", (c) => c.json({ error: { code: "not_found", message: `no route for ${c.req.method} ${c.req.path}` } }, 404));
   return api;
 }

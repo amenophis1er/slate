@@ -13,6 +13,7 @@ Pass cwd (your working directory) so the current project resolves without ids. S
 When you begin an item, move_item it to an active column; when finished, move it to review or done. Moving to done marks completion and unblocks dependents.
 Items have a readable key (\`key\`, for example SLT-42) that every tool accepts in place of the id, and a bare number (42) works when cwd is inside the project.
 Put the item key in commit messages (a trailing \`slate: SLT-42\` line) so the board discovers the commits automatically. When finishing an item, pass the commit sha that completed it as move_item's commit.
+A document worth its own page (a plan, a report, research) goes in an artifact: create_artifact, then update_artifact as it grows; the user watches it change in the Artifacts tab and may edit it.
 delete_* tools are irreversible.`;
 
 export function createMcpServer(services: Services, options: McpServerOptions = {}): McpServer {

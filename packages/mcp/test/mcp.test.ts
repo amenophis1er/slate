@@ -71,6 +71,7 @@ describe("mcp surface", () => {
         "list_projects", "create_project", "update_project", "delete_project", "resolve_context",
         "get_board", "export_board", "import_board", "scan_todos", "add_item", "add_items", "get_item", "get_item_commits", "get_touched_components", "update_item", "move_item", "delete_item",
         "get_next", "claim_item", "release_item", "get_overview", "attach_ref", "remove_ref", "read_ref", "link_items", "unlink_items", "search_items", "set_statuses",
+        "create_artifact", "update_artifact", "read_artifact", "list_artifacts", "delete_artifact",
       ].sort(),
     );
     for (const t of tools) {
@@ -498,5 +499,32 @@ describe("mcp git commits", () => {
     expect(moved.completed_at).not.toBeNull();
     expect(moved.refs).toEqual([expect.objectContaining({ type: "commit", target: sha, commit: expect.objectContaining({ subject: `feat: finished ${item.id}` }) })]);
     expect((await call("get_item", { item_id: item.id })).discovered_commits).toEqual([]);
+  });
+
+  it("artifacts end to end: create on an item, edit in place, read a revision, conflict on a stale write, delete", async () => {
+    const { project, repo } = await seed();
+    const item = await call("add_item", { project_id: project.id, title: "Plan the launch" });
+    const made = await call("create_artifact", { cwd: repo, item_id: String(item.key).split("-")[1], title: "Launch plan", content: "# Launch\n\n- [ ] Pick a date\n" });
+    expect(made).toMatchObject({ project_id: project.id, kind: "markdown", revision: 1, author: "agent", item: { id: item.id, key: item.key } });
+
+    const edited = await call("update_artifact", { artifact_id: made.id, edits: [{ old: "- [ ] Pick a date", new: "- [x] Pick a date: 3 March" }], note: "Date chosen" });
+    expect(edited).toMatchObject({ revision: 2, content: "# Launch\n\n- [x] Pick a date: 3 March\n" });
+    expect((await callError("update_artifact", { artifact_id: made.id, edits: [{ old: "not there", new: "x" }] })).code).toBe("invalid_argument");
+    const stale = await callError("update_artifact", { artifact_id: made.id, content: "overwrite", expected_revision: 1 });
+    expect(stale.code).toBe("conflict");
+    expect(stale.data.artifact).toMatchObject({ revision: 2, content: "# Launch\n\n- [x] Pick a date: 3 March\n" });
+
+    expect(await call("read_artifact", { artifact_id: made.id, revision: 1 })).toMatchObject({ revision: 1, content: "# Launch\n\n- [ ] Pick a date\n" });
+    const read = await call("read_artifact", { artifact_id: made.id, include_revisions: true });
+    expect(read.revisions).toMatchObject([{ revision: 2, note: "Date chosen", author: "agent" }, { revision: 1, note: null }]);
+    expect(await call("update_artifact", { artifact_id: made.id, item_id: null })).toMatchObject({ item: null, revision: 2 });
+
+    const listed = await call("list_artifacts", { cwd: repo });
+    expect(listed).toMatchObject([{ id: made.id, title: "Launch plan", revision: 2 }]);
+    expect(listed[0]).not.toHaveProperty("content");
+    expect(await call("list_artifacts", { project_id: project.id, item_id: item.id })).toEqual([]);
+    expect((await callError("delete_artifact", { artifact_id: made.id })).code).toBe("schema");
+    expect(await call("delete_artifact", { artifact_id: made.id, confirm: true })).toEqual({ ok: true });
+    expect((await callError("read_artifact", { artifact_id: made.id })).code).toBe("not_found");
   });
 });

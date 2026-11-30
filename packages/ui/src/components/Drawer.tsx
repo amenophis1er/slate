@@ -17,6 +17,7 @@ import { ItemKey } from "./ItemKey";
 import { KindDot } from "./Progress";
 import { RefList } from "./RefList";
 import { TagsField } from "./TagsField";
+import { ArtifactList } from "./Artifacts";
 import { TitleField } from "./TitleField";
 
 interface Props {
@@ -29,10 +30,12 @@ interface Props {
   onOpen: (id: string) => void;
   /** Opens the Architecture tab's touch map at a component; without it the Components field is not clickable. */
   onComponent?: ((projectId: string, scope: string | null, component: string) => void) | undefined;
+  /** Opens one of the item's artifacts in the Artifacts tab. */
+  onArtifact: (projectId: string, artifactId: string) => void;
   onClose: () => void;
 }
 
-export function Drawer({ itemId, workspaceId, projects, blockerRequest, leaving = false, onOpen, onComponent, onClose }: Props) {
+export function Drawer({ itemId, workspaceId, projects, blockerRequest, leaving = false, onOpen, onComponent, onArtifact, onClose }: Props) {
   const item = useItem(itemId);
   const className = `${styles.drawer} ${leaving ? styles.leaving : ""}`;
   if (leaving && !item.data) return null;
@@ -62,6 +65,7 @@ export function Drawer({ itemId, workspaceId, projects, blockerRequest, leaving 
       leaving={leaving}
       onOpen={onOpen}
       onComponent={onComponent}
+      onArtifact={onArtifact}
       onClose={onClose}
     />
   );
@@ -76,6 +80,7 @@ function DrawerBody({
   leaving,
   onOpen,
   onComponent,
+  onArtifact,
   onClose,
 }: Omit<Props, "itemId"> & { item: ItemDetail; className: string }) {
   const qc = useQueryClient();
@@ -227,6 +232,7 @@ function DrawerBody({
           onRemove={(ref) => api.removeRef(item.id, ref.id).then(refresh, fail)}
           request={refRequest}
         />
+        <ArtifactList projectId={item.projectId} itemId={item.id} onOpen={(id) => onArtifact(item.projectId, id)} />
         <CommitList
           commits={commits}
           projectId={item.projectId}

@@ -149,6 +149,29 @@ CREATE TABLE item_links (
   CHECK (from_id <> to_id)
 );
 CREATE INDEX item_links_to ON item_links(to_id, kind);
+
+-- Artifacts: documents made in a project, optionally attached to one of its items.
+CREATE TABLE artifacts (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  item_id TEXT REFERENCES items(id) ON DELETE SET NULL,
+  kind TEXT NOT NULL,                 -- 'markdown'; validated in code, so a new kind needs no rebuild
+  title TEXT NOT NULL,
+  content TEXT NOT NULL,              -- the current revision's, at most 1 MB
+  revision INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE artifact_revisions (     -- every change of title or content; the last 50 are kept
+  artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+  revision INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  content TEXT NOT NULL,
+  author TEXT NOT NULL,               -- 'agent' (MCP) or 'user' (the UI and the HTTP API by default)
+  note TEXT,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (artifact_id, revision)
+);
 ```
 
 Statuses have no foreign key from `items.status` because a project may inherit
@@ -671,6 +694,7 @@ type ∈ item.created | item.updated | item.moved | item.deleted
      | statuses.changed | project.created | project.updated | project.deleted
      | workspace.created | workspace.updated | workspace.deleted
      | architecture.changed
+     | artifact.created | artifact.updated | artifact.deleted
 ```
 
 `architecture.changed` is the one event no transaction emits: it comes from the
@@ -762,6 +786,13 @@ GET    /projects/:id/architecture     [{ name, title, file, mtime, size }] of do
 GET    /projects/:id/architecture/:name   that view's markdown; only a .md file directly in docs/architecture (no traversal, no symlink out), max 256 KB
 GET    /projects/:id/architecture-status   { components, source, supported, running, run }: components.json against facts.json, where the views come from, the cached copy's last run
 GET    /projects/:id/memories          Claude Code's memories of the project (read-only): { dir, exists, index, memories: [{ file, name, description, type, body, mtime, stale }], checked }
+GET    /projects/:id/artifacts         ?itemId -> the project's artifacts (or one item's), most recently changed first, without content
+POST   /projects/:id/artifacts         { title, content, kind?, itemId?, note?, author? } -> artifact (201)
+GET    /artifacts/:id                  ?revision -> the artifact with its content, now or at a kept revision
+PATCH  /artifacts/:id                  { title?, content? | edits?: [{ old, new }], itemId?: id | null, expectedRevision?, note?, author? } -> artifact; 409 `conflict` with the current artifact on a stale expectedRevision
+DELETE /artifacts/:id                  -> ok
+GET    /artifacts/:id/revisions        [{ revision, title, author, note, size, createdAt }], newest first
+POST   /artifacts/:id/restore          { revision } -> artifact, with that revision's title and content as a new revision
 POST   /projects/:id/architecture-generate   generate the views now (202 with the status; 409 when not TypeScript or JavaScript)
 POST   /projects/:id/import           { markdown, dryRun?, prune?, force? } -> import report
 POST   /projects/:id/scan-todos       { add? } (body optional) -> { todos, files, created, truncated }
@@ -842,6 +873,17 @@ context can resolve it.
 | `unlink_items` | from_id, to_id, kind | ok |
 | `search_items` | query, workspace_id?, project_id?, status?, milestone?, tag?, include_done?, limit? | items |
 | `set_statuses` | project_id? or workspace_id, statuses: {key,label,kind,is_default?}[], remap? | statuses |
+| `create_artifact` | project_id?, cwd?, item_id?, kind?, title, content, note? | artifact |
+| `update_artifact` | artifact_id, title?, content? or edits?: {old,new}[], item_id?: id \| null, expected_revision?, note? | artifact; `conflict` returns the current one |
+| `read_artifact` | artifact_id, revision?, include_revisions? | artifact with content (and its kept revisions) |
+| `list_artifacts` | project_id?, cwd?, item_id? | artifacts without content |
+| `delete_artifact` | artifact_id, confirm: true | ok |
+
+An artifact is a document worth its own page (a plan, a report, research), shown in
+the Artifacts view and refetched there on every write. `edits` replaces exact pieces
+of the current content, in order: each `old` must occur once, and nothing is written
+if one fails. A write that changes the title or the content makes a revision;
+attaching it to another item does not.
 
 `get_next` rule: walk the project's effective columns in position order,
 `active` kinds first, then `backlog` kinds. Within each column walk items by
@@ -913,6 +955,12 @@ Single-page app at `http://127.0.0.1:4848`.
   `file:line` link in a table opens its path in a side panel with a Copy button;
   a link to another view switches to it. Listing the views starts a watch on the
   directory (at most 32 projects at once), and `architecture.changed` refetches them.
+- **Artifacts view**: shown for a project that has artifacts. A list (title, kind, item,
+  revision and who wrote it), and the open artifact (`?artifact=<id>`) on a page of its
+  own: title, facts, and the markdown rendered as a document. `artifact.*` events
+  refetch the list and the open artifact, so a write shows as it lands and the page
+  says "Updated to revision N" for a moment. A first heading that repeats the title is
+  not shown twice. Copy markdown, Delete. An item's panel lists its artifacts.
 - **Notes view**: shown for a project Claude Code keeps memories of. They are read
   where Claude Code keeps them, `~/.claude/projects/<slug>/memory/*.md` (or under
   `CLAUDE_CONFIG_DIR`; the slug is the project path with every character other than a

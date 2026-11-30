@@ -4,12 +4,13 @@ import { useExit } from "../flip";
 import { useKeys } from "../keys";
 import { useLiveEvents } from "../live";
 import type { Command } from "../commands";
-import { useArchitecture, useArchitectureStatus, useBoard, useMemories, useBoards, useItem, useMoveItem, useOverview, useProject, useProjectCommits, useProjects, useWorkspaces } from "../queries";
+import { useArchitecture, useArchitectureStatus, useArtifacts, useBoard, useMemories, useBoards, useItem, useMoveItem, useOverview, useProject, useProjectCommits, useProjects, useWorkspaces } from "../queries";
 import { load, save } from "../storage";
 import { useTheme } from "../theme";
 import { TOUCH_VIEW, type TouchScope, commitStamp, scopeParam } from "../touch";
 import { type View, useUrlState } from "../url";
 import styles from "./App.module.css";
+import { Artifacts } from "./Artifacts";
 import { Architecture, ArchitectureEmpty } from "./Architecture";
 import { Notes } from "./Notes";
 import { Board, BoardKeys } from "./Board";
@@ -61,6 +62,8 @@ export function App() {
   const archTab = views.length > 0 || archStatus.data?.supported === true;
   const memories = useMemories(url.project);
   const notesTab = (memories.data?.memories.length ?? 0) > 0;
+  const artifacts = useArtifacts(url.project);
+  const artifactsTab = (artifacts.data?.length ?? 0) > 0;
   const noWorkspaces = workspaces.data?.length === 0;
   const view = url.view;
   const firstRun = noWorkspaces && view !== "settings";
@@ -89,6 +92,13 @@ export function App() {
   useEffect(() => {
     if (view === "notes" && memories.data && memories.data.memories.length === 0) go({ view: "overview" }, { replace: true });
   }, [view, memories.data, go]);
+
+  // And the Artifacts tab; an artifact that is gone (deleted while open, or a stale link) closes to the list.
+  useEffect(() => {
+    if (view !== "artifacts" || !artifacts.data) return;
+    if (artifacts.data.length === 0) go({ view: "overview" }, { replace: true });
+    else if (url.artifact && !artifacts.data.some((a) => a.id === url.artifact)) go({ artifact: null }, { replace: true });
+  }, [view, artifacts.data, url.artifact, go]);
 
   useEffect(() => {
     if (url.item) setSelectedId(url.item);
@@ -200,9 +210,10 @@ export function App() {
         });
       });
     }
-    for (const [id, label] of [["overview", "Overview"], ["board", "Board"], ["roadmap", "Roadmap"], ["architecture", "Architecture"], ["notes", "Notes"], ["workspace", "Workspace"]] as [View, string][]) {
+    for (const [id, label] of [["overview", "Overview"], ["board", "Board"], ["roadmap", "Roadmap"], ["architecture", "Architecture"], ["notes", "Notes"], ["artifacts", "Artifacts"], ["workspace", "Workspace"]] as [View, string][]) {
       if (id === "architecture" && !archTab) continue;
       if (id === "notes" && !notesTab) continue;
+      if (id === "artifacts" && !artifactsTab) continue;
       if (id !== view && (url.project || id === "workspace")) list.push({ id: `view:${id}`, label: `Switch to ${label} view`, run: () => go({ view: id }) });
     }
     if (!home) list.push({ id: "home", label: "Go home", hint: "g h", run: goHome });
@@ -230,6 +241,7 @@ export function App() {
         solo={solo}
         architecture={!home && archTab}
         notes={!home && notesTab}
+        artifacts={!home && artifactsTab}
         view={view}
         onView={(v) => go({ view: v })}
         onWorkspace={selectWorkspace}
@@ -275,6 +287,9 @@ export function App() {
               />
             )}
             {!firstRun && view === "notes" && url.project && <Notes projectId={url.project} open={url.memory} onOpen={(memory) => go({ memory })} />}
+            {!firstRun && view === "artifacts" && url.project && artifacts.data && (
+              <Artifacts artifacts={artifacts.data} open={url.artifact} onOpen={(artifact) => go({ artifact })} onItem={(id) => openItem(id)} />
+            )}
             {!firstRun && view === "workspace" && (
               <WorkspaceView
                 projects={projectList}
@@ -307,6 +322,7 @@ export function App() {
               blockerRequest={blockerRequest}
               onOpen={(id) => openItem(id)}
               onComponent={views.length > 0 ? showComponent : undefined}
+              onArtifact={(projectId, artifact) => go({ project: projectId, view: "artifacts", artifact, item: null })}
               onClose={() => go({ item: null })}
             />
           )}

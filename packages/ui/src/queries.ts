@@ -11,6 +11,10 @@ export const keys = {
   board: (projectId: string) => ["board", projectId] as const,
   architecture: (projectId: string) => ["architecture", projectId] as const,
   memories: (projectId: string) => ["memories", projectId] as const,
+  artifacts: (projectId: string) => ["artifacts", projectId] as const,
+  /** Under the list's key, so an artifact event of the project refetches it too. */
+  itemArtifacts: (projectId: string, itemId: string) => ["artifacts", projectId, "\u0000item", itemId] as const,
+  artifact: (id: string) => ["artifact", id] as const,
   /** Under the list's key, so architecture.changed refetches the open view too. */
   architectureView: (projectId: string, name: string) => ["architecture", projectId, name] as const,
   /** Under the list's key, so architecture.changed refetches it. */
@@ -50,6 +54,15 @@ export const useArchitecture = (projectId: string | null) =>
 /** Claude Code's memories of the project; the files change outside slate, so they are read again on focus. */
 export const useMemories = (projectId: string | null) =>
   useQuery({ queryKey: keys.memories(projectId ?? ""), queryFn: () => api.memories(projectId!), enabled: !!projectId, refetchOnWindowFocus: "always" });
+
+/** The project's artifacts, without their content; artifact events refetch them. */
+export const useArtifacts = (projectId: string | null) =>
+  useQuery({ queryKey: keys.artifacts(projectId ?? ""), queryFn: () => api.artifacts(projectId!), enabled: !!projectId });
+
+export const useItemArtifacts = (projectId: string, itemId: string) =>
+  useQuery({ queryKey: keys.itemArtifacts(projectId, itemId), queryFn: () => api.artifacts(projectId, itemId) });
+
+export const useArtifact = (id: string | null) => useQuery({ queryKey: keys.artifact(id ?? ""), queryFn: () => api.artifact(id!), enabled: !!id });
 
 export const useArchitectureStatus = (projectId: string | null) =>
   useQuery({ queryKey: keys.architectureStatus(projectId ?? ""), queryFn: () => api.architectureStatus(projectId!), enabled: !!projectId });

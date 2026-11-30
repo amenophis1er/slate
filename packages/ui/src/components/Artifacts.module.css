@@ -1,0 +1,285 @@
+/* The list of a project's artifacts. */
+.index {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 880px;
+  min-width: 0;
+  padding-bottom: var(--space-8);
+}
+.header {
+  display: grid;
+  gap: var(--space-1);
+}
+.header h2 {
+  font: var(--type-heading);
+  margin: 0;
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: var(--hairline) solid var(--border);
+}
+.list li {
+  border-bottom: var(--hairline) solid var(--border);
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--space-4);
+  width: 100%;
+  padding: var(--space-3) var(--space-2);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.row:hover {
+  background: var(--bg-hover);
+}
+.name {
+  font: var(--type-body-medium);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.meta {
+  display: inline-flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  font: var(--type-caption);
+  color: var(--fg-subtle);
+  white-space: nowrap;
+}
+.sub {
+  font: var(--type-caption);
+  color: var(--fg-muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* One artifact, on a page of its own. */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  max-width: 880px;
+  min-width: 0;
+  padding-bottom: var(--space-8);
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 36px;
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 0;
+}
+.grow {
+  flex: 1;
+}
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  font: var(--type-label);
+  color: var(--fg-muted);
+}
+.head {
+  display: grid;
+  gap: var(--space-2);
+}
+.head h1 {
+  font: var(--type-title);
+  letter-spacing: var(--tracking-title);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font: var(--type-caption);
+  color: var(--fg-subtle);
+}
+.revision {
+  padding: 1px var(--space-2);
+  margin: -1px calc(-1 * var(--space-2));
+  border-radius: var(--radius-pill);
+  transition:
+    background-color 600ms ease-out,
+    color 600ms ease-out;
+}
+.revision[data-fresh] {
+  background: var(--accent-subtle);
+  color: var(--accent);
+  transition-duration: 0ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .revision {
+    transition: none;
+  }
+}
+.item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: var(--type-caption);
+  color: var(--fg-muted);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.item:hover {
+  color: var(--fg);
+  text-decoration: underline;
+}
+.paper {
+  min-height: 240px;
+  padding: var(--space-6) var(--space-8);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+}
+
+/* A document reads at a larger scale than an item's details: real heading levels and room between blocks. */
+.paper .doc {
+  font: 400 16px/26px var(--font-sans);
+  max-width: 72ch;
+}
+.paper .doc p,
+.paper .doc ul,
+.paper .doc ol,
+.paper .doc pre,
+.paper .doc blockquote,
+.paper .doc table {
+  margin: 0 0 var(--space-4);
+}
+.paper .doc h1,
+.paper .doc h2,
+.paper .doc h3,
+.paper .doc h4 {
+  margin: var(--space-8) 0 var(--space-2);
+}
+.paper .doc h1 {
+  font: var(--type-display);
+  letter-spacing: var(--tracking-display);
+}
+.paper .doc h2 {
+  font: var(--type-heading);
+  letter-spacing: var(--tracking-heading);
+}
+.paper .doc h3,
+.paper .doc h4 {
+  font: 600 16px/26px var(--font-sans);
+}
+.paper .doc li + li {
+  margin-top: var(--space-1);
+}
+.paper .doc li > ul,
+.paper .doc li > ol {
+  margin: var(--space-1) 0 0;
+}
+/* A wide table scrolls inside the page rather than breaking its words to fit. */
+.paper .doc table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.paper .doc th,
+.paper .doc td {
+  overflow-wrap: normal;
+  padding: var(--space-1) var(--space-3);
+}
+.paper .doc th {
+  background: var(--bg-subtle);
+  font-weight: 600;
+}
+.paper .doc pre {
+  padding: var(--space-3) var(--space-4);
+}
+.paper .doc hr {
+  margin: var(--space-6) 0;
+}
+
+@media (max-width: 640px) {
+  .paper {
+    padding: var(--space-4);
+  }
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .meta {
+    justify-content: flex-start;
+  }
+}
+
+/* The item panel's Artifacts field. */
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.fieldList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fieldRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: calc(100% + 2 * var(--space-2));
+  height: 28px;
+  margin: 0 calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  font: var(--type-body);
+  color: var(--fg);
+  text-align: left;
+  min-width: 0;
+}
+.fieldRow:hover {
+  background: var(--bg-hover);
+}
+.icon {
+  flex: none;
+  color: var(--fg-muted);
+}
+.fieldName {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fieldMeta {
+  flex: none;
+  font: var(--type-caption);
+  color: var(--fg-subtle);
+  white-space: nowrap;
+}

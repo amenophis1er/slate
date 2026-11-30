@@ -14,6 +14,9 @@ export type EventType =
   | "workspace.created"
   | "workspace.updated"
   | "workspace.deleted"
+  | "artifact.created"
+  | "artifact.updated"
+  | "artifact.deleted"
   /** A file in the project's docs/architecture changed on disk (published by the directory's watch, not a transaction). */
   | "architecture.changed";
 

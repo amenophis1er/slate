@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import { MAX_ARTIFACT_BYTES, MAX_ARTIFACT_REVISIONS } from "../src/index.js";
+import { codeOf, gitRepo, mkdirs, setup } from "./helpers.js";
+
+describe("artifacts", () => {
+  it("are made in a project, optionally on an item, and listed without their content", () => {
+    const { services, project, add, events } = setup();
+    const item = add("Write the plan");
+    const made = services.artifacts.create({ projectId: project.id, itemId: item.key!, title: "Plan", content: "# Plan\n\nStep one." });
+    expect(made).toMatchObject({ projectId: project.id, kind: "markdown", title: "Plan", content: "# Plan\n\nStep one.", revision: 1, author: "agent", size: 17 });
+    expect(made.item).toEqual({ id: item.id, key: item.key, title: "Write the plan" });
+    expect(events.map((e) => [e.type, e.id, e.revision])).toEqual([["item.created", item.id, 1], ["artifact.created", made.id, 1]]);
+
+    const loose = services.artifacts.create({ projectId: project.id, title: "Notes", content: "x", author: "user" });
+    expect(loose).toMatchObject({ item: null, author: "user" });
+    const all = services.artifacts.list({ projectId: project.id });
+    expect(all.map((a) => a.title).sort()).toEqual(["Notes", "Plan"]);
+    expect(all[0]).not.toHaveProperty("content");
+    expect(services.artifacts.list({ projectId: project.id, itemId: item.id }).map((a) => a.id)).toEqual([made.id]);
+    expect(codeOf(() => services.artifacts.get("nope"))).toBe("not_found");
+    expect(codeOf(() => services.artifacts.create({ projectId: project.id, title: "Big", content: "é".repeat(MAX_ARTIFACT_BYTES / 2 + 1) }))).toBe("too_large");
+    expect(codeOf(() => services.artifacts.create({ projectId: project.id, title: "x", content: "", kind: "pdf" as never }))).toBe("invalid_argument");
+  });
+
+  it("keep a revision for every change of title or content, by whole content or by exact edits", () => {
+    const { services, project, events } = setup();
+    const a = services.artifacts.create({ projectId: project.id, title: "Plan", content: "one\ntwo\ntwo and a half\nthree" });
+    events.length = 0;
+
+    const edited = services.artifacts.update({ id: a.id, edits: [{ old: "one", new: "ONE" }, { old: "three", new: "3" }], note: "Shout the first" });
+    expect(edited).toMatchObject({ content: "ONE\ntwo\ntwo and a half\n3", revision: 2 });
+    expect(events.map((e) => [e.type, e.revision])).toEqual([["artifact.updated", 2]]);
+    // An edit must find its text exactly once; a failed write changes nothing.
+    expect(codeOf(() => services.artifacts.update({ id: a.id, edits: [{ old: "ONE", new: "1" }, { old: "two", new: "2" }] }))).toBe("invalid_argument");
+    expect(codeOf(() => services.artifacts.update({ id: a.id, edits: [{ old: "four", new: "4" }] }))).toBe("invalid_argument");
+    expect(codeOf(() => services.artifacts.update({ id: a.id, content: "x", edits: [{ old: "ONE", new: "1" }] }))).toBe("invalid_argument");
+    expect(services.artifacts.get(a.id)).toMatchObject({ content: "ONE\ntwo\ntwo and a half\n3", revision: 2 });
+
+    // The same content again is no revision; a stale expectedRevision is a conflict that hands back the current artifact.
+    expect(services.artifacts.update({ id: a.id, content: "ONE\ntwo\ntwo and a half\n3" }).revision).toBe(2);
+    expect(codeOf(() => services.artifacts.update({ id: a.id, content: "late", expectedRevision: 1 }))).toBe("conflict");
+    const renamed = services.artifacts.update({ id: a.id, title: "The plan", author: "user", expectedRevision: 2 });
+    expect(renamed).toMatchObject({ title: "The plan", revision: 3, author: "user" });
+
+    expect(services.artifacts.revisions(a.id)).toMatchObject([
+      { revision: 3, title: "The plan", author: "user", note: null },
+      { revision: 2, title: "Plan", author: "agent", note: "Shout the first" },
+      { revision: 1, title: "Plan", author: "agent", note: null, size: 28 },
+    ]);
+    expect(services.artifacts.get(a.id, 1)).toMatchObject({ title: "Plan", content: "one\ntwo\ntwo and a half\nthree", revision: 1 });
+    expect(codeOf(() => services.artifacts.get(a.id, 9))).toBe("not_found");
+
+    const restored = services.artifacts.restore({ id: a.id, revision: 1 });
+    expect(restored).toMatchObject({ title: "Plan", content: "one\ntwo\ntwo and a half\nthree", revision: 4, author: "user" });
+    expect(services.artifacts.revisions(a.id)[0]).toMatchObject({ revision: 4, note: "Restored revision 1" });
+  });
+
+  it("move between items of their project, outlive a deleted item, and go with their project", () => {
+    const { services, project, root, add, events } = setup();
+    const first = add("First");
+    const second = add("Second");
+    const a = services.artifacts.create({ projectId: project.id, itemId: first.id, title: "Plan", content: "x" });
+    events.length = 0;
+    // Attaching elsewhere is not a revision.
+    expect(services.artifacts.update({ id: a.id, itemId: second.id })).toMatchObject({ revision: 1, item: { id: second.id } });
+    expect(events.map((e) => e.type)).toEqual(["artifact.updated"]);
+    expect(services.artifacts.update({ id: a.id, itemId: null }).item).toBeNull();
+
+    const other = services.projects.create({ name: "lib", path: gitRepo(mkdirs(root, "lib")) });
+    const foreign = services.items.create({ projectId: other.id, title: "Elsewhere" });
+    expect(codeOf(() => services.artifacts.update({ id: a.id, itemId: foreign.id }))).toBe("invalid_argument");
+
+    services.artifacts.update({ id: a.id, itemId: first.id });
+    services.items.remove(first.id);
+    expect(services.artifacts.get(a.id).item).toBeNull();
+
+    events.length = 0;
+    services.artifacts.remove(a.id);
+    expect(events.map((e) => e.type)).toEqual(["artifact.deleted"]);
+    expect(codeOf(() => services.artifacts.get(a.id))).toBe("not_found");
+
+    const gone = services.artifacts.create({ projectId: other.id, title: "With lib", content: "x" });
+    services.projects.remove(other.id);
+    expect(codeOf(() => services.artifacts.get(gone.id))).toBe("not_found");
+  });
+
+  it("keep only the last revisions", () => {
+    const { services, project } = setup();
+    const a = services.artifacts.create({ projectId: project.id, title: "Log", content: "0" });
+    for (let i = 1; i <= MAX_ARTIFACT_REVISIONS + 5; i++) services.artifacts.update({ id: a.id, content: String(i) });
+    const kept = services.artifacts.revisions(a.id);
+    expect(kept).toHaveLength(MAX_ARTIFACT_REVISIONS);
+    expect(kept[0]!.revision).toBe(MAX_ARTIFACT_REVISIONS + 6);
+    expect(kept.at(-1)!.revision).toBe(7);
+  });
+});
