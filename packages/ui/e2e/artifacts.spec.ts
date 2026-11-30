@@ -265,8 +265,11 @@ test("an artifact's history shows what each revision changed, restores one, and 
   await expect(kept.first()).toContainText("by you: Restored revision 1");
   await expect(doc).not.toContainText("This is revision 1");
   await expect(doc.getByTitle("Show the history")).toHaveText(/revision 3$/i);
-  await history.getByRole("button", { name: "Close history" }).click();
+  // Esc steps back once: out of the history, and the artifact stays open.
+  await page.keyboard.press("Escape");
   await expect(history).toHaveCount(0);
+  await expect(page).toHaveURL(/artifact=/);
+  await expect(doc).toBeVisible();
 
   // The user edits; an agent writes meanwhile; the page says so, and saving goes over it knowingly.
   await doc.getByRole("button", { name: "Edit" }).click();
@@ -274,6 +277,12 @@ test("an artifact's history shows what each revision changed, restores one, and 
   await expect(doc.getByRole("button", { name: "Save" })).toBeDisabled();
   await doc.getByRole("textbox", { name: "Title" }).fill("Field notes");
   await doc.getByRole("textbox", { name: "Content" }).fill("# Field notes\n\nalpha\nbeta\ngamma\ndelta\n");
+  // What the text makes shows beside it, and leaving with the edit unsaved asks first.
+  await expect(doc.getByLabel("Preview")).toContainText("delta");
+  await doc.getByRole("button", { name: "Back to artifacts" }).click();
+  await expect(doc).toContainText("Your edit is not saved.");
+  await doc.getByRole("button", { name: "Keep editing" }).click();
+  await expect(doc.getByRole("textbox", { name: "Content" })).toHaveValue(/delta/);
   await mcp("update_artifact", { artifact_id: made.id, content: "# Notes\n\nan agent got here first\n" });
   await expect(doc).toContainText("Rewritten by an agent while you were editing: it is now at revision 4.");
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "artifacts-edit-light.png") });

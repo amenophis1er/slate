@@ -1,10 +1,11 @@
 import { AppWindow, ArrowLeft, Check, Copy, FileText, History as HistoryIcon, type LucideIcon, Pencil, Shapes, Table2, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, type Sheet, type SheetOp, api } from "../api";
 import { diffCounts, diffLines, foldDiff } from "../diff";
 import { toggleTask } from "../doc";
 import { since } from "../home";
+import { useKeys } from "../keys";
 import { keys, useArtifact, useArtifactAt, useArtifactRevisions, useItemArtifacts } from "../queries";
 import { readSheet, toTsv, withOps } from "../sheet";
 import { useTheme } from "../theme";
@@ -35,6 +36,8 @@ interface Props {
   /** The open artifact's key or id (the URL's `artifact`), and how to change it. */
   open: string | null;
   onOpen: (id: string | null) => void;
+  /** An item's panel is open over the artifact: Esc is the panel's, not the artifact's. */
+  covered: boolean;
   /** Opens an item's panel. */
   onItem: (id: string) => void;
 }
@@ -43,9 +46,11 @@ interface Props {
  * The project's artifacts: documents agents (and the user) make in it. The list, or the open one on a page of its own,
  * which follows every write as it lands.
  */
-export function Artifacts({ artifacts, open, onOpen, onItem }: Props) {
+export function Artifacts({ artifacts, open, covered, onOpen, onItem }: Props) {
   const current = open ? artifacts.find((a) => names(a, open)) : undefined;
-  if (current) return <ArtifactPage key={current.id} summary={current} onBack={() => onOpen(null)} onItem={onItem} />;
+  if (current) return <ArtifactPage key={current.id} summary={current} covered={covered} onBack={() => onOpen(null)} onItem={onItem} />;
+  // The address names an artifact that is not there (deleted, or a stale link): the app is on its way back to the list.
+  if (open) return null;
   return (
     <div className={styles.index}>
       <header className={styles.header}>
@@ -118,7 +123,7 @@ interface Draft {
   content: string;
 }
 
-function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; onBack: () => void; onItem: (id: string) => void }) {
+function ArtifactPage({ summary, covered, onBack, onItem }: { summary: ArtifactSummary; covered: boolean; onBack: () => void; onItem: (id: string) => void }) {
   const artifact = useArtifact(summary.id).data;
   const fresh = useJustUpdated(artifact);
   const [history, setHistory] = useState(false);
@@ -215,6 +220,25 @@ function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; o
     ).finally(() => setSaving(false));
   };
 
+  /** Leaving with an edit not saved asks first. */
+  const [leaving, setLeaving] = useState(false);
+  const back = () => (draft && (dirty || stale) ? setLeaving(true) : onBack());
+  // Esc steps back once: out of the history, then out of the artifact. An edit in progress is not left by a key.
+  useKeys((e) => {
+    if (e.key !== "Escape" || covered || draft) return false;
+    if (history) closeHistory();
+    else onBack();
+  });
+  // What the text makes is drawn a beat behind the typing, so a long document or a page's scripts do not run per key.
+  const previewed = useDeferredValue(draft?.content ?? "");
+  const [framed, setFramed] = useState(previewed);
+  useEffect(() => {
+    // The first text shows at once; after that the frame waits for a pause in the typing.
+    if (framed === "") return setFramed(previewed);
+    const timer = setTimeout(() => setFramed(previewed), 400);
+    return () => clearTimeout(timer);
+  }, [previewed]);
+
   const editLabel = latest.kind === "markdown" ? "Edit" : latest.kind === "html" ? "Edit source" : "Edit as text";
   /** Text that renders is edited beside its result. */
   const split = draft !== null && (latest.kind === "markdown" || latest.kind === "html");
@@ -222,7 +246,7 @@ function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; o
   return (
     <article className={styles.page} aria-label={latest.title} data-kind={latest.kind}>
       <header className={styles.top}>
-        <button type="button" className="btn btn-ghost" aria-label="Back to artifacts" title="Back to artifacts (Esc)" onClick={onBack}>
+        <button type="button" className="btn btn-ghost" aria-label="Back to artifacts" title="Back to artifacts (Esc)" onClick={back}>
           <ArrowLeft size={16} strokeWidth={1.5} />
         </button>
         <div className={styles.titles}>
@@ -250,7 +274,14 @@ function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; o
         <div className={styles.actions}>
           {draft ? (
             <>
-              <button type="button" className={`btn ${styles.action}`} onClick={() => setDraft(null)}>
+              <button
+                type="button"
+                className={`btn ${styles.action}`}
+                onClick={() => {
+                  setDraft(null);
+                  setLeaving(false);
+                }}
+              >
                 Cancel
               </button>
               <button type="button" className={`btn btn-primary ${styles.action}`} onClick={save} disabled={saving || !draft.title.trim() || (!dirty && !stale)}>
@@ -289,6 +320,17 @@ function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; o
           <span>{error}</span>
           <button type="button" className="btn btn-link" onClick={() => setError(null)}>
             Dismiss
+          </button>
+        </p>
+      )}
+      {leaving && (
+        <p className={styles.notice} role="alert">
+          <span>Your edit is not saved. Leave without saving it?</span>
+          <button type="button" className="btn btn-link" onClick={onBack}>
+            Leave without saving
+          </button>
+          <button type="button" className="btn btn-link" onClick={() => setLeaving(false)}>
+            Keep editing
           </button>
         </p>
       )}
@@ -335,10 +377,10 @@ function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; o
             {split && (
               <div className={styles.preview} aria-label="Preview">
                 {latest.kind === "html" ? (
-                  <HtmlFrame content={draft.content} title={`${draft.title}, preview`} />
+                  <HtmlFrame content={framed} title={`${draft.title}, preview`} />
                 ) : (
                   <Suspense fallback={null}>
-                    <ArtifactDoc content={draft.content} title={draft.title} />
+                    <ArtifactDoc content={previewed} title={draft.title} />
                   </Suspense>
                 )}
               </div>
