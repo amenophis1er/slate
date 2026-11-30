@@ -982,17 +982,21 @@ Single-page app at `http://127.0.0.1:4848`.
   `file:line` link in a table opens its path in a side panel with a Copy button;
   a link to another view switches to it. Listing the views starts a watch on the
   directory (at most 32 projects at once), and `architecture.changed` refetches them.
-- **Artifacts view**: shown for a project that has artifacts. A list (title, kind, item,
-  revision and who wrote it), and the open artifact (`?artifact=<id>`) on a page of its
-  own: title, facts, and the markdown rendered as a document. `artifact.*` events
-  refetch the list and the open artifact, so a write shows as it lands and the page
-  says "Updated to revision N" for a moment. A first heading that repeats the title is
-  not shown twice. Copy markdown, Delete. An item's panel lists its artifacts.
-  **History** (or the revision in the facts) opens the kept revisions beside the
-  document: one on show at a time, as Document or as Changes, the lines it added and
+- **Artifacts view**: shown for a project that has artifacts. A card per artifact
+  across the width (kind, key, title, item, revision and who wrote it). An open artifact
+  (`?artifact=SLT-A3`) takes the whole window: slate's header and sidebar give way to
+  the artifact's own bar (Back, its title, key, kind, revision, author, item; History,
+  Edit, Copy, Delete) and the artifact fills the rest: a document as a sheet of paper in
+  the middle, a sheet's grid, a web page's frame or a canvas edge to edge. Back or Esc
+  returns to the list. `artifact.*` events refetch the list and the open artifact, so a
+  write shows as it lands and the bar says "Updated to revision N" for a moment. A first
+  heading that repeats the title is not shown twice. An item's panel lists its artifacts.
+  **History** (or the revision in the bar) opens the kept revisions in a panel on the
+  right: one on show at a time, as Document or as Changes, the lines it added and
   removed against the revision before it (Myers' diff by line, long unchanged stretches
   folded). An earlier revision can be restored, which makes a new revision. **Edit**
-  turns the title and the markdown into fields; Save writes a revision by the user. If
+  turns the title and the text into fields, with the document or page it makes shown
+  beside the text as it is typed; Save writes a revision by the user. If
   the artifact is rewritten meanwhile the page says so, and saving then goes over that
   revision knowingly (it stays in the history).
   A **sheet** shows as a grid in the document's place, as wide as the page: one active

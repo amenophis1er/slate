@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, Copy, FileText, History as HistoryIcon, Pencil, X } from "lucide-react";
+import { AppWindow, ArrowLeft, Check, Copy, FileText, History as HistoryIcon, type LucideIcon, Pencil, Shapes, Table2, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, type Sheet, type SheetOp, api } from "../api";
@@ -18,6 +18,7 @@ import { SheetGrid } from "./SheetGrid";
 const CanvasBoard = lazy(() => import("./CanvasBoard"));
 
 const KIND: Record<ArtifactSummary["kind"], string> = { markdown: "Markdown", sheet: "Sheet", html: "Web page", canvas: "Canvas" };
+const ICON: Record<ArtifactSummary["kind"], LucideIcon> = { markdown: FileText, sheet: Table2, html: AppWindow, canvas: Shapes };
 /** What Copy copies, by kind. */
 const COPY: Record<ArtifactSummary["kind"], string> = { markdown: "Copy markdown", sheet: "Copy table", html: "Copy HTML", canvas: "Copy JSON" };
 const by = (a: Pick<ArtifactSummary, "author">) => (a.author === "user" ? "you" : "an agent");
@@ -47,35 +48,39 @@ export function Artifacts({ artifacts, open, onOpen, onItem }: Props) {
     <div className={styles.index}>
       <header className={styles.header}>
         <h2>Artifacts</h2>
-        <p className="caption">Documents made in this project, by agents and by you. An open one updates as it is written.</p>
+        <p className="caption">Documents, sheets, drawings and pages made in this project, by agents and by you. An open one updates as it is written.</p>
       </header>
-      <ul className={styles.list} aria-label="Artifacts">
-        {artifacts.map((a) => (
-          <li key={a.id}>
-            <button type="button" className={styles.row} data-artifact-id={a.id} onClick={() => onOpen(a.key ?? a.id)}>
-              <span className={styles.name}>
-                {a.key && <span className={`mono-sm ${styles.key}`}>{a.key}</span>}
-                {a.title}
-              </span>
-              <span className={styles.meta}>
-                <span>{KIND[a.kind]}</span>
-                <span title={new Date(a.updatedAt).toLocaleString()}>{since(a.updatedAt)}</span>
-              </span>
-              <span className={styles.sub}>
-                {a.item ? (
-                  <>
-                    {a.item.key && <span className="mono-sm">{a.item.key}</span>} {a.item.title}
-                  </>
-                ) : (
-                  "Not on an item"
-                )}
-              </span>
-              <span className={styles.meta}>
-                Revision {a.revision}, by {by(a)}
-              </span>
-            </button>
-          </li>
-        ))}
+      <ul className={styles.cards} aria-label="Artifacts">
+        {artifacts.map((a) => {
+          const Icon = ICON[a.kind];
+          return (
+            <li key={a.id}>
+              <button type="button" className={styles.card} data-artifact-id={a.id} onClick={() => onOpen(a.key ?? a.id)}>
+                <span className={styles.cardTop}>
+                  <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
+                  <span>{KIND[a.kind]}</span>
+                  {a.key && <span className={`mono-sm ${styles.key}`}>{a.key}</span>}
+                </span>
+                <span className={styles.name}>{a.title}</span>
+                <span className={styles.sub}>
+                  {a.item ? (
+                    <>
+                      {a.item.key && <span className="mono-sm">{a.item.key}</span>} {a.item.title}
+                    </>
+                  ) : (
+                    "Not on an item"
+                  )}
+                </span>
+                <span className={styles.meta}>
+                  <span>
+                    Revision {a.revision}, by {by(a)}
+                  </span>
+                  <span title={new Date(a.updatedAt).toLocaleString()}>{since(a.updatedAt)}</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -198,72 +203,74 @@ function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; o
     ).finally(() => setSaving(false));
   };
 
+  const editLabel = latest.kind === "markdown" ? "Edit" : latest.kind === "html" ? "Edit source" : "Edit as text";
+  /** Text that renders is edited beside its result. */
+  const split = draft !== null && (latest.kind === "markdown" || latest.kind === "html");
+
   return (
-    <article className={styles.page} aria-label={latest.title} data-history={history || undefined} data-kind={latest.kind}>
-      <div className={styles.bar}>
-        <button type="button" className={`btn btn-link ${styles.back}`} onClick={onBack}>
-          <ArrowLeft size={14} strokeWidth={1.5} aria-hidden="true" /> Artifacts
+    <article className={styles.page} aria-label={latest.title} data-kind={latest.kind}>
+      <header className={styles.top}>
+        <button type="button" className="btn btn-ghost" aria-label="Back to artifacts" title="Back to artifacts (Esc)" onClick={onBack}>
+          <ArrowLeft size={16} strokeWidth={1.5} />
         </button>
-        <span className={styles.grow} />
-        {draft ? (
-          <>
-            <button type="button" className={`btn ${styles.action}`} onClick={() => setDraft(null)}>
-              Cancel
-            </button>
-            <button type="button" className={`btn btn-primary ${styles.action}`} onClick={save} disabled={saving || !draft.title.trim() || (!dirty && !stale)}>
-              {stale ? `Save over revision ${artifact?.revision}` : "Save"}
-            </button>
-          </>
-        ) : (
-          <>
-            <button type="button" className={`btn ${styles.action}`} aria-pressed={history} onClick={() => (history ? closeHistory() : setHistory(true))}>
-              <HistoryIcon size={14} strokeWidth={1.5} aria-hidden="true" /> History
-            </button>
-            <button
-              type="button"
-              className={`btn ${styles.action}`}
-              disabled={!artifact || viewing !== null}
-              title={viewing !== null ? "Go back to the current revision to edit" : undefined}
-              onClick={() => {
-                if (!artifact) return;
-                setMode("document");
-                setDraft({ base: artifact.revision, title: artifact.title, content: artifact.content });
-              }}
-            >
-              <Pencil size={14} strokeWidth={1.5} aria-hidden="true" /> {latest.kind === "markdown" ? "Edit" : latest.kind === "html" ? "Edit source" : "Edit as text"}
-            </button>
-            <button type="button" className={`btn ${styles.action}`} onClick={copy} disabled={!doc}>
-              {copied ? <Check size={14} strokeWidth={1.5} aria-hidden="true" /> : <Copy size={14} strokeWidth={1.5} aria-hidden="true" />} {copied ? "Copied" : COPY[latest.kind]}
-            </button>
-            <ConfirmDelete label="Delete" onConfirm={() => void api.deleteArtifact(summary.id).then(onBack, failed)} />
-          </>
-        )}
-      </div>
-
-      <header className={styles.head}>
-        {draft ? (
-          <input className={`input ${styles.titleInput}`} aria-label="Title" value={draft.title} maxLength={500} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
-        ) : (
-          <h1>{shown.title}</h1>
-        )}
-        <p className={styles.facts}>
-          <ItemKey value={latest.key} />
-          <span>{KIND[shown.kind]}</span>
-          <button type="button" className={styles.revision} data-fresh={(fresh && viewing === null) || undefined} aria-live="polite" title="Show the history" onClick={() => setHistory(true)}>
-            {fresh && viewing === null ? `Updated to revision ${shown.revision}` : `Revision ${shown.revision}`}
-          </button>
-          <span title={new Date(shown.updatedAt).toLocaleString()}>
-            by {by(shown)}, {since(shown.updatedAt)}
-          </span>
-          {latest.item && (
-            <button type="button" className={styles.item} onClick={() => onItem(latest.item!.id)} title="Open the item">
-              {latest.item.key && <span className="mono-sm">{latest.item.key}</span>} {latest.item.title}
-            </button>
+        <div className={styles.titles}>
+          {draft ? (
+            <input className={`input ${styles.titleInput}`} aria-label="Title" value={draft.title} maxLength={500} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+          ) : (
+            <h1>{shown.title}</h1>
           )}
-        </p>
+          <p className={styles.facts}>
+            <ItemKey value={latest.key} />
+            <span>{KIND[shown.kind]}</span>
+            <button type="button" className={styles.revision} data-fresh={(fresh && viewing === null) || undefined} aria-live="polite" title="Show the history" onClick={() => setHistory(true)}>
+              {fresh && viewing === null ? `Updated to revision ${shown.revision}` : `Revision ${shown.revision}`}
+            </button>
+            <span title={new Date(shown.updatedAt).toLocaleString()}>
+              by {by(shown)}, {since(shown.updatedAt)}
+            </span>
+            {latest.item && (
+              <button type="button" className={styles.item} onClick={() => onItem(latest.item!.id)} title="Open the item">
+                {latest.item.key && <span className="mono-sm">{latest.item.key}</span>} {latest.item.title}
+              </button>
+            )}
+          </p>
+        </div>
+        <div className={styles.actions}>
+          {draft ? (
+            <>
+              <button type="button" className={`btn ${styles.action}`} onClick={() => setDraft(null)}>
+                Cancel
+              </button>
+              <button type="button" className={`btn btn-primary ${styles.action}`} onClick={save} disabled={saving || !draft.title.trim() || (!dirty && !stale)}>
+                {stale ? `Save over revision ${artifact?.revision}` : "Save"}
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className={`btn ${styles.action}`} aria-pressed={history} onClick={() => (history ? closeHistory() : setHistory(true))}>
+                <HistoryIcon size={14} strokeWidth={1.5} aria-hidden="true" /> <span>History</span>
+              </button>
+              <button
+                type="button"
+                className={`btn ${styles.action}`}
+                disabled={!artifact || viewing !== null}
+                title={viewing !== null ? "Go back to the current revision to edit" : undefined}
+                onClick={() => {
+                  if (!artifact) return;
+                  closeHistory();
+                  setDraft({ base: artifact.revision, title: artifact.title, content: artifact.content });
+                }}
+              >
+                <Pencil size={14} strokeWidth={1.5} aria-hidden="true" /> <span>{editLabel}</span>
+              </button>
+              <button type="button" className={`btn ${styles.action}`} onClick={copy} disabled={!doc}>
+                {copied ? <Check size={14} strokeWidth={1.5} aria-hidden="true" /> : <Copy size={14} strokeWidth={1.5} aria-hidden="true" />} <span>{copied ? "Copied" : COPY[latest.kind]}</span>
+              </button>
+              <ConfirmDelete label="Delete" onConfirm={() => void api.deleteArtifact(summary.id).then(onBack, failed)} />
+            </>
+          )}
+        </div>
       </header>
-
-      {history && <History revisions={revisions} shown={shown.revision} current={latest.revision} onShow={show} onClose={closeHistory} />}
 
       {error && (
         <p className={styles.notice} role="alert">
@@ -296,65 +303,101 @@ function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; o
         </p>
       )}
 
-      {history && !draft && (
-        <div className={styles.viewbar}>
-          <div className={styles.segmented} role="radiogroup" aria-label="Show">
-            <button type="button" role="radio" aria-checked={mode === "document"} onClick={() => setMode("document")}>
-              Document
-            </button>
-            <button type="button" role="radio" aria-checked={mode === "changes"} onClick={() => setMode("changes")}>
-              Changes
-            </button>
+      <div className={styles.stage}>
+        {draft ? (
+          <div className={styles.editing} data-split={split || undefined}>
+            <textarea
+              className={styles.editor}
+              aria-label="Content"
+              spellCheck={false}
+              autoFocus
+              value={draft.content}
+              onChange={(e) => setDraft({ ...draft, content: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault();
+                  save();
+                }
+              }}
+            />
+            {split && (
+              <div className={styles.preview} aria-label="Preview">
+                {latest.kind === "html" ? (
+                  <HtmlFrame content={draft.content} title={`${draft.title}, preview`} />
+                ) : (
+                  <div className={styles.scroller}>
+                    <div className={styles.paper}>
+                      <Markdown source={body({ ...artifact!, title: draft.title, content: draft.content })} className={styles.doc} />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
-        </div>
-      )}
-
-      {draft ? (
-        <textarea
-          className={styles.editor}
-          aria-label="Content"
-          spellCheck={false}
-          autoFocus
-          value={draft.content}
-          onChange={(e) => setDraft({ ...draft, content: e.target.value })}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-              e.preventDefault();
-              save();
-            }
-          }}
-        />
-      ) : sheet && mode === "document" ? (
-        <SheetGrid sheet={viewing === null ? (optimistic ?? sheet) : sheet} readOnly={viewing !== null} onOps={sendOps} />
-      ) : latest.kind === "canvas" && mode === "document" ? (
-        doc ? (
-          <Suspense fallback={<div className={styles.paper} />}>
-            <CanvasBoard key={viewing ?? "current"} content={doc.content} title={shown.title} readOnly={viewing !== null} dark={theme.dark} onSave={saveCanvas} />
-          </Suspense>
-        ) : null
-      ) : latest.kind === "html" && mode === "document" ? (
-        doc ? <HtmlFrame content={doc.content} title={shown.title} /> : null
-      ) : (
-        <div className={styles.paper}>
-          {!doc ? null : mode === "changes" ? (
-            <Changes doc={doc} before={shown.revision === 1 ? "first" : revisions && (earlier === null || before.isError) ? "gone" : before.data} />
+        ) : sheet && mode === "document" ? (
+          <div className={styles.fill}>
+            <SheetGrid sheet={viewing === null ? (optimistic ?? sheet) : sheet} readOnly={viewing !== null} onOps={sendOps} />
+          </div>
+        ) : latest.kind === "canvas" && mode === "document" ? (
+          doc ? (
+            <Suspense fallback={<div className={styles.fill} />}>
+              <CanvasBoard key={viewing ?? "current"} content={doc.content} title={shown.title} readOnly={viewing !== null} dark={theme.dark} onSave={saveCanvas} />
+            </Suspense>
           ) : (
-            <Markdown source={body(doc)} className={styles.doc} />
-          )}
-        </div>
-      )}
+            <div className={styles.fill} />
+          )
+        ) : latest.kind === "html" && mode === "document" ? (
+          doc ? <HtmlFrame content={doc.content} title={shown.title} /> : <div className={styles.fill} />
+        ) : (
+          <div className={styles.scroller}>
+            <div className={styles.paper} data-wide={mode === "changes" || undefined}>
+              {!doc ? null : mode === "changes" ? (
+                <Changes doc={doc} before={shown.revision === 1 ? "first" : revisions && (earlier === null || before.isError) ? "gone" : before.data} />
+              ) : (
+                <Markdown source={body(doc)} className={styles.doc} />
+              )}
+            </div>
+          </div>
+        )}
+        {history && !draft && <History revisions={revisions} shown={shown.revision} current={latest.revision} mode={mode} onMode={setMode} onShow={show} onClose={closeHistory} />}
+      </div>
     </article>
   );
 }
 
 /** The kept revisions, newest first; one is on show. */
-function History({ revisions, shown, current, onShow, onClose }: { revisions: ArtifactRevision[] | undefined; shown: number; current: number; onShow: (revision: number) => void; onClose: () => void }) {
+function History({
+  revisions,
+  shown,
+  current,
+  mode,
+  onMode,
+  onShow,
+  onClose,
+}: {
+  revisions: ArtifactRevision[] | undefined;
+  shown: number;
+  current: number;
+  /** The revision on show as it is, or as what it changed. */
+  mode: "document" | "changes";
+  onMode: (mode: "document" | "changes") => void;
+  onShow: (revision: number) => void;
+  onClose: () => void;
+}) {
   return (
     <aside className={styles.history} aria-label="History">
       <div className={styles.historyTop}>
         <h2>History</h2>
         <button type="button" className="btn btn-ghost" aria-label="Close history" onClick={onClose}>
           <X size={16} strokeWidth={1.5} />
+        </button>
+      </div>
+      <div className={styles.segmented} role="radiogroup" aria-label="Show">
+        <button type="button" role="radio" aria-checked={mode === "document"} onClick={() => onMode("document")}>
+          Document
+        </button>
+        <button type="button" role="radio" aria-checked={mode === "changes"} onClick={() => onMode("changes")}>
+          Changes
         </button>
       </div>
       <ol className={styles.revisions}>

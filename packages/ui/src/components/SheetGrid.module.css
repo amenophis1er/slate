@@ -1,7 +1,13 @@
+/* As tall as the room it is given: the bar, then the grid, which scrolls inside itself. */
 .sheet {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: var(--space-3);
+  height: 100%;
+  min-height: 0;
+}
+.sheet > * {
+  flex: none;
 }
 .tools {
   display: flex;
@@ -53,9 +59,11 @@
   color: var(--fg-muted);
 }
 
+.sheet > .scroll {
+  flex: 0 1 auto;
+}
 .scroll {
   overflow: auto;
-  max-height: calc(100dvh - 280px);
   min-height: 120px;
   border: var(--hairline) solid var(--border);
   border-radius: var(--radius-md);

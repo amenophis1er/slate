@@ -1,9 +1,7 @@
-/* Excalidraw fills the box it is given. */
+/* Excalidraw fills the box it is given: here, all of the stage. */
 .canvas {
-  height: calc(100dvh - 250px);
-  min-height: 480px;
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-md);
+  height: 100%;
+  min-height: 0;
   overflow: hidden;
   /* Its own stacking context, so its menus stay inside it and under slate's panels. */
   isolation: isolate;
