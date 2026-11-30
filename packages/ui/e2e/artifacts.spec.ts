@@ -235,3 +235,107 @@ test("an artifact's history shows what each revision changed, restores one, and 
     await page.screenshot({ path: path.join(SHOTS, "artifacts-history-phone.png"), fullPage: true });
   }
 });
+
+test("a sheet artifact is a grid an agent and the user both write in", async ({ page }) => {
+  const made = await mcp<{ id: string }>("create_artifact", {
+    project_id: projectId,
+    item_id: itemKey,
+    kind: "sheet",
+    title: "Carriers compared",
+    content: JSON.stringify({
+      columns: ["Carrier", { name: "EU, 2 kg", type: "number" }, "Tracked", "Notes"],
+      rows: [
+        ["Colis Privé", 6.9, true, "Cheapest. Pickup the next day, and a relay network for returns."],
+        ["DHL", 9.4, true, null],
+        ["La Poste", 8.15, false, "No tracking under 3 kg on the basic rate."],
+      ],
+    }),
+  });
+  const read = async () => JSON.parse((await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content) as { columns: { name: string; type: string }[]; rows: unknown[][] };
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+  const doc = page.getByRole("article", { name: "Carriers compared" });
+  const grid = doc.getByRole("grid", { name: "Sheet" });
+  const cell = (row: number, column: number) => grid.locator(`[data-cell="${row}:${column}"]`);
+  await expect(grid.getByRole("columnheader")).toHaveText(["Carrier", "EU, 2 kg", "Tracked", "Notes"]);
+  await expect(cell(0, 0)).toHaveText("Colis Privé");
+  await expect(cell(1, 1)).toHaveText("9.4");
+  await expect(cell(0, 2).getByRole("checkbox")).toBeChecked();
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "sheet-light.png") });
+
+  // An agent changes a cell and adds a row: the open grid shows both.
+  await mcp("update_artifact", { artifact_id: made.id, ops: [{ op: "set", row: 2, column: "Notes", value: "Same-day pickup" }, { op: "append", rows: [["Chronopost", 11.2, true]] }] });
+  await expect(cell(1, 3)).toHaveText("Same-day pickup");
+  await expect(cell(3, 0)).toHaveText("Chronopost");
+
+  // The user edits a cell by a double click; a number column reads "9,90" as a number.
+  await cell(1, 1).dblclick();
+  const editor = grid.getByRole("textbox", { name: "EU, 2 kg, row 2" });
+  await editor.fill("9,90");
+  await editor.press("Enter");
+  await expect(cell(1, 1)).toHaveText("9.9");
+  await expect.poll(async () => (await read()).rows[1]![1]).toBe(9.9);
+  // Enter moved to the cell below; typing replaces what it holds.
+  await expect(cell(2, 1)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.type("8.5");
+  await page.keyboard.press("Tab");
+  await expect(cell(2, 1)).toHaveText("8.5");
+  await expect(cell(2, 2)).toHaveAttribute("aria-selected", "true");
+  // Space ticks the checkbox under the active cell.
+  await page.keyboard.press("Space");
+  await expect(cell(2, 2).getByRole("checkbox")).toBeChecked();
+  await expect.poll(async () => (await read()).rows[2]).toEqual(["La Poste", 8.5, true, "No tracking under 3 kg on the basic rate."]);
+
+  // A pasted block lands from the active cell and adds the rows it needs.
+  await cell(3, 0).click();
+  await cell(3, 0).evaluate((el) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "Chronopost Express\t12,5\tyes\nUPS\t13\tno\n");
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(cell(4, 0)).toHaveText("UPS");
+  await expect.poll(async () => (await read()).rows.slice(3)).toEqual([["Chronopost Express", 12.5, true, null], ["UPS", 13, false, null]]);
+
+  // Rows and columns from the bar: a column is named as it is added, and its type set.
+  await cell(0, 3).click();
+  await doc.getByRole("button", { name: "Column", exact: true }).click();
+  const name = grid.getByRole("textbox", { name: "Column name" });
+  await expect(name).toHaveValue("Column 5");
+  await name.fill("Pickup days");
+  await name.press("Enter");
+  await expect(grid.getByRole("columnheader")).toHaveText(["Carrier", "EU, 2 kg", "Tracked", "Notes", "Pickup days"]);
+  await cell(0, 4).click();
+  await doc.getByRole("combobox", { name: "Type of Pickup days" }).selectOption("number");
+  await cell(0, 4).click();
+  await page.keyboard.type("1");
+  await page.keyboard.press("Enter");
+  await cell(4, 0).click();
+  await doc.getByRole("button", { name: "Row 5" }).click();
+  await expect(grid.getByRole("row")).toHaveCount(5);
+  await cell(1, 0).click();
+  await doc.getByRole("button", { name: "Row", exact: true }).click();
+  await expect(grid.getByRole("row")).toHaveCount(6);
+  await expect(cell(2, 0)).toHaveAttribute("aria-selected", "true");
+  await expect
+    .poll(read)
+    .toMatchObject({ columns: [{}, {}, {}, {}, { name: "Pickup days", type: "number" }], rows: [["Colis Privé", 6.9, true, expect.any(String), 1], ["DHL", 9.9, true, "Same-day pickup", null], [null, null, null, null, null], {}, {}] });
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "sheet-edited-light.png") });
+
+  // Its history is the same as a document's: an earlier revision is shown read-only, and Changes lists the rows.
+  await doc.getByRole("button", { name: "History" }).click();
+  await doc.getByRole("complementary", { name: "History" }).getByRole("listitem").last().getByRole("button").click();
+  await expect(doc).toContainText("This is revision 1.");
+  await expect(grid).toHaveAttribute("aria-readonly", "true");
+  await expect(cell(1, 1)).toHaveText("9.4");
+  await expect(doc.getByRole("toolbar", { name: "Sheet" })).toHaveCount(0);
+  await doc.getByRole("button", { name: "Back to current" }).click();
+  await doc.getByRole("radio", { name: "Changes" }).click();
+  await expect(doc.getByRole("group", { name: "Changed lines" })).toBeVisible();
+  if (SHOTS) {
+    await doc.getByRole("radio", { name: "Document" }).click();
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+    await page.screenshot({ path: path.join(SHOTS, "sheet-history-dark.png") });
+    await doc.getByRole("button", { name: "Close history" }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: path.join(SHOTS, "sheet-phone.png") });
+  }
+});

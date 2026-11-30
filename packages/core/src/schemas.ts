@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sheetOpSchema } from "./sheet.js";
 
 export const MAX_LIST_LIMIT = 1000;
 export const DEFAULT_LIST_LIMIT = 200;
@@ -183,7 +184,7 @@ export type RefAddInput = z.input<typeof refAddSchema>;
 export type LinkInput = z.input<typeof linkSchema>;
 
 /** How an artifact is rendered. */
-export const ARTIFACT_KINDS = ["markdown"] as const;
+export const ARTIFACT_KINDS = ["markdown", "sheet"] as const;
 export const artifactKindSchema = z.enum(ARTIFACT_KINDS);
 /** Who wrote a revision: an agent (over MCP) or the user (in the UI). */
 export const artifactAuthorSchema = z.enum(["agent", "user"]);
@@ -211,13 +212,15 @@ export const artifactUpdateSchema = z
     /** The whole new content; or `edits`, not both. */
     content: artifactContentSchema.optional(),
     edits: z.array(artifactEditSchema).min(1).max(200).optional(),
+    /** Sheets only: changes to cells, rows and columns, applied in order. */
+    ops: z.array(sheetOpSchema).min(1).max(2000).optional(),
     /** Attach it to another item, or null to detach it. */
     itemId: idSchema.nullable().optional(),
     expectedRevision: z.int().min(1).optional(),
     author: artifactAuthorSchema.optional(),
     note: artifactNoteSchema.optional(),
   })
-  .refine((u) => u.content === undefined || u.edits === undefined, { message: "pass content or edits, not both" });
+  .refine((u) => [u.content, u.edits, u.ops].filter((x) => x !== undefined).length <= 1, { message: "pass one of content, edits or ops" });
 export const artifactListSchema = z.object({ projectId: idSchema, itemId: idSchema.optional() });
 export const artifactRestoreSchema = z.object({ id: idSchema, revision: z.int().min(1), author: artifactAuthorSchema.optional() });
 

@@ -50,8 +50,8 @@ for the plugin, including how to show the current item in the status line.
 - Optional git-driven moves: a first commit moves an item to active, landing on the default branch moves it to review.
 - `slate shipped` after a release moves the items its commits name to done; `slate hooks install --require`
   refuses a commit that names no item.
-- Artifacts: documents an agent writes into the project (a plan, a report, research), shown on their own page and
-  updated there as the agent rewrites them, with every revision kept.
+- Artifacts: documents and sheets an agent writes into the project (a plan, a report, a comparison table), shown on
+  their own page and updated there as the agent rewrites them. You can edit them too, and every revision is kept.
 - A Notes tab with Claude Code's memories of the project, read where Claude keeps them, each flagged when it names a
   file, function or flag the code no longer has.
 - Board files: the board as a markdown checklist you can edit and import back, optionally kept in your repository.

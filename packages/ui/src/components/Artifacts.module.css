@@ -72,6 +72,10 @@
   min-width: 0;
   padding-bottom: var(--space-8);
 }
+/* A sheet takes the width there is. */
+.page[data-kind="sheet"] {
+  max-width: 1400px;
+}
 .bar {
   display: flex;
   flex-wrap: wrap;
@@ -199,6 +203,10 @@
     max-width: calc(880px + 300px + var(--space-5));
     grid-template-columns: minmax(0, 880px) 300px;
     column-gap: var(--space-5);
+  }
+  .page[data-history][data-kind="sheet"] {
+    max-width: 1400px;
+    grid-template-columns: minmax(0, 1fr) 300px;
   }
   .page[data-history] .history {
     grid-column: 2;

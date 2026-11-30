@@ -1,14 +1,17 @@
 import { ArrowLeft, Check, Copy, FileText, History as HistoryIcon, Pencil, X } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, api } from "../api";
+import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, type Sheet, type SheetOp, api } from "../api";
 import { diffCounts, diffLines, foldDiff } from "../diff";
 import { since } from "../home";
-import { useArtifact, useArtifactAt, useArtifactRevisions, useItemArtifacts } from "../queries";
+import { keys, useArtifact, useArtifactAt, useArtifactRevisions, useItemArtifacts } from "../queries";
+import { readSheet, toTsv, withOps } from "../sheet";
 import styles from "./Artifacts.module.css";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { Markdown } from "./Markdown";
+import { SheetGrid } from "./SheetGrid";
 
-const KIND: Record<ArtifactSummary["kind"], string> = { markdown: "Markdown" };
+const KIND: Record<ArtifactSummary["kind"], string> = { markdown: "Markdown", sheet: "Sheet" };
 const by = (a: Pick<ArtifactSummary, "author">) => (a.author === "user" ? "you" : "an agent");
 const lines = (n: number) => (n === 1 ? "1 line" : `${n} lines`);
 
@@ -76,11 +79,13 @@ function useJustUpdated(artifact: Artifact | undefined): boolean {
   const [fresh, setFresh] = useState(false);
   const id = artifact?.id;
   const revision = artifact?.revision;
+  const author = artifact?.author;
   useEffect(() => {
     if (id === undefined || revision === undefined) return;
     const before = seen.current;
     seen.current = { id, revision };
-    if (before?.id !== id || revision <= before.revision) {
+    // The user's own writes need no announcement.
+    if (before?.id !== id || revision <= before.revision || author === "user") {
       setFresh(false);
       return;
     }
@@ -110,6 +115,10 @@ function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; o
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   useEffect(() => setCopied(false), [artifact?.revision, viewing]);
+  const qc = useQueryClient();
+  /** A sheet with the user's edits the server has not answered yet, so a cell shows what was typed at once. */
+  const [optimistic, setOptimistic] = useState<Sheet | null>(null);
+  const unanswered = useRef(0);
 
   // The list's row is there before the content is, and after a write it is the newer of the two.
   const latest = artifact && artifact.revision >= summary.revision ? artifact : summary;
@@ -117,7 +126,9 @@ function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; o
   const past = useArtifactAt(summary.id, viewing);
   const doc = viewing === null ? artifact : past.data;
   const shown = viewing === null ? latest : (past.data ?? { ...latest, revision: viewing });
-  const before = useArtifactAt(summary.id, mode === "changes" && shown.revision > 1 ? shown.revision - 1 : null);
+  // What a revision is compared with: the one kept before it, which is not always the number before.
+  const earlier = revisions?.find((r) => r.revision < shown.revision)?.revision ?? null;
+  const before = useArtifactAt(summary.id, mode === "changes" ? earlier : null);
 
   const show = (revision: number) => {
     setViewing(revision === latest.revision ? null : revision);
@@ -128,11 +139,26 @@ function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; o
     setViewing(null);
     setMode("document");
   };
-  const copy = () => doc && void navigator.clipboard?.writeText(doc.content).then(() => setCopied(true), () => {});
+  const isSheet = latest.kind === "sheet";
+  const sheet = useMemo(() => (isSheet && doc ? readSheet(doc.content) : null), [isSheet, doc]);
+  const copy = () => doc && void navigator.clipboard?.writeText(sheet ? toTsv(sheet) : doc.content).then(() => setCopied(true), () => {});
   const failed = (err: unknown) => setError(err instanceof Error ? err.message : String(err));
   const restore = () => {
     if (viewing === null) return;
     void api.restoreArtifact(summary.id, viewing).then(() => setViewing(null), failed);
+  };
+
+  const sendOps = (ops: SheetOp[]) => {
+    if (!sheet) return;
+    setOptimistic(withOps(optimistic ?? sheet, ops));
+    setError(null);
+    unanswered.current++;
+    api
+      .updateArtifact(summary.id, { ops })
+      .then((written) => qc.setQueryData(keys.artifact(summary.id), written), failed)
+      .finally(() => {
+        if (--unanswered.current === 0) setOptimistic(null);
+      });
   };
 
   const stale = draft !== null && artifact !== undefined && artifact.revision !== draft.base;
@@ -152,7 +178,7 @@ function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; o
   };
 
   return (
-    <article className={styles.page} aria-label={latest.title} data-history={history || undefined}>
+    <article className={styles.page} aria-label={latest.title} data-history={history || undefined} data-kind={latest.kind}>
       <div className={styles.bar}>
         <button type="button" className={`btn btn-link ${styles.back}`} onClick={onBack}>
           <ArrowLeft size={14} strokeWidth={1.5} aria-hidden="true" /> Artifacts
@@ -183,10 +209,10 @@ function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; o
                 setDraft({ base: artifact.revision, title: artifact.title, content: artifact.content });
               }}
             >
-              <Pencil size={14} strokeWidth={1.5} aria-hidden="true" /> Edit
+              <Pencil size={14} strokeWidth={1.5} aria-hidden="true" /> {isSheet ? "Edit as text" : "Edit"}
             </button>
             <button type="button" className={`btn ${styles.action}`} onClick={copy} disabled={!doc}>
-              {copied ? <Check size={14} strokeWidth={1.5} aria-hidden="true" /> : <Copy size={14} strokeWidth={1.5} aria-hidden="true" />} {copied ? "Copied" : "Copy markdown"}
+              {copied ? <Check size={14} strokeWidth={1.5} aria-hidden="true" /> : <Copy size={14} strokeWidth={1.5} aria-hidden="true" />} {copied ? "Copied" : isSheet ? "Copy table" : "Copy markdown"}
             </button>
             <ConfirmDelete label="Delete" onConfirm={() => void api.deleteArtifact(summary.id).then(onBack, failed)} />
           </>
@@ -276,10 +302,12 @@ function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; o
             }
           }}
         />
+      ) : sheet && mode === "document" ? (
+        <SheetGrid sheet={viewing === null ? (optimistic ?? sheet) : sheet} readOnly={viewing !== null} onOps={sendOps} />
       ) : (
         <div className={styles.paper}>
           {!doc ? null : mode === "changes" ? (
-            <Changes doc={doc} before={shown.revision === 1 ? "first" : before.isError ? "gone" : before.data} />
+            <Changes doc={doc} before={shown.revision === 1 ? "first" : revisions && (earlier === null || before.isError) ? "gone" : before.data} />
           ) : (
             <Markdown source={body(doc)} className={styles.doc} />
           )}
@@ -340,7 +368,7 @@ function Changes({ doc, before }: { doc: Artifact; before: Artifact | "first" | 
           retitled === null ? "Nothing changed." : "The text is the same."
         ) : (
           <>
-            <span className={styles.plus}>{lines(added)} added</span>, <span className={styles.minus}>{lines(removed)} removed</span>, against revision {doc.revision - 1}.
+            <span className={styles.plus}>{lines(added)} added</span>, <span className={styles.minus}>{lines(removed)} removed</span>, against revision {typeof before === "object" ? before.revision : doc.revision - 1}.
           </>
         )}
       </p>
