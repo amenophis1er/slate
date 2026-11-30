@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, type Sheet, type SheetOp, api } from "../api";
 import { diffCounts, diffLines, foldDiff } from "../diff";
+import { toggleTask } from "../doc";
 import { since } from "../home";
 import { keys, useArtifact, useArtifactAt, useArtifactRevisions, useItemArtifacts } from "../queries";
 import { readSheet, toTsv, withOps } from "../sheet";
@@ -11,11 +12,12 @@ import styles from "./Artifacts.module.css";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { HtmlFrame } from "./HtmlFrame";
 import { ItemKey } from "./ItemKey";
-import { Markdown } from "./Markdown";
 import { SheetGrid } from "./SheetGrid";
 
 /** Excalidraw is large, so it is fetched when a canvas is first opened. */
 const CanvasBoard = lazy(() => import("./CanvasBoard"));
+/** Likewise the document renderer, with its highlighter. */
+const ArtifactDoc = lazy(() => import("./ArtifactDoc"));
 
 const KIND: Record<ArtifactSummary["kind"], string> = { markdown: "Markdown", sheet: "Sheet", html: "Web page", canvas: "Canvas" };
 const ICON: Record<ArtifactSummary["kind"], LucideIcon> = { markdown: FileText, sheet: Table2, html: AppWindow, canvas: Shapes };
@@ -84,12 +86,6 @@ export function Artifacts({ artifacts, open, onOpen, onItem }: Props) {
       </ul>
     </div>
   );
-}
-
-/** The markdown without a first heading that only repeats the title, which the page already shows. */
-function body(a: Artifact): string {
-  const first = /^\s*#\s+(.+?)\s*#*\s*(?:\r?\n|$)/.exec(a.content);
-  return first && first[1]!.toLowerCase() === a.title.trim().toLowerCase() ? a.content.slice(first[0].length) : a.content;
 }
 
 /** Whether the artifact was rewritten while on show: true for a moment after each new revision. */
@@ -185,6 +181,22 @@ function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; o
   const saveCanvas = (content: string) => {
     setError(null);
     api.updateArtifact(summary.id, { content, burst: true }).then((written) => qc.setQueryData(keys.artifact(summary.id), written), failed);
+  };
+
+  /** A task ticked in the document is ticked in its markdown: a step of the user's revision, refused if it was rewritten meanwhile. */
+  const tickTask = (line: number) => {
+    if (!artifact) return;
+    const content = toggleTask(artifact.content, line);
+    if (content === null) return;
+    setError(null);
+    qc.setQueryData(keys.artifact(summary.id), { ...artifact, content });
+    api.updateArtifact(summary.id, { content, expectedRevision: artifact.revision, burst: true }).then(
+      (written) => qc.setQueryData(keys.artifact(summary.id), written),
+      (err: unknown) => {
+        void qc.invalidateQueries({ queryKey: keys.artifact(summary.id) });
+        if (!(err instanceof ApiError && err.code === "conflict")) failed(err);
+      },
+    );
   };
 
   const stale = draft !== null && artifact !== undefined && artifact.revision !== draft.base;
@@ -325,11 +337,9 @@ function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; o
                 {latest.kind === "html" ? (
                   <HtmlFrame content={draft.content} title={`${draft.title}, preview`} />
                 ) : (
-                  <div className={styles.scroller}>
-                    <div className={styles.paper}>
-                      <Markdown source={body({ ...artifact!, title: draft.title, content: draft.content })} className={styles.doc} />
-                    </div>
-                  </div>
+                  <Suspense fallback={null}>
+                    <ArtifactDoc content={draft.content} title={draft.title} />
+                  </Suspense>
                 )}
               </div>
             )}
@@ -348,16 +358,16 @@ function ArtifactPage({ summary, onBack, onItem }: { summary: ArtifactSummary; o
           )
         ) : latest.kind === "html" && mode === "document" ? (
           doc ? <HtmlFrame content={doc.content} title={shown.title} /> : <div className={styles.fill} />
-        ) : (
+        ) : mode === "changes" ? (
           <div className={styles.scroller}>
-            <div className={styles.paper} data-wide={mode === "changes" || undefined}>
-              {!doc ? null : mode === "changes" ? (
-                <Changes doc={doc} before={shown.revision === 1 ? "first" : revisions && (earlier === null || before.isError) ? "gone" : before.data} />
-              ) : (
-                <Markdown source={body(doc)} className={styles.doc} />
-              )}
-            </div>
+            <div className={styles.paper}>{doc && <Changes doc={doc} before={shown.revision === 1 ? "first" : revisions && (earlier === null || before.isError) ? "gone" : before.data} />}</div>
           </div>
+        ) : doc ? (
+          <Suspense fallback={<div className={styles.fill} />}>
+            <ArtifactDoc content={doc.content} title={shown.title} onToggleTask={viewing === null ? tickTask : undefined} />
+          </Suspense>
+        ) : (
+          <div className={styles.fill} />
         )}
         {history && !draft && <History revisions={revisions} shown={shown.revision} current={latest.revision} mode={mode} onMode={setMode} onShow={show} onClose={closeHistory} />}
       </div>

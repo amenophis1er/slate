@@ -16,7 +16,7 @@ interface MdNode {
  * Raw HTML is never rendered, but react-markdown drops it silently, so `sideora-<topic>` read as `sideora-`. Shown as
  * the text it is instead.
  */
-function remarkHtmlAsText() {
+export function remarkHtmlAsText() {
   const walk = (node: MdNode) => {
     if (node.type === "html") node.type = "text";
     node.children?.forEach(walk);
@@ -52,3 +52,6 @@ export function Markdown({ source, components, className, breaks = false }: { so
     </div>
   );
 }
+
+/** The class of the shared prose styles, for a renderer that builds on them. */
+export const PROSE = styles.prose;

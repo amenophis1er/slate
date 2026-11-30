@@ -229,25 +229,22 @@
   min-width: 0;
   min-height: 0;
 }
-/* A document scrolls in the stage, as a sheet of paper in its middle. */
+/* What a revision changed scrolls in the stage, on a sheet in its middle. */
 .scroller {
   height: 100%;
   overflow: auto;
   padding: var(--space-6) var(--space-5) var(--space-8);
 }
 .paper {
-  max-width: 860px;
+  max-width: 1100px;
   min-height: 240px;
   margin: 0 auto;
-  padding: var(--space-8) 56px 56px;
+  padding: var(--space-6);
   border: var(--hairline) solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg-elevated);
 }
-.paper[data-wide] {
-  max-width: 1100px;
-  padding: var(--space-6);
-}
+
 /* A sheet has the stage, with room around it. */
 .fill {
   height: 100%;
@@ -439,67 +436,6 @@
   background: var(--bg-subtle);
 }
 
-/* A document reads at a larger scale than an item's details: real heading levels and room between blocks. */
-.paper .doc {
-  font: 400 16px/26px var(--font-sans);
-  max-width: 72ch;
-}
-.paper .doc p,
-.paper .doc ul,
-.paper .doc ol,
-.paper .doc pre,
-.paper .doc blockquote,
-.paper .doc table {
-  margin: 0 0 var(--space-4);
-}
-.paper .doc h1,
-.paper .doc h2,
-.paper .doc h3,
-.paper .doc h4 {
-  margin: var(--space-8) 0 var(--space-2);
-}
-.paper .doc h1 {
-  font: var(--type-display);
-  letter-spacing: var(--tracking-display);
-}
-.paper .doc h2 {
-  font: var(--type-heading);
-  letter-spacing: var(--tracking-heading);
-}
-.paper .doc h3,
-.paper .doc h4 {
-  font: 600 16px/26px var(--font-sans);
-}
-.paper .doc li + li {
-  margin-top: var(--space-1);
-}
-.paper .doc li > ul,
-.paper .doc li > ol {
-  margin: var(--space-1) 0 0;
-}
-/* A wide table scrolls inside the page rather than breaking its words to fit. */
-.paper .doc table {
-  display: block;
-  width: max-content;
-  max-width: 100%;
-  overflow-x: auto;
-}
-.paper .doc th,
-.paper .doc td {
-  overflow-wrap: normal;
-  padding: var(--space-1) var(--space-3);
-}
-.paper .doc th {
-  background: var(--bg-subtle);
-  font-weight: 600;
-}
-.paper .doc pre {
-  padding: var(--space-3) var(--space-4);
-}
-.paper .doc hr {
-  margin: var(--space-6) 0;
-}
-
 /* A narrow window: the bar wraps, labels give way to icons, and the history covers the artifact. */
 @media (max-width: 900px) {
   .top {
@@ -538,8 +474,7 @@
   .scroller {
     padding: var(--space-3);
   }
-  .paper,
-  .paper[data-wide] {
+  .paper {
     padding: var(--space-4);
   }
   .fill {

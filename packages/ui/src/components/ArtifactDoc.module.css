@@ -1,0 +1,282 @@
+/* A document scrolls in the room it has, as a sheet of paper in the middle, its outline beside it when there is space. */
+.scroller {
+  height: 100%;
+  overflow: auto;
+  padding: var(--space-6) var(--space-5) var(--space-8);
+  scroll-padding-top: var(--space-5);
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 860px);
+  justify-content: center;
+  gap: var(--space-6);
+}
+.paper {
+  min-width: 0;
+  min-height: 240px;
+  padding: var(--space-8) 56px 56px;
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+}
+.outline {
+  display: none;
+}
+@media (min-width: 1240px) {
+  .layout[data-outline] {
+    grid-template-columns: minmax(0, 860px) 220px;
+  }
+  .outline {
+    display: block;
+    position: sticky;
+    top: 0;
+    align-self: start;
+    max-height: calc(100dvh - 140px);
+    overflow: auto;
+    padding-top: var(--space-2);
+  }
+}
+.outline p {
+  margin: 0 0 var(--space-2);
+  color: var(--fg-subtle);
+}
+.outline ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1px;
+  border-left: var(--hairline) solid var(--border);
+}
+.outline button {
+  display: block;
+  width: 100%;
+  margin-left: -1px;
+  padding: 3px var(--space-3);
+  border: 0;
+  border-left: 2px solid transparent;
+  background: transparent;
+  font: var(--type-caption);
+  color: var(--fg-muted);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.outline li[data-level="2"] button {
+  padding-left: var(--space-5);
+}
+.outline li[data-level="3"] button {
+  padding-left: var(--space-8);
+}
+.outline button:hover {
+  color: var(--fg);
+}
+.outline button[aria-current] {
+  border-left-color: var(--accent);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+/* A document reads at a larger scale than an item's details: real heading levels and room between blocks. */
+.paper .doc {
+  font: 400 16px/26px var(--font-sans);
+}
+.paper .doc p,
+.paper .doc ul,
+.paper .doc ol,
+.paper .doc blockquote {
+  margin: 0 0 var(--space-4);
+}
+.paper .doc h1,
+.paper .doc h2,
+.paper .doc h3,
+.paper .doc h4 {
+  margin: var(--space-8) 0 var(--space-2);
+  scroll-margin-top: var(--space-4);
+}
+.paper .doc > :first-child {
+  margin-top: 0;
+}
+.paper .doc h1 {
+  font: var(--type-title);
+  letter-spacing: var(--tracking-title);
+}
+.paper .doc h2 {
+  font: var(--type-display);
+  letter-spacing: var(--tracking-display);
+  padding-bottom: var(--space-1);
+  border-bottom: var(--hairline) solid var(--border);
+}
+.paper .doc h3 {
+  font: var(--type-heading);
+  letter-spacing: var(--tracking-heading);
+}
+.paper .doc h4 {
+  font: 600 16px/26px var(--font-sans);
+}
+.paper .doc li + li {
+  margin-top: var(--space-1);
+}
+.paper .doc li > ul,
+.paper .doc li > ol {
+  margin: var(--space-1) 0 0;
+}
+.paper .doc img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-sm);
+}
+.paper .doc hr {
+  margin: var(--space-6) 0;
+}
+.paper .doc input[type="checkbox"]:not(:disabled) {
+  cursor: pointer;
+}
+/* A wide table scrolls inside the page rather than breaking its words to fit. */
+.table {
+  margin: 0 0 var(--space-4);
+  overflow-x: auto;
+}
+.paper .doc .table table {
+  margin: 0;
+  width: max-content;
+  max-width: none;
+  min-width: min(100%, 320px);
+}
+.paper .doc th,
+.paper .doc td {
+  padding: var(--space-1) var(--space-3);
+  overflow-wrap: normal;
+  max-width: 480px;
+}
+.paper .doc th {
+  background: var(--bg-subtle);
+  font-weight: 600;
+}
+
+/* A code block: its language and Copy above it. */
+.code {
+  margin: 0 0 var(--space-4);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.codeBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px var(--space-2) 2px var(--space-3);
+  background: var(--bg-subtle);
+  color: var(--fg-subtle);
+  border-bottom: var(--hairline) solid var(--border);
+}
+.copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  font: var(--type-caption);
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+.copy:hover {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+.paper .doc .code pre {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: 0;
+  background: var(--bg-elevated);
+  line-height: 20px;
+}
+/* Highlighting, in the palette there is: keywords in the accent, text in the warm tone, comments quiet. */
+.code :global(.hljs-keyword),
+.code :global(.hljs-selector-tag),
+.code :global(.hljs-built_in),
+.code :global(.hljs-type),
+.code :global(.hljs-meta) {
+  color: var(--accent);
+}
+.code :global(.hljs-string),
+.code :global(.hljs-regexp),
+.code :global(.hljs-attr),
+.code :global(.hljs-attribute),
+.code :global(.hljs-symbol) {
+  color: var(--doing);
+}
+.code :global(.hljs-number),
+.code :global(.hljs-literal),
+.code :global(.hljs-variable),
+.code :global(.hljs-template-variable) {
+  color: var(--danger);
+}
+.code :global(.hljs-comment),
+.code :global(.hljs-quote) {
+  color: var(--fg-subtle);
+  font-style: italic;
+}
+.code :global(.hljs-title),
+.code :global(.hljs-section),
+.code :global(.hljs-name) {
+  font-weight: 600;
+}
+.code :global(.hljs-addition) {
+  background: var(--done-soft);
+}
+.code :global(.hljs-deletion) {
+  background: var(--blocked-soft);
+}
+
+/* A callout: a quote that says what kind of remark it is. */
+.callout {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+}
+.callout[data-callout="tip"],
+.callout[data-callout="important"] {
+  background: var(--accent-subtle);
+}
+.callout[data-callout="warning"] {
+  background: var(--doing-soft);
+}
+.callout[data-callout="caution"] {
+  background: var(--blocked-soft);
+}
+.calloutName {
+  font: var(--type-label);
+  color: var(--fg-muted);
+}
+.callout[data-callout="tip"] .calloutName,
+.callout[data-callout="important"] .calloutName {
+  color: var(--accent);
+}
+.callout[data-callout="warning"] .calloutName {
+  color: var(--doing);
+}
+.callout[data-callout="caution"] .calloutName {
+  color: var(--danger);
+}
+.paper .doc .callout > p {
+  margin: 0 0 var(--space-1);
+}
+.paper .doc .callout > :last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 640px) {
+  .scroller {
+    padding: var(--space-3);
+  }
+  .paper {
+    padding: var(--space-4);
+  }
+}
