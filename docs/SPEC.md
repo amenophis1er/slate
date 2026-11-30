@@ -988,7 +988,8 @@ Single-page app at `http://127.0.0.1:4848`.
   the artifact's own bar (Back, its title, key, kind, revision, author, item; History,
   Edit, Copy, Delete) and the artifact fills the rest: a document as a sheet of paper in
   the middle, a sheet's grid, a web page's frame or a canvas edge to edge. Back or Esc
-  returns to the list. `artifact.*` events refetch the list and the open artifact, so a
+  returns to the list; Esc closes the history first, and leaving with an edit unsaved
+  asks. `artifact.*` events refetch the list and the open artifact, so a
   write shows as it lands and the bar says "Updated to revision N" for a moment. An
   item's panel lists its artifacts.
   A **document** (markdown) is rendered for reading: GFM, with heading levels a document

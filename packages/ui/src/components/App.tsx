@@ -65,7 +65,7 @@ export function App() {
   const artifacts = useArtifacts(url.project);
   const artifactsTab = (artifacts.data?.length ?? 0) > 0;
   /** An open artifact takes the whole window: no header, no sidebar, only its own bar and a way back. */
-  const immersive = url.view === "artifacts" && !!url.project && !!url.artifact && !!artifacts.data?.some((a) => names(a, url.artifact!));
+  const immersive = url.view === "artifacts" && !!url.project && !!url.artifact;
   const noWorkspaces = workspaces.data?.length === 0;
   const view = url.view;
   const firstRun = noWorkspaces && view !== "settings";
@@ -140,7 +140,7 @@ export function App() {
     armedG.current = 0;
     if (e.key !== "Escape") return false;
     if (url.item) go({ item: null });
-    else if (immersive) go({ artifact: null });
+    else if (immersive) return false;
     else if (selectedId) setSelectedId(null);
     else return false;
   });
@@ -291,7 +291,7 @@ export function App() {
             )}
             {!firstRun && view === "notes" && url.project && <Notes projectId={url.project} open={url.memory} onOpen={(memory) => go({ memory })} />}
             {!firstRun && view === "artifacts" && url.project && artifacts.data && (
-              <Artifacts artifacts={artifacts.data} open={url.artifact} onOpen={(artifact) => go({ artifact })} onItem={(id) => openItem(id)} />
+              <Artifacts artifacts={artifacts.data} open={url.artifact} covered={!!url.item} onOpen={(artifact) => go({ artifact })} onItem={(id) => openItem(id)} />
             )}
             {!firstRun && view === "workspace" && (
               <WorkspaceView
