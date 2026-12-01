@@ -752,8 +752,10 @@ test("an SVG frame's shapes are selected, recoloured, moved, resized and removed
   await page.getByRole("button", { name: "Redo" }).click();
   await expect.poll(async () => (await read()).content).toContain('fill="#2f9e44"');
 
-  // Drag it, nudge it with the arrow keys, enlarge it.
-  const box = (await coal.boundingBox())!;
+  // Drag it, nudge it with the arrow keys, enlarge it (once the drawing has been redrawn).
+  let measured: Awaited<ReturnType<typeof coal.boundingBox>> = null;
+  await expect.poll(async () => (measured = await coal.boundingBox()) !== null).toBe(true);
+  const box = measured!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 + 20, { steps: 5 });
