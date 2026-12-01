@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { arrange, at, layers, paintOf, parseSvg, pathOf, placeBy, safeCopy, scaleAbout, serialize, setHidden, setName, setPaint, translate } from "../src/svgedit";
+import { arrange, at, inheritedOf, layers, setText, textOf, paintOf, parseSvg, pathOf, placeBy, safeCopy, scaleAbout, serialize, setHidden, setName, setPaint, translate } from "../src/svgedit";
 
 const DROP = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#FBF7F2"/><g id="mark"><path d="M0 0" fill="#2A1D17"/><circle cx="60" cy="78" r="11" style="fill:#E8572A;opacity:.9"/></g><text x="1" y="2">EMBER</text></svg>`;
 
@@ -88,6 +88,24 @@ describe("an SVG drawn in the page", () => {
     expect(layers(doc).find((l) => l.path === "/1")!.hidden).toBe(true);
     setHidden(a, false);
     expect(a.getAttribute("style")).toBe("fill:red");
+  });
+
+  it("reads and sets the words and fonts of a text", () => {
+    const doc = parseSvg(`<svg xmlns="http://www.w3.org/2000/svg" font-family="Georgia"><text id="w" font-size="40">LEVAIN</text><text id="t"><tspan>baked</tspan></text><text id="m">a<tspan>b</tspan></text><rect id="r"/></svg>`)!;
+    const w = doc.getElementById("w")!;
+    expect(textOf(w)).toBe("LEVAIN");
+    expect(setText(w, "Levain & co")).toBe(true);
+    expect(serialize(doc)).toContain(">Levain &amp; co</text>");
+    expect(textOf(doc.getElementById("t")!)).toBe("baked");
+    setText(doc.getElementById("t")!, "at dawn");
+    expect(serialize(doc)).toContain("<tspan>at dawn</tspan>");
+    expect(textOf(doc.getElementById("m")!)).toBeNull();
+    expect(setText(doc.getElementById("m")!, "x")).toBe(false);
+    expect(textOf(doc.getElementById("r")!)).toBeNull();
+    expect(paintOf(w, "font-size")).toBe("40");
+    expect(inheritedOf(w, "font-family")).toBe("Georgia");
+    setPaint(w, "letter-spacing", "4");
+    expect(w.getAttribute("letter-spacing")).toBe("4");
   });
 });
 

@@ -230,3 +230,23 @@
     border-top: var(--hairline) solid var(--border);
   }
 }
+
+.typing {
+  position: absolute;
+  z-index: 2;
+  height: 32px;
+  font: var(--type-body);
+  box-shadow: var(--shadow-md, 0 4px 16px rgb(0 0 0 / 0.15));
+}
+.textProps {
+  display: grid;
+  gap: var(--space-2);
+  padding-bottom: var(--space-2);
+  border-bottom: var(--hairline) solid var(--border);
+}
+.prop select.input,
+.prop select:global(.input) {
+  height: 28px;
+  width: 100%;
+  grid-column: 2 / -1;
+}
