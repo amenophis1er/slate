@@ -508,3 +508,25 @@ describe("artifacts", () => {
     expect((await api.call("GET", `/api/artifacts/${id}`)).status).toBe(404);
   });
 });
+
+describe("a project named by its key", () => {
+  it("gets the same answer as by its id on every project route", async () => {
+    const api = setup();
+    const { a } = await seed(api);
+    const item = (await api.call("POST", "/api/items", { projectId: a.id, title: "On the board", status: "in_motion" })).data;
+    await api.call("POST", `/api/projects/${a.id}/artifacts`, { title: "Plan", content: "x" });
+    const key = a.key.toLowerCase();
+    for (const route of ["", "/board", "/board?includeDone=true", "/next", "/artifacts", "/statuses", "/export.md", "/commits", "/roadmap-file", "/architecture-status"]) {
+      const byId = await api.call("GET", `/api/projects/${a.id}${route}`);
+      const byKey = await api.call("GET", `/api/projects/${key}${route}`);
+      expect(byKey.status, route).toBe(byId.status);
+      expect(byKey.data, route).toEqual(byId.data);
+    }
+    expect((await api.call("GET", `/api/projects/${key}/board`)).data.columns.flatMap((c: { items: { id: string }[] }) => c.items.map((i) => i.id))).toContain(item.id);
+    // Written by key, too.
+    expect((await api.call("PATCH", `/api/projects/${key}`, { description: "By key" })).data.description).toBe("By key");
+    expect((await api.call("POST", `/api/projects/${key}/artifacts`, { title: "Second", content: "y" })).data.projectId).toBe(a.id);
+    expect((await api.call("GET", "/api/projects/ZZZ/board")).status).toBe(404);
+  });
+});
+

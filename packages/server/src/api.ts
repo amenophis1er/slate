@@ -1,5 +1,5 @@
 import { type ErrorCode, type LinkKind, SlateError, type Services, isSlateError } from "@slate/core";
-import { type ErrorHandler, Hono } from "hono";
+import { type Context, type ErrorHandler, Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { eventStream } from "./events.js";
 
@@ -72,6 +72,8 @@ function markdown(text: string) {
 export function createApi(services: Services): Hono {
   const { workspaces, projects, statuses, items, refs, links } = services;
   const api = new Hono();
+  /** The project a /projects/:id route names, by id or by key (SLT), as its id: the services below take ids. */
+  const projectId = (c: Context) => projects.get(c.req.param("id")!).id;
 
   api.onError(handleError);
 
@@ -111,55 +113,55 @@ export function createApi(services: Services): Hono {
 
   api.get("/projects", (c) => c.json(projects.list(query(c.req.query()))));
   api.post("/projects", async (c) => c.json(projects.create(await body(c.req)), 201));
-  api.get("/projects/:id", (c) => c.json(projects.get(c.req.param("id"))));
+  api.get("/projects/:id", (c) => c.json(projects.get(projectId(c))));
   api.patch("/projects/:id", async (c) => {
-    const id = c.req.param("id");
+    const id = projectId(c);
     const { archived, ...fields } = await body(c.req);
     let project = Object.keys(fields).length > 0 ? projects.update({ ...fields, id }) : projects.get(id);
     if (archived !== undefined) project = projects.archive({ id, archived });
     return c.json(project);
   });
   api.delete("/projects/:id", (c) => {
-    projects.remove(c.req.param("id"));
+    projects.remove(projectId(c));
     return c.json({ ok: true });
   });
-  api.get("/projects/:id/board", (c) => c.json(items.board({ ...query(c.req.query()), projectId: c.req.param("id") })));
-  api.get("/projects/:id/statuses", (c) => c.json(statuses.forProject(c.req.param("id"))));
+  api.get("/projects/:id/board", (c) => c.json(items.board({ ...query(c.req.query()), projectId: projectId(c) })));
+  api.get("/projects/:id/statuses", (c) => c.json(statuses.forProject(projectId(c))));
   api.put("/projects/:id/statuses", async (c) => {
     const b = await body(c.req);
-    return c.json(statuses.setForScope({ scope: { type: "project", id: c.req.param("id") }, statuses: b.statuses, remap: b.remap }));
+    return c.json(statuses.setForScope({ scope: { type: "project", id: projectId(c) }, statuses: b.statuses, remap: b.remap }));
   });
   // `?milestone=v1` keeps to one milestone; an empty `?milestone=` asks for items without one.
   api.get("/projects/:id/next", (c) => {
     const milestone = c.req.query("milestone");
     const claimant = c.req.query("claimant");
     return c.json(
-      items.next(c.req.param("id"), {
+      items.next(projectId(c), {
         ...(milestone === undefined ? {} : { milestone: milestone === "" ? null : milestone }),
         ...(claimant ? { claimant } : {}),
       }),
     );
   });
-  api.get("/projects/:id/roadmap-file", (c) => c.json(services.roadmapFile.status(c.req.param("id"))));
+  api.get("/projects/:id/roadmap-file", (c) => c.json(services.roadmapFile.status(projectId(c))));
   api.get("/projects/:id/commits", async (c) => {
     const { limit, recent } = query(c.req.query());
     return c.json(
-      await items.projectCommits(c.req.param("id"), {
+      await items.projectCommits(projectId(c), {
         ...(limit === undefined ? {} : { limit: limit as number }),
         ...(recent === undefined ? {} : { recent: recent as number }),
       }),
     );
   });
   // The Mermaid views `slate arch` writes to docs/architecture; listing one starts the watch that publishes architecture.changed.
-  api.get("/projects/:id/architecture", (c) => c.json(services.architecture.list(c.req.param("id"))));
+  api.get("/projects/:id/architecture", (c) => c.json(services.architecture.list(projectId(c))));
   // Whether components.json follows facts.json; not under /architecture/, where it would shadow a view.
-  api.get("/projects/:id/architecture-status", (c) => c.json(services.architecture.status(c.req.param("id"))));
+  api.get("/projects/:id/architecture-status", (c) => c.json(services.architecture.status(projectId(c))));
   // Claude Code's memories of the project, read from ~/.claude/projects/<slug>/memory, each with what it names that the code no longer has.
-  api.get("/projects/:id/memories", (c) => c.json(services.memories.list(c.req.param("id"))));
+  api.get("/projects/:id/memories", (c) => c.json(services.memories.list(projectId(c))));
   // Generate the views now (the tab's Generate button): into the repository when they live there, else slate's cache.
   // 202 with the status; 409 when nothing can (not TypeScript or JavaScript, or a server without a generator).
   api.post("/projects/:id/architecture-generate", (c) => {
-    const id = c.req.param("id");
+    const id = projectId(c);
     const queued = services.architecture.request(id);
     return c.json({ queued, ...services.architecture.status(id) }, queued ? 202 : 409);
   });
@@ -167,20 +169,20 @@ export function createApi(services: Services): Hono {
   // item; an empty one is the items without a milestone. Not under /architecture/, where it would shadow a view named touch.
   api.get("/projects/:id/touch", async (c) => {
     const milestone = c.req.query("milestone");
-    return c.json(await services.touch.forMilestone(c.req.param("id"), milestone === undefined ? undefined : milestone === "" ? null : milestone));
+    return c.json(await services.touch.forMilestone(projectId(c), milestone === undefined ? undefined : milestone === "" ? null : milestone));
   });
-  api.get("/projects/:id/architecture/:name", (c) => markdown(services.architecture.read(c.req.param("id"), c.req.param("name")).markdown));
-  api.get("/projects/:id/export.md", (c) => markdown(services.export.project(c.req.param("id"))));
+  api.get("/projects/:id/architecture/:name", (c) => markdown(services.architecture.read(projectId(c), c.req.param("name")).markdown));
+  api.get("/projects/:id/export.md", (c) => markdown(services.export.project(projectId(c))));
   // Lists the project's TODO/FIXME comments; `add: true` creates backlog items for the untracked ones. The body is optional.
   api.post("/projects/:id/scan-todos", async (c) => {
     const b = c.req.header("content-type") ? await body(c.req) : {};
-    return c.json(await services.todos.scan({ projectId: c.req.param("id"), add: b.add === true }));
+    return c.json(await services.todos.scan({ projectId: projectId(c), add: b.add === true }));
   });
   api.post("/projects/:id/import", async (c) => {
     const b = await body(c.req);
     if (typeof b.markdown !== "string") throw new SlateError("invalid_argument", "markdown is required: the board file's text");
     const flag = (v: unknown) => v === true;
-    return c.json(services.import.project(c.req.param("id"), b.markdown, { dryRun: flag(b.dryRun), prune: flag(b.prune), force: flag(b.force) }));
+    return c.json(services.import.project(projectId(c), b.markdown, { dryRun: flag(b.dryRun), prune: flag(b.prune), force: flag(b.force) }));
   });
 
   api.get("/items", (c) => c.json(items.list(query(c.req.query()))));
@@ -249,8 +251,8 @@ export function createApi(services: Services): Hono {
   });
 
   // Artifacts: documents made in a project, by agents over MCP or here. Writes from this API are the user's unless they say otherwise.
-  api.get("/projects/:id/artifacts", (c) => c.json(services.artifacts.list({ projectId: c.req.param("id"), itemId: c.req.query("itemId") || undefined })));
-  api.post("/projects/:id/artifacts", async (c) => c.json(services.artifacts.create({ author: "user", ...(await body(c.req)), projectId: c.req.param("id") }), 201));
+  api.get("/projects/:id/artifacts", (c) => c.json(services.artifacts.list({ projectId: projectId(c), itemId: c.req.query("itemId") || undefined })));
+  api.post("/projects/:id/artifacts", async (c) => c.json(services.artifacts.create({ author: "user", ...(await body(c.req)), projectId: projectId(c) }), 201));
   api.get("/artifacts/:id", (c) => {
     const revision = c.req.query("revision");
     return c.json(services.artifacts.get(c.req.param("id"), revision ? Number(revision) : undefined));

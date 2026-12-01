@@ -533,7 +533,7 @@ export function registerTools(server: McpServer, services: Services): void {
       services.items.list({
         q: a.query,
         workspaceId: a.workspace_id,
-        projectId: a.project_id,
+        projectId: a.project_id === undefined ? undefined : services.projects.get(a.project_id).id,
         status: a.status,
         milestone: a.milestone,
         tag: a.tag,

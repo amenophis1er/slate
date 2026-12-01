@@ -9,8 +9,11 @@ export const KEEPALIVE_MS = 25_000;
  * workspace-wide events that affect it (an inherited status change has no projectId).
  */
 export function eventStream(c: Context, services: Services, keepaliveMs = KEEPALIVE_MS) {
-  const projectId = c.req.query("projectId");
-  const workspaceId = projectId ? services.projects.get(projectId).workspaceId : c.req.query("workspaceId");
+  const asked = c.req.query("projectId");
+  const project = asked ? services.projects.get(asked) : null;
+  // Events carry ids: a project asked for by its key is followed by its id.
+  const projectId = project?.id;
+  const workspaceId = project ? project.workspaceId : c.req.query("workspaceId");
   if (workspaceId && !projectId) services.workspaces.get(workspaceId);
 
   const wanted = (e: SlateEvent) => {
