@@ -893,9 +893,9 @@ tools again rather than keep the old ones until it restarts.
 | `unlink_items` | from_id, to_id, kind | ok |
 | `search_items` | query, workspace_id?, project_id?, status?, milestone?, tag?, include_done?, limit? | items |
 | `set_statuses` | project_id? or workspace_id, statuses: {key,label,kind,is_default?}[], remap? | statuses |
-| `create_artifact` | project_id?, cwd?, item_id?, kind?, title, content, note? | artifact |
-| `update_artifact` | artifact_id, title?, content? or edits?: {old,new}[] or ops?: op[] (sheets), item_id?: id \| null, expected_revision?, note? | artifact; `conflict` returns the current one |
-| `read_artifact` | artifact_id, revision?, include_revisions? | artifact with content (and its kept revisions) |
+| `create_artifact` | project_id?, cwd?, item_id?, kind?, title, content, note?, picture? | artifact (a design's with a picture of its frames) |
+| `update_artifact` | artifact_id, title?, content? or edits?: {old,new}[] or ops?: op[] (sheets), item_id?: id \| null, expected_revision?, note?, picture? | artifact (a design's with a picture of the frames it drew anew); `conflict` returns the current one |
+| `read_artifact` | artifact_id, revision?, include_revisions?, draw?: frame[] | artifact with content (and its kept revisions; with draw, a picture of those frames, all for []) |
 | `list_artifacts` | project_id?, cwd?, item_id? | artifacts without content |
 | `delete_artifact` | artifact_id, confirm: true | ok |
 
@@ -942,7 +942,13 @@ files must be relative (a Vite build needs `--base ./`). `slate site push <dir>
 files as text, the rest as data: URIs, dot files and node_modules left out), or
 replaces one, and warns about pages that load from `/`. A design's frames
 follow the same setting, and an SVG's `<style>` may then @import a Google Fonts
-stylesheet in the editor too (PNG downloads draw with the fallback font). A sheet's content is JSON,
+stylesheet in the editor too (PNG downloads draw with the fallback font). Agents see the frames as slate draws them: a design's
+`create_artifact` result carries an image (MCP image content, a PNG) of its frames, `update_artifact`'s one of
+the frames it added or redrew (not for a rename, a note or a choice), and `read_artifact` with `draw` one of the
+frames it names; `picture: false` leaves it out. The daemon draws SVG frames with resvg (a native dependency of
+the package) and the system's fonts, plus the Google Fonts a frame imports when the project allows the CDNs
+(downloaded once to `$SLATE_HOME/cache/fonts`); up to 9 frames go on one sheet with their names and ids, and an
+HTML frame's cell says it is not drawn. The result's `picture` lists the frames drawn. A sheet's content is JSON,
 `{"columns": [name | {name, type?}], "rows": [[cell, ...]]}`: a column type is `text`,
 `number` or `checkbox` (inferred from the cells when left out), a cell is text, a
 number, true, false or null, and short rows are padded. It is stored in one canonical
