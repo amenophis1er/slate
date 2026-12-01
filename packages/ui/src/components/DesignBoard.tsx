@@ -234,6 +234,13 @@ function FocusView({
       const field = e.target as HTMLElement | null;
       if ((e.metaKey || e.ctrlKey) && !e.altKey && editable && !(field && ["INPUT", "TEXTAREA"].includes(field.tagName) && (field as HTMLInputElement).type !== "color" && (field as HTMLInputElement).type !== "range")) {
         const key = e.key.toLowerCase();
+        // ⌘] / ⌘[ bring the selected shape forward or back a step, with ⇧ to the front or the back.
+        if ((e.code === "BracketRight" || e.code === "BracketLeft") && selected) {
+          editor.current?.arrange(e.code === "BracketRight" ? (e.shiftKey ? "front" : "forward") : e.shiftKey ? "back" : "backward");
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
         if (key === "z" && !e.shiftKey) back();
         else if ((key === "z" && e.shiftKey) || key === "y") forward();
         else return;

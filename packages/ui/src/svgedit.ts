@@ -82,7 +82,7 @@ export function at(doc: Document, path: string): Element | null {
 
 /** What a shape is called in the layers list: its id or label, else its kind (and its text for text). */
 export function shapeName(el: Element): string {
-  const label = el.getAttribute("id") || el.getAttribute("aria-label") || el.getAttribute("inkscape:label");
+  const label = el.getAttribute("data-name") || el.getAttribute("id") || el.getAttribute("aria-label") || el.getAttribute("inkscape:label");
   if (label) return label;
   const kind = el.localName;
   if (kind === "text" || kind === "tspan") return `text “${(el.textContent ?? "").trim().slice(0, 24)}”`;
@@ -94,22 +94,83 @@ export interface Layer {
   name: string;
   kind: string;
   depth: number;
+  /** Hidden (`display="none"`): not drawn, nor exported. */
+  hidden: boolean;
 }
 
-/** The shapes of an SVG, in drawing order, as a flat list with their depth; the root itself is left out. */
+/**
+ * The shapes of an SVG as a flat list with their depth, front first, as design tools list layers: of two siblings, the
+ * one drawn later (in front) comes first. The root itself is left out.
+ */
 export function layers(doc: Document): Layer[] {
   const out: Layer[] = [];
   const walk = (el: Element, path: string, depth: number) => {
-    [...el.children].forEach((kid, i) => {
+    const kids = [...el.children].map((kid, i) => ({ kid, i })).reverse();
+    for (const { kid, i } of kids) {
       const p = `${path}/${i}`;
       const kind = kid.localName.toLowerCase();
-      if (!SHAPES.has(kind)) return;
-      out.push({ path: p, name: shapeName(kid), kind, depth });
+      if (!SHAPES.has(kind)) continue;
+      out.push({ path: p, name: shapeName(kid), kind, depth, hidden: isHidden(kid) });
       if (kind === "g" || kind === "svg" || kind === "text") walk(kid, p, depth + 1);
-    });
+    }
   };
   walk(doc.documentElement, "", 0);
   return out;
+}
+
+export const isHidden = (el: Element) => el.getAttribute("display") === "none" || /(?:^|;)\s*display\s*:\s*none/.test(el.getAttribute("style") ?? "");
+
+/** Hides or shows a shape. */
+export function setHidden(el: Element, hidden: boolean): void {
+  el.setAttribute("style", (el.getAttribute("style") ?? "").replace(/(?:^|;)\s*display\s*:\s*none\s*;?/, ";").replace(/^;+|;+$/g, ""));
+  if (!el.getAttribute("style")) el.removeAttribute("style");
+  if (hidden) el.setAttribute("display", "none");
+  else el.removeAttribute("display");
+}
+
+/** Names a shape for the layers list (`data-name`); an empty name takes it off. */
+export function setName(el: Element, name: string): void {
+  if (name.trim()) el.setAttribute("data-name", name.trim());
+  else el.removeAttribute("data-name");
+}
+
+export type Arrange = "front" | "forward" | "backward" | "back";
+
+/** The path of an element in its document. */
+export function pathOf(el: Element): string {
+  const parts: number[] = [];
+  let at: Element | null = el;
+  while (at && at.parentElement) {
+    parts.unshift([...at.parentElement.children].indexOf(at));
+    at = at.parentElement;
+  }
+  return parts.map((n) => `/${n}`).join("");
+}
+
+/**
+ * Moves a shape among its siblings: to the front (drawn last), one step forward, one back, or to the back; only past
+ * other shapes, so a `<defs>` or `<style>` stays where it is. Returns its new path.
+ */
+export function arrange(el: Element, to: Arrange): string {
+  const parent = el.parentElement!;
+  const shapes = [...parent.children].filter((k) => SHAPES.has(k.localName.toLowerCase()));
+  const at = shapes.indexOf(el);
+  const target = to === "front" ? shapes.length - 1 : to === "back" ? 0 : to === "forward" ? Math.min(shapes.length - 1, at + 1) : Math.max(0, at - 1);
+  if (target !== at) {
+    const other = shapes[target]!;
+    if (target > at) other.after(el);
+    else other.before(el);
+  }
+  return pathOf(el);
+}
+
+/** Moves a shape just in front of (`above`) or behind another of the same parent, as a drop in the layers list does. */
+export function placeBy(el: Element, other: Element, above: boolean): string {
+  if (el === other || el.parentElement !== other.parentElement) return pathOf(el);
+  // Front first in the list: "above" in the list is in front, later in the document.
+  if (above) other.after(el);
+  else other.before(el);
+  return pathOf(el);
 }
 
 /** A paint or number a shape has, from its attribute or its inline style; the style wins, as in the browser. */

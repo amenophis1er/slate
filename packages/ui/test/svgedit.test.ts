@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { at, layers, paintOf, parseSvg, safeCopy, scaleAbout, serialize, setPaint, translate } from "../src/svgedit";
+import { arrange, at, layers, paintOf, parseSvg, pathOf, placeBy, safeCopy, scaleAbout, serialize, setHidden, setName, setPaint, translate } from "../src/svgedit";
 
 const DROP = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#FBF7F2"/><g id="mark"><path d="M0 0" fill="#2A1D17"/><circle cx="60" cy="78" r="11" style="fill:#E8572A;opacity:.9"/></g><text x="1" y="2">EMBER</text></svg>`;
 
@@ -34,12 +34,13 @@ describe("an SVG drawn in the page", () => {
 
   it("lists its shapes as layers, and edits one where it is", () => {
     const doc = parseSvg(DROP)!;
+    // Front first: the text, drawn last, leads.
     expect(layers(doc)).toEqual([
-      { path: "/0", name: "rect", kind: "rect", depth: 0 },
-      { path: "/1", name: "mark", kind: "g", depth: 0 },
-      { path: "/1/0", name: "path", kind: "path", depth: 1 },
-      { path: "/1/1", name: "circle", kind: "circle", depth: 1 },
-      { path: "/2", name: "text “EMBER”", kind: "text", depth: 0 },
+      { path: "/2", name: "text “EMBER”", kind: "text", depth: 0, hidden: false },
+      { path: "/1", name: "mark", kind: "g", depth: 0, hidden: false },
+      { path: "/1/1", name: "circle", kind: "circle", depth: 1, hidden: false },
+      { path: "/1/0", name: "path", kind: "path", depth: 1, hidden: false },
+      { path: "/0", name: "rect", kind: "rect", depth: 0, hidden: false },
     ]);
     const coal = at(doc, "/1/1")!;
     expect(paintOf(coal, "fill")).toBe("#E8572A");
@@ -56,4 +57,37 @@ describe("an SVG drawn in the page", () => {
     expect(out).toContain('style="fill:#ff0000;opacity:.9"');
     expect(out).not.toContain("data-k");
   });
+
+  it("arranges, names and hides shapes", () => {
+    const doc = parseSvg(`<svg xmlns="http://www.w3.org/2000/svg"><defs/><rect id="a"/><circle id="b"/><path id="c"/><style>x{}</style></svg>`)!;
+    const order = () => [...doc.documentElement.children].map((k) => k.getAttribute("id") ?? k.localName).join(" ");
+    const a = doc.getElementById("a")!;
+    expect(arrange(a, "front")).toBe("/3");
+    expect(order()).toBe("defs b c a style");
+    expect(arrange(a, "back")).toBe("/1");
+    expect(order()).toBe("defs a b c style");
+    arrange(a, "forward");
+    expect(order()).toBe("defs b a c style");
+    arrange(a, "backward");
+    arrange(a, "backward");
+    expect(order()).toBe("defs a b c style");
+    // A drop in the list: in front of c, then behind b.
+    expect(placeBy(a, doc.getElementById("c")!, true)).toBe("/3");
+    expect(order()).toBe("defs b c a style");
+    placeBy(a, doc.getElementById("b")!, false);
+    expect(order()).toBe("defs a b c style");
+    expect(pathOf(doc.getElementById("c")!)).toBe("/3");
+
+    setName(a, " Left strap ");
+    expect(layers(doc).find((l) => l.path === "/1")!.name).toBe("Left strap");
+    setHidden(a, true);
+    expect(layers(doc).find((l) => l.path === "/1")!.hidden).toBe(true);
+    setHidden(a, false);
+    expect(a.hasAttribute("display")).toBe(false);
+    a.setAttribute("style", "fill:red;display:none");
+    expect(layers(doc).find((l) => l.path === "/1")!.hidden).toBe(true);
+    setHidden(a, false);
+    expect(a.getAttribute("style")).toBe("fill:red");
+  });
 });
+

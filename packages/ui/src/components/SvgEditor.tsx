@@ -1,6 +1,6 @@
-import { Minus, Plus, Trash2 } from "lucide-react";
+import { BringToFront, ChevronDown, ChevronUp, Eye, EyeOff, GripVertical, Minus, Plus, SendToBack, Trash2 } from "lucide-react";
 import { type ForwardedRef, forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Layer, at, layers, paintOf, parseSvg, safeCopy, scaleAbout, serialize, setPaint, translate } from "../svgedit";
+import { type Arrange, type Layer, arrange, at, layers, paintOf, parseSvg, placeBy, safeCopy, scaleAbout, serialize, setHidden, setName, setPaint, shapeName, translate } from "../svgedit";
 import styles from "./SvgEditor.module.css";
 
 /** A selected shape, as the focus tells agents. */
@@ -16,7 +16,11 @@ export interface SvgEditorHandle {
   nudge: (dx: number, dy: number) => void;
   /** Removes the selected shape. */
   remove: () => void;
+  /** Brings the selected shape forward or back among its siblings. */
+  arrange: (to: Arrange) => void;
 }
+
+const ARRANGED: Record<Arrange, string> = { front: "Brought {} to the front", forward: "Brought {} forward", backward: "Sent {} backward", back: "Sent {} to the back" };
 
 interface Props {
   content: string;
@@ -106,15 +110,24 @@ export const SvgEditor = forwardRef(function SvgEditor({ content, width, height,
   useEffect(() => {
     latest.current = content;
   }, [content]);
-  /** Applies a change to the original markup and saves it. */
-  const commit = (path: string, change: (el: Element) => void, note: string) => {
+  /**
+   * Applies a change to the original markup and saves it. A change that moves the shape in the document returns its new
+   * path, and the selection follows it.
+   */
+  const commit = (path: string, change: (el: Element) => string | void, note: string) => {
     const fresh = parseSvg(latest.current);
     const el = fresh ? at(fresh, path) : null;
     if (!fresh || !el) return;
-    change(el);
+    const moved = change(el);
+    const before = latest.current;
     latest.current = serialize(fresh);
+    if (latest.current === before) return;
     onSave(latest.current, note);
+    if (typeof moved === "string" && moved !== path && path === selected) {
+      onSelect({ path: moved, name: shapeName(el), kind: el.localName, markup: new XMLSerializer().serializeToString(el).slice(0, 4000) });
+    }
   };
+  const reorder = (path: string, to: Arrange) => commit(path, (orig) => arrange(orig, to), ARRANGED[to].replace("{}", nameOf(path)));
   const nameOf = (path: string) => list.find((l) => l.path === path)?.name ?? "shape";
 
   /** Moves the selected shape by screen pixels: shown at once, saved as one change. */
@@ -137,7 +150,29 @@ export const SvgEditor = forwardRef(function SvgEditor({ content, width, height,
       commit(selected, (el) => el.remove(), `Removed ${nameOf(selected)}`);
       onSelect(null);
     },
+    arrange: (to) => selected && reorder(selected, to),
   }));
+
+  // The layers list: drag a row onto another of the same parent to put it in front of or behind it; double-click a
+  // name to rename it; the eye hides or shows the shape.
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [dragged, setDragged] = useState<string | null>(null);
+  const [over, setOver] = useState<{ path: string; above: boolean } | null>(null);
+  const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
+  const drop = (target: string, above: boolean) => {
+    const from = dragged;
+    setDragged(null);
+    setOver(null);
+    if (!from || from === target || parentOf(from) !== parentOf(target)) return;
+    commit(
+      from,
+      (orig) => {
+        const other = at(orig.ownerDocument, target);
+        return other ? placeBy(orig, other, above) : undefined;
+      },
+      `Moved ${nameOf(from)} ${above ? "in front of" : "behind"} ${nameOf(target)}`,
+    );
+  };
 
   // A drag moves the selected shape; a click elsewhere selects what is under it.
   const drag = useRef<{ path: string; x: number; y: number; lastX: number; lastY: number; moved: boolean } | null>(null);
@@ -209,14 +244,87 @@ export const SvgEditor = forwardRef(function SvgEditor({ content, width, height,
         <h3>Layers</h3>
         <ul className={styles.layers}>
           {list.map((l) => (
-            <li key={l.path}>
-              <button type="button" className={styles.layer} style={{ paddingLeft: 8 + l.depth * 14 }} aria-current={l.path === selected || undefined} onClick={() => select(l.path === selected ? null : l.path)}>
-                <span className={styles.kind}>{l.kind}</span> {l.name}
+            <li
+              key={l.path}
+              className={styles.layerRow}
+              data-layer={l.path}
+              data-hidden={l.hidden || undefined}
+              data-drop={over?.path === l.path ? (over.above ? "above" : "below") : undefined}
+              draggable={renaming !== l.path}
+              onDragStart={(e) => {
+                setDragged(l.path);
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("text/plain", l.name);
+              }}
+              onDragOver={(e) => {
+                if (!dragged || dragged === l.path || parentOf(dragged) !== parentOf(l.path)) return;
+                e.preventDefault();
+                const r = e.currentTarget.getBoundingClientRect();
+                const above = e.clientY < r.top + r.height / 2;
+                if (over?.path !== l.path || over.above !== above) setOver({ path: l.path, above });
+              }}
+              onDragLeave={() => setOver((o) => (o?.path === l.path ? null : o))}
+              onDrop={(e) => {
+                e.preventDefault();
+                drop(l.path, over?.path === l.path ? over.above : true);
+              }}
+              onDragEnd={() => {
+                setDragged(null);
+                setOver(null);
+              }}
+            >
+              <span className={styles.grip} aria-hidden="true">
+                <GripVertical size={12} strokeWidth={1.5} />
+              </span>
+              {renaming === l.path ? (
+                <input
+                  className={`input ${styles.rename}`}
+                  aria-label="Layer name"
+                  autoFocus
+                  defaultValue={l.name}
+                  style={{ marginLeft: l.depth * 14 }}
+                  onFocus={(e) => e.currentTarget.select()}
+                  onKeyDown={(e) => {
+                    e.stopPropagation();
+                    if (e.key === "Enter") e.currentTarget.blur();
+                    if (e.key === "Escape") {
+                      e.currentTarget.value = l.name;
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  onBlur={(e) => {
+                    setRenaming(null);
+                    const name = e.currentTarget.value.trim();
+                    if (name !== l.name) commit(l.path, (orig) => setName(orig, name), name ? `Renamed ${l.name} to ${name}` : `Cleared the name of ${l.name}`);
+                  }}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className={styles.layer}
+                  style={{ paddingLeft: 4 + l.depth * 14 }}
+                  aria-current={l.path === selected || undefined}
+                  title="Click to select, double-click to rename, drag to reorder"
+                  onClick={() => select(l.path === selected ? null : l.path)}
+                  onDoubleClick={() => setRenaming(l.path)}
+                >
+                  <span className={styles.kind}>{l.kind}</span> {l.name}
+                </button>
+              )}
+              <button
+                type="button"
+                className={styles.eye}
+                aria-label={`${l.hidden ? "Show" : "Hide"} ${l.name}`}
+                aria-pressed={l.hidden}
+                title={l.hidden ? "Show" : "Hide"}
+                onClick={() => commit(l.path, (orig) => setHidden(orig, !l.hidden), `${l.hidden ? "Showed" : "Hid"} ${l.name}`)}
+              >
+                {l.hidden ? <EyeOff size={13} strokeWidth={1.5} /> : <Eye size={13} strokeWidth={1.5} />}
               </button>
             </li>
           ))}
         </ul>
-        {el && selected && <Properties key={`${selected}:${content.length}`} el={el} name={nameOf(selected)} onChange={(change, note) => commit(selected, change, note)} onPreview={(change) => {
+        {el && selected && <Properties key={`${selected}:${content.length}`} el={el} name={nameOf(selected)} onArrange={(to) => reorder(selected, to)} onRename={() => setRenaming(selected)} onChange={(change, note) => commit(selected, change, note)} onPreview={(change) => {
           const shownEl = shown(selected);
           if (shownEl) change(shownEl);
         }} onScale={(factor) => {
@@ -230,7 +338,7 @@ export const SvgEditor = forwardRef(function SvgEditor({ content, width, height,
           commit(selected, (orig) => orig.remove(), `Removed ${nameOf(selected)}`);
           onSelect(null);
         }} />}
-        {!selected && <p className={styles.hint}>Click a shape, or a layer, to change it. Drag to move it; the arrow keys nudge it.</p>}
+        {!selected && <p className={styles.hint}>Click a shape, or a layer, to change it. Drag it on the drawing to move it, or in the list to reorder it; double-click a layer to rename it.</p>}
       </aside>
     </div>
   );
@@ -244,10 +352,14 @@ function Properties({
   onPreview,
   onScale,
   onRemove,
+  onArrange,
+  onRename,
 }: {
   el: Element;
   name: string;
-  onChange: (change: (el: Element) => void, note: string) => void;
+  onArrange: (to: Arrange) => void;
+  onRename: () => void;
+  onChange: (change: (el: Element) => string | void, note: string) => void;
   onPreview: (change: (el: Element) => void) => void;
   onScale: (factor: number) => void;
   onRemove: () => void;
@@ -279,7 +391,27 @@ function Properties({
   const opacity = Number(paintOf(el, "opacity") ?? 1);
   return (
     <section className={styles.props} aria-label="Properties">
-      <h3>{name}</h3>
+      <h3>
+        <button type="button" className={styles.nameButton} title="Rename" onClick={onRename}>
+          {name}
+        </button>
+      </h3>
+      <div className={styles.row} role="group" aria-label="Arrange">
+        <span className={styles.rowLabel}>Arrange</span>
+        <span className={styles.grow} />
+        <button type="button" className={`btn ${styles.small}`} aria-label="Bring to front" title="Bring to front (⇧⌘])" onClick={() => onArrange("front")}>
+          <BringToFront size={14} strokeWidth={1.5} />
+        </button>
+        <button type="button" className={`btn ${styles.small}`} aria-label="Bring forward" title="Bring forward (⌘])" onClick={() => onArrange("forward")}>
+          <ChevronUp size={14} strokeWidth={1.5} />
+        </button>
+        <button type="button" className={`btn ${styles.small}`} aria-label="Send backward" title="Send backward (⌘[)" onClick={() => onArrange("backward")}>
+          <ChevronDown size={14} strokeWidth={1.5} />
+        </button>
+        <button type="button" className={`btn ${styles.small}`} aria-label="Send to back" title="Send to back (⇧⌘[)" onClick={() => onArrange("back")}>
+          <SendToBack size={14} strokeWidth={1.5} />
+        </button>
+      </div>
       {paint("fill")}
       {paint("stroke")}
       <label className={styles.prop}>

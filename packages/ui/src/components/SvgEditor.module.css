@@ -45,8 +45,89 @@
   display: grid;
   gap: 1px;
 }
+.layerRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: var(--radius-xs);
+}
+.layerRow[data-hidden] .layer {
+  color: var(--fg-subtle);
+}
+.layerRow[data-drop="above"]::before,
+.layerRow[data-drop="below"]::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 1px;
+}
+.layerRow[data-drop="above"]::before {
+  top: -1px;
+}
+.layerRow[data-drop="below"]::after {
+  bottom: -1px;
+}
+.grip {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  color: var(--fg-subtle);
+  opacity: 0;
+  cursor: grab;
+}
+.layerRow:hover .grip {
+  opacity: 1;
+}
+.eye {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--fg-subtle);
+  opacity: 0;
+  cursor: pointer;
+}
+.layerRow:hover .eye,
+.eye:focus-visible,
+.eye[aria-pressed="true"] {
+  opacity: 1;
+}
+.eye:hover {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+.rename {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  font: var(--type-caption);
+}
+.nameButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: text;
+  text-align: left;
+}
+.nameButton:hover {
+  text-decoration: underline dotted;
+}
 .layer {
   display: block;
+  flex: 1;
+  min-width: 0;
   width: 100%;
   padding: 4px 8px;
   border: 0;
