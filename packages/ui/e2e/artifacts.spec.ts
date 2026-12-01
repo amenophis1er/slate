@@ -895,18 +895,21 @@ test("a design downloads as one page of its frames, to open without slate", asyn
   await opened.close();
 });
 
-test("a design downloads as a kit: its frames as SVG and PNG", async ({ page }) => {
+test("a design downloads as a kit: all its frames, or the chosen ones, as SVG and PNG", async ({ page }) => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="red"/></svg>';
   const made = await mcp<{ key: string }>("create_artifact", { project_id: projectId, kind: "design", title: "Kit pack", content: JSON.stringify({ frames: [{ name: "Seal", content: svg, chosen: true }, { name: "Other", content: svg }] }) });
   await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.key}`);
-  const kit = page.getByRole("article", { name: "Kit pack" }).getByRole("link", { name: "Kit" });
-  await expect(kit).toHaveAttribute("title", "A zip of the chosen frame: SVG, and PNG at 1× and 2×");
-  const [download] = await Promise.all([page.waitForEvent("download"), kit.click()]);
-  expect(download.suggestedFilename()).toBe("kit-pack-kit.zip");
-  const file = path.join(test.info().outputDir, "kit.zip");
-  await download.saveAs(file);
-  const names = execFileSync("unzip", ["-Z1", file]).toString().trim().split("\n");
-  expect(names.sort()).toEqual(["index.html", "seal.png", "seal.svg", "seal@2x.png"]);
+  const doc = page.getByRole("article", { name: "Kit pack" });
+  const names = async (item: string, file: string) => {
+    await doc.getByRole("button", { name: "Kit" }).click();
+    const [download] = await Promise.all([page.waitForEvent("download"), doc.getByRole("menuitem", { name: item }).click()]);
+    expect(download.suggestedFilename()).toBe("kit-pack-kit.zip");
+    const saved = path.join(test.info().outputDir, file);
+    await download.saveAs(saved);
+    return execFileSync("unzip", ["-Z1", saved]).toString().trim().split("\n").sort();
+  };
+  expect(await names("All frames 2 frames", "all.zip")).toEqual(["index.html", "other.png", "other.svg", "other@2x.png", "seal.png", "seal.svg", "seal@2x.png"]);
+  expect(await names("Chosen frames 1 frame", "chosen.zip")).toEqual(["index.html", "seal.png", "seal.svg", "seal@2x.png"]);
 });
 
 test("an artifact moves from the personal space into a project, onto one of its items", async ({ page }) => {
