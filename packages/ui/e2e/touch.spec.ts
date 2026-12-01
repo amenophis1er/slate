@@ -127,8 +127,8 @@ test("the drawer lists the components an item's commits touched, and opens the t
 
   await page.goto(`${base}/?project=${projectId}&item=${ids.views}`);
   await field(page).getByRole("button", { name: /^Views: 3 files/ }).click();
-  await expect(page).toHaveURL(/view=architecture/);
-  await expect(page).toHaveURL(/arch=_touched/);
+  await expect(page).toHaveURL(/\/architecture\//);
+  await expect(page).toHaveURL(/\/architecture\/_touched/);
   await expect(page).toHaveURL(/milestone=Alpha/);
   await expect(rowOf(page, "component:views")).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tab", { name: "Touched by milestone" })).toHaveAttribute("aria-selected", "true");
@@ -137,7 +137,7 @@ test("the drawer lists the components an item's commits touched, and opens the t
 test("the touch map shades components by items and files, per milestone", async ({ page }) => {
   await page.goto(`${base}/?project=${projectId}&view=architecture`);
   await page.getByRole("tablist", { name: "Architecture view" }).getByRole("tab", { name: "Touched by milestone" }).click();
-  await expect(page).toHaveURL(/arch=_touched/);
+  await expect(page).toHaveURL(/\/architecture\/_touched/);
   // Alpha is the current milestone: two items with commits, three commits.
   await expect(page.locator("[data-touch-summary]")).toHaveText("2 items, 3 commits, 4 components");
   await expect(page.locator("[data-touch] tbody th")).toHaveText(["@app/core", "Views", "@app/ui", "Other"]);

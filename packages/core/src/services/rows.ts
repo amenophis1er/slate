@@ -148,9 +148,13 @@ export function workspaceRow(store: Store, id: string): WorkspaceRow {
   return row;
 }
 
-export function projectRow(store: Store, id: string): ProjectRow {
-  const row = store.db.prepare("SELECT * FROM projects WHERE id = ?").get(id) as ProjectRow | undefined;
-  if (!row) throw notFound("project", id);
+/** The project named by `ref`: its id, or its key (`SLT`, any case, current or old), which is how an address names it. */
+export function projectRow(store: Store, ref: string): ProjectRow {
+  let row = store.db.prepare("SELECT * FROM projects WHERE id = ?").get(ref) as ProjectRow | undefined;
+  if (!row && /^[A-Za-z]{2,5}$/.test(ref)) {
+    row = store.db.prepare("SELECT p.* FROM projects p JOIN project_keys k ON k.project_id = p.id WHERE k.key = ?").get(ref.toUpperCase()) as ProjectRow | undefined;
+  }
+  if (!row) throw notFound("project", ref);
   return row;
 }
 

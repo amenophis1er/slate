@@ -130,7 +130,7 @@ test("an artifact an agent makes appears as a tab, opens on its own page and fol
   expect(made.key).toMatch(/^[A-Z]{2,5}-A1$/);
   await mcp("create_artifact", { project_id: projectId, title: "Carrier research", content: "Notes so far.\n" });
   await tab.click();
-  await expect(page).toHaveURL(/view=artifacts/);
+  await expect(page).toHaveURL(/\/artifacts$/);
   const rows = page.getByRole("list", { name: "Artifacts" }).getByRole("button");
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText("Carrier research");
@@ -145,14 +145,14 @@ test("an artifact an agent makes appears as a tab, opens on its own page and fol
 
   await rows.nth(1).click();
   // The page's address and facts carry its key, the name to call it by.
-  await expect(page).toHaveURL(new RegExp(`artifact=${made.key}$`));
+  await expect(page).toHaveURL(new RegExp(`/artifacts/${made.key}$`));
   const doc = page.getByRole("article", { name: "Launch plan" });
   await expect(doc.getByRole("button", { name: `Copy key ${made.key}` })).toBeVisible();
   // An open artifact has the window to itself: slate's tabs and search are gone, and Back or Esc returns to them.
   await expect(page.getByRole("tablist", { name: "View" })).toHaveCount(0);
   await expect(page.getByRole("searchbox")).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(/view=artifacts$/);
+  await expect(page).toHaveURL(/\/artifacts$/);
   await expect(page.getByRole("tablist", { name: "View" })).toBeVisible();
   await rows.nth(1).click();
   await expect(doc).toBeVisible();
@@ -215,14 +215,14 @@ test("an artifact an agent makes appears as a tab, opens on its own page and fol
 
   // Its item opens from the page, and lists it back.
   await doc.getByRole("button", { name: /Plan the launch/ }).click();
-  await expect(page).toHaveURL(new RegExp(`item=${itemId}`));
+  await expect(page).toHaveURL(new RegExp(`/artifacts/${made.key}\\?item=${itemKey}$`));
   const field = page.getByRole("region", { name: "Artifacts" });
   await expect(field.getByRole("button")).toHaveText(/Launch plan/);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "artifacts-item-light.png") });
   await page.keyboard.press("Escape");
   await page.goto(`${base}/?project=${projectId}&view=board&item=${itemId}`);
   await page.getByRole("region", { name: "Artifacts" }).getByRole("button", { name: /Launch plan/ }).click();
-  await expect(page).toHaveURL(new RegExp(`view=artifacts&artifact=${made.key}$`));
+  await expect(page).toHaveURL(new RegExp(`/artifacts/${made.key}$`));
 
   await expect(page.locator('aside[aria-label="Item"]')).toHaveCount(0); // the item panel has slid away
   if (SHOTS) {
@@ -243,7 +243,7 @@ test("an artifact an agent makes appears as a tab, opens on its own page and fol
   await page.getByRole("button", { name: "Delete" }).click();
   await page.getByRole("button", { name: "Yes" }).click();
   await expect(page.getByRole("tab", { name: "Artifacts" })).toHaveCount(0);
-  await expect(page).not.toHaveURL(/view=artifacts/);
+  await expect(page).not.toHaveURL(/\/artifacts/);
   expect(await api<unknown[]>("GET", `/projects/${projectId}/artifacts`)).toEqual([]);
 });
 
@@ -285,7 +285,7 @@ test("an artifact's history shows what each revision changed, restores one, and 
   // Esc steps back once: out of the history, and the artifact stays open.
   await page.keyboard.press("Escape");
   await expect(history).toHaveCount(0);
-  await expect(page).toHaveURL(/artifact=/);
+  await expect(page).toHaveURL(/\/artifacts\/[A-Z]+-A\d+$/);
   await expect(doc).toBeVisible();
 
   // The user edits; an agent writes meanwhile; the page says so, and saving goes over it knowingly.
@@ -507,7 +507,7 @@ test("a web page artifact runs in a frame that cannot reach slate, the network o
   expect(answered).toEqual([]);
   expect(refused.length).toBeGreaterThan(0);
   expect(new Set(refused)).toEqual(new Set(["csp"]));
-  await expect(page).toHaveURL(new RegExp(`artifact=${made.id}`));
+  await expect(page).toHaveURL(/\/artifacts\/[A-Z]+-A\d+$/);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "html-light.png") });
 
   // A rewrite replaces the page; its source is edited as text and compared like any other.

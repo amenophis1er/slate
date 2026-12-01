@@ -188,4 +188,16 @@ describe("projects", () => {
       expect(codeOf(() => services.projects.require({}))).toBe("no_context");
     });
   });
+
+  it("is found by its key, in any case, and by a key it had before", () => {
+    const { services, project } = setup();
+    expect(services.projects.get(project.key!).id).toBe(project.id);
+    expect(services.projects.get(project.key!.toLowerCase()).id).toBe(project.id);
+    services.projects.update({ id: project.id, key: "NEW" });
+    expect(services.projects.get("new").id).toBe(project.id);
+    expect(services.projects.get(project.key!).key).toBe("NEW");
+    // Wherever a project id is taken: a board asked for by key.
+    expect(services.items.board({ projectId: "NEW" }).project.id).toBe(project.id);
+    expect(codeOf(() => services.projects.get("ZZZ"))).toBe("not_found");
+  });
 });

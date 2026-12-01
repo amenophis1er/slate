@@ -904,7 +904,7 @@ write with `burst: true`, which the page sends as it saves a canvas being drawn.
 An artifact has a readable key, the project's key, `-A` and a per-project number
 (`SLT-A3`), which is the name people and agents call it by: every tool and route that
 takes an artifact's id takes its key too, in any case, under the project's current or
-an old key. The page's address carries it (`?artifact=SLT-A3`).
+an old key. The page's address carries it (`/SLT/artifacts/SLT-A3`).
 
 An artifact is a document worth its own page (a plan, a report, research), shown in
 the Artifacts view and refetched there on every write. `edits` replaces exact pieces
@@ -955,6 +955,33 @@ the `export.md` endpoint.
 
 Single-page app at `http://127.0.0.1:4848`.
 
+
+### Addresses
+
+Every page has an address that reads: the project by its key, an open item by its key.
+
+| Page | Address |
+| --- | --- |
+| Home | `/` |
+| A project's overview | `/SLT` |
+| Its board, roadmap | `/SLT/board`, `/SLT/roadmap` |
+| An architecture view | `/SLT/architecture/system` (the touch map: `/SLT/architecture/_touched?milestone=M1&component=…`) |
+| A memory in Notes | `/SLT/notes/work-autonomously` (the file name without `.md`) |
+| The artifacts, one artifact | `/SLT/artifacts`, `/SLT/artifacts/SLT-A1` |
+| A project's settings | `/SLT/settings` |
+| An item open over any of these | `?item=SLT-42` |
+| Workspace view, Settings without a project | `/workspace`, `/settings` |
+
+Keys are read in any case and written upper case; a project's old key still opens it,
+and the bar then shows the current one. The app works with ids (events and caches are
+by id), so the address goes through what the page has learned of which key is which id
+(`ui/src/address.ts`, bound to the browser in `url.ts`). A link opened cold names a
+project the page has not met: nothing is drawn while `GET /api/projects/<key>` answers,
+and an unknown key goes Home. The older form (`?project=<id>&view=board&item=<id>`) is
+still read and is rewritten in place. `projectRow` in core takes a project's key
+wherever it takes an id, so every API route and MCP tool does too. The UI is built with
+an absolute base, since pages are no longer all at the root.
+
 - **Home** (the root URL, no project selected): first **Needs you**, a row per
   project with items to check or blocked, across every workspace, most waiting
   first. Then **Projects**, one grid with a card per non-archived project, most
@@ -984,7 +1011,7 @@ Single-page app at `http://127.0.0.1:4848`.
   directory (at most 32 projects at once), and `architecture.changed` refetches them.
 - **Artifacts view**: shown for a project that has artifacts. A card per artifact
   across the width (kind, key, title, item, revision and who wrote it). An open artifact
-  (`?artifact=SLT-A3`) takes the whole window: slate's header and sidebar give way to
+  (`/SLT/artifacts/SLT-A3`) takes the whole window: slate's header and sidebar give way to
   the artifact's own bar (Back, its title, key, kind, revision, author, item; History,
   Edit, Copy, Delete) and the artifact fills the rest: a document as a sheet of paper in
   the middle, a sheet's grid, a web page's frame or a canvas edge to edge. Back or Esc

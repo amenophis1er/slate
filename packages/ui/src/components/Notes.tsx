@@ -4,6 +4,7 @@ import type { Components } from "react-markdown";
 import type { Memory } from "../api";
 import { useMemories } from "../queries";
 import { stamp } from "../time";
+import { hrefOf } from "../url";
 import { Markdown } from "./Markdown";
 import styles from "./Notes.module.css";
 
@@ -103,12 +104,8 @@ export function Notes({ projectId, open, onOpen }: Props) {
 
 /** `[[name]]` in a memory names another one (Claude Code's convention); `#memory:` links stand for them in the markdown. */
 const LINK = "#memory:";
-/** The current URL with another memory open, for a link opened in a new tab. */
-function hrefFor(file: string): string {
-  const params = new URLSearchParams(location.search);
-  params.set("memory", file);
-  return `${location.pathname}?${params}`;
-}
+/** The current address with another memory open, for a link opened in a new tab. */
+const hrefFor = (file: string) => hrefOf({ memory: file });
 function withLinks(body: string): string {
   return body.replace(/\[\[([^\]\n]+)\]\]/g, (_, name: string) => `[${name}](${LINK}${encodeURIComponent(name.trim())})`);
 }
