@@ -104,6 +104,36 @@ describe("design artifacts", () => {
     const sheet = services.artifacts.create({ projectId: project.id, kind: "sheet", title: "S", content: '{"columns":["a"]}' });
     expect(codeOf(() => services.artifacts.update({ id: sheet.id, ops: [{ op: "remove_frame", frame: "x" }] }))).toBe("invalid_argument");
   });
+
+  it("hide and show quietly: no iteration, and a run of them is one revision", () => {
+    const { services, project } = setup();
+    const made = services.artifacts.create({ projectId: project.id, kind: "design", title: "E", content: JSON.stringify({ frames: [{ name: "Seal", content: svg("red") }] }) });
+    services.artifacts.update({ id: made.id, ops: [{ op: "update_frame", frame: "seal", content: svg("green"), change: "Greener" }], author: "user" });
+    for (const c of ["a", "b", "c", "d"]) services.artifacts.update({ id: made.id, ops: [{ op: "update_frame", frame: "seal", content: svg(c), quiet: true }], author: "user" });
+    const now = services.artifacts.get(made.id);
+    expect(now.revision).toBe(6);
+    const frame = JSON.parse(now.content).frames[0];
+    expect(frame.iterations).toHaveLength(1);
+    expect(frame.change).toBe("Greener");
+    expect(services.artifacts.revisions(made.id).map((r) => [r.revision, r.note])).toEqual([
+      [6, "Changed what shows in frame seal"],
+      [2, "Updated frame seal: Greener"],
+      [1, null],
+    ]);
+  });
+
+  it("keep the last selected shape of the open frame once it is let go", () => {
+    const { services, project } = setup();
+    const made = services.artifacts.create({ projectId: project.id, kind: "design", title: "E", content: JSON.stringify({ frames: [{ name: "Seal", content: svg("red") }, { name: "Mark", content: svg("blue") }] }) });
+    const crust = { path: "/1", name: "Crust", kind: "path", markup: "<path/>" };
+    services.artifacts.setFocus(made.key!, "seal", crust);
+    expect(services.artifacts.focused()).toMatchObject({ selection: { name: "Crust" }, last_selection: null });
+    services.artifacts.setFocus(made.key!, "seal", null);
+    expect(services.artifacts.focused()).toMatchObject({ selection: null, last_selection: { name: "Crust", at: expect.any(String) } });
+    // Another frame has its own.
+    services.artifacts.setFocus(made.key!, "mark", null);
+    expect(services.artifacts.focused()).toMatchObject({ selection: null, last_selection: null });
+  });
 });
 
 describe("a design's sections", () => {

@@ -28,8 +28,8 @@ interface Props {
   height: number;
   selected: string | null;
   onSelect: (selection: Selection | null) => void;
-  /** Writes the frame's new content, with a few words on what changed. */
-  onSave: (content: string, note: string) => void;
+  /** Writes the frame's new content, with a few words on what changed; `quiet` for a view change (hide, show). */
+  onSave: (content: string, note: string, quiet?: boolean) => void;
 }
 
 const HEX = /^#(?:[0-9a-f]{3}){1,2}$/i;
@@ -104,6 +104,13 @@ export const SvgEditor = forwardRef(function SvgEditor({ content, width, height,
     return { path, name: layer?.name ?? el.localName, kind: el.localName, markup: new XMLSerializer().serializeToString(el).slice(0, 4000) };
   };
   const select = (path: string | null) => onSelect(path ? selection(path) : null);
+  // When the frame changes (renamed, recoloured, by an agent too), the selection told to the agent is told again.
+  const told = useRef(content);
+  useEffect(() => {
+    if (told.current === content) return;
+    told.current = content;
+    if (selected && doc && at(doc, selected)) onSelect(selection(selected));
+  }, [content]);
 
   /** The markup as last written here: edits made before the server answers build on each other, not on the old one. */
   const latest = useRef(content);
@@ -114,7 +121,7 @@ export const SvgEditor = forwardRef(function SvgEditor({ content, width, height,
    * Applies a change to the original markup and saves it. A change that moves the shape in the document returns its new
    * path, and the selection follows it.
    */
-  const commit = (path: string, change: (el: Element) => string | void, note: string) => {
+  const commit = (path: string, change: (el: Element) => string | void, note: string, quiet = false) => {
     const fresh = parseSvg(latest.current);
     const el = fresh ? at(fresh, path) : null;
     if (!fresh || !el) return;
@@ -122,7 +129,7 @@ export const SvgEditor = forwardRef(function SvgEditor({ content, width, height,
     const before = latest.current;
     latest.current = serialize(fresh);
     if (latest.current === before) return;
-    onSave(latest.current, note);
+    onSave(latest.current, note, quiet);
     if (typeof moved === "string" && moved !== path && path === selected) {
       onSelect({ path: moved, name: shapeName(el), kind: el.localName, markup: new XMLSerializer().serializeToString(el).slice(0, 4000) });
     }
@@ -317,7 +324,7 @@ export const SvgEditor = forwardRef(function SvgEditor({ content, width, height,
                 aria-label={`${l.hidden ? "Show" : "Hide"} ${l.name}`}
                 aria-pressed={l.hidden}
                 title={l.hidden ? "Show" : "Hide"}
-                onClick={() => commit(l.path, (orig) => setHidden(orig, !l.hidden), `${l.hidden ? "Showed" : "Hid"} ${l.name}`)}
+                onClick={() => commit(l.path, (orig) => setHidden(orig, !l.hidden), `${l.hidden ? "Showed" : "Hid"} ${l.name}`, true)}
               >
                 {l.hidden ? <EyeOff size={13} strokeWidth={1.5} /> : <Eye size={13} strokeWidth={1.5} />}
               </button>

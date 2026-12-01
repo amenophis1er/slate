@@ -107,6 +107,7 @@ export const designOpSchema = z.discriminatedUnion("op", [
     height: side.optional(),
     note: z.string().max(500).optional().describe("The frame's idea, in one line (replaces it)."),
     section: z.string().trim().min(1).max(120).nullable().optional().describe("Move it to this section (null: the first, untitled one)."),
+    quiet: z.boolean().optional().describe("A view change (hiding or showing a shape): the content is replaced without keeping an iteration."),
   }),
   z.object({ op: z.literal("duplicate_frame"), frame: frameRef, name: frameName.optional(), iteration: z.int().min(1).optional().describe("Branch from this earlier iteration (1 is the oldest) rather than the current content.") }),
   z.object({ op: z.literal("remove_frame"), frame: frameRef }),
@@ -303,7 +304,10 @@ export function applyDesignOps(design: Design, ops: DesignOp[], now: string): De
         }
         case "update_frame": {
           const frame = find(op.frame);
-          if (op.content !== undefined && op.content !== frame.content) {
+          if (op.content !== undefined && op.content !== frame.content && op.quiet) {
+            frame.content = op.content;
+            frame.kind = kindOf(op.content);
+          } else if (op.content !== undefined && op.content !== frame.content) {
             keep(frame);
             frame.content = op.content;
             frame.kind = kindOf(op.content);

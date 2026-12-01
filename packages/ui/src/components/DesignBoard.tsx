@@ -182,8 +182,8 @@ function FocusView({
    * Undo and redo of the edits made here, in this visit: each step is the content before it and what it did. Undoing
    * writes the earlier content back (a new iteration, so nothing is lost); a change from elsewhere (an agent) ends both.
    */
-  const [undo, setUndo] = useState<{ content: string; change: string }[]>([]);
-  const [redo, setRedo] = useState<{ content: string; change: string }[]>([]);
+  const [undo, setUndo] = useState<{ content: string; change: string; quiet?: boolean }[]>([]);
+  const [redo, setRedo] = useState<{ content: string; change: string; quiet?: boolean }[]>([]);
   const ours = useRef<string | null>(null);
   useEffect(() => {
     if (ours.current !== null && frame.content !== ours.current) {
@@ -192,28 +192,28 @@ function FocusView({
     }
     ours.current = null;
   }, [frame.content]);
-  const write = (content: string, change: string) => {
+  const write = (content: string, change: string, quiet?: boolean) => {
     ours.current = content;
-    onOps([{ op: "update_frame", frame: frame.id, content, change }]);
+    onOps([quiet ? { op: "update_frame", frame: frame.id, content, quiet: true } : { op: "update_frame", frame: frame.id, content, change }]);
   };
-  const save = (content: string, change: string) => {
-    setUndo((u) => [...u, { content: frame.content, change }]);
+  const save = (content: string, change: string, quiet?: boolean) => {
+    setUndo((u) => [...u, { content: frame.content, change, quiet }]);
     setRedo([]);
-    write(content, change);
+    write(content, change, quiet);
   };
   const back = () => {
     const last = undo.at(-1);
     if (!last) return;
     setUndo((u) => u.slice(0, -1));
-    setRedo((r) => [...r, { content: frame.content, change: last.change }]);
-    write(last.content, `Undid: ${last.change}`);
+    setRedo((r) => [...r, { content: frame.content, change: last.change, quiet: last.quiet }]);
+    write(last.content, `Undid: ${last.change}`, last.quiet);
   };
   const forward = () => {
     const last = redo.at(-1);
     if (!last) return;
     setRedo((r) => r.slice(0, -1));
-    setUndo((u) => [...u, { content: frame.content, change: last.change }]);
-    write(last.content, `Redid: ${last.change}`);
+    setUndo((u) => [...u, { content: frame.content, change: last.change, quiet: last.quiet }]);
+    write(last.content, `Redid: ${last.change}`, last.quiet);
   };
 
   // Stepping to another iteration leaves the selection, which belongs to the current one.

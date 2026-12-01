@@ -1138,7 +1138,12 @@ an absolute base, since pages are no longer all at the root.
   the same parent puts it in front of or behind that one; Arrange (bring to front,
   forward, backward, send to back; ⌘] and ⌘[, with ⇧ to the front or back) does the
   same for the selected shape, and the selection follows it. Double-clicking a layer
-  renames it (`data-name`), and its eye hides or shows it (`display="none"`).
+  renames it (`data-name`), and its eye hides or shows it (`display="none"`). Hiding and showing are view
+  changes (`update_frame` with `quiet`): they keep no iteration, and a run of them by
+  one author within two minutes is one revision ("Changed what shows in frame …").
+  `get_focus` also returns `last_selection` (with `at`) when nothing is selected now:
+  the shape last selected in the open frame. The page tells the server its frame and
+  selection again when the frame changes and when it comes back into view.
   ⌘Z / Ctrl+Z undoes the edits made in this visit,
   ⇧⌘Z / Ctrl+Y redoes them (also buttons beside the iterations); each writes the
   earlier content back as a new iteration ("Undid: Changed the fill of coal"), and a
