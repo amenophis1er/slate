@@ -249,6 +249,8 @@ export function SheetGrid({ sheet, readOnly, onOps }: Props) {
                   </th>
                   {sheet.columns.map((c, j) => {
                     const value = row[j] ?? null;
+                    // In a checkbox column an empty cell is an unticked box: a new row can be ticked like any other.
+                    const box = c.type === "checkbox" && (value === null || typeof value === "boolean");
                     const isActive = at?.row === i && at.column === j;
                     const isEditing = editing?.row === i && editing.column === j;
                     return (
@@ -256,7 +258,7 @@ export function SheetGrid({ sheet, readOnly, onOps }: Props) {
                         key={j}
                         role="gridcell"
                         data-cell={`${i}:${j}`}
-                        data-type={typeof value === "number" ? "number" : c.type === "checkbox" && typeof value === "boolean" ? "checkbox" : "text"}
+                        data-type={typeof value === "number" ? "number" : box ? "checkbox" : "text"}
                         aria-selected={isActive || undefined}
                         tabIndex={isActive || (!at && i === 0 && j === 0) ? 0 : -1}
                         onFocus={() => !isActive && setActive({ row: i, column: j })}
@@ -291,14 +293,14 @@ export function SheetGrid({ sheet, readOnly, onOps }: Props) {
                               }
                             }}
                           />
-                        ) : c.type === "checkbox" && typeof value === "boolean" ? (
+                        ) : box ? (
                           <input
                             type="checkbox"
                             tabIndex={-1}
                             aria-label={`${c.name}, row ${i + 1}`}
-                            checked={value}
+                            checked={value === true}
                             disabled={readOnly}
-                            onChange={() => set({ row: i, column: j }, !value)}
+                            onChange={() => set({ row: i, column: j }, value !== true)}
                           />
                         ) : (
                           cellText(value)

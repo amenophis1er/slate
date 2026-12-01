@@ -1,10 +1,12 @@
 /**
  * A Mermaid diagram (drawn by ../mermaid) in a frame to pan and zoom: − / + / Fit / 100% / Expand, drag (or Shift + scroll)
  * to pan, Ctrl/⌘ + scroll or a pinch to zoom, a double-click to zoom in. Diagram or Code: the switch shows its source instead.
- * A node with a `click` line is a link: a click (not the end of a drag) goes to `onLink`.
+ * A node with a `click` line is a link: a click (not the end of a drag) goes to `onLink`. One bar holds it all: the
+ * switch, the zoom controls, Copy (the source) and Download (the drawing, as SVG).
  */
-import { CircleAlert, CodeXml, Maximize2, Minus, Plus, Workflow, X } from "lucide-react";
+import { Check, CircleAlert, CodeXml, Copy, Download, Maximize2, Minus, Plus, Workflow, X } from "lucide-react";
 import { type MouseEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { nodeLabel } from "../architecture";
 import { type Drawn, diagramError, drawDiagram } from "../mermaid";
 import { useTheme } from "../theme";
@@ -18,6 +20,7 @@ const PAD = 16;
 /** How far a press moves before it is a drag (and no longer a click). */
 const SLOP = 4;
 const STEP = 1.25;
+const HINT = "Drag or scroll to pan (Shift + scroll sideways) · Ctrl/⌘ + scroll or pinch to zoom · double-click to zoom in";
 
 type Mode = "diagram" | "code";
 /** Follows a node's link; false when the browser should open it (an external URL). */
@@ -36,6 +39,23 @@ export function Diagram({ source, onLink }: { source: string; onLink: OnLink }) 
   const [drawn, setDrawn] = useState<Drawn | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
+  /** Where the inline viewer puts its zoom controls: in the bar, beside the switch. */
+  const [slot, setSlot] = useState<HTMLSpanElement | null>(null);
+  const [copied, setCopied] = useState(false);
+  const copy = () =>
+    void navigator.clipboard?.writeText(source).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1200);
+    });
+  const download = () => {
+    if (!drawn) return;
+    const url = URL.createObjectURL(new Blob([drawn.svg], { type: "image/svg+xml" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "diagram.svg";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   useEffect(() => {
     let live = true;
@@ -65,6 +85,15 @@ export function Diagram({ source, onLink }: { source: string; onLink: OnLink }) 
             Code
           </button>
         </span>
+        <span ref={setSlot} className={styles.slot} />
+        <button type="button" className={`btn ${styles.tool}`} onClick={copy} title="Copy the diagram's source">
+          {copied ? <Check size={16} strokeWidth={1.5} /> : <Copy size={16} strokeWidth={1.5} />}
+          {copied ? "Copied" : "Copy"}
+        </button>
+        <button type="button" className={`btn ${styles.tool}`} onClick={download} disabled={!drawn || error !== null} title="Download the drawing as an SVG file">
+          <Download size={16} strokeWidth={1.5} />
+          SVG
+        </button>
       </div>
       {mode === "code" ? (
         <Code source={source} />
@@ -77,7 +106,7 @@ export function Diagram({ source, onLink }: { source: string; onLink: OnLink }) 
           <Code source={source} />
         </div>
       ) : (
-        drawn && <Viewer drawn={drawn} onLink={onLink} onExpand={() => setExpanded(true)} />
+        drawn && <Viewer drawn={drawn} onLink={onLink} onExpand={() => setExpanded(true)} toolsIn={slot} />
       )}
       {expanded && drawn && (
         <Expanded onClose={() => setExpanded(false)}>
@@ -141,7 +170,8 @@ function Expanded({ children, onClose }: { children: ReactNode; onClose: () => v
 }
 
 /** The drawing in its frame, to pan and zoom. */
-function Viewer({ drawn, tall, onExpand, onLink }: { drawn: Drawn; tall?: boolean; onExpand?: () => void; onLink: OnLink }) {
+/** `toolsIn`: an element of the diagram's bar that takes the zoom controls; without it they are a row of the viewer's own. */
+function Viewer({ drawn, tall, onExpand, onLink, toolsIn }: { drawn: Drawn; tall?: boolean; onExpand?: () => void; onLink: OnLink; toolsIn?: HTMLElement | null }) {
   const frame = useRef<HTMLDivElement>(null);
   const svgBox = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ s: 1, x: 0, y: 0 });
@@ -324,32 +354,38 @@ function Viewer({ drawn, tall, onExpand, onLink }: { drawn: Drawn; tall?: boolea
     if (href && !onLink(href, labelOf(a))) window.open(href, "_blank", "noopener");
   };
 
+  const inBar = toolsIn !== undefined;
+  const tools = (
+    <>
+      <button type="button" className={`btn ${styles.tool}`} onClick={() => zoomAt(1 / STEP)} aria-label="Zoom out" title="Zoom out">
+        <Minus size={16} strokeWidth={1.5} />
+      </button>
+      <button type="button" className={`btn ${styles.tool}`} onClick={() => zoomAt(STEP)} aria-label="Zoom in" title="Zoom in">
+        <Plus size={16} strokeWidth={1.5} />
+      </button>
+      <button type="button" className={`btn ${styles.tool}`} onClick={fit} title="The whole diagram in the frame">
+        Fit
+      </button>
+      <button type="button" className={`btn ${styles.tool}`} onClick={actual} title="Actual size">
+        100%
+      </button>
+      {onExpand && (
+        <button type="button" className={`btn ${styles.tool}`} onClick={onExpand} title="The whole window for the diagram">
+          <Maximize2 size={16} strokeWidth={1.5} />
+          Expand
+        </button>
+      )}
+      {/* In the bar there is no room for the hint: it is the zoom figure's tooltip there. */}
+      {!inBar && <span className={`caption ${styles.hint}`}>{HINT}</span>}
+      <span className={`caption ${styles.zoom}`} role="status" aria-label="Zoom" title={inBar ? HINT : undefined}>
+        {Math.round(view.s * 100)}%
+      </span>
+    </>
+  );
+
   return (
     <div className={`${styles.view} ${tall ? styles.tall : ""}`}>
-      <div className={styles.tools}>
-        <button type="button" className={`btn ${styles.tool}`} onClick={() => zoomAt(1 / STEP)} aria-label="Zoom out" title="Zoom out">
-          <Minus size={16} strokeWidth={1.5} />
-        </button>
-        <button type="button" className={`btn ${styles.tool}`} onClick={() => zoomAt(STEP)} aria-label="Zoom in" title="Zoom in">
-          <Plus size={16} strokeWidth={1.5} />
-        </button>
-        <button type="button" className={`btn ${styles.tool}`} onClick={fit} title="The whole diagram in the frame">
-          Fit
-        </button>
-        <button type="button" className={`btn ${styles.tool}`} onClick={actual} title="Actual size">
-          100%
-        </button>
-        {onExpand && (
-          <button type="button" className={`btn ${styles.tool}`} onClick={onExpand} title="The whole window for the diagram">
-            <Maximize2 size={16} strokeWidth={1.5} />
-            Expand
-          </button>
-        )}
-        <span className={`caption ${styles.hint}`}>Drag or scroll to pan (Shift + scroll sideways) · Ctrl/⌘ + scroll or pinch to zoom · double-click to zoom in</span>
-        <span className={`caption ${styles.zoom}`} role="status" aria-label="Zoom">
-          {Math.round(view.s * 100)}%
-        </span>
-      </div>
+      {inBar ? toolsIn && createPortal(tools, toolsIn) : <div className={styles.tools}>{tools}</div>}
       <div
         ref={frame}
         className={styles.frame}

@@ -41,6 +41,21 @@
   color: var(--fg);
 }
 
+.bar {
+  flex-wrap: wrap;
+}
+/* The inline viewer's zoom controls, in the bar: they take the room between the switch and Copy. */
+.slot {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.slot .zoom {
+  margin-left: auto;
+}
 .tools {
   display: flex;
   flex-wrap: wrap;
@@ -48,6 +63,7 @@
   gap: var(--space-1);
   padding: var(--space-2);
 }
+.bar .tool,
 .tools .tool {
   height: 28px;
   padding: 0 var(--space-2);
@@ -55,6 +71,7 @@
   font-weight: 500;
   color: var(--fg-muted);
 }
+.bar .tool:hover,
 .tools .tool:hover {
   color: var(--fg);
 }
