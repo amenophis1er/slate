@@ -8,7 +8,7 @@ import { useArchitecture, useArchitectureStatus, useArtifacts, useBoard, useMemo
 import { load, save } from "../storage";
 import { useTheme } from "../theme";
 import { TOUCH_VIEW, type TouchScope, commitStamp, scopeParam } from "../touch";
-import { type View, useUrlState } from "../url";
+import { type View, learn, useUrlState } from "../url";
 import styles from "./App.module.css";
 import { Artifacts, names } from "./Artifacts";
 import { Architecture, ArchitectureEmpty } from "./Architecture";
@@ -99,20 +99,42 @@ export function App() {
   useEffect(() => {
     if (view !== "artifacts" || !artifacts.data) return;
     if (artifacts.data.length === 0) go({ view: "overview" }, { replace: true });
-    else if (url.artifact && !artifacts.data.some((a) => names(a, url.artifact!))) go({ artifact: null }, { replace: true });
+    else if (url.artifact) {
+      const open = artifacts.data.find((a) => names(a, url.artifact!));
+      if (!open) go({ artifact: null }, { replace: true });
+      // The address names it by its key, whatever the link used.
+      else if (open.key && url.artifact !== open.key) go({ artifact: open.key }, { replace: true });
+    }
   }, [view, artifacts.data, url.artifact, go]);
 
   useEffect(() => {
     if (url.item) setSelectedId(url.item);
   }, [url.item]);
 
-  // ?item= may name the item by key (SLT-42); once it loads, the URL carries its id.
+  // The address names projects and items by their keys; it learns which is which as they load.
+  useEffect(() => {
+    if (overview.data) learn({ projects: overview.data.workspaces.flatMap((w) => w.projects) });
+  }, [overview.data]);
+  useEffect(() => {
+    if (project.data) learn({ projects: [project.data] });
+  }, [project.data]);
+  useEffect(() => {
+    if (board.data) learn({ items: board.data.columns.flatMap((c) => c.items) });
+  }, [board.data]);
+  // A link opened cold names its project by a key the page has not met: the server says which project that is.
+  const named = useProject(url.pending);
+  useEffect(() => {
+    if (named.data) learn({ projects: [named.data], aliases: url.pending ? [{ key: url.pending, id: named.data.id }] : [] });
+    else if (url.pending && named.error instanceof ApiError && named.error.status === 404) go({ project: null, item: null, view: "overview" }, { replace: true });
+  }, [named.data, named.error, url.pending, go]);
+  // Likewise ?item=SLT-42: once the item loads its id is known, and a link that named only the item gets its project.
   const opened = useItem(url.item);
   useEffect(() => {
-    if (opened.data && url.item && opened.data.id !== url.item && opened.data.key?.toLowerCase() === url.item.toLowerCase()) {
-      go({ project: opened.data.projectId, item: opened.data.id }, { replace: true });
-    }
-  }, [opened.data, url.item, go]);
+    if (!opened.data) return;
+    const byKey = opened.data.id !== url.item;
+    learn({ items: [opened.data] });
+    if (byKey && !url.project && !url.pending) go({ project: opened.data.projectId }, { replace: true });
+  }, [opened.data, url.item, url.project, url.pending, go]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -231,6 +253,9 @@ export function App() {
     if (view !== "settings") list.push({ id: "settings", label: "Open settings", run: () => go({ view: "settings" }) });
     return list;
   }
+
+  // Nothing is drawn while the address's project is being looked up: not Home, which it is not.
+  if (url.pending) return <div className={styles.app} />;
 
   return (
     <div className={`${styles.app} ${home || solo ? styles.noSidebar : ""} ${immersive ? styles.immersive : ""}`}>

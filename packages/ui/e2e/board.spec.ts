@@ -185,7 +185,7 @@ test("Cmd/Ctrl+K opens the palette and switches the view", async ({ page }) => {
   await page.keyboard.type("roadmap");
   await page.keyboard.press("Enter");
   await expect(palette).toBeHidden();
-  await expect(page).toHaveURL(/view=roadmap/);
+  await expect(page).toHaveURL(/\/[A-Z]{2,5}\/roadmap$/);
 });
 
 test("a move_item over MCP updates the open page", async ({ page }) => {
@@ -212,7 +212,7 @@ test("Home shows what needs you, a card per project, and a card opens its overvi
   await api("POST", "/items", { projectId: ids.lib, title: "Arrives live", status: "in_motion" });
   await expect(card.getByText(/^\d+ doing now$/)).toHaveText("2 doing now");
   await card.click();
-  await expect(page).toHaveURL(new RegExp(`project=${ids.lib}$`));
+  await expect(page).toHaveURL(/\/[A-Z]{2,5}$/);
   await expect(page.locator('section[aria-labelledby="doing-h"] li [class*=itemTitle]')).toHaveText(["Ship the lib", "Arrives live"]);
 });
 
@@ -234,6 +234,48 @@ test("what changes while the page switches the events it follows still shows", a
   await expect(card.getByText(/^\d+ doing now$/)).toHaveText(`${before} doing now`);
   release();
   await expect(card.getByText(/^\d+ doing now$/)).toHaveText(`${before + 1} doing now`);
+});
+
+test("pages have readable addresses: the project and an open item by their keys, old links rewritten", async ({ page }) => {
+  const { key } = await api<{ key: string }>("GET", `/projects/${projectId}`);
+  const item = await api<{ key: string }>("GET", `/items/${ids.planned}`);
+  // (beforeEach opened the board by the older form, with the project's id.)
+  await expect(page).toHaveURL(`${base}/${key}/board`);
+  await page.locator(`[data-card-id="${ids.planned}"]`).click();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(`${base}/${key}/board?item=${item.key}`);
+  await expect(page.getByRole("complementary", { name: "Item" })).toContainText("Already planned");
+
+  // Opened cold, in any case of the keys, each address is its page; the bar shows it in its one form.
+  await page.goto(`${base}/${key.toLowerCase()}/roadmap?item=${item.key.toLowerCase()}`);
+  await expect(page.getByRole("tab", { name: "Roadmap" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("complementary", { name: "Item" })).toContainText("Already planned");
+  await expect(page).toHaveURL(`${base}/${key}/roadmap?item=${item.key}`);
+  await page.goto(`${base}/${key}`);
+  await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+  await page.goto(`${base}/settings`);
+  await expect(page.getByRole("button", { name: "Settings" })).toHaveAttribute("aria-pressed", "true");
+
+  // Back and Forward walk the pages.
+  await page.goBack();
+  await expect(page).toHaveURL(`${base}/${key}`);
+  await page.goForward();
+  await expect(page).toHaveURL(`${base}/settings`);
+
+  // An item's link alone finds its project. A key that is no project's goes Home.
+  await page.goto(`${base}/?item=${item.key}`);
+  await expect(page).toHaveURL(`${base}/${key}?item=${item.key}`);
+  await expect(page.getByRole("complementary", { name: "Item" })).toContainText("Already planned");
+  await page.goto(`${base}/ZZZ/board`);
+  await expect(page).toHaveURL(`${base}/`);
+  await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
+
+  // A project's old key still opens it after the key changes.
+  await api("PATCH", `/projects/${projectId}`, { key: "NEW" });
+  await page.goto(`${base}/${key}/board`);
+  await expect(page.locator("[data-card-id]").first()).toBeVisible();
+  await expect(page).toHaveURL(`${base}/NEW/board`);
+  await api("PATCH", `/projects/${projectId}`, { key });
 });
 
 test("the drawer lists commits that mention an item and attaches one as a ref", async ({ page }) => {

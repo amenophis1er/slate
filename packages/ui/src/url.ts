@@ -1,46 +1,70 @@
 import { useCallback, useSyncExternalStore } from "react";
-import { TOUCH_VIEW } from "./touch";
+import { type Names, type UrlState, type View, fromAddress, toAddress } from "./address";
 
-export type View = "overview" | "board" | "roadmap" | "architecture" | "notes" | "artifacts" | "workspace" | "settings";
-const VIEWS: View[] = ["overview", "board", "roadmap", "architecture", "notes", "artifacts", "workspace", "settings"];
-
-export interface UrlState {
-  view: View;
-  project: string | null;
-  item: string | null;
-  /** The architecture view on show (`system`), only with the Architecture view. */
-  arch: string | null;
-  /** The touch map's milestone (see `scopeParam`), only with its view. */
-  milestone: string | null;
-  /** The touch map's highlighted component (`kind:id`), only with its view. */
-  component: string | null;
-  /** The memory open in the Notes view (its file name), only with that view. */
-  memory: string | null;
-  /** The artifact open in the Artifacts view (its id), only with that view. */
-  artifact: string | null;
-}
+export type { UrlState, View };
 
 const CHANGE = "slate:navigate";
 
-function read(): UrlState {
-  const params = new URLSearchParams(location.search);
-  const view = params.get("view") as View | null;
-  return {
-    view: view && VIEWS.includes(view) ? view : "overview",
-    project: params.get("project"),
-    item: params.get("item"),
-    arch: params.get("arch"),
-    milestone: params.get("milestone"),
-    component: params.get("component"),
-    memory: params.get("memory"),
-    artifact: params.get("artifact"),
-  };
+/** Which key is which id, learned as projects and items load. Keys are kept upper case. */
+const projectKeys = new Map<string, string>();
+const projectIds = new Map<string, string>();
+const itemKeys = new Map<string, string>();
+const itemIds = new Map<string, string>();
+/** Bumped when something is learned: the same address may then stand for another state (a key now has its id). */
+let learned = 0;
+
+const names: Names = {
+  projectKey: (id) => projectKeys.get(id) ?? null,
+  projectId: (key) => projectIds.get(key.toUpperCase()) ?? null,
+  itemKey: (id) => itemKeys.get(id) ?? null,
+  itemId: (key) => itemIds.get(key.toUpperCase()) ?? null,
+};
+
+type Keyed = { id: string; key: string | null };
+
+function remember(list: Keyed[], keys: Map<string, string>, ids: Map<string, string>): boolean {
+  let news = false;
+  for (const { id, key } of list) {
+    if (!key || keys.get(id) === key) continue;
+    keys.set(id, key);
+    ids.set(key.toUpperCase(), id);
+    news = true;
+  }
+  return news;
 }
 
-let cached = { search: "", state: read() };
+/**
+ * Tells the address what the page has loaded: projects and items with their keys. An address that named one by a
+ * key then resolves to its id, and one that carried an id is rewritten with the key.
+ */
+export function learn(known: { projects?: Keyed[]; items?: Keyed[]; aliases?: { key: string; id: string }[] }): void {
+  let projects = remember(known.projects ?? [], projectKeys, projectIds);
+  const items = remember(known.items ?? [], itemKeys, itemIds);
+  // A key a project had before: an address may still name it so, and it is written back with the current one.
+  for (const { key, id } of known.aliases ?? []) {
+    if (projectIds.get(key.toUpperCase()) === id) continue;
+    projectIds.set(key.toUpperCase(), id);
+    projects = true;
+  }
+  if (!projects && !items) return;
+  learned++;
+  tidy();
+  window.dispatchEvent(new Event(CHANGE));
+}
+
+const here = () => `${location.pathname}${location.search}`;
+
+let cached: { at: string; state: UrlState } | null = null;
 function snapshot(): UrlState {
-  if (cached.search !== location.search) cached = { search: location.search, state: read() };
+  const at = `${here()}#${learned}`;
+  if (cached?.at !== at) cached = { at, state: fromAddress(location.pathname, location.search, names) };
   return cached.state;
+}
+
+/** Rewrites the address in its current form, in place: an older link, or an id whose key is now known. */
+function tidy(): void {
+  const address = toAddress(snapshot(), names);
+  if (address !== here()) history.replaceState(null, "", address);
 }
 
 function subscribe(onChange: () => void) {
@@ -52,26 +76,22 @@ function subscribe(onChange: () => void) {
   };
 }
 
+/** The address of the current page with `patch` applied, for a link. */
+export function hrefOf(patch: Partial<UrlState>): string {
+  return toAddress({ ...snapshot(), ...patch }, names);
+}
+
 export function navigate(patch: Partial<UrlState>, { replace = false } = {}): void {
   const next = { ...snapshot(), ...patch };
-  const params = new URLSearchParams();
-  if (next.project) params.set("project", next.project);
-  if (next.view !== "overview") params.set("view", next.view);
-  if (next.view === "architecture" && next.arch) params.set("arch", next.arch);
-  if (next.view === "architecture" && next.arch === TOUCH_VIEW) {
-    if (next.milestone !== null) params.set("milestone", next.milestone);
-    if (next.component) params.set("component", next.component);
-  }
-  if (next.view === "notes" && next.memory) params.set("memory", next.memory);
-  if (next.view === "artifacts" && next.artifact) params.set("artifact", next.artifact);
-  if (next.item) params.set("item", next.item);
-  const search = params.size ? `?${params}` : "";
-  if (search === location.search) return;
-  history[replace ? "replaceState" : "pushState"](null, "", `${location.pathname}${search}`);
+  // Naming a project (or none) settles which one: a key still being looked up no longer stands.
+  if ("project" in patch) next.pending = null;
+  const address = toAddress(next, names);
+  if (address === here()) return;
+  history[replace ? "replaceState" : "pushState"](null, "", address);
   window.dispatchEvent(new Event(CHANGE));
 }
 
-/** View, project and open item live in the URL so reloads and back/forward keep them. */
+/** View, project and open item live in the address so reloads and back/forward keep them. */
 export function useUrlState(): [UrlState, typeof navigate] {
   const state = useSyncExternalStore(subscribe, snapshot);
   return [state, useCallback(navigate, [])];

@@ -49,7 +49,7 @@ export function Header({ home, onHome, workspaces, workspaceId, project, project
   return (
     <header className={styles.header}>
       <a
-        href={location.pathname}
+        href="/"
         className={styles.mark}
         aria-label="Home"
         aria-current={home ? "page" : undefined}

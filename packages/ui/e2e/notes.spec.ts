@@ -75,7 +75,7 @@ test("the Notes tab lists Claude's memories and flags what the code no longer ha
 
   await page.goto(`${base}/?project=${withMemories}`);
   await tabs(page).getByRole("tab", { name: "Notes" }).click();
-  await expect(page).toHaveURL(/view=notes/);
+  await expect(page).toHaveURL(/\/notes$/);
   await expect(page.getByRole("heading", { name: "Claude's memory" })).toBeVisible();
   const rows = page.getByRole("list", { name: "Memories" }).getByRole("button");
   await expect(rows).toHaveCount(2);
@@ -98,7 +98,7 @@ test("the Notes tab lists Claude's memories and flags what the code no longer ha
   const sheet = page.getByRole("complementary", { name: "Memory" });
   await expect(sheet.getByRole("heading", { name: "store-entry" })).toBeVisible();
   await expect(sheet.getByRole("region", { name: "No longer in the code" })).toContainText("src/db.ts");
-  await expect(page).toHaveURL(/memory=store\.md/);
+  await expect(page).toHaveURL(/\/notes\/store$/);
   if (SHOTS) {
     await page.waitForTimeout(300); // the sheet slides in
     await page.screenshot({ path: path.join(SHOTS, "notes-sheet-light.png") });
@@ -114,7 +114,7 @@ test("the Notes tab lists Claude's memories and flags what the code no longer ha
   await expect(sheet.getByRole("link", { name: "not-written" })).toHaveCount(0);
   await sheet.getByRole("link", { name: "store-entry" }).click();
   await expect(sheet.getByRole("heading", { name: "store-entry" })).toBeVisible();
-  await expect(page).toHaveURL(/memory=store\.md/);
+  await expect(page).toHaveURL(/\/notes\/store$/);
   await page.goBack();
   await expect(sheet.getByRole("heading", { name: "be-brief" })).toBeVisible();
   await page.reload();

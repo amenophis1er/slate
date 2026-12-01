@@ -117,11 +117,11 @@ test("the tab shows only for a project with views", async ({ page }) => {
   await expect(tabs(page).getByRole("tab", { name: "Architecture" })).toHaveCount(0);
   // A URL naming the tab for a project without views lands on the Overview.
   await page.goto(`${base}/?project=${without}&view=architecture`);
-  await expect(page).not.toHaveURL(/view=architecture/);
+  await expect(page).not.toHaveURL(/\/architecture/);
 
   await page.goto(`${base}/?project=${withViews}`);
   await tabs(page).getByRole("tab", { name: "Architecture" }).click();
-  await expect(page).toHaveURL(/view=architecture/);
+  await expect(page).toHaveURL(/\/architecture/);
   const picker = page.getByRole("tablist", { name: "Architecture view" });
   await expect(picker.getByRole("tab")).toHaveText(["System view", "Flow: save an item"]);
   await expect(page.getByRole("heading", { name: "System view" })).toBeVisible();
@@ -139,7 +139,7 @@ test("draws the diagrams and opens a node's path in the side panel", async ({ pa
   await expect(panel).toBeVisible();
   await expect(panel).toContainText("@app/core 12 modules");
   await expect(panel.locator("code")).toHaveText(["packages/core/"]);
-  await expect(page).toHaveURL(/view=architecture/);
+  await expect(page).toHaveURL(/\/architecture/);
 
   await diagram.locator("a", { hasText: "Browser" }).click();
   await expect(panel.locator("code")).toHaveText(["packages/ui/index.html:22"]);
@@ -148,7 +148,7 @@ test("draws the diagrams and opens a node's path in the side panel", async ({ pa
 
   // A link to another view switches to it; its step table's file:line links open the panel too.
   await page.getByRole("link", { name: "flow" }).click();
-  await expect(page).toHaveURL(/arch=flow-save/);
+  await expect(page).toHaveURL(/\/architecture\/flow-save$/);
   await expect(page.locator("[data-diagram] svg")).toBeVisible();
   await page.getByRole("link", { name: "packages/server/src/api.ts:40" }).click();
   await expect(panel.locator("code")).toHaveText(["packages/server/src/api.ts:40"]);
@@ -236,7 +236,7 @@ test("the viewer: Code and back, zoom, Fit and 100%, Expand, and a drag that ope
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "architecture-expanded.png") });
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  await expect(page).toHaveURL(/view=architecture/);
+  await expect(page).toHaveURL(/\/architecture/);
 
   // A node clicked in the expanded window closes it and opens the side panel.
   await page.getByRole("button", { name: "Expand" }).click();
