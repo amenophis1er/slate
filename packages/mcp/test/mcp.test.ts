@@ -623,6 +623,44 @@ describe("mcp git commits", () => {
     expect(imageOf(await raw("create_artifact", { project_id: project.id, title: "Notes", content: "# Hi" }))).toBeUndefined();
   });
 
+  it("content can come from a file on disk: a whole artifact, a frame, or a site's file", async () => {
+    const { project } = await seed();
+    const dir = tempDir();
+    const svg = (fill: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="${fill}"/></svg>`;
+    writeFileSync(path.join(dir, "plan.md"), "# Plan\n");
+    writeFileSync(path.join(dir, "seal.svg"), svg("red"));
+    writeFileSync(path.join(dir, "mark.svg"), svg("blue"));
+    writeFileSync(path.join(dir, "dot.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+
+    const doc = await call("create_artifact", { project_id: project.id, cwd: dir, title: "Plan", content_file: "plan.md" });
+    expect(doc.content).toBe("# Plan\n");
+    expect((await callError("create_artifact", { project_id: project.id, title: "Plan" })).message).toContain("content_file");
+    expect((await callError("create_artifact", { project_id: project.id, title: "P", content: "x", content_file: path.join(dir, "plan.md") })).message).toContain("not both");
+    expect((await callError("create_artifact", { project_id: project.id, cwd: dir, title: "P", content_file: "missing.md" })).code).toBe("not_found");
+
+    const board = await call("create_artifact", { project_id: project.id, kind: "design", title: "Marks", content: JSON.stringify({ frames: [{ name: "Seal", content: svg("white") }] }), picture: false });
+    const after = await call("update_artifact", {
+      artifact_id: board.key,
+      cwd: dir,
+      ops: [
+        { op: "update_frame", frame: "seal", content_file: "seal.svg", change: "Red" },
+        { op: "add_frame", name: "Mark", content_file: path.join(dir, "mark.svg"), section: "Round 2" },
+      ],
+      picture: false,
+    });
+    const frames = JSON.parse(after.content).frames;
+    expect(frames.map((f: Json) => [f.id, f.content.includes("red") ? "red" : f.content.includes("blue") ? "blue" : "?", f.section])).toEqual([
+      ["seal", "red", null],
+      ["mark", "blue", "Round 2"],
+    ]);
+    expect(frames[0].change).toBe("Red");
+
+    const site = await call("create_artifact", { project_id: project.id, kind: "site", title: "S", content: JSON.stringify({ files: { "index.html": "<p>hi</p>" } }) });
+    const pushed = JSON.parse((await call("update_artifact", { artifact_id: site.key, cwd: dir, ops: [{ op: "put_file", path: "img/dot.png", content_file: "dot.png" }, { op: "put_file", path: "logo.svg", content_file: "seal.svg" }] })).content);
+    expect(pushed.files["img/dot.png"]).toBe("data:image/png;base64,iVBORw==");
+    expect(pushed.files["logo.svg"]).toContain("<svg");
+  });
+
   it("with the UI's address, results carry a url for each project, item, artifact and focused frame", async () => {
     const { project } = await seed();
     const linked = new Client({ name: "linked", version: "0" });

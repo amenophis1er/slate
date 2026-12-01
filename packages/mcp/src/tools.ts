@@ -1,7 +1,13 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
+import { readFileSync, statSync } from "node:fs";
+import path from "node:path";
 import {
   type Artifact,
+  type ArtifactUpdateInput,
+  MAX_SITE_BYTES,
+  expandHome,
+  siteFileContent,
   type DesignFrame,
   type Placement,
   parseDesign,
@@ -518,25 +524,67 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     }
   };
 
+  /**
+   * A file on the caller's disk, read here (the daemon runs on the same machine): an agent that built a frame or a
+   * page as a file points at it rather than pasting it. Text, or for a site's binary file a data: URI.
+   */
+  const contentFile = z
+    .string()
+    .min(1)
+    .describe("A file on this machine to take the content from (absolute, or relative to cwd), instead of pasting it: an SVG or HTML page you wrote to disk.");
+  function readContent(file: string, cwd: string | undefined, asSite = false): string {
+    const at = expandHome(callerPath(file, cwd));
+    let size: number;
+    try {
+      const stat = statSync(at);
+      if (!stat.isFile()) throw new SlateError("invalid_argument", `content_file '${file}' is not a file`);
+      size = stat.size;
+    } catch (err) {
+      if (err instanceof SlateError) throw err;
+      throw new SlateError("not_found", `content_file '${file}' cannot be read (${at})`);
+    }
+    if (size > MAX_SITE_BYTES) throw new SlateError("too_large", `content_file '${file}' is ${size} bytes; at most ${MAX_SITE_BYTES}`);
+    const bytes = readFileSync(at);
+    return asSite ? siteFileContent(path.basename(at), bytes) : bytes.toString("utf8");
+  }
+  type ArtifactOp = NonNullable<ArtifactUpdateInput["ops"]>[number];
+  /** An op that takes its content from a file: add_frame, update_frame or put_file with content_file. */
+  const fileOp = z.looseObject({ op: z.enum(["add_frame", "update_frame", "put_file"]), content_file: contentFile });
+  const opInput = z.union([fileOp, artifactOpSchema]);
+  function withFiles(ops: z.output<typeof opInput>[] | undefined, cwd: string | undefined): ArtifactOp[] | undefined {
+    return ops?.map((op) => {
+      if (!("content_file" in op) || typeof op.content_file !== "string") return op as ArtifactOp;
+      const { content_file, ...rest } = op as { content_file: string; op: string };
+      return { ...rest, content: readContent(content_file, cwd, rest.op === "put_file") } as ArtifactOp;
+    });
+  }
+  function oneContent(a: { content?: string | undefined; content_file?: string | undefined; cwd?: string | undefined }): string | undefined {
+    if (a.content !== undefined && a.content_file !== undefined) throw new SlateError("invalid_argument", "pass content or content_file, not both");
+    return a.content_file !== undefined ? readContent(a.content_file, a.cwd) : a.content;
+  }
+
   /** Tool arguments that name an artifact take its id or its key. */
   const artifactId = idSchema.describe("The artifact: its id, or its key (SLT-A3), which is how the user names it.");
 
   tool(
     "create_artifact",
-    "Make an artifact (its key, such as SLT-A3, is the name to give the user): a document the user sees in the project's Artifacts tab the moment it is written, and again each time you update it. Use it for what is worth reading on its own page (a plan, a report, a comparison, research notes) rather than an item's details. kind is 'markdown' (GitHub-flavored; raw HTML is shown as text), 'html', 'site', 'sheet', 'canvas' or 'design'. 'site' is a static web site of several files (a built app, pages with their scripts, styles and images), for what does not fit one HTML file: its content is JSON, {\"entry\": \"index.html\", \"files\": {\"index.html\": \"...\", \"assets/app.js\": \"...\", \"logo.png\": \"data:image/png;base64,...\"}} (text files as text, binary ones as base64 data: URIs), up to 5 MB; slate serves it at /sites/<key>/ in a sandbox that may load and fetch only its own files (and the CDNs when artifact_cdns is on). Link between its files with relative paths (a Vite build needs --base ./; src=\"/assets/...\" breaks). Change it with ops {op:'put_file', path, content}, {op:'remove_file', path}, {op:'set_entry', path}. To upload a folder from disk, run `slate site push <dir>` (with --to <key> to replace a site, --personal for the personal space). 'design' is a board of frames for logos, icons, cards and page mockups: its content is JSON, {\"frames\": [{\"name\": \"Roaster's seal\", \"content\": \"<svg ...>...</svg>\", \"note\": \"the idea in one line\"}]}, where a frame's content is an SVG (its size taken from width/height or viewBox) or a small self-contained HTML page with width and height (a hero 1440x900); frames render in a sandbox with no network, so fonts are system ones, unless the project has artifact_cdns on: then an SVG may load a Google Font with <style>@import url('https://fonts.googleapis.com/css2?family=...');</style> (give a system fallback in font-family, which PNG downloads use). Make one frame per idea, so the user can open one, iterate on it and branch from it. The result carries a picture of the frames as slate draws them (SVG frames, with the fonts slate has), and update_artifact's a picture of the frames it drew anew: look at it to check your work, rather than rendering the SVGs yourself first, and fix what looks wrong. In an SVG frame, give the shapes a person would change a data-name (or id): it names them in the user's layers panel, where they can also reorder, rename and hide them. The content may also carry \"note\" (a line on the whole board) and \"sections\": [{\"name\": \"Round 1\", \"note\": \"...\"}], with each frame's \"section\" naming one. 'canvas' is a drawing the user can edit (Excalidraw): its content is JSON, {\"elements\": [...]}, where an element may be Excalidraw's short form, for example {\"id\": \"api\", \"type\": \"rectangle\", \"x\": 0, \"y\": 0, \"width\": 180, \"height\": 70, \"label\": {\"text\": \"API\"}}, {\"type\": \"text\", \"x\": 0, \"y\": -40, \"text\": \"Title\"}, or an arrow between two elements by id, {\"type\": \"arrow\", \"x\": 180, \"y\": 35, \"start\": {\"id\": \"api\"}, \"end\": {\"id\": \"db\"}, \"label\": {\"text\": \"reads\"}}; types are rectangle, ellipse, diamond, arrow, line, text, and optional strokeColor and backgroundColor are CSS colors. Give every element an id and lay elements out on a grid with room between them (x and y are pixels). Once the user has edited it the elements come back in Excalidraw's full form. 'html' is a web page shown in a sandboxed frame: it must be self-contained, with its CSS and JavaScript inline and its images as data: URIs, because the frame has no network access (no fetch, no storage, no way to reach slate), unless the project has artifact_cdns on (see list_projects): then <script src>, stylesheets, images and fonts may come from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com and Google Fonts, and nothing else (no fetch still). With it off, inline what the page needs, or ask the user to turn on 'load from public CDNs' for the project; give it a light background of its own. 'sheet' is a table the user can edit: its content is JSON, {\"columns\": [\"Name\", {\"name\": \"Price\", \"type\": \"number\"}], \"rows\": [[\"Tea\", 4.5]]}, where a column type is text, number or checkbox (inferred when left out) and a cell is text, a number, true, false or null. Pass item_id to attach it to the item it belongs to. Content is at most 1 MB (a site's 5 MB).",
+    "Make an artifact (its key, such as SLT-A3, is the name to give the user): a document the user sees in the project's Artifacts tab the moment it is written, and again each time you update it. Use it for what is worth reading on its own page (a plan, a report, a comparison, research notes) rather than an item's details. kind is 'markdown' (GitHub-flavored; raw HTML is shown as text), 'html', 'site', 'sheet', 'canvas' or 'design'. 'site' is a static web site of several files (a built app, pages with their scripts, styles and images), for what does not fit one HTML file: its content is JSON, {\"entry\": \"index.html\", \"files\": {\"index.html\": \"...\", \"assets/app.js\": \"...\", \"logo.png\": \"data:image/png;base64,...\"}} (text files as text, binary ones as base64 data: URIs), up to 5 MB; slate serves it at /sites/<key>/ in a sandbox that may load and fetch only its own files (and the CDNs when artifact_cdns is on). Link between its files with relative paths (a Vite build needs --base ./; src=\"/assets/...\" breaks). Change it with ops {op:'put_file', path, content}, {op:'remove_file', path}, {op:'set_entry', path}. put_file takes content_file to send one file from disk; to upload a folder, run `slate site push <dir>` (with --to <key> to replace a site, --personal for the personal space). 'design' is a board of frames for logos, icons, cards and page mockups: its content is JSON, {\"frames\": [{\"name\": \"Roaster's seal\", \"content\": \"<svg ...>...</svg>\", \"note\": \"the idea in one line\"}]}, where a frame's content is an SVG (its size taken from width/height or viewBox) or a small self-contained HTML page with width and height (a hero 1440x900); frames render in a sandbox with no network, so fonts are system ones, unless the project has artifact_cdns on: then an SVG may load a Google Font with <style>@import url('https://fonts.googleapis.com/css2?family=...');</style> (give a system fallback in font-family, which PNG downloads use). Make one frame per idea, so the user can open one, iterate on it and branch from it. Build a board of more than a few frames step by step rather than in one call: create it with the first frame or two, then add each next one with update_artifact's add_frame op (and the result shows you each as it lands). Rather than pasting a long SVG, write it to a file and pass content_file: add_frame and update_frame take it in place of content. The result carries a picture of the frames as slate draws them (SVG frames, with the fonts slate has), and update_artifact's a picture of the frames it drew anew: look at it to check your work, rather than rendering the SVGs yourself first, and fix what looks wrong. In an SVG frame, give the shapes a person would change a data-name (or id): it names them in the user's layers panel, where they can also reorder, rename and hide them. The content may also carry \"note\" (a line on the whole board) and \"sections\": [{\"name\": \"Round 1\", \"note\": \"...\"}], with each frame's \"section\" naming one. 'canvas' is a drawing the user can edit (Excalidraw): its content is JSON, {\"elements\": [...]}, where an element may be Excalidraw's short form, for example {\"id\": \"api\", \"type\": \"rectangle\", \"x\": 0, \"y\": 0, \"width\": 180, \"height\": 70, \"label\": {\"text\": \"API\"}}, {\"type\": \"text\", \"x\": 0, \"y\": -40, \"text\": \"Title\"}, or an arrow between two elements by id, {\"type\": \"arrow\", \"x\": 180, \"y\": 35, \"start\": {\"id\": \"api\"}, \"end\": {\"id\": \"db\"}, \"label\": {\"text\": \"reads\"}}; types are rectangle, ellipse, diamond, arrow, line, text, and optional strokeColor and backgroundColor are CSS colors. Give every element an id and lay elements out on a grid with room between them (x and y are pixels). Once the user has edited it the elements come back in Excalidraw's full form. 'html' is a web page shown in a sandboxed frame: it must be self-contained, with its CSS and JavaScript inline and its images as data: URIs, because the frame has no network access (no fetch, no storage, no way to reach slate), unless the project has artifact_cdns on (see list_projects): then <script src>, stylesheets, images and fonts may come from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com and Google Fonts, and nothing else (no fetch still). With it off, inline what the page needs, or ask the user to turn on 'load from public CDNs' for the project; give it a light background of its own. 'sheet' is a table the user can edit: its content is JSON, {\"columns\": [\"Name\", {\"name\": \"Price\", \"type\": \"number\"}], \"rows\": [[\"Tea\", 4.5]]}, where a column type is text, number or checkbox (inferred when left out) and a cell is text, a number, true, false or null. Pass item_id to attach it to the item it belongs to. Instead of content, content_file reads it from a file on this machine. Content is at most 1 MB (a site's 5 MB).",
     {
       project_id: projectId,
       personal,
       item_id: itemId.optional(),
       kind: artifactKindSchema.optional().describe("Default: markdown."),
       title: titleSchema,
-      content: z.string(),
+      content: z.string().optional().describe("The content; or content_file."),
+      content_file: contentFile.optional(),
       note: z.string().optional().describe("One line on this revision, shown in its history."),
       picture,
     },
     WRITE,
     (a) => {
-      const made = services.artifacts.create({ projectId: artifactProject(a, true)!.id, itemId: a.item_id, kind: a.kind, title: a.title, content: a.content, note: a.note, author: "agent" });
+      const content = oneContent(a);
+      if (content === undefined) throw new SlateError("invalid_argument", "pass content, or content_file to take it from a file");
+      const made = services.artifacts.create({ projectId: artifactProject(a, true)!.id, itemId: a.item_id, kind: a.kind, title: a.title, content, note: a.note, author: "agent" });
       return pictured(made, designOf(made)?.frames ?? null, a.picture);
     },
   );
@@ -548,8 +596,12 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
       artifact_id: artifactId,
       title: titleSchema.optional(),
       content: z.string().optional().describe("The whole new content. Not with edits."),
+      content_file: contentFile.optional().describe("A file on this machine whose text replaces the whole content (absolute, or relative to cwd)."),
       edits: z.array(z.object({ old: z.string().min(1), new: z.string() })).optional().describe("Exact replacements, applied in order."),
-      ops: z.array(artifactOpSchema).optional().describe("Sheets: changes to cells, rows and columns. Designs: changes to frames. Applied in order; nothing is written if one fails."),
+      ops: z
+        .array(opInput)
+        .optional()
+        .describe("Sheets: changes to cells, rows and columns. Designs: changes to frames. Sites: changes to files. Applied in order; nothing is written if one fails. add_frame, update_frame and put_file may take content_file (a path on this machine) in place of content."),
       item_id: itemId.nullable().optional().describe("Attach it to this item (id, key, or number with cwd), or null to detach it."),
       expected_revision: z.int().min(1).optional(),
       note: z.string().optional().describe("One line on this revision, shown in its history."),
@@ -557,11 +609,13 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     },
     WRITE,
     (a) => {
-      const draws = a.picture !== false && (a.ops !== undefined || a.content !== undefined || a.edits !== undefined);
+      const content = oneContent(a);
+      const ops = withFiles(a.ops, a.cwd);
+      const draws = a.picture !== false && (ops !== undefined || content !== undefined || a.edits !== undefined);
       const before = draws ? designOf(services.artifacts.get(a.artifact_id)) : null;
-      const after = services.artifacts.update({ id: a.artifact_id, title: a.title, content: a.content, edits: a.edits, ops: a.ops, itemId: a.item_id, expectedRevision: a.expected_revision, note: a.note, author: "agent" });
+      const after = services.artifacts.update({ id: a.artifact_id, title: a.title, content, edits: a.edits, ops, itemId: a.item_id, expectedRevision: a.expected_revision, note: a.note, author: "agent" });
       const design = draws && before ? designOf(after) : null;
-      return pictured(after, design ? touchedFrames(before, design, a.ops as { op: string; frame?: unknown }[] | undefined) : null, a.picture);
+      return pictured(after, design ? touchedFrames(before, design, ops as { op: string; frame?: unknown }[] | undefined) : null, a.picture);
     },
   );
 

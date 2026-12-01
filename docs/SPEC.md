@@ -893,8 +893,8 @@ tools again rather than keep the old ones until it restarts.
 | `unlink_items` | from_id, to_id, kind | ok |
 | `search_items` | query, workspace_id?, project_id?, status?, milestone?, tag?, include_done?, limit? | items |
 | `set_statuses` | project_id? or workspace_id, statuses: {key,label,kind,is_default?}[], remap? | statuses |
-| `create_artifact` | project_id?, cwd?, item_id?, kind?, title, content, note?, picture? | artifact (a design's with a picture of its frames) |
-| `update_artifact` | artifact_id, title?, content? or edits?: {old,new}[] or ops?: op[] (sheets), item_id?: id \| null, expected_revision?, note?, picture? | artifact (a design's with a picture of the frames it drew anew); `conflict` returns the current one |
+| `create_artifact` | project_id?, cwd?, item_id?, kind?, title, content or content_file, note?, picture? | artifact (a design's with a picture of its frames) |
+| `update_artifact` | artifact_id, title?, content? or content_file? or edits?: {old,new}[] or ops?: op[] (sheets), item_id?: id \| null, expected_revision?, note?, picture? | artifact (a design's with a picture of the frames it drew anew); `conflict` returns the current one |
 | `read_artifact` | artifact_id, revision?, include_revisions?, draw?: frame[] | artifact with content (and its kept revisions; with draw, a picture of those frames, all for []) |
 | `list_artifacts` | project_id?, cwd?, item_id? | artifacts without content |
 | `delete_artifact` | artifact_id, confirm: true | ok |
@@ -948,7 +948,11 @@ the frames it added or redrew (not for a rename, a note or a choice), and `read_
 frames it names; `picture: false` leaves it out. The daemon draws SVG frames with resvg (a native dependency of
 the package) and the system's fonts, plus the Google Fonts a frame imports when the project allows the CDNs
 (downloaded once to `$SLATE_HOME/cache/fonts`); up to 9 frames go on one sheet with their names and ids, and an
-HTML frame's cell says it is not drawn. The result's `picture` lists the frames drawn. A sheet's content is JSON,
+HTML frame's cell says it is not drawn. The result's `picture` lists the frames drawn. Content may come from a file on the
+caller's machine instead of the call: `content_file` (absolute, or relative to `cwd`, read by the daemon, at most
+5 MB) on `create_artifact` and `update_artifact`, and on the `add_frame`, `update_frame` and `put_file` ops (a
+site's non-text file becomes a data: URI). The tool descriptions steer agents to build a board a frame per call
+from files, rather than one large JSON string. A sheet's content is JSON,
 `{"columns": [name | {name, type?}], "rows": [[cell, ...]]}`: a column type is `text`,
 `number` or `checkbox` (inferred from the cells when left out), a cell is text, a
 number, true, false or null, and short rows are padded. It is stored in one canonical

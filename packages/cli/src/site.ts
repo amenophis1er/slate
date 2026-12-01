@@ -1,14 +1,8 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import type { Artifact, Context, Project } from "@slate/core";
+import { type Artifact, type Context, type Project, siteFileContent } from "@slate/core";
 import { api } from "./http.js";
 
-/** Files read as text; anything else goes in as a base64 data: URI. */
-const TEXT = new Set(["html", "htm", "css", "js", "mjs", "cjs", "json", "map", "svg", "txt", "md", "xml", "csv", "webmanifest"]);
-const MIME: Record<string, string> = {
-  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", ico: "image/x-icon",
-  woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf", wasm: "application/wasm", mp3: "audio/mpeg", mp4: "video/mp4", webm: "video/webm", pdf: "application/pdf",
-};
 const SKIP = new Set(["node_modules", ".git", ".DS_Store"]);
 
 /** A folder's files, as a site's `files`: paths relative to it, with `/`; dot files and node_modules left out. */
@@ -22,8 +16,7 @@ export function readSite(dir: string): Record<string, string> {
       if (stat.isDirectory()) walk(full);
       else if (stat.isFile()) {
         const rel = path.relative(dir, full).split(path.sep).join("/");
-        const ext = path.extname(name).slice(1).toLowerCase();
-        files[rel] = TEXT.has(ext) ? readFileSync(full, "utf8") : `data:${MIME[ext] ?? "application/octet-stream"};base64,${readFileSync(full).toString("base64")}`;
+        files[rel] = siteFileContent(name, readFileSync(full));
       }
     }
   };

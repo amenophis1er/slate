@@ -13,6 +13,20 @@ export const MAX_SITE_FILES = 500;
 /** Fewer of a site's revisions are kept than of other artifacts: each is a whole site. */
 export const MAX_SITE_REVISIONS = 10;
 
+/** Files read as text; anything else goes in as a base64 data: URI. */
+const TEXT_FILES = new Set(["html", "htm", "css", "js", "mjs", "cjs", "json", "map", "svg", "txt", "md", "xml", "csv", "webmanifest"]);
+const FILE_TYPES: Record<string, string> = {
+  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", ico: "image/x-icon",
+  woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf", wasm: "application/wasm", mp3: "audio/mpeg", mp4: "video/mp4", webm: "video/webm", pdf: "application/pdf",
+};
+
+/** A file from disk as a site keeps it: a text file as its text, any other as a base64 data: URI. */
+export function siteFileContent(name: string, bytes: Uint8Array): string {
+  const ext = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+  if (name.includes(".") && TEXT_FILES.has(ext)) return new TextDecoder().decode(bytes);
+  return `data:${FILE_TYPES[ext] ?? "application/octet-stream"};base64,${Buffer.from(bytes).toString("base64")}`;
+}
+
 export interface Site {
   /** The page shown first, and for a path that names no file and no extension (an app's own routes). */
   entry: string;
