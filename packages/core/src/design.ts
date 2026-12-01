@@ -42,9 +42,21 @@ export interface DesignFrame {
   change: string | null;
   /** One line on the idea, shown under the frame. */
   note: string | null;
+  /** The section of the board it is shown in ("Round 2: B and F, refined"); null for the board's first, untitled one. */
+  section: string | null;
+}
+
+/** A titled part of the board, with a line or two on it. */
+export interface DesignSection {
+  name: string;
+  note: string | null;
 }
 
 export interface Design {
+  /** A few words on the whole board, under its title. */
+  note: string | null;
+  /** The sections in the order they are shown, with their notes; a frame's section that is not listed follows them. */
+  sections: DesignSection[];
   frames: DesignFrame[];
 }
 
@@ -62,9 +74,15 @@ const frameInput = z.object({
   chosen: z.boolean().optional(),
   note: z.string().max(500).nullable().optional(),
   change: z.string().max(500).nullable().optional(),
+  section: z.string().trim().min(1).max(120).nullable().optional(),
   iterations: z.array(z.object({ content: z.string(), note: z.string().nullable().optional(), at: z.string() })).optional(),
 });
-const designSchema = z.object({ frames: z.array(frameInput).max(MAX_DESIGN_FRAMES) });
+const sectionInput = z.union([z.string().trim().min(1).max(120), z.object({ name: z.string().trim().min(1).max(120), note: z.string().max(1000).nullable().optional() })]);
+const designSchema = z.object({
+  note: z.string().max(2000).nullable().optional(),
+  sections: z.array(sectionInput).max(100).optional(),
+  frames: z.array(frameInput).max(MAX_DESIGN_FRAMES),
+});
 
 /** One change to a design board, to one frame. */
 export const designOpSchema = z.discriminatedUnion("op", [
@@ -76,6 +94,7 @@ export const designOpSchema = z.discriminatedUnion("op", [
     width: side.optional(),
     height: side.optional(),
     parent: frameRef.optional().describe("Make it a variant of this frame."),
+    section: z.string().trim().min(1).max(120).optional().describe("The section to show it in; a variant goes in its parent's unless told otherwise."),
     note: z.string().max(500).optional(),
   }),
   z.object({
@@ -87,11 +106,20 @@ export const designOpSchema = z.discriminatedUnion("op", [
     width: side.optional(),
     height: side.optional(),
     note: z.string().max(500).optional().describe("The frame's idea, in one line (replaces it)."),
+    section: z.string().trim().min(1).max(120).nullable().optional().describe("Move it to this section (null: the first, untitled one)."),
   }),
   z.object({ op: z.literal("duplicate_frame"), frame: frameRef, name: frameName.optional(), iteration: z.int().min(1).optional().describe("Branch from this earlier iteration (1 is the oldest) rather than the current content.") }),
   z.object({ op: z.literal("remove_frame"), frame: frameRef }),
   z.object({ op: z.literal("choose_frame"), frame: frameRef, chosen: z.boolean().optional() }),
   z.object({ op: z.literal("restore_iteration"), frame: frameRef, iteration: z.int().min(1).describe("1 is the oldest kept.") }),
+  z.object({
+    op: z.literal("set_section"),
+    name: z.string().trim().min(1).max(120).describe("The section: made at the end if it is not there."),
+    note: z.string().max(1000).nullable().optional().describe("A line or two shown under its title."),
+    rename: z.string().trim().min(1).max(120).optional().describe("Its new name; its frames follow."),
+    at: z.int().min(1).optional().describe("Its place among the sections, from 1."),
+  }),
+  z.object({ op: z.literal("describe_board"), note: z.string().max(2000).nullable().describe("A few words on the whole board, under its title.") }),
 ]);
 export type DesignOp = z.output<typeof designOpSchema>;
 
@@ -143,6 +171,7 @@ function made(input: z.output<typeof frameInput>, taken: Set<string>): DesignFra
     iterations: (input.iterations ?? []).slice(-MAX_FRAME_ITERATIONS).map((i) => ({ content: i.content, note: i.note ?? null, at: i.at })),
     note: input.note ?? null,
     change: input.change ?? null,
+    section: input.section ?? null,
   };
 }
 
@@ -169,13 +198,34 @@ export function parseDesign(content: string): Design {
   }
   for (const f of frames) f.parent = f.parent ? (byRef.get(f.parent) ?? byRef.get(f.parent.toLowerCase()) ?? null) : null;
   for (const f of frames) if (f.parent === f.id) f.parent = null;
-  return { frames };
+  const sections: DesignSection[] = [];
+  for (const s of parsed.data.sections ?? []) {
+    const section = typeof s === "string" ? { name: s, note: null } : { name: s.name, note: s.note ?? null };
+    if (!sections.some((x) => x.name === section.name)) sections.push(section);
+  }
+  return { note: parsed.data.note ?? null, sections, frames };
+}
+
+/** The board's sections in the order shown, each with its frames: the untitled one first, when it has frames. */
+export function sectionsOf(design: Design): { name: string | null; note: string | null; frames: DesignFrame[] }[] {
+  const names = [...design.sections.map((s) => s.name)];
+  for (const f of design.frames) if (f.section && !names.includes(f.section)) names.push(f.section);
+  const out: { name: string | null; note: string | null; frames: DesignFrame[] }[] = [];
+  const loose = design.frames.filter((f) => !f.section);
+  if (loose.length > 0 || names.length === 0) out.push({ name: null, note: null, frames: loose });
+  for (const name of names) out.push({ name, note: design.sections.find((s) => s.name === name)?.note ?? null, frames: design.frames.filter((f) => f.section === name) });
+  return out;
 }
 
 /** The canonical text: a frame per line. */
 export function serializeDesign(design: Design): string {
   const lines = design.frames.map((f) => `    ${JSON.stringify(f)}`).join(",\n");
-  return `{\n  "frames": [${lines ? `\n${lines}\n  ` : ""}]\n}\n`;
+  const sections = design.sections.map((s) => `    ${JSON.stringify(s)}`).join(",\n");
+  const head = [
+    ...(design.note !== null ? [`  "note": ${JSON.stringify(design.note)},`] : []),
+    ...(design.sections.length > 0 ? [`  "sections": [\n${sections}\n  ],`] : []),
+  ];
+  return `{\n${head.map((l) => `${l}\n`).join("")}  "frames": [${lines ? `\n${lines}\n  ` : ""}]\n}\n`;
 }
 
 /** The frames of the same family as `frame`: its root and the root's variants, at any depth. */
@@ -203,15 +253,19 @@ export function describeDesignOps(ops: DesignOp[]): string {
     remove_frame: "Removed",
     choose_frame: "Chose",
     restore_iteration: "Restored an iteration of",
+    set_section: "Set",
+    describe_board: "Described",
   };
-  const parts = ops.map((op) => `${verb[op.op]} ${op.op === "add_frame" ? `frame ${op.name}` : `frame ${op.frame}`}${op.op === "update_frame" && op.change ? `: ${op.change}` : ""}`);
+  const what = (op: DesignOp) =>
+    op.op === "add_frame" ? `frame ${op.name}` : op.op === "set_section" ? `section ${op.name}` : op.op === "describe_board" ? "the board" : `frame ${op.frame}`;
+  const parts = ops.map((op) => `${verb[op.op]} ${what(op)}${op.op === "update_frame" && op.change ? `: ${op.change}` : ""}`);
   const text = parts.length > 3 ? `${parts.slice(0, 3).join(", ")} and ${parts.length - 3} more` : parts.join(", ");
   return text.slice(0, 500);
 }
 
 /** The board with each op applied in order; one that cannot be applied fails, names itself, and nothing is kept. */
 export function applyDesignOps(design: Design, ops: DesignOp[], now: string): Design {
-  const out: Design = { frames: design.frames.map((f) => ({ ...f, iterations: [...f.iterations] })) };
+  const out: Design = { note: design.note, sections: design.sections.map((s) => ({ ...s })), frames: design.frames.map((f) => ({ ...f, iterations: [...f.iterations] })) };
   const taken = () => new Set(out.frames.map((f) => f.id));
   ops.forEach((op, i) => {
     const where = `op ${i + 1} (${op.op})`;
@@ -230,7 +284,11 @@ export function applyDesignOps(design: Design, ops: DesignOp[], now: string): De
         case "add_frame": {
           if (out.frames.length >= MAX_DESIGN_FRAMES) throw invalid(`a design has at most ${MAX_DESIGN_FRAMES} frames`);
           const parent = op.parent ? find(op.parent) : null;
-          const frame = made({ name: op.name, content: op.content, kind: op.kind, width: op.width ?? parent?.width, height: op.height ?? parent?.height, parent: parent?.id ?? null, note: op.note ?? null }, taken());
+          const frame = made(
+            { name: op.name, content: op.content, kind: op.kind, width: op.width ?? parent?.width, height: op.height ?? parent?.height, parent: parent?.id ?? null, note: op.note ?? null, section: op.section ?? parent?.section ?? null },
+            taken(),
+          );
+          if (frame.section && !out.sections.some((s) => s.name === frame.section)) out.sections.push({ name: frame.section, note: null });
           // A variant sits after its family; a new frame at the end.
           if (parent) {
             const family = familyOf(out, parent);
@@ -251,13 +309,17 @@ export function applyDesignOps(design: Design, ops: DesignOp[], now: string): De
           if (op.width !== undefined) frame.width = op.width;
           if (op.height !== undefined) frame.height = op.height;
           if (op.note !== undefined) frame.note = op.note;
+          if (op.section !== undefined) {
+            frame.section = op.section;
+            if (op.section && !out.sections.some((s) => s.name === op.section)) out.sections.push({ name: op.section, note: null });
+          }
           break;
         }
         case "duplicate_frame": {
           const source = find(op.frame);
           const content = op.iteration === undefined ? source.content : source.iterations[op.iteration - 1]?.content;
           if (content === undefined) throw invalid(`frame '${source.id}' has ${source.iterations.length} earlier iterations; there is no iteration ${op.iteration}`);
-          const frame = made({ name: op.name ?? `${source.name} variant`, content, kind: source.kind, width: source.width, height: source.height, parent: source.id, note: null }, taken());
+          const frame = made({ name: op.name ?? `${source.name} variant`, content, kind: source.kind, width: source.width, height: source.height, parent: source.id, note: null, section: source.section }, taken());
           const family = familyOf(out, source);
           out.frames.splice(out.frames.indexOf(family.at(-1)!) + 1, 0, frame);
           break;
@@ -276,6 +338,27 @@ export function applyDesignOps(design: Design, ops: DesignOp[], now: string): De
           frame.chosen = chosen;
           break;
         }
+        case "set_section": {
+          let section = out.sections.find((s) => s.name === op.name);
+          if (!section) {
+            section = { name: op.name, note: null };
+            out.sections.push(section);
+          }
+          if (op.note !== undefined) section.note = op.note;
+          if (op.rename && op.rename !== op.name) {
+            if (out.sections.some((s) => s.name === op.rename)) throw invalid(`there is already a section '${op.rename}'`);
+            for (const f of out.frames) if (f.section === op.name) f.section = op.rename;
+            section.name = op.rename;
+          }
+          if (op.at !== undefined) {
+            out.sections.splice(out.sections.indexOf(section), 1);
+            out.sections.splice(Math.min(op.at - 1, out.sections.length), 0, section);
+          }
+          break;
+        }
+        case "describe_board":
+          out.note = op.note;
+          break;
         case "restore_iteration": {
           const frame = find(op.frame);
           const old = frame.iterations[op.iteration - 1];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyDesignOps, describeDesignOps, familyOf, parseDesign, serializeDesign } from "../src/index.js";
+import { applyDesignOps, describeDesignOps, familyOf, parseDesign, sectionsOf, serializeDesign } from "../src/index.js";
 import { codeOf, setup } from "./helpers.js";
 
 const NOW = "2026-12-01T10:00:00.000Z";
@@ -31,6 +31,7 @@ describe("a design's text", () => {
     ]);
     const text = serializeDesign(design);
     expect(text.split("\n")).toHaveLength(8);
+    expect(design.note).toBeNull();
     expect(parseDesign(text)).toEqual(design);
     expect(serializeDesign(parseDesign('{"frames":[]}'))).toBe('{\n  "frames": []\n}\n');
     expect(messageOf(() => parseDesign("<svg/>"))).toContain("a design's content is JSON");
@@ -102,3 +103,32 @@ describe("design artifacts", () => {
     expect(codeOf(() => services.artifacts.update({ id: sheet.id, ops: [{ op: "remove_frame", frame: "x" }] }))).toBe("invalid_argument");
   });
 });
+
+describe("a design's sections", () => {
+  it("group frames under titled rounds with notes, in order, the untitled one first", () => {
+    let d = parseDesign(JSON.stringify({ note: "Coffee brand", sections: [{ name: "Round 1", note: "Six directions" }], frames: [{ name: "A", content: "<svg/>", section: "Round 1" }, { name: "Loose", content: "<svg/>" }] }));
+    expect(sectionsOf(d).map((s) => [s.name, s.note, s.frames.map((f) => f.id)])).toEqual([
+      [null, null, ["loose"]],
+      ["Round 1", "Six directions", ["a"]],
+    ]);
+    // A new round, a variant that follows its parent's section, a frame moved, a section renamed and put first.
+    d = applyDesignOps(d, [
+      { op: "add_frame", name: "B", content: "<svg/>", section: "Round 2" },
+      { op: "add_frame", name: "A2", content: "<svg/>", parent: "a" },
+      { op: "set_section", name: "Round 2", note: "B, refined" },
+      { op: "update_frame", frame: "loose", section: "Round 2" },
+      { op: "set_section", name: "Round 1", rename: "First round", at: 2 },
+      { op: "describe_board", note: "Ember, logo proposals" },
+    ], "2026-12-01T00:00:00.000Z");
+    expect(d.note).toBe("Ember, logo proposals");
+    expect(sectionsOf(d).map((s) => [s.name, s.note, s.frames.map((f) => f.id)])).toEqual([
+      ["Round 2", "B, refined", ["loose", "b"]],
+      ["First round", "Six directions", ["a", "a2"]],
+    ]);
+    const text = serializeDesign(d);
+    expect(parseDesign(text)).toEqual(d);
+    expect(text).toContain('"note": "Ember, logo proposals"');
+    expect(describeDesignOps([{ op: "set_section", name: "Round 2" }, { op: "describe_board", note: "x" }])).toBe("Set section Round 2, Described the board");
+  });
+});
+

@@ -619,10 +619,21 @@ test("a design is a board of frames: one opens on its own, steps through its ite
   await expect(cards).toHaveCount(3);
   await expect(cards.first()).toContainText("A single glowing coal.");
 
-  // An agent adds a variant: it joins its family, live.
+  // An agent adds a variant: it sits after its parent, live.
   await mcp("update_artifact", { artifact_id: made.key, ops: [{ op: "add_frame", name: "Seal, bean", parent: "seal", content: svg("#7a3b1d") }] });
   await expect(cards).toHaveCount(4);
-  await expect(page.getByRole("region", { name: "Seal" }).locator("[data-frame]")).toHaveCount(2);
+  await expect(cards).toHaveCount(4);
+  expect(await cards.evaluateAll((els) => els.map((e) => e.getAttribute("data-frame")))).toEqual(["seal", "seal-bean", "mark", "hero"]);
+  // A new round goes in a section of its own, titled, with a line on it; the board gets a note.
+  await mcp("update_artifact", { artifact_id: made.key, ops: [{ op: "describe_board", note: "Ember, logo proposals" }, { op: "update_frame", frame: "hero", section: "Round 2" }, { op: "set_section", name: "Round 2", note: "The page, with the seal." }] });
+  const round2 = page.getByRole("region", { name: "Round 2" });
+  await expect(round2.getByRole("heading", { name: "Round 2" })).toBeVisible();
+  await expect(round2).toContainText("The page, with the seal.");
+  await expect(round2.locator("[data-frame]")).toHaveCount(1);
+  await expect(page.getByText("Ember, logo proposals")).toBeVisible();
+  // Frames of a section are drawn at one height.
+  const heights = await page.getByRole("region", { name: "Frames" }).locator("[data-frame] button[aria-label$='open on its own']").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
+  expect(new Set(heights).size).toBe(1);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "design-board.png") });
 
   // Zoom in on Seal: the address says so, and so does get_focus.
@@ -673,12 +684,11 @@ test("a design is a board of frames: one opens on its own, steps through its ite
   await expect.poll(() => fillOf("Seal variant")).toBe("#2f9e44");
   await expect(page.getByText("Variant of")).toContainText("Seal");
 
-  // Esc zooms out to the board, where the chosen one leads its family; Esc again leaves the design.
+  // Esc zooms out to the board, where the chosen one is marked; Esc again leaves the design.
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(new RegExp(`/artifacts/${made.key}$`));
-  const family = page.getByRole("region", { name: "Seal" }).locator("[data-frame]");
-  await expect(family).toHaveCount(3);
-  await expect(family.first()).toHaveAttribute("data-chosen", "true");
+  await expect(page.locator('[data-frame="seal"]')).toHaveAttribute("data-chosen", "true");
+  await expect(page.locator('[data-frame="seal-variant"]')).toBeVisible();
   await expect.poll(async () => (await mcp<{ focus: unknown }>("get_focus", {})).focus).toBeNull();
   // An HTML frame downloads as HTML.
   await cards.filter({ hasText: "Hero" }).click();
