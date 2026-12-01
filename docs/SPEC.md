@@ -940,7 +940,9 @@ accepts the `Origin: null` it sends only for GETs under `/sites/`. Links between
 files must be relative (a Vite build needs `--base ./`). `slate site push <dir>
 [--title] [--to <key>] [--personal] [--entry]` makes a folder a site artifact (text
 files as text, the rest as data: URIs, dot files and node_modules left out), or
-replaces one, and warns about pages that load from `/`. A design's frames
+replaces one, and warns about pages that load from `/`. A site downloads as one zip of its files
+("Download .zip" in its bar, `GET /api/artifacts/:id/zip[?revision=n]`, named after its title), and its sandbox
+allows downloads, so a kit's page may offer its own files. A design's frames
 follow the same setting, and an SVG's `<style>` may then @import a Google Fonts
 stylesheet in the editor too (PNG downloads draw with the fallback font). Agents see the frames as slate draws them: a design's
 `create_artifact` result carries an image (MCP image content, a PNG) of its frames, `update_artifact`'s one of

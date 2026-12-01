@@ -1,7 +1,8 @@
-import { type ErrorCode, type LinkKind, SlateError, type Services, isSlateError } from "@slate/core";
+import { type ErrorCode, type LinkKind, SlateError, type Services, isSlateError, parseSite, siteFile } from "@slate/core";
 import { type Context, type ErrorHandler, Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { eventStream } from "./events.js";
+import { zip } from "./zip.js";
 
 const STATUS: Partial<Record<ErrorCode, ContentfulStatusCode>> = {
   not_found: 404,
@@ -274,6 +275,21 @@ export function createApi(services: Services): Hono {
     return c.json({ focus: services.artifacts.focused() });
   });
   api.get("/focus", (c) => c.json({ focus: services.artifacts.focused() }));
+  // A site's files as one zip, to keep or hand on: "<title>.zip", the files at their paths.
+  api.get("/artifacts/:id/zip", (c) => {
+    const revision = c.req.query("revision");
+    const artifact = services.artifacts.get(c.req.param("id"), revision ? Number(revision) : undefined);
+    if (artifact.kind !== "site") throw new SlateError("invalid_argument", `${artifact.key ?? artifact.id} is a ${artifact.kind}; only a site downloads as a zip`);
+    const site = parseSite(artifact.content);
+    const files = Object.keys(site.files)
+      .sort()
+      .map((path) => ({ path, body: siteFile(site, path)!.body }))
+      .map((f) => ({ path: f.path, body: typeof f.body === "string" ? new TextEncoder().encode(f.body) : f.body }));
+    const name = artifact.title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || (artifact.key ?? "site");
+    return new Response(zip(files, new Date(artifact.updatedAt)), {
+      headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${name}.zip"`, "Cache-Control": "no-store" },
+    });
+  });
   api.get("/artifacts/:id/revisions", (c) => c.json(services.artifacts.revisions(c.req.param("id"))));
   api.post("/artifacts/:id/restore", async (c) => c.json(services.artifacts.restore({ author: "user", ...(await body(c.req)), id: c.req.param("id") })));
 

@@ -930,10 +930,11 @@ test("a project may let its pages and designs load from public CDNs; off, they l
 test("a site of several files runs from its own path, sandboxed: its module script, styles, image and pages, but not slate's API", async ({ page }) => {
   const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
   const files = {
-    "index.html": '<!doctype html><link rel="stylesheet" href="style.css"><h1>Home</h1><img alt="dot" src="img/dot.png"><a href="about.html">About</a><p id="out">waiting</p><script type="module" src="./app.js"></script>',
+    "index.html": '<!doctype html><link rel="stylesheet" href="style.css"><h1>Home</h1><img alt="dot" src="img/dot.png"><a href="about.html">About</a><a href="kit.zip" download>Get the kit</a><p id="out">waiting</p><script type="module" src="./app.js"></script>',
     "about.html": "<!doctype html><h1>About us</h1>",
     "style.css": "h1 { color: rgb(200, 0, 0); }",
     "img/dot.png": png,
+    "kit.zip": "data:application/zip;base64,UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA==",
     "app.js": `import { word } from "./lib.js";
       const out = document.getElementById("out");
       out.textContent = word;
@@ -950,7 +951,7 @@ test("a site of several files runs from its own path, sandboxed: its module scri
   await expect(site.locator("#out")).toHaveText("loaded 42");
   await expect(site.locator("#out")).toHaveAttribute("data-api", "blocked");
   expect(await site.getByRole("img", { name: "dot" }).evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBe(1);
-  await expect(page.getByText("7 files")).toBeVisible();
+  await expect(page.getByText("8 files")).toBeVisible();
   // Its links work; the file list opens a page.
   await site.getByRole("link", { name: "About" }).click();
   await expect(site.getByRole("heading", { name: "About us" })).toBeVisible();
@@ -958,6 +959,12 @@ test("a site of several files runs from its own path, sandboxed: its module scri
   await page.getByRole("list", { name: "Files" }).getByRole("button", { name: "index.html" }).click();
   await expect(site.getByRole("heading", { name: "Home" })).toBeVisible();
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "site.png") });
+  // The whole site downloads as one zip.
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download .zip" }).click()]);
+  expect(download.suggestedFilename()).toBe("shop.zip");
+  // And a page of it may offer its own files.
+  const [own] = await Promise.all([page.waitForEvent("download"), site.getByRole("link", { name: "Get the kit" }).click()]);
+  expect(own.suggestedFilename()).toBe("kit.zip");
 
   // An agent writes a file: the open site reloads with it.
   await mcp("update_artifact", { artifact_id: made.key, ops: [{ op: "put_file", path: "lib.js", content: 'export const word = "updated";' }] });
