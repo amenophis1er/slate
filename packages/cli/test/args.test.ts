@@ -106,3 +106,14 @@ describe("parseCommand", () => {
     expect(() => parseCommand(["deploy"])).toThrow(/unknown command: deploy/);
   });
 });
+
+describe("slate site push", () => {
+  it("takes a folder, and where to put it", () => {
+    expect(parseCommand(["site", "push", "dist"])).toEqual({ name: "site-push", dir: "dist", personal: false });
+    expect(parseCommand(["site", "push", "dist", "--to", "ME-A9", "--title", "App", "--entry", "home.html"])).toEqual({ name: "site-push", dir: "dist", to: "ME-A9", title: "App", entry: "home.html", personal: false });
+    expect(parseCommand(["site", "push", "out", "--personal"])).toMatchObject({ personal: true });
+    expect(() => parseCommand(["site", "push"])).toThrow(UsageError);
+    expect(() => parseCommand(["site", "pull", "x"])).toThrow(UsageError);
+    expect(() => parseCommand(["site", "push", "x", "--to", "A", "--personal"])).toThrow(/cannot be combined/);
+  });
+});

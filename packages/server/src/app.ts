@@ -4,6 +4,7 @@ import { createMcpServer } from "@slate/mcp";
 import { Hono } from "hono";
 import { createApi, handleError } from "./api.js";
 import { eventStream } from "./events.js";
+import { serveSite } from "./sites.js";
 import { DEFAULT_UI_DIR, serveUi } from "./static.js";
 import type { UpdateChecker } from "./update-check.js";
 
@@ -32,7 +33,9 @@ export function createApp({ services, port, version, startedAt = Date.now(), uiD
     const host = c.req.header("host");
     if (!host || !hosts.has(host)) return c.json(forbidden(`host '${host ?? ""}' is not allowed`), 403);
     const origin = c.req.header("origin");
-    if (origin !== undefined && !origins.has(origin)) return c.json(forbidden(`origin '${origin}' is not allowed`), 403);
+    // A site's page is in an opaque origin ("null"); it may read its own files, and nothing else here.
+    const siteRead = origin === "null" && (c.req.method === "GET" || c.req.method === "HEAD") && c.req.path.startsWith("/sites/");
+    if (origin !== undefined && !origins.has(origin) && !siteRead) return c.json(forbidden(`origin '${origin}' is not allowed`), 403);
     await next();
   });
 
@@ -51,6 +54,8 @@ export function createApp({ services, port, version, startedAt = Date.now(), uiD
   const api = createApi(services);
   app.route("/api", api);
   app.get("/events", (c) => eventStream(c, services));
+  app.get("/sites/:ref", (c) => c.redirect(`/sites/${c.req.param("ref")}/`, 301));
+  app.get("/sites/:ref/*", (c) => serveSite(c, services));
 
   // Stateless streamable HTTP: a fresh MCP server per request over the shared services.
   // No server-initiated messages exist in stateless mode, so there is no GET stream and no session to DELETE.

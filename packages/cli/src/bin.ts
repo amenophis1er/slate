@@ -29,6 +29,9 @@ Usage:
                                      tag before name on a "slate: <key>" line, or are attached to, move to
                                      done, each with its commit; "slate: <key> (part)" and a key only in the
                                      text finish nothing; --check exits 3 when items are left
+  slate site push <dir> [--title <t>] [--to <artifact>] [--personal] [--entry <file>]
+                                     a folder (a built app's dist) becomes a site artifact in this project
+                                     (or your personal space), or replaces the site --to names
   slate hooks install [--require] [--shipped-check] | uninstall | status
                                      a git commit-msg hook adding "slate: <key>" on slate/<key> branches;
                                      --require refuses a commit that names no item of this project
@@ -217,6 +220,10 @@ async function execute(cmd: Command): Promise<number> {
       const result = await shipped(port, process.cwd(), cmd);
       print(result.lines);
       return result.code;
+    }
+    case "site-push": {
+      const { sitePush } = await import("./site.js");
+      return print(await sitePush(port, process.cwd(), cmd));
     }
     case "start-item":
       return print(await client.startItem(port, process.cwd(), cmd.item));

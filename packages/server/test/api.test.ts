@@ -530,3 +530,47 @@ describe("a project named by its key", () => {
   });
 });
 
+
+describe("sites", () => {
+  it("serve a site's files in a sandbox of their own, readable only by the site", async () => {
+    const api = setup();
+    const { a } = await seed(api);
+    const png = `data:image/png;base64,${Buffer.from([1, 2, 3]).toString("base64")}`;
+    const site = api.services.artifacts.create({ projectId: a.id, kind: "site", title: "App", content: JSON.stringify({ files: { "index.html": "<script type=module src='./app.js'></script>", "app.js": "go()", "logo.png": png } }) });
+    const get = (url: string, headers: Record<string, string> = {}) => api.app.request(url, { headers: { host: HOST, ...headers } });
+
+    const page = await get(`/sites/${site.key}/`);
+    expect(page.status).toBe(200);
+    expect(page.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    const csp = page.headers.get("content-security-policy")!;
+    expect(csp).toContain("sandbox allow-scripts");
+    expect(csp).toContain(`script-src 'unsafe-inline' http://${HOST}/sites/${site.key}/`);
+    expect(csp).toContain(`connect-src http://${HOST}/sites/${site.key}/`);
+    expect(csp).not.toMatch(/'self'|\*|jsdelivr/);
+    // The page's own opaque origin may load its module script.
+    const script = await get(`/sites/${site.key}/app.js`, { origin: "null" });
+    expect(script.status).toBe(200);
+    expect(script.headers.get("access-control-allow-origin")).toBe("*");
+    expect(await script.text()).toBe("go()");
+    const logo = await get(`/sites/${site.key}/logo.png`);
+    expect(logo.headers.get("content-type")).toBe("image/png");
+    expect([...new Uint8Array(await logo.arrayBuffer())]).toEqual([1, 2, 3]);
+    expect((await get(`/sites/${site.key}/app/route`)).status).toBe(200);
+    expect((await get(`/sites/${site.key}/missing.css`)).status).toBe(404);
+    expect((await get(`/sites/${site.key}`)).status).toBe(301);
+
+    // An opaque origin may not touch the API, nor write to a site.
+    expect((await get("/api/workspaces", { origin: "null" })).status).toBe(403);
+    expect((await api.app.request(`/sites/${site.key}/`, { method: "POST", headers: { host: HOST, origin: "null" } })).status).toBe(403);
+
+    // An earlier revision; the project's CDNs.
+    api.services.artifacts.update({ id: site.id, ops: [{ op: "put_file", path: "app.js", content: "two()" }] });
+    expect(await (await get(`/sites/${site.key}@1/app.js`)).text()).toBe("go()");
+    expect(await (await get(`/sites/${site.key}/app.js`)).text()).toBe("two()");
+    api.services.projects.update({ id: a.id, artifactCdns: true });
+    expect((await get(`/sites/${site.key}/`)).headers.get("content-security-policy")).toContain("https://cdn.jsdelivr.net");
+    // Not a site.
+    const doc = api.services.artifacts.create({ projectId: a.id, title: "Doc", content: "# x" });
+    expect((await get(`/sites/${doc.key}/`)).status).toBe(404);
+  });
+});

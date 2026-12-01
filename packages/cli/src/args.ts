@@ -36,6 +36,8 @@ export type Command =
   | { name: "done"; item?: string; commit?: string; port?: string }
   /** `slate shipped [<ref>]`: the items the commits new in `ref` name move to done. */
   | { name: "shipped"; ref?: string; since?: string; check: boolean; dryRun: boolean; port?: string }
+  /** `slate site push <dir>`: a folder becomes a site artifact, or replaces one. */
+  | { name: "site-push"; dir: string; title?: string; to?: string; personal: boolean; entry?: string; port?: string }
   | { name: "export"; project?: string; output?: string; port?: string }
   | { name: "import"; file: string; project?: string; dryRun: boolean; prune: boolean; force: boolean; port?: string }
   | { name: "version" }
@@ -112,6 +114,22 @@ export function parseCommand(argv: string[]): Command {
         ...(str(values.since) ? { since: str(values.since)! } : {}),
         check: values.check === true,
         dryRun: values["dry-run"] === true,
+        ...withPort(values),
+      };
+    }
+    case "site": {
+      const usage = "slate site push <dir> [--title <t>] [--to <artifact>] [--personal] [--entry <file>]";
+      const [action, ...more] = rest;
+      if (action !== "push") throw new UsageError(`usage: ${usage}`);
+      const { values, positionals } = parse(more, { title: { type: "string" }, to: { type: "string" }, personal: { type: "boolean" }, entry: { type: "string" }, ...port }, 1, usage);
+      if (values.to && values.personal) throw new UsageError(`--to and --personal cannot be combined; usage: ${usage}`);
+      return {
+        name: "site-push",
+        dir: positionals[0]!,
+        ...(str(values.title) ? { title: str(values.title)! } : {}),
+        ...(str(values.to) ? { to: str(values.to)! } : {}),
+        personal: values.personal === true,
+        ...(str(values.entry) ? { entry: str(values.entry)! } : {}),
         ...withPort(values),
       };
     }

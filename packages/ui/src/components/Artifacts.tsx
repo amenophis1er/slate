@@ -1,10 +1,11 @@
-import { AppWindow, ArrowLeft, Check, Copy, FileText, History as HistoryIcon, LayoutGrid, type LucideIcon, Pencil, Shapes, Table2, X } from "lucide-react";
+import { AppWindow, ArrowLeft, Check, Copy, FileText, Globe, History as HistoryIcon, LayoutGrid, type LucideIcon, Pencil, Shapes, Table2, X } from "lucide-react";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { Suspense, lazy, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, type DesignOp, type Sheet, type SheetOp, api } from "../api";
 import { diffCounts, diffLines, foldDiff } from "../diff";
 import { DesignChanges } from "./DesignChanges";
 import { FrameNetwork } from "./FrameNetwork";
+import { SiteView } from "./SiteView";
 import { toggleTask } from "../doc";
 import { since } from "../home";
 import { useKeys } from "../keys";
@@ -24,10 +25,10 @@ const CanvasBoard = lazy(() => import("./CanvasBoard"));
 /** Likewise the document renderer, with its highlighter. */
 const ArtifactDoc = lazy(() => import("./ArtifactDoc"));
 
-const KIND: Record<ArtifactSummary["kind"], string> = { markdown: "Markdown", sheet: "Sheet", html: "Web page", canvas: "Canvas", design: "Design" };
-const ICON: Record<ArtifactSummary["kind"], LucideIcon> = { markdown: FileText, sheet: Table2, html: AppWindow, canvas: Shapes, design: LayoutGrid };
+const KIND: Record<ArtifactSummary["kind"], string> = { markdown: "Markdown", sheet: "Sheet", html: "Web page", canvas: "Canvas", design: "Design", site: "Site" };
+const ICON: Record<ArtifactSummary["kind"], LucideIcon> = { markdown: FileText, sheet: Table2, html: AppWindow, canvas: Shapes, design: LayoutGrid, site: Globe };
 /** What Copy copies, by kind. */
-const COPY: Record<ArtifactSummary["kind"], string> = { markdown: "Copy markdown", sheet: "Copy table", html: "Copy HTML", canvas: "Copy JSON", design: "Copy JSON" };
+const COPY: Record<ArtifactSummary["kind"], string> = { markdown: "Copy markdown", sheet: "Copy table", html: "Copy HTML", canvas: "Copy JSON", design: "Copy JSON", site: "Copy JSON" };
 const by = (a: Pick<ArtifactSummary, "author">) => (a.author === "user" ? "you" : "an agent");
 const lines = (n: number) => (n === 1 ? "1 line" : `${n} lines`);
 
@@ -40,6 +41,19 @@ const STARTERS: Record<ArtifactSummary["kind"], { title: string; content: string
   sheet: { label: "Sheet", title: "Untitled sheet", content: JSON.stringify({ columns: ["Name", { name: "Done", type: "checkbox" }, "Notes"], rows: [[null, false, null]] }) },
   canvas: { label: "Drawing", title: "Untitled drawing", content: JSON.stringify({ elements: [] }) },
   design: { label: "Design", title: "Untitled design", content: JSON.stringify({ frames: [] }) },
+  site: {
+    label: "Site",
+    title: "Untitled site",
+    content: JSON.stringify({
+      entry: "index.html",
+      files: {
+        "index.html": '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<link rel="stylesheet" href="style.css">\n<title>Untitled site</title>\n</head>\n<body>\n<h1>Untitled site</h1>\n<p>A site of several files. <a href="about.html">About</a></p>\n<script type="module" src="app.js"></script>\n</body>\n</html>\n',
+        "about.html": '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<link rel="stylesheet" href="style.css">\n<title>About</title>\n</head>\n<body>\n<h1>About</h1>\n<p><a href="index.html">Home</a></p>\n</body>\n</html>\n',
+        "style.css": "body { font: 16px/1.5 system-ui, sans-serif; margin: 32px; color: #1d1d1f; background: #fff; }\n",
+        "app.js": 'document.querySelector("h1").title = "Loaded from app.js";\n',
+      },
+    }),
+  },
   html: {
     label: "Web page",
     title: "Untitled page",
@@ -571,6 +585,8 @@ function ArtifactPage({
           ) : (
             <div className={styles.fill} />
           )
+        ) : latest.kind === "site" && mode === "document" ? (
+          doc ? <SiteView id={summary.key ?? summary.id} revision={shown.revision} latest={viewing === null} content={doc.content} title={shown.title} /> : <div className={styles.fill} />
         ) : latest.kind === "html" && mode === "document" ? (
           doc ? <HtmlFrame content={doc.content} title={shown.title} /> : <div className={styles.fill} />
         ) : mode === "changes" ? (
@@ -657,7 +673,7 @@ function Changes({ doc, before }: { doc: Artifact; before: Artifact | "first" | 
     return (
       <>
         <div className={styles.sourceBar}>
-          <button type="button" className="btn btn-ghost" onClick={() => setSource(true)}>
+          <button type="button" className="btn" onClick={() => setSource(true)}>
             Show the text diff
           </button>
         </div>
@@ -669,7 +685,7 @@ function Changes({ doc, before }: { doc: Artifact; before: Artifact | "first" | 
     <>
       {doc.kind === "design" && source && (
         <div className={styles.sourceBar}>
-          <button type="button" className="btn btn-ghost" onClick={() => setSource(false)}>
+          <button type="button" className="btn" onClick={() => setSource(false)}>
             Show the frames
           </button>
         </div>

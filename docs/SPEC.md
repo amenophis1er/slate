@@ -925,7 +925,22 @@ with no network access (section 10), unless its project allows public CDNs
 settings, `artifact_cdns` in `update_project`): then its scripts, stylesheets, images
 and fonts may also come from cdnjs.cloudflare.com, cdn.jsdelivr.net and unpkg.com, and
 stylesheets and fonts from Google Fonts (fonts.googleapis.com, fonts.gstatic.com);
-nothing else, and it still connects, submits and embeds nowhere. A design's frames
+nothing else, and it still connects, submits and embeds nowhere. A `site` is a static
+web site of several files: its content is JSON, `{"entry": "index.html", "files":
+{path: text or base64 data: URI}}`, stored a file per line sorted by path, up to 5 MB
+(500 files, the last 10 revisions kept). Ops `put_file {path, content}`,
+`remove_file {path}`, `set_entry {path}` change it. The server serves it at
+`/sites/<key>/<path>` (an earlier revision at `/sites/<key>@<n>/`): a folder's
+`index.html`, and the entry for a path with no extension (an app's routes). Each
+response carries `Content-Security-Policy: sandbox allow-scripts` and allows loading
+and fetching only the site's own path (and the CDNs when allowed), with
+`Access-Control-Allow-Origin: *` for its own module scripts; so even opened in a tab of
+its own, the page is in an opaque origin that cannot read slate's API, and slate
+accepts the `Origin: null` it sends only for GETs under `/sites/`. Links between its
+files must be relative (a Vite build needs `--base ./`). `slate site push <dir>
+[--title] [--to <key>] [--personal] [--entry]` makes a folder a site artifact (text
+files as text, the rest as data: URIs, dot files and node_modules left out), or
+replaces one, and warns about pages that load from `/`. A design's frames
 follow the same setting, and an SVG's `<style>` may then @import a Google Fonts
 stylesheet in the editor too (PNG downloads draw with the fallback font). A sheet's content is JSON,
 `{"columns": [name | {name, type?}], "rows": [[cell, ...]]}`: a column type is `text`,

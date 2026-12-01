@@ -601,7 +601,11 @@ describe("mcp git commits", () => {
     const design = await ask("create_artifact", { project_id: project.id, kind: "design", title: "Marks", content: JSON.stringify({ frames: [{ name: "Drop coal", content: svg }] }) });
     expect(design.url).toBe(`http://127.0.0.1:4848/${key}/artifacts/${design.key}`);
     expect(design.frame_urls).toEqual([{ id: "drop-coal", name: "Drop coal", url: `${design.url}/drop-coal` }]);
-    expect((await ask("list_artifacts", { project_id: project.id }))[0].url).toBe(design.url);
+    const site = await ask("create_artifact", { project_id: project.id, kind: "site", title: "App", content: JSON.stringify({ files: { "index.html": "<h1>x</h1>" } }) });
+    expect(site.site_url).toBe(`http://127.0.0.1:4848/sites/${site.key}/`);
+    const changed = await ask("update_artifact", { artifact_id: site.key, ops: [{ op: "put_file", path: "a.js", content: "1" }] });
+    expect(changed.revision).toBe(2);
+    expect((await ask("list_artifacts", { project_id: project.id })).find((a: { key: string }) => a.key === design.key).url).toBe(design.url);
     services.artifacts.setFocus(design.key, "drop-coal");
     expect((await ask("get_focus")).focus.url).toBe(`${design.url}/drop-coal`);
     await linked.close();

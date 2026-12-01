@@ -23,6 +23,7 @@ import {
 import type { Artifact, ArtifactAuthor, ArtifactKind, ArtifactRevision, ArtifactSummary } from "../types.js";
 import { parseCanvas, serializeCanvas } from "../canvas.js";
 import { type DesignOp, applyDesignOps, describeDesignOps, parseDesign, serializeDesign } from "../design.js";
+import { MAX_SITE_BYTES, MAX_SITE_REVISIONS, SITE_OPS, type SiteOp, applySiteOps, describeSiteOps, parseSite, serializeSite } from "../site.js";
 import type { SheetOp } from "../sheet.js";
 import { applySheetOps, parseSheet, serializeSheet } from "../sheet.js";
 import { type Ctx, parse } from "./context.js";
@@ -100,9 +101,9 @@ export function createArtifactService(ctx: Ctx) {
     return found;
   }
 
-  function sized(content: string): string {
+  function sized(content: string, max = MAX_ARTIFACT_BYTES): string {
     const size = bytes(content);
-    if (size > MAX_ARTIFACT_BYTES) throw new SlateError("too_large", `an artifact's content is at most ${MAX_ARTIFACT_BYTES} bytes; this is ${size}`, { size, max: MAX_ARTIFACT_BYTES });
+    if (size > max) throw new SlateError("too_large", `${max === MAX_ARTIFACT_BYTES ? "an artifact's" : "a site's"} content is at most ${max} bytes; this is ${size}`, { size, max });
     return content;
   }
 
@@ -111,6 +112,7 @@ export function createArtifactService(ctx: Ctx) {
     if (kind === "sheet") return sized(serializeSheet(parseSheet(content)));
     if (kind === "canvas") return sized(serializeCanvas(parseCanvas(content)));
     if (kind === "design") return sized(serializeDesign(parseDesign(content)));
+    if (kind === "site") return sized(serializeSite(parseSite(content)), MAX_SITE_BYTES);
     return sized(content);
   }
 
@@ -143,7 +145,8 @@ export function createArtifactService(ctx: Ctx) {
       note ?? null,
       at,
     );
-    db.prepare("DELETE FROM artifact_revisions WHERE artifact_id = ? AND revision <= ?").run(id, revision - MAX_ARTIFACT_REVISIONS);
+    const kind = (db.prepare("SELECT kind FROM artifacts WHERE id = ?").get(id) as { kind: string } | undefined)?.kind;
+    db.prepare("DELETE FROM artifact_revisions WHERE artifact_id = ? AND revision <= ?").run(id, revision - (kind === "site" ? MAX_SITE_REVISIONS : MAX_ARTIFACT_REVISIONS));
   }
 
   /** `content` with each edit applied in order; an `old` that is missing, or there more than once, fails and names itself. */
@@ -199,14 +202,17 @@ export function createArtifactService(ctx: Ctx) {
       }
       const project = projectRow(store, current.project_id);
       const title = parsed.title ?? current.title;
-      if (parsed.ops && current.kind !== "sheet" && current.kind !== "design") throw invalid(`ops change a sheet or a design; this artifact is ${current.kind}. Use content or edits`);
+      if (parsed.ops && !["sheet", "design", "site"].includes(current.kind)) throw invalid(`ops change a sheet, a design or a site; this artifact is ${current.kind}. Use content or edits`);
       const DESIGN_OPS = new Set(["add_frame", "update_frame", "duplicate_frame", "remove_frame", "choose_frame", "restore_iteration", "set_section", "describe_board"]);
-      const misplaced = parsed.ops?.find((op) => DESIGN_OPS.has(op.op) !== (current.kind === "design"));
+      const kindOfOp = (op: string) => (DESIGN_OPS.has(op) ? "design" : SITE_OPS.has(op) ? "site" : "sheet");
+      const misplaced = parsed.ops?.find((op) => kindOfOp(op.op) !== current.kind);
       if (misplaced) throw invalid(`the op '${misplaced.op}' does not apply to a ${current.kind}`);
       const content = parsed.ops
         ? current.kind === "design"
           ? sized(serializeDesign(applyDesignOps(parseDesign(current.content), parsed.ops as DesignOp[], ctx.now())))
-          : sized(serializeSheet(applySheetOps(parseSheet(current.content), parsed.ops as SheetOp[])))
+          : current.kind === "site"
+            ? sized(serializeSite(applySiteOps(parseSite(current.content), parsed.ops as SiteOp[])), MAX_SITE_BYTES)
+            : sized(serializeSheet(applySheetOps(parseSheet(current.content), parsed.ops as SheetOp[])))
         : parsed.edits
           ? stored(current.kind, applyEdits(current.content, parsed.edits))
           : parsed.content === undefined
@@ -222,7 +228,8 @@ export function createArtifactService(ctx: Ctx) {
       const designOps = current.kind === "design" ? (parsed.ops as DesignOp[] | undefined) : undefined;
       const quiet = !!designOps?.length && designOps.every((op) => op.op === "update_frame" && op.quiet === true);
       const frames = [...new Set(designOps?.map((op) => ("frame" in op ? String(op.frame) : "")) ?? [])];
-      const note = parsed.note ?? (quiet ? `Changed what shows in frame ${frames.join(", ")}` : designOps ? describeDesignOps(designOps) : undefined);
+      const siteNote = current.kind === "site" && parsed.ops ? describeSiteOps(parsed.ops as SiteOp[]) : undefined;
+      const note = parsed.note ?? siteNote ?? (quiet ? `Changed what shows in frame ${frames.join(", ")}` : designOps ? describeDesignOps(designOps) : undefined);
       if (rewritten) keep(current.id, revision, title, content, parsed.author ?? "agent", note, now, parsed.ops !== undefined || parsed.burst === true, quiet && parsed.note === undefined);
       ctx.emit("artifact.updated", { workspaceId: project.workspace_id, projectId: project.id, id: current.id, revision });
       return get(current.id);
