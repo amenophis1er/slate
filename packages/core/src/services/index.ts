@@ -11,6 +11,7 @@ import { createItemService } from "./items.js";
 import { createLinkService } from "./links.js";
 import { createMemoryService } from "./memories.js";
 import { createOverviewService } from "./overview.js";
+import { createPersonalService } from "./personal.js";
 import { createProjectService } from "./projects.js";
 import { createRefService } from "./refs.js";
 import { createStatusService } from "./statuses.js";
@@ -38,7 +39,8 @@ export function createServices(store: Store, options: ServiceOptions = {}) {
   const memories = createMemoryService(ctx);
   const archAuto = createArchAutoService(ctx);
   const artifacts = createArtifactService(ctx);
-  return { store, events, workspaces, projects, statuses, items, refs, links, export: exporter, import: importer, overview, todos, roadmapFile, architecture, archAuto, touch, memories, artifacts };
+  const personal = createPersonalService(ctx, projects, options.personalRoot);
+  return { store, events, workspaces, projects, statuses, items, refs, links, export: exporter, import: importer, overview, todos, roadmapFile, architecture, archAuto, touch, memories, artifacts, personal };
 }
 
 export type Services = ReturnType<typeof createServices>;

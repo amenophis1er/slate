@@ -901,6 +901,16 @@ a cell the user types and a row an agent appends both land. One author's ops les
 two minutes apart are kept as a single revision (unless one carries a note); so is a
 write with `burst: true`, which the page sends as it saves a canvas being drawn.
 
+**The personal space** holds artifacts that belong to no repository. It is an ordinary
+workspace and project marked `personal` (schema 9), kept by slate in
+`$SLATE_HOME/personal` and made the first time it is asked for (`POST /api/personal`,
+the Home button, or an agent's `create_artifact` with `personal: true`; `GET
+/api/personal` only reports it). Its key is `ME` when free, so its artifacts are
+`ME-A1` and its address `/ME/artifacts`. It is left out of the user's workspaces: not
+listed in the switcher or picked by default, not counted by Home's projects, and not
+in the way of a workspace of the user's that contains its folder (their home, say).
+An artifact tool whose cwd is in no project says to pass `personal: true`.
+
 An artifact has a readable key, the project's key, `-A` and a per-project number
 (`SLT-A3`), which is the name people and agents call it by: every tool and route that
 takes an artifact's id takes its key too, in any case, under the project's current or
@@ -1009,7 +1019,14 @@ an absolute base, since pages are no longer all at the root.
   `file:line` link in a table opens its path in a side panel with a Copy button;
   a link to another view switches to it. Listing the views starts a watch on the
   directory (at most 32 projects at once), and `architecture.changed` refetches them.
-- **Artifacts view**: shown for a project that has artifacts. A card per artifact
+- **Your space** (Home): the personal space's latest artifacts, with Open, or Start
+  your space while it has not been made. Opened, it shows its Artifacts list and no
+  other tab; another view of it goes to the list.
+- **New artifact**: the Artifacts list has New Document, Sheet, Drawing and Web page,
+  and the command palette has the same for the open project. The artifact is made by
+  the user from a starter and opens; a document or a page opens in Edit.
+- **Artifacts view**: shown for a project that has artifacts, and always for the
+  personal space. A card per artifact
   across the width (kind, key, title, item, revision and who wrote it). An open artifact
   (`/SLT/artifacts/SLT-A3`) takes the whole window: slate's header and sidebar give way to
   the artifact's own bar (Back, its title, key, kind, revision, author, item; History,

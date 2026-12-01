@@ -550,4 +550,17 @@ describe("mcp git commits", () => {
     expect(bad).toMatchObject({ code: "invalid_argument", message: "op 1 (set): the sheet has 2 rows; there is no row 7" });
     expect((await callError("create_artifact", { project_id: project.id, kind: "sheet", title: "Bad", content: "a,b" })).message).toContain("a sheet's content is JSON");
   });
+
+  it("artifacts go in the personal space with personal: true, and a cwd in no project says so", async () => {
+    await seed();
+    const outside = tempDir();
+    const err = await callError("create_artifact", { cwd: outside, title: "Notes", content: "x" });
+    expect(err.message).toContain("personal: true");
+    expect(await call("list_artifacts", { personal: true })).toEqual([]);
+    const made = await call("create_artifact", { cwd: outside, personal: true, title: "Reading list", content: "- One" });
+    expect(made.key).toBe("ME-A1");
+    expect((await call("list_artifacts", { personal: true })).map((a: { key: string }) => a.key)).toEqual(["ME-A1"]);
+    expect((await call("update_artifact", { artifact_id: "ME-A1", edits: [{ old: "- One", new: "- One\n- Two" }] })).revision).toBe(2);
+  });
 });
+

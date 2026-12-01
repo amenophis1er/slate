@@ -10,6 +10,8 @@ export interface ServiceOptions {
   newId?: () => string;
   /** Test seam for the sort-key retry path. */
   generateKey?: (a: string | null, b: string | null) => string;
+  /** Where the personal space lives. Default: `personal` beside slate.db, or a temporary directory for a store in memory. */
+  personalRoot?: string;
 }
 
 export interface Ctx {

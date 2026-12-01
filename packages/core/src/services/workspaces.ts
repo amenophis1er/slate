@@ -54,6 +54,8 @@ export function createWorkspaceService(ctx: Ctx) {
       const all = db.prepare("SELECT * FROM workspaces").all() as unknown as WorkspaceRow[];
       for (const other of all) {
         if (other.name === name) throw invalid(`workspace '${name}' already exists`, { workspaceId: other.id });
+        // The personal space lives in slate's own folder; a workspace of the user's may contain it (their home, say).
+        if (other.personal === 1) continue;
         if (other.root_path === root) throw invalid(`a workspace already uses ${root}`, { workspaceId: other.id });
         if (isInside(root, other.root_path) || isInside(other.root_path, root)) {
           throw new SlateError("containment", `workspaces may not nest: ${root} overlaps workspace '${other.name}' (${other.root_path})`, {

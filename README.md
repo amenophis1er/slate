@@ -52,7 +52,8 @@ for the plugin, including how to show the current item in the status line.
   refuses a commit that names no item.
 - Artifacts: documents, sheets, drawings and small web pages an agent writes into the project (a plan, a comparison
   table, a diagram, a dashboard), shown on their own page and updated there as the agent rewrites them. You can edit
-  them too, and every revision is kept. Drawings use Excalidraw; web pages run in a sandboxed frame with no network
+  them too, and every revision is kept. Artifacts that belong to no repository go in your personal space (`ME-A1`),
+  from any folder. Drawings use Excalidraw; web pages run in a sandboxed frame with no network
   access.
 - A Notes tab with Claude Code's memories of the project, read where Claude keeps them, each flagged when it names a
   file, function or flag the code no longer has.

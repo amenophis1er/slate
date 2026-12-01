@@ -220,3 +220,46 @@
     white-space: nowrap;
   }
 }
+
+/* Your space: the personal space's latest artifacts. */
+.spaceTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.spaceList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.spaceRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  text-align: left;
+}
+.spaceRow:hover {
+  border-color: var(--border-strong);
+}
+.spaceName {
+  font: var(--type-body-medium);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.spaceMeta {
+  flex: none;
+  font: var(--type-caption);
+  color: var(--fg-subtle);
+}

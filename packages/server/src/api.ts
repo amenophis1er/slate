@@ -250,6 +250,10 @@ export function createApi(services: Services): Hono {
     return c.json({ ok: true });
   });
 
+  // The personal space: artifacts that belong to no repository. GET says whether it is there; POST makes it if not.
+  api.get("/personal", (c) => c.json({ project: services.personal.find() }));
+  api.post("/personal", (c) => c.json({ project: services.personal.ensure() }));
+
   // Artifacts: documents made in a project, by agents over MCP or here. Writes from this API are the user's unless they say otherwise.
   api.get("/projects/:id/artifacts", (c) => c.json(services.artifacts.list({ projectId: projectId(c), itemId: c.req.query("itemId") || undefined })));
   api.post("/projects/:id/artifacts", async (c) => c.json(services.artifacts.create({ author: "user", ...(await body(c.req)), projectId: projectId(c) }), 201));

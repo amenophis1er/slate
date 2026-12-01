@@ -35,6 +35,8 @@ interface HeaderProps {
   notes: boolean;
   /** The project has artifacts: the Artifacts tab shows only then. */
   artifacts: boolean;
+  /** The personal space: it has its artifacts and nothing else. */
+  personal: boolean;
   view: View;
   onView: (view: View) => void;
   onWorkspace: (id: string) => void;
@@ -44,7 +46,7 @@ interface HeaderProps {
 
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl ";
 
-export function Header({ home, onHome, workspaces, workspaceId, project, projects, solo, architecture, notes, artifacts, view, onView, onWorkspace, onOpenItem, onPalette }: HeaderProps) {
+export function Header({ home, onHome, workspaces, workspaceId, project, projects, solo, architecture, notes, artifacts, personal, view, onView, onWorkspace, onOpenItem, onPalette }: HeaderProps) {
   const theme = useTheme();
   return (
     <header className={styles.header}>
@@ -74,7 +76,7 @@ export function Header({ home, onHome, workspaces, workspaceId, project, project
             </>
           )}
           <div className={styles.segmented} role="tablist" aria-label="View">
-            {VIEWS.filter((v) => !(solo && v.id === "workspace") && (architecture || v.id !== "architecture") && (notes || v.id !== "notes") && (artifacts || v.id !== "artifacts")).map((v) => (
+            {VIEWS.filter((v) => !(solo && v.id === "workspace") && (architecture || v.id !== "architecture") && (notes || v.id !== "notes") && (artifacts || v.id !== "artifacts") && (!personal || v.id === "artifacts")).map((v) => (
               <button key={v.id} type="button" role="tab" aria-selected={view === v.id} onClick={() => onView(v.id)}>
                 {v.short ? (
                   <>
