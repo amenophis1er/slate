@@ -920,7 +920,14 @@ or an arrow that names the two elements it joins, `"start": {"id": "api"}, "end"
 which the page completes when it draws; slate only checks that each element has a type
 and that ids are unique. An `html` artifact is a self-contained web
 page (inline CSS and JavaScript, images as `data:` URIs), shown in a sandboxed frame
-with no network access (section 10). A sheet's content is JSON,
+with no network access (section 10), unless its project allows public CDNs
+(`artifactCdns`, off by default; a checkbox on the artifacts list and in project
+settings, `artifact_cdns` in `update_project`): then its scripts, stylesheets, images
+and fonts may also come from cdnjs.cloudflare.com, cdn.jsdelivr.net and unpkg.com, and
+stylesheets and fonts from Google Fonts (fonts.googleapis.com, fonts.gstatic.com);
+nothing else, and it still connects, submits and embeds nowhere. A design's frames
+follow the same setting, and an SVG's `<style>` may then @import a Google Fonts
+stylesheet in the editor too (PNG downloads draw with the fallback font). A sheet's content is JSON,
 `{"columns": [name | {name, type?}], "rows": [[cell, ...]]}`: a column type is `text`,
 `number` or `checkbox` (inferred from the cells when left out), a cell is text, a
 number, true, false or null, and short rows are padded. It is stored in one canonical

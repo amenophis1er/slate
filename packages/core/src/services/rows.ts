@@ -28,6 +28,7 @@ export interface ProjectRow {
   key: string | null;
   next_number: number;
   git_transitions: number;
+  artifact_cdns: number;
   roadmap_file: string | null;
   roadmap_hash: string | null;
   arch_auto: number;
@@ -96,6 +97,7 @@ export function toProject(row: ProjectRow): Project {
     personal: row.personal === 1,
     key: row.key,
     gitTransitions: row.git_transitions === 1,
+    artifactCdns: row.artifact_cdns === 1,
     roadmapFile: row.roadmap_file,
     archAuto: row.arch_auto === 1,
     archRun: row.arch_head && row.arch_at && row.arch_state

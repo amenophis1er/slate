@@ -54,6 +54,7 @@ export const projectUpdateSchema = z.object({
   name: nameSchema.optional(),
   key: projectKeySchema.optional(),
   gitTransitions: z.boolean().optional(),
+  artifactCdns: z.boolean().optional(),
   /** A path inside the project for the roadmap file, or null to stop keeping it. */
   roadmapFile: z.string().trim().min(1).max(500).nullable().optional(),
   /** Keep docs/architecture current: regenerate it when HEAD moves (and once when turned on). */

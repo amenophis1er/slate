@@ -1,6 +1,7 @@
 import { BringToFront, ChevronDown, ChevronUp, Eye, EyeOff, GripVertical, Minus, Plus, SendToBack, Trash2 } from "lucide-react";
 import { type ForwardedRef, forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Arrange, type Layer, type Prop, arrange, at, inheritedOf, isText, layers, paintOf, setText, textOf, parseSvg, placeBy, safeCopy, scaleAbout, serialize, setHidden, setName, setPaint, shapeName, translate } from "../svgedit";
+import { useFrameNetwork } from "./FrameNetwork";
 import styles from "./SvgEditor.module.css";
 
 /** A selected shape, as the focus tells agents. */
@@ -57,6 +58,7 @@ export const SvgEditor = forwardRef(function SvgEditor({ content, width, height,
   /** Bumped when the drawing changes in place (a drag), so the outline follows. */
   const [tick, setTick] = useState(0);
   const doc = useMemo(() => parseSvg(content), [content]);
+  const cdns = useFrameNetwork();
   const list: Layer[] = useMemo(() => (doc ? layers(doc) : []), [doc]);
 
   // Fit the drawing to the stage; an SVG may be drawn larger than its size.
@@ -76,7 +78,7 @@ export const SvgEditor = forwardRef(function SvgEditor({ content, width, height,
     if (!el) return;
     const root = el.shadowRoot ?? el.attachShadow({ mode: "open" });
     root.replaceChildren();
-    const svg = safeCopy(content);
+    const svg = safeCopy(content, cdns);
     if (!svg) return;
     if (!svg.getAttribute("viewBox")) svg.setAttribute("viewBox", `0 0 ${svg.getAttribute("width") ?? width} ${svg.getAttribute("height") ?? height}`);
     svg.setAttribute("width", "100%");
@@ -86,7 +88,7 @@ export const SvgEditor = forwardRef(function SvgEditor({ content, width, height,
     root.append(style, svg);
     setTick((n) => n + 1);
     // (The host is there only once the stage has been measured.)
-  }, [content, width, height, scale > 0]);
+  }, [content, width, height, scale > 0, cdns]);
 
   const shown = (path: string) => host.current?.shadowRoot?.querySelector<SVGGraphicsElement>(`[data-k="${CSS.escape(path)}"]`) ?? null;
 
