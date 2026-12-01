@@ -561,6 +561,43 @@ describe("design fonts", () => {
   });
 });
 
+describe("downloads", () => {
+  it("give each kind as one file to hand on: a design or a sheet as a page, the others as they are", async () => {
+    const api = setup();
+    const { a } = await seed(api);
+    const get = async (key: string, query = "") => {
+      const res = await api.app.request(`/api/artifacts/${key}/download${query}`, { headers: { host: HOST } });
+      return { status: res.status, name: res.headers.get("content-disposition"), type: res.headers.get("content-type"), body: await res.text() };
+    };
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect fill="red" width="200" height="100"/></svg>';
+    const design = api.services.artifacts.create({
+      projectId: a.id,
+      kind: "design",
+      title: "Ember marks",
+      content: JSON.stringify({ note: "Two & a half ideas", frames: [{ name: "Seal", content: svg, note: "Round" }, { name: "Hero", kind: "html", content: "<h1>Hi</h1>", width: 1440, height: 900, section: "Pages" }] }),
+    });
+    const board = await get(design.key!);
+    expect(board).toMatchObject({ status: 200, name: 'attachment; filename="ember-marks.html"', type: "text/html; charset=utf-8" });
+    expect(board.body).toContain("<title>Ember marks</title>");
+    expect(board.body).toContain("Two &amp; a half ideas");
+    expect(board.body).toContain("<h2>Pages</h2>");
+    // Each frame in a frame of its own, its markup escaped into srcdoc.
+    expect(board.body.match(/<iframe /g)).toHaveLength(2);
+    expect(board.body).toContain('srcdoc="&lt;style&gt;');
+    expect(board.body).toContain("&lt;h1&gt;Hi&lt;/h1&gt;");
+
+    const sheet = api.services.artifacts.create({ projectId: a.id, kind: "sheet", title: "Carriers", content: JSON.stringify({ columns: ["Carrier", { name: "Price", type: "number" }, { name: "Tracked", type: "checkbox" }], rows: [["<DHL>", 9.4, true]] }) });
+    const table = await get(sheet.key!);
+    expect(table.name).toBe('attachment; filename="carriers.html"');
+    expect(table.body).toContain('<td class="text">&lt;DHL&gt;</td><td class="number">9.4</td><td class="checkbox">✓</td>');
+
+    const doc = api.services.artifacts.create({ projectId: a.id, title: "Launch plan", content: "# One" });
+    api.services.artifacts.update({ id: doc.id, content: "# Two", author: "agent" });
+    expect(await get(doc.key!)).toMatchObject({ name: 'attachment; filename="launch-plan.md"', body: "# Two" });
+    expect((await get(doc.key!, "?revision=1")).body).toBe("# One");
+  });
+});
+
 describe("sites", () => {
   it("download as a zip of their files, which unzip as they were", async () => {
     const api = setup();

@@ -941,10 +941,14 @@ files must be relative (a Vite build needs `--base ./`). `slate site push <dir>
 [--title] [--to <key>] [--personal] [--entry]` makes a folder a site artifact (text
 files as text, the rest as data: URIs, dot files and node_modules left out), or
 replaces one, and warns about pages that load from `/`. A site downloads as one zip of its files
-("Download .zip" in its bar, `GET /api/artifacts/:id/zip[?revision=n]`, named after its title), and its sandbox
+("Download .zip" in its bar, `GET /api/artifacts/:id/download[?revision=n]`, also at `/zip`, named after its title), and its sandbox
 allows downloads, so a kit's page may offer its own files. A design's frames
 follow the same setting, and an SVG's `<style>` may then @import a Google Fonts
-stylesheet in the editor too (PNG downloads draw with the fallback font). Agents see the frames as slate draws them: a design's
+stylesheet in the editor too; a PNG download draws with it, the daemon inlining the font files
+(`POST /api/artifacts/:id/fonts`, latin subsets, cached in `$SLATE_HOME/cache/fonts`). Every other kind has a Download
+in its header, one file to send to someone without slate: a design as an HTML page of its frames (each in a sandboxed
+iframe, by section, with notes), a sheet as an HTML table, a web page as its HTML, a document as Markdown, a canvas as
+an `.excalidraw` file. Agents see the frames as slate draws them: a design's
 `create_artifact` result carries an image (MCP image content, a PNG) of its frames, `update_artifact`'s one of
 the frames it added or redrew (not for a rename, a note or a choice), and `read_artifact` with `draw` one of the
 frames it names; `picture: false` leaves it out. The daemon draws SVG frames with resvg (a native dependency of

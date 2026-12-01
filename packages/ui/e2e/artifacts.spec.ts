@@ -878,6 +878,23 @@ test("a frame open on its own stays open in an earlier revision, beside the fram
   expect(await stage.evaluateAll((els) => els.map((e) => (e as HTMLIFrameElement).srcdoc.match(/fill="(\w+)"/)?.[1]))).toEqual(["green", "red"]);
 });
 
+test("a design downloads as one page of its frames, to open without slate", async ({ page }) => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="red"/></svg>';
+  const made = await mcp<{ key: string }>("create_artifact", { project_id: projectId, kind: "design", title: "Kit marks", content: JSON.stringify({ frames: [{ name: "Seal", content: svg }] }) });
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.key}`);
+  const doc = page.getByRole("article", { name: "Kit marks" });
+  const [download] = await Promise.all([page.waitForEvent("download"), doc.getByRole("link", { name: "Download" }).click()]);
+  expect(download.suggestedFilename()).toBe("kit-marks.html");
+  // Opened as a file, it shows the frame.
+  const file = path.join(test.info().outputDir, "kit-marks.html");
+  await download.saveAs(file);
+  const opened = await page.context().newPage();
+  await opened.goto(`file://${file}`);
+  await expect(opened.getByRole("heading", { name: "Kit marks" })).toBeVisible();
+  await expect(opened.frameLocator('iframe[title="Seal"]').locator("rect")).toHaveAttribute("fill", "red");
+  await opened.close();
+});
+
 test("a text in an SVG frame is edited in place: its words by double-click, its font in Properties", async ({ page }) => {
   const logo = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360" font-family="Georgia, serif"><rect width="480" height="360" fill="#F5EBDD"/><text data-name="Wordmark" x="240" y="200" text-anchor="middle" font-size="48">LEVAIN</text><text data-name="Tagline" x="240" y="250" text-anchor="middle" font-size="14"><tspan>baked at dawn</tspan></text></svg>`;
   const made = await mcp<{ id: string; key: string }>("create_artifact", { project_id: projectId, kind: "design", title: "Type", content: JSON.stringify({ frames: [{ name: "Logo", content: logo }] }) });
