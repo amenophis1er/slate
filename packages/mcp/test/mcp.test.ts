@@ -624,6 +624,7 @@ describe("mcp git commits", () => {
     const asked = JSON.parse(textOf(await raw("read_artifact", { artifact_id: body.key, draw: ["mark", "seal"] })));
     expect(asked.picture.frames).toEqual(["mark", "seal"]);
     expect(asked).not.toHaveProperty("content");
+    expect(asked.board.frames.map((f: Json) => f.id)).toEqual(["seal", "mark"].filter((id) => ["mark", "seal"].includes(id)));
     expect(imageOf(await raw("read_artifact", { artifact_id: body.key }))).toBeUndefined();
     expect((await callError("read_artifact", { artifact_id: body.key, draw: ["logo"] })).message).toContain("its frames are 'seal', 'page', 'mark'");
     // Not a design: no picture.

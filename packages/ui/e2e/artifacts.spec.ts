@@ -856,6 +856,28 @@ test("a design's history draws what a revision changed, frame by frame, before a
   await expect(seal).toBeVisible();
 });
 
+test("a frame open on its own stays open in an earlier revision, beside the frame as it is now", async ({ page }) => {
+  const svg = (fill: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="${fill}"/></svg>`;
+  const made = await mcp<{ key: string }>("create_artifact", { project_id: projectId, kind: "design", title: "Seals", content: JSON.stringify({ frames: [{ name: "Seal", content: svg("red") }, { name: "Mark", content: svg("blue") }] }) });
+  await mcp("update_artifact", { artifact_id: made.key, ops: [{ op: "update_frame", frame: "seal", content: svg("green"), change: "Greener" }] });
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.key}`);
+  const doc = page.getByRole("article", { name: "Seals" });
+  await doc.getByRole("button", { name: "Open Seal", exact: true }).click();
+  await expect(doc.getByRole("heading", { name: "Seal", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/seal$/);
+  await doc.getByRole("button", { name: "Revision 2" }).click();
+  await expect(page).toHaveURL(/\/seal$/);
+  await doc.getByRole("complementary", { name: "History" }).getByRole("listitem").nth(1).click();
+  await expect(page).toHaveURL(/\/seal$/);
+  // Still Seal, not the board: revision 1's beside today's.
+  await expect(doc.getByRole("heading", { name: "Seal", exact: true })).toBeVisible();
+  await expect(doc.getByText("Now, revision 2")).toBeVisible();
+  await expect(doc.locator("[data-compare] figcaption")).toHaveText(["Now, revision 2", "Revision 1"]);
+  const stage = doc.locator("[data-compare] iframe");
+  await expect(stage).toHaveCount(2);
+  expect(await stage.evaluateAll((els) => els.map((e) => (e as HTMLIFrameElement).srcdoc.match(/fill="(\w+)"/)?.[1]))).toEqual(["green", "red"]);
+});
+
 test("a text in an SVG frame is edited in place: its words by double-click, its font in Properties", async ({ page }) => {
   const logo = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360" font-family="Georgia, serif"><rect width="480" height="360" fill="#F5EBDD"/><text data-name="Wordmark" x="240" y="200" text-anchor="middle" font-size="48">LEVAIN</text><text data-name="Tagline" x="240" y="250" text-anchor="middle" font-size="14"><tspan>baked at dawn</tspan></text></svg>`;
   const made = await mcp<{ id: string; key: string }>("create_artifact", { project_id: projectId, kind: "design", title: "Type", content: JSON.stringify({ frames: [{ name: "Logo", content: logo }] }) });

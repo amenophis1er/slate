@@ -649,7 +649,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "read_artifact",
-    "Read an artifact with its content, as it is now or as it was at an earlier revision. For a design, draw gives a picture of frames as slate draws them. author is who wrote that revision ('agent' or 'user'). With include_revisions, also the kept revisions (number, author, note, size, time), newest first. With draw, the result is the picture and the board in short (frames' ids, names, sizes), without the SVGs. Read-only.",
+    "Read an artifact with its content, as it is now or as it was at an earlier revision. For a design, draw gives a picture of frames as slate draws them. author is who wrote that revision ('agent' or 'user'). With include_revisions, also the kept revisions (number, author, note, size, time), newest first. With draw, the result is the picture and those frames in short (ids, names, sizes), without the SVGs. Read-only.",
     {
       artifact_id: artifactId,
       revision: z.int().min(1).optional(),
@@ -660,7 +660,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
         .describe(`Designs: a picture of these frames (ids or names) as slate draws them, up to ${MAX_SHEET_FRAMES}; [] for the whole board.`),
     },
     READ,
-    (a) => {
+    async (a) => {
       const found = services.artifacts.get(a.artifact_id, a.revision);
       const read = { ...found, ...(a.include_revisions ? { revisions: services.artifacts.revisions(a.artifact_id) } : {}) };
       const design = a.draw ? designOf(found) : null;
@@ -668,8 +668,14 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
       const names = a.draw!;
       const frames = names.length === 0 ? design.frames : [...new Set(names.flatMap((n) => design.frames.filter((f) => f.id === n || f.name === n)))];
       if (names.length > 0 && frames.length === 0) throw new SlateError("not_found", `the board has no frame ${names.map((n) => `'${n}'`).join(", ")}; its frames are ${design.frames.map((f) => `'${f.id}'`).join(", ")}`);
-      // A picture is what was asked for: the board's frames in short, not its every SVG.
-      return pictured(read as Artifact, frames, true);
+      // A picture is what was asked for: the frames asked for in short, not the board's every SVG.
+      const out = await pictured(read as Artifact, frames, true);
+      if (names.length === 0) return out;
+      const only = (v: { board?: { frames: { id: string }[] } }) => {
+        if (v.board) v.board.frames = v.board.frames.filter((f) => frames.some((g) => g.id === f.id));
+        return v;
+      };
+      return out instanceof Pictured ? new Pictured(only(out.value as never), out.image) : only(out as never);
     },
   );
 
