@@ -581,5 +581,29 @@ describe("mcp git commits", () => {
     expect((await call("get_focus")).focus.selection).toEqual({ path: "/0", name: "rect", kind: "rect", markup: '<rect width="256"/>' });
     expect((await callError("update_artifact", { artifact_id: made.key, ops: [{ op: "update_frame", frame: "logo", content: "x" }] })).message).toContain("its frames are 'seal', 'mark'");
   });
+
+  it("with the UI's address, results carry a url for each project, item, artifact and focused frame", async () => {
+    const { project } = await seed();
+    const linked = new Client({ name: "linked", version: "0" });
+    const server = createMcpServer(services, { version: "test", baseUrl: "http://127.0.0.1:4848" });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await server.connect(a);
+    await linked.connect(b);
+    const ask = async (name: string, args: Json = {}) => JSON.parse(textOf((await linked.callTool({ name, arguments: args })) as Json));
+    const key = project.key as string;
+    const item = await ask("add_item", { project_id: project.id, title: "Linked" });
+    expect(item.url).toBe(`http://127.0.0.1:4848/${key}/board?item=${item.key}`);
+    expect((await ask("list_projects"))[0].url).toBe(`http://127.0.0.1:4848/${key}`);
+    const board = await ask("get_board", { project_id: project.id });
+    expect(board.project.url).toBe(`http://127.0.0.1:4848/${key}`);
+    expect(board.columns[0].items[0].url).toBe(item.url);
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>';
+    const design = await ask("create_artifact", { project_id: project.id, kind: "design", title: "Marks", content: JSON.stringify({ frames: [{ name: "Drop coal", content: svg }] }) });
+    expect(design.url).toBe(`http://127.0.0.1:4848/${key}/artifacts/${design.key}`);
+    expect((await ask("list_artifacts", { project_id: project.id }))[0].url).toBe(design.url);
+    services.artifacts.setFocus(design.key, "drop-coal");
+    expect((await ask("get_focus")).focus.url).toBe(`${design.url}/drop-coal`);
+    await linked.close();
+  });
 });
 

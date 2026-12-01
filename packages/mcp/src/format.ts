@@ -15,6 +15,35 @@ export function toSnake(value: unknown): unknown {
   return value;
 }
 
+/** A record is one of these when it has their shape. */
+const ITEM_KEY = /^([A-Z]{2,5})-\d+$/;
+const ARTIFACT_KEY = /^([A-Z]{2,5})-A\d+$/;
+const PROJECT_KEY = /^[A-Z]{2,5}$/;
+
+/**
+ * The result with a `url` on each project, item and artifact in it, where the UI shows that thing: `/SLT`,
+ * `/SLT/board?item=SLT-42`, `/SLT/artifacts/SLT-A3`; a focus gets its frame's (`/ME/artifacts/ME-A6/drop-coal`).
+ * Records are told apart by their shape. Agents give these to the user rather than build addresses themselves.
+ */
+export function withLinks(value: unknown, base: string, depth = 0): unknown {
+  if (depth > 6 || value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map((v) => withLinks(v, base, depth + 1));
+  const record = value as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(record)) out[k] = withLinks(v, base, depth + 1);
+  const key = typeof record.key === "string" ? record.key : null;
+  let url: string | null = null;
+  if (key && ARTIFACT_KEY.test(key) && "kind" in record) url = `${base}/${ARTIFACT_KEY.exec(key)![1]}/artifacts/${key}`;
+  else if (key && ITEM_KEY.test(key) && "status" in record && "title" in record) url = `${base}/${ITEM_KEY.exec(key)![1]}/board?item=${key}`;
+  else if (key && PROJECT_KEY.test(key) && "path" in record && "workspaceId" in record) url = `${base}/${key}`;
+  if (url && !("url" in record)) out.url = url;
+  // The focus: its artifact and frame.
+  const artifact = out.artifact as { url?: string } | undefined;
+  const frame = record.frame as { id?: string } | undefined;
+  if (artifact?.url && frame?.id && "since" in record) out.url = `${artifact.url}/${encodeURIComponent(frame.id)}`;
+  return out;
+}
+
 /** Tool results are snake_case JSON; a string result (a document such as a board file) is returned as is. */
 export function ok(value: unknown): CallToolResult {
   if (typeof value === "string") return { content: [{ type: "text", text: value }] };
