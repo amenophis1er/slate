@@ -26,6 +26,8 @@ export interface Project {
   key: string | null;
   /** Items move from git activity: first commit → first active column, on the default branch → first review column. */
   gitTransitions: boolean;
+  /** Its web pages and designs may load libraries, styles and fonts from public CDNs (see ARTIFACT_CDNS). */
+  artifactCdns: boolean;
   /** The opt-in roadmap file slate keeps in the board-file format, relative to the project root; null when off. */
   roadmapFile: string | null;
   /** The server regenerates docs/architecture (facts.json, views, flows) when the repository's HEAD moves. */

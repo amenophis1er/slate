@@ -4,6 +4,7 @@ import { Suspense, lazy, useDeferredValue, useEffect, useMemo, useRef, useState 
 import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, type DesignOp, type Sheet, type SheetOp, api } from "../api";
 import { diffCounts, diffLines, foldDiff } from "../diff";
 import { DesignChanges } from "./DesignChanges";
+import { FrameNetwork } from "./FrameNetwork";
 import { toggleTask } from "../doc";
 import { since } from "../home";
 import { useKeys } from "../keys";
@@ -64,6 +65,8 @@ interface Props {
   projectId: string;
   /** The personal space: its list says what it is for. */
   personal: boolean;
+  /** Its pages and designs may load from public CDNs and Google Fonts (the project's setting). */
+  cdns: boolean;
   /** The project's artifacts, most recently changed first. */
   artifacts: ArtifactSummary[];
   /** The open artifact's key or id (the URL's `artifact`), and how to change it. */
@@ -82,9 +85,15 @@ interface Props {
  * The project's artifacts: documents agents (and the user) make in it. The list, or the open one on a page of its own,
  * which follows every write as it lands.
  */
-export function Artifacts({ projectId, personal, artifacts, open, covered, frame, onFrame, onOpen, onItem }: Props) {
+export function Artifacts({ projectId, personal, cdns, artifacts, open, covered, frame, onFrame, onOpen, onItem }: Props) {
+  const qc = useQueryClient();
   const current = open ? artifacts.find((a) => names(a, open)) : undefined;
-  if (current) return <ArtifactPage key={current.id} summary={current} covered={covered} frame={frame} onFrame={onFrame} onBack={() => onOpen(null)} onItem={onItem} />;
+  if (current)
+    return (
+      <FrameNetwork.Provider value={cdns}>
+        <ArtifactPage key={current.id} summary={current} covered={covered} frame={frame} onFrame={onFrame} onBack={() => onOpen(null)} onItem={onItem} />
+      </FrameNetwork.Provider>
+    );
   // The address names an artifact that is not there (deleted, or a stale link): the app is on its way back to the list.
   if (open) return null;
   return (
@@ -99,6 +108,20 @@ export function Artifacts({ projectId, personal, artifacts, open, covered, frame
             ? "Documents, sheets, drawings and pages that belong to no repository. Ask an agent anywhere to put one here, or start one."
             : "Documents, sheets, drawings and pages made in this project, by agents and by you. An open one updates as it is written."}
         </p>
+        <label className={styles.cdns}>
+          <input
+            type="checkbox"
+            checked={cdns}
+            onChange={(e) => {
+              const on = e.target.checked;
+              void api.updateProject(projectId, { artifactCdns: on }).then(() => qc.invalidateQueries({ queryKey: keys.project(projectId) }));
+            }}
+          />
+          <span>
+            Pages and designs may load libraries and fonts from public CDNs
+            <span className={styles.cdnsHint}> (cdnjs, jsDelivr, unpkg and Google Fonts; nothing else, and they still cannot send data anywhere)</span>
+          </span>
+        </label>
       </header>
       {artifacts.length === 0 && (
         <p className={styles.none}>

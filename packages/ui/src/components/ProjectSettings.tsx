@@ -57,6 +57,16 @@ export function ProjectSettings({ project, onDeleted }: Props) {
       </div>
       <div className={styles.form}>
         <label className={styles.inline}>
+          <input type="checkbox" checked={project.artifactCdns} onChange={(e) => run(() => api.updateProject(project.id, { artifactCdns: e.target.checked }))} />
+          Let pages and designs load from public CDNs
+        </label>
+        <p className="caption">
+          Web pages and designs of this project may load libraries, styles and fonts from cdnjs, jsDelivr, unpkg and Google Fonts. They
+          still load nothing from anywhere else, and cannot send data anywhere. Off, everything a page uses must be inside it.
+        </p>
+      </div>
+      <div className={styles.form}>
+        <label className={styles.inline}>
           <input
             type="checkbox"
             checked={project.gitTransitions}

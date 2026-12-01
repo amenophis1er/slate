@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Design, DesignFrame, DesignOp } from "../api";
 import { downloadHtml, downloadPng, downloadSvg, framePage, sectionsOf } from "../design";
 import { FRAME_SANDBOX, frameDocument } from "../html";
+import { useFrameNetwork } from "./FrameNetwork";
 import styles from "./DesignBoard.module.css";
 import { type Selection, SvgEditor, type SvgEditorHandle } from "./SvgEditor";
 
@@ -27,7 +28,8 @@ export function FrameView({ frame, content, interactive = false, title }: { fram
     observer.observe(el);
     return () => observer.disconnect();
   }, [frame.width, frame.height, frame.kind]);
-  const doc = useMemo(() => frameDocument(framePage(frame.kind, content)), [frame.kind, content]);
+  const cdns = useFrameNetwork();
+  const doc = useMemo(() => frameDocument(framePage(frame.kind, content), cdns), [frame.kind, content, cdns]);
   return (
     <div ref={box} className={styles.fit}>
       {scale > 0 && (

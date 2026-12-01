@@ -145,6 +145,10 @@ export function createProjectService(ctx: Ctx) {
         sets.push("arch_auto = ?", "arch_head = NULL", "arch_at = NULL", "arch_state = NULL", "arch_error = NULL");
         params.push(parsed.archAuto ? 1 : 0);
       }
+      if (parsed.artifactCdns !== undefined) {
+        sets.push("artifact_cdns = ?");
+        params.push(parsed.artifactCdns ? 1 : 0);
+      }
       if (parsed.gitTransitions !== undefined) {
         sets.push("git_transitions = ?");
         params.push(parsed.gitTransitions ? 1 : 0);

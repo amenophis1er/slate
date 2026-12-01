@@ -903,3 +903,26 @@ test("a text in an SVG frame is edited in place: its words by double-click, its 
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(async () => (await read()).content).toContain("<tspan>baked at dawn</tspan>");
 });
+
+test("a project may let its pages and designs load from public CDNs; off, they load nothing", async ({ page }) => {
+  const made = await mcp<{ id: string; key: string }>("create_artifact", { project_id: projectId, kind: "html", title: "Chart", content: '<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script><p>chart</p>' });
+  const policy = async () => (await page.locator(`iframe[title="Chart"]`).getAttribute("srcdoc"))!.match(/content="([^"]*)"/)![1]!;
+  await page.goto(`${base}/?project=${projectId}&view=artifacts`);
+  const box = page.getByRole("checkbox", { name: /load libraries and fonts from public CDNs/ });
+  await expect(box).not.toBeChecked();
+  await page.getByRole("button", { name: /Chart/ }).click();
+  expect(await policy()).not.toContain("jsdelivr");
+
+  // Turned on from the list, the page's policy names the CDNs; the agent sees the setting.
+  await page.keyboard.press("Escape");
+  await box.click();
+  await expect(box).toBeChecked();
+  await expect.poll(async () => (await mcp<{ artifact_cdns: boolean; id: string }[]>("list_projects", {})).find((p) => p.id === projectId)?.artifact_cdns).toBe(true);
+  await page.getByRole("button", { name: /Chart/ }).click();
+  await expect.poll(policy).toContain("https://cdn.jsdelivr.net");
+  expect(await policy()).toContain("connect-src 'none'");
+  // And off again, by an agent.
+  await mcp("update_project", { project_id: projectId, artifact_cdns: false });
+  await expect.poll(policy).not.toContain("jsdelivr");
+  void made;
+});

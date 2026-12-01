@@ -107,3 +107,12 @@ describe("artifacts", () => {
     expect(kept.at(-1)!.revision).toBe(7);
   });
 });
+
+describe("a project's artifact CDNs", () => {
+  it("are off until turned on", () => {
+    const { services, project } = setup();
+    expect(project.artifactCdns).toBe(false);
+    expect(services.projects.update({ id: project.id, artifactCdns: true }).artifactCdns).toBe(true);
+    expect(services.projects.update({ id: project.id, artifactCdns: false }).artifactCdns).toBe(false);
+  });
+});

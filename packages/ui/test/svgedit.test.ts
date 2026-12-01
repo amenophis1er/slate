@@ -107,5 +107,15 @@ describe("an SVG drawn in the page", () => {
     setPaint(w, "letter-spacing", "4");
     expect(w.getAttribute("letter-spacing")).toBe("4");
   });
+
+  it("lets a drawing import a Google Font only when allowed, and nothing else from outside", () => {
+    const font = `<svg xmlns="http://www.w3.org/2000/svg"><style>@import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@600');text{font-family:Fraunces,Georgia}</style><text>x</text></svg>`;
+    const evil = `<svg xmlns="http://www.w3.org/2000/svg"><style>@import url('https://evil.example/x.css');</style><text>x</text></svg>`;
+    const sneaky = `<svg xmlns="http://www.w3.org/2000/svg"><style>@import url('https://fonts.googleapis.com/css2?family=A');rect{fill:url(https://evil.example/p)}</style></svg>`;
+    expect(safeCopy(font, true)!.querySelector("style")!.textContent).toContain("fonts.googleapis.com");
+    expect(safeCopy(font, false)!.querySelector("style")).toBeNull();
+    expect(safeCopy(evil, true)!.querySelector("style")).toBeNull();
+    expect(safeCopy(sneaky, true)!.querySelector("style")).toBeNull();
+  });
 });
 

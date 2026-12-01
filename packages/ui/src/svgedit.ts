@@ -25,13 +25,17 @@ const HREF = /^(?:xlink:)?href$/i;
 /** A url() that points outside the SVG: anything but `url(#id)`. */
 const OUTSIDE_URL = /url\(\s*(?!['"]?#)/i;
 
-function cleanCss(css: string): string | null {
-  if (OUTSIDE_URL.test(css) || /@import|expression\s*\(|javascript:/i.test(css)) return null;
+/** An @import of a Google Fonts stylesheet, the one thing from outside a drawing's style may load (when allowed). */
+const FONT_IMPORT = /@import\s+(?:url\(\s*)?(['"]?)https:\/\/fonts\.googleapis\.com\/[^'"()\s;]*\1\s*\)?\s*;?/gi;
+
+function cleanCss(css: string, fonts: boolean): string | null {
+  const rest = fonts ? css.replace(FONT_IMPORT, "") : css;
+  if (OUTSIDE_URL.test(rest) || /@import|expression\s*\(|javascript:/i.test(rest)) return null;
   return css;
 }
 
 /** Strips what is not allowed, in place; `stamp` marks each element of the original's structure with its path first. */
-function clean(el: Element, path: string, stamp: boolean): boolean {
+function clean(el: Element, path: string, stamp: boolean, fonts = false): boolean {
   const name = el.localName.toLowerCase();
   if (!ELEMENTS.has(name)) return false;
   if (stamp) el.setAttribute("data-k", path);
@@ -42,17 +46,17 @@ function clean(el: Element, path: string, stamp: boolean): boolean {
       n.startsWith("on") ||
       /javascript:|data:text\/html/i.test(v) ||
       (HREF.test(n) && !(v.startsWith("#") || (name === "image" && /^data:image\/(png|jpe?g|gif|webp);/i.test(v)))) ||
-      (n === "style" && cleanCss(v) === null) ||
+      (n === "style" && cleanCss(v, false) === null) ||
       (OUTSIDE_URL.test(v) && n !== "style");
     if (bad) el.removeAttribute(attr.name);
   }
   if (name === "style") {
-    const css = cleanCss(el.textContent ?? "");
+    const css = cleanCss(el.textContent ?? "", fonts);
     if (css === null) return false;
   }
   const kids = [...el.children];
   kids.forEach((kid, i) => {
-    if (!clean(kid, `${path}/${i}`, stamp)) kid.remove();
+    if (!clean(kid, `${path}/${i}`, stamp, fonts)) kid.remove();
   });
   return true;
 }
@@ -64,12 +68,15 @@ export function parseSvg(content: string): Document | null {
   return doc;
 }
 
-/** A clean copy of the SVG for the page, each element marked with its path (`data-k`); null when it is not an SVG. */
-export function safeCopy(content: string): SVGSVGElement | null {
+/**
+ * A clean copy of the SVG for the page, each element marked with its path (`data-k`); null when it is not an SVG. With
+ * `fonts` (the project allows CDNs), a `<style>` may @import a Google Fonts stylesheet.
+ */
+export function safeCopy(content: string, fonts = false): SVGSVGElement | null {
   const doc = parseSvg(content);
   if (!doc) return null;
   const root = doc.documentElement;
-  if (!clean(root, "", true)) return null;
+  if (!clean(root, "", true, fonts)) return null;
   return document.importNode(root, true) as unknown as SVGSVGElement;
 }
 
