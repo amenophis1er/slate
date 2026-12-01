@@ -138,19 +138,6 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
   </details>
 
-- [ ] `-Pu2bRH02b` Agents see what slate renders: design tool results carry a PNG of the changed frames <!-- slate id:-Pu2bRH02b rev:2 -->
-  - high · #artifacts #design #mcp
-  <details><summary>Details</summary>
-
-  From a first use on another machine: the agent drew the whole logo board with a local Python script before uploading, because create/update return JSON only and it could not see slate's render.
-
-  - Render SVG frames to PNG on the server (resvg, with the project's fonts; Google Fonts fetched when the CDN setting is on).
-  - `create_artifact` / `update_artifact` on a design return MCP image content for the frames they touched (capped, e.g. 4 frames, scaled to ~512 px); `read_artifact` takes `frame` to get one frame's image.
-  - HTML frames: say they are not rendered (or later, a headless render).
-  - Tool descriptions: check the image instead of rendering locally.
-
-  </details>
-
 ## To test
 
 - [ ] `6QbSFPUzPT` Item panel: next-step actions, labelled fields, click-to-edit details, one Add row <!-- slate id:6QbSFPUzPT rev:1 -->
@@ -403,6 +390,19 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
   ## Recommendation
   Option 1 behind a per-project setting, off by default, then option 2 if built sites are wanted.
+
+  </details>
+
+- [ ] `-Pu2bRH02b` Agents see what slate renders: design tool results carry a PNG of the changed frames <!-- slate id:-Pu2bRH02b rev:3 -->
+  - high · #artifacts #design #mcp
+  <details><summary>Details</summary>
+
+  From a first use on another machine: the agent drew the whole logo board with a local Python script before uploading, because create/update return JSON only and it could not see slate's render.
+
+  - Render SVG frames to PNG on the server (resvg, with the project's fonts; Google Fonts fetched when the CDN setting is on).
+  - `create_artifact` / `update_artifact` on a design return MCP image content for the frames they touched (capped, e.g. 4 frames, scaled to ~512 px); `read_artifact` takes `frame` to get one frame's image.
+  - HTML frames: say they are not rendered (or later, a headless render).
+  - Tool descriptions: check the image instead of rendering locally.
 
   </details>
 
