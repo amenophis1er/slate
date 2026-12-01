@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { arrange, at, inheritedOf, layers, setText, textOf, paintOf, parseSvg, pathOf, placeBy, safeCopy, scaleAbout, serialize, setHidden, setName, setPaint, translate } from "../src/svgedit";
+import { fontImports, arrange, at, inheritedOf, layers, setText, textOf, paintOf, parseSvg, pathOf, placeBy, safeCopy, scaleAbout, serialize, setHidden, setName, setPaint, translate } from "../src/svgedit";
 
 const DROP = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#FBF7F2"/><g id="mark"><path d="M0 0" fill="#2A1D17"/><circle cx="60" cy="78" r="11" style="fill:#E8572A;opacity:.9"/></g><text x="1" y="2">EMBER</text></svg>`;
 
@@ -116,6 +116,9 @@ describe("an SVG drawn in the page", () => {
     expect(safeCopy(font, false)!.querySelector("style")).toBeNull();
     expect(safeCopy(evil, true)!.querySelector("style")).toBeNull();
     expect(safeCopy(sneaky, true)!.querySelector("style")).toBeNull();
+    expect(fontImports(font)).toEqual(["https://fonts.googleapis.com/css2?family=Fraunces:wght@600"]);
+    expect(fontImports(sneaky)).toEqual([]);
+    expect(fontImports(evil)).toEqual([]);
   });
 });
 
