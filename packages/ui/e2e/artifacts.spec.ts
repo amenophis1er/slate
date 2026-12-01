@@ -163,6 +163,23 @@ test("an artifact an agent makes appears as a tab, opens on its own page and fol
   await expect(doc.getByRole("checkbox")).toHaveCount(3);
   // The document is more than text: a Mermaid block is drawn, code is highlighted and can be copied, an alert is a callout.
   await expect(doc.locator("svg").getByText("Payment provider")).toBeVisible();
+  // The viewer has one bar: the switch, the zoom controls, Copy and Download.
+  const viewer = doc.locator("div", { has: page.getByRole("group", { name: "Show as" }) }).filter({ hasText: "Payment provider" }).last();
+  const bar = viewer.getByRole("group", { name: "Show as" }).locator("..");
+  await expect(bar.getByRole("button", { name: "Zoom in" })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Copy" })).toBeVisible();
+  if (SHOTS) {
+    mkdirSync(SHOTS, { recursive: true });
+    await viewer.screenshot({ path: path.join(SHOTS, "diagram-bar.png") });
+  }
+  const download = page.waitForEvent("download");
+  await bar.getByRole("button", { name: "SVG" }).click();
+  expect((await download).suggestedFilename()).toBe("diagram.svg");
+  await bar.getByRole("button", { name: "Code" }).click();
+  await expect(viewer.locator("pre")).toContainText("flowchart LR");
+  await expect(bar.getByRole("button", { name: "Zoom in" })).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: "Copy" })).toBeVisible();
+  await bar.getByRole("button", { name: "Diagram" }).click();
   // (A block that opens a diagram is drawn even without the mermaid tag.)
   await expect(doc.locator("svg").getByText("Pick up at four")).toBeVisible();
   const code = doc.locator("pre", { hasText: "const rate" });
@@ -388,9 +405,12 @@ test("a sheet artifact is a grid an agent and the user both write in", async ({ 
   await doc.getByRole("button", { name: "Row", exact: true }).click();
   await expect(grid.getByRole("row")).toHaveCount(6);
   await expect(cell(2, 0)).toHaveAttribute("aria-selected", "true");
+  // The new row's checkbox cell is an unticked box, ticked like any other.
+  await expect(cell(2, 2).getByRole("checkbox")).not.toBeChecked();
+  await cell(2, 2).getByRole("checkbox").check();
   await expect
     .poll(read)
-    .toMatchObject({ columns: [{}, {}, {}, {}, { name: "Pickup days", type: "number" }], rows: [["Colis Privé", 6.9, true, expect.any(String), 1], ["DHL", 9.9, true, "Same-day pickup", null], [null, null, null, null, null], {}, {}] });
+    .toMatchObject({ columns: [{}, {}, {}, {}, { name: "Pickup days", type: "number" }], rows: [["Colis Privé", 6.9, true, expect.any(String), 1], ["DHL", 9.9, true, "Same-day pickup", null], [null, null, true, null, null], {}, {}] });
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "sheet-edited-light.png") });
 
   // Its history is the same as a document's: an earlier revision is shown read-only, and Changes lists the rows.

@@ -1014,7 +1014,8 @@ Single-page app at `http://127.0.0.1:4848`.
   revision knowingly (it stays in the history).
   A **sheet** shows as a grid in the document's place, as wide as the page: one active
   cell (arrows, Tab, Home, End), Enter, F2, a double click or typing edits it, Space
-  ticks a checkbox, Backspace empties it, and pasted tab-separated text lands from it,
+  ticks a checkbox (an empty cell of a checkbox column is an unticked box), Backspace
+  empties it, and pasted tab-separated text lands from it,
   adding rows as needed. The bar above adds a row or a column, sets the active column's
   type, and deletes the active row or column; a double click on a header renames it.
   Each edit is sent as ops and shown at once. Copy table copies tab-separated text;
