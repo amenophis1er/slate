@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { designOpSchema } from "./design.js";
+import { MAX_SITE_BYTES, siteOpSchema } from "./site.js";
 import { sheetOpSchema } from "./sheet.js";
 
 export const MAX_LIST_LIMIT = 1000;
@@ -186,15 +187,15 @@ export type RefAddInput = z.input<typeof refAddSchema>;
 export type LinkInput = z.input<typeof linkSchema>;
 
 /** How an artifact is rendered. */
-export const ARTIFACT_KINDS = ["markdown", "sheet", "html", "canvas", "design"] as const;
+export const ARTIFACT_KINDS = ["markdown", "sheet", "html", "canvas", "design", "site"] as const;
 /** An op on a sheet (cells, rows, columns) or a design (frames); which ones apply depends on the artifact's kind. */
-export const artifactOpSchema = z.discriminatedUnion("op", [...sheetOpSchema.options, ...designOpSchema.options]);
+export const artifactOpSchema = z.discriminatedUnion("op", [...sheetOpSchema.options, ...designOpSchema.options, ...siteOpSchema.options]);
 export const artifactKindSchema = z.enum(ARTIFACT_KINDS);
 /** Who wrote a revision: an agent (over MCP) or the user (in the UI). */
 export const artifactAuthorSchema = z.enum(["agent", "user"]);
-/** An artifact's content is capped at 1 MB; the service checks bytes, this only bounds the string. */
+/** An artifact's content is capped at 1 MB (a site's at MAX_SITE_BYTES); the service checks bytes by kind, this only bounds the string. */
 export const MAX_ARTIFACT_BYTES = 1024 * 1024;
-const artifactContentSchema = z.string().max(MAX_ARTIFACT_BYTES);
+const artifactContentSchema = z.string().max(MAX_SITE_BYTES * 2);
 const artifactNoteSchema = z.string().trim().min(1).max(500);
 /** One exact replacement: `old` must occur once in the content as it is when the edit is applied. */
 export const artifactEditSchema = z.object({ old: z.string().min(1), new: z.string() });

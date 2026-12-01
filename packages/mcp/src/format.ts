@@ -37,6 +37,8 @@ export function withLinks(value: unknown, base: string, depth = 0): unknown {
   else if (key && ITEM_KEY.test(key) && "status" in record && "title" in record) url = `${base}/${ITEM_KEY.exec(key)![1]}/board?item=${key}`;
   else if (key && PROJECT_KEY.test(key) && "path" in record && "workspaceId" in record) url = `${base}/${key}`;
   if (url && !("url" in record)) out.url = url;
+  // A site: where its pages are served.
+  if (url && record.kind === "site" && key) out.site_url = `${base}/sites/${key}/`;
   // A design: a link to each frame, so an agent can point at one without making it up.
   if (url && record.kind === "design" && typeof record.content === "string") {
     try {
