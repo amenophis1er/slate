@@ -60,26 +60,93 @@ function batcher(qc: QueryClient) {
   };
 }
 
-/** Whether the page has had a stream open before: only the first one starts from data just fetched. */
-let opened = false;
+/**
+ * One event stream for every slate tab of the browser. A browser keeps at most six connections open to a site over
+ * HTTP/1.1, and a stream holds one for as long as the tab is open: with a stream per tab, a seventh tab could not even
+ * load, and before that a tab's refetches waited behind the others' streams, so it went stale.
+ *
+ * So one tab, the holder of a Web Lock, keeps the stream (of every workspace's events) and passes each event to the
+ * others on a BroadcastChannel; when it closes, the lock passes to another tab, which opens the stream there. Each
+ * tab invalidates what an event touches; a query that is not on show is only marked stale. Where the browser has no
+ * locks or channels, each tab keeps its own stream as before.
+ */
+/**
+ * `open`: a stream (re)opened, so events may have been missed since the last one. `hello`: a tab asks whether a stream
+ * is open; `live`: the holder answers that it is.
+ */
+type Message = { kind: "event"; event: SlateEvent } | { kind: "open" } | { kind: "hello" } | { kind: "live" };
+
+const listeners = new Set<(m: Message) => void>();
+let started = false;
+
+function deliver(m: Message): void {
+  for (const listener of listeners) listener(m);
+}
+
+/** Whether this tab holds a stream that is open now. */
+let live = false;
+
+function openStream(announce: (m: Message) => void): EventSource {
+  const source = new EventSource("/api/events");
+  source.onopen = () => {
+    live = true;
+    announce({ kind: "open" });
+  };
+  source.onerror = () => {
+    live = false;
+  };
+  const onEvent = (msg: MessageEvent<string>) => announce({ kind: "event", event: JSON.parse(msg.data) as SlateEvent });
+  for (const type of TYPES) source.addEventListener(type, onEvent);
+  return source;
+}
+
+function start(): void {
+  if (started) return;
+  started = true;
+  if (typeof BroadcastChannel === "undefined" || !navigator.locks) {
+    openStream(deliver);
+    return;
+  }
+  const channel = new BroadcastChannel("slate:events");
+  channel.onmessage = (e: MessageEvent<Message>) => {
+    if (e.data.kind === "hello") {
+      if (live) channel.postMessage({ kind: "live" } satisfies Message);
+    } else deliver(e.data);
+  };
+  channel.postMessage({ kind: "hello" } satisfies Message);
+  // Waits for the lock while another tab holds the stream; holds it, and the stream, until this tab closes.
+  void navigator.locks.request("slate:events", () => {
+    openStream((m) => {
+      deliver(m);
+      channel.postMessage(m);
+    });
+    return new Promise<never>(() => {});
+  });
+}
 
 /**
- * Subscribes to the workspace's SSE stream, or to every workspace's with `"all"` (Home); every
- * event invalidates what it touches. A stream that opens after the first refetches everything: what
- * happened while none was open (a dropped connection, or the moment between two scopes) was missed.
+ * Keeps the page's data current with what happens elsewhere (an agent, another tab, git): each event invalidates what
+ * it touches. A stream that opens after the first (a dropped connection, or another tab taking the stream over)
+ * refetches everything, since events in between were missed. `enabled` false while there is nothing to show yet.
  */
-export function useLiveEvents(scope: string | "all" | null): void {
+export function useLiveEvents(enabled: boolean): void {
   const qc = useQueryClient();
   useEffect(() => {
-    if (!scope) return;
+    if (!enabled) return;
+    start();
     const invalidate = batcher(qc);
-    const source = new EventSource(scope === "all" ? "/api/events" : `/api/events?workspaceId=${encodeURIComponent(scope)}`);
-    source.onopen = () => {
-      if (opened) void qc.invalidateQueries();
-      opened = true;
+    /** Whether a stream was already following for this tab: an `open` after that is a reopening, and a gap. */
+    let following = false;
+    const listener = (m: Message) => {
+      if (m.kind === "event") return invalidate(keysFor(m.event));
+      if (m.kind === "live") following = true;
+      if (m.kind !== "open") return;
+      if (following) void qc.invalidateQueries();
+      following = true;
     };
-    const onEvent = (msg: MessageEvent<string>) => invalidate(keysFor(JSON.parse(msg.data) as SlateEvent));
-    for (const type of TYPES) source.addEventListener(type, onEvent);
-    return () => source.close();
-  }, [qc, scope]);
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }, [qc, enabled]);
 }

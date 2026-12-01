@@ -216,24 +216,31 @@ test("Home shows what needs you, a card per project, and a card opens its overvi
   await expect(page.locator('section[aria-labelledby="doing-h"] li [class*=itemTitle]')).toHaveText(["Ship the lib", "Arrives live"]);
 });
 
-test("what changes while the page switches the events it follows still shows", async ({ page }) => {
-  // Going Home closes the workspace's stream and opens every workspace's; held back here, so the write lands in between.
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route(/\/api\/events$/, async (route) => {
-    await held;
-    await route.continue();
+test("every tab follows through one stream, past the six a browser keeps open, and another takes over when it closes", async ({ context }) => {
+  test.setTimeout(60_000);
+  const project = await freshProject();
+  const streams: string[] = [];
+  context.on("request", (r) => {
+    if (new URL(r.url()).pathname === "/api/events") streams.push(r.url());
   });
-  await page.keyboard.press("g");
-  await page.keyboard.press("h");
-  const card = page.locator(`[data-project-id="${ids.lib}"]`);
-  await expect(card).toBeVisible();
-  const before = Number((await card.getByText(/^\d+ doing now$/).textContent())!.split(" ")[0]);
-  await api("POST", "/items", { projectId: ids.lib, title: "Between two streams", status: "in_motion" });
-  await page.waitForTimeout(200);
-  await expect(card.getByText(/^\d+ doing now$/)).toHaveText(`${before} doing now`);
-  release();
-  await expect(card.getByText(/^\d+ doing now$/)).toHaveText(`${before + 1} doing now`);
+  const tabs = [];
+  for (let i = 0; i < 8; i++) {
+    const tab = await context.newPage();
+    await tab.goto(`${base}/?project=${project}&view=board`);
+    await expect(tab.getByText("No items. Press n.")).toBeVisible();
+    tabs.push(tab);
+  }
+  // None of the eight opened a stream: the test's first page, opened before them, holds the one there is.
+  expect(streams).toEqual([]);
+  const first = await api<{ id: string }>("POST", "/items", { projectId: project, title: "Seen by every tab" });
+  for (const tab of tabs) await expect(tab.locator(`[data-card-id="${first.id}"]`)).toBeVisible();
+
+  // The tabs that held the stream, or waited first for it, close: one left takes it over and catches up.
+  for (const p of context.pages().slice(0, -2)) await p.close();
+  const second = await api<{ id: string }>("POST", "/items", { projectId: project, title: "Seen after the holder closed" });
+  for (const tab of context.pages()) await expect(tab.locator(`[data-card-id="${second.id}"]`)).toBeVisible({ timeout: 8000 });
+  // (Each tab that held it on the way may have opened one before it closed.)
+  expect(streams.length).toBeGreaterThanOrEqual(1);
 });
 
 test("pages have readable addresses: the project and an open item by their keys, old links rewritten", async ({ page }) => {
