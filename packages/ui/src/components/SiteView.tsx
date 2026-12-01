@@ -1,4 +1,4 @@
-import { ExternalLink, FolderTree } from "lucide-react";
+import { Download, ExternalLink, FolderTree } from "lucide-react";
 import { useMemo, useState } from "react";
 import styles from "./SiteView.module.css";
 
@@ -44,12 +44,17 @@ export function SiteView({ id, revision, latest, content, title }: { id: string;
         <a className={`btn btn-ghost ${styles.small}`} href={`${base}${page}`} target="_blank" rel="noreferrer noopener">
           <ExternalLink size={14} strokeWidth={1.5} aria-hidden="true" /> Open in a tab
         </a>
+        {files.length > 0 && (
+          <a className={`btn btn-ghost ${styles.small}`} href={`/api/artifacts/${encodeURIComponent(id)}/zip${latest ? "" : `?revision=${revision}`}`} download>
+            <Download size={14} strokeWidth={1.5} aria-hidden="true" /> Download .zip
+          </a>
+        )}
       </div>
       <div className={styles.body} data-listing={listing || undefined}>
         {files.length === 0 ? (
           <p className={styles.empty}>No files yet. Ask an agent to build a site here, or push a folder with “slate site push”.</p>
         ) : (
-          <iframe key={`${revision}:${page}:${visit}`} className={styles.frame} title={title} sandbox="allow-scripts" referrerPolicy="no-referrer" src={`${base}${page}`} />
+          <iframe key={`${revision}:${page}:${visit}`} className={styles.frame} title={title} sandbox="allow-scripts allow-downloads" referrerPolicy="no-referrer" src={`${base}${page}`} />
         )}
         {listing && (
           <ul className={styles.files} aria-label="Files">

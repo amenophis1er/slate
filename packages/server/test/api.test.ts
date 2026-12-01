@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Store, createServices } from "@slate/core";
@@ -532,6 +533,31 @@ describe("a project named by its key", () => {
 
 
 describe("sites", () => {
+  it("download as a zip of their files, which unzip as they were", async () => {
+    const api = setup();
+    const { a } = await seed(api);
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3]);
+    const page = "<h1>Kit</h1>".repeat(50);
+    const site = api.services.artifacts.create({ projectId: a.id, kind: "site", title: "NextLead logo kit", content: JSON.stringify({ files: { "index.html": page, "png/mark.png": `data:image/png;base64,${bytes.toString("base64")}`, "svg/mark.svg": "<svg/>" } }) });
+    const res = await api.app.request(`/api/artifacts/${site.key}/zip`, { headers: { host: HOST } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-disposition")).toBe('attachment; filename="nextlead-logo-kit.zip"');
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "slate-zip-")));
+    try {
+      writeFileSync(path.join(dir, "kit.zip"), Buffer.from(await res.arrayBuffer()));
+      execFileSync("unzip", ["-q", "kit.zip", "-d", "out"], { cwd: dir, stdio: "pipe" });
+      expect(readFileSync(path.join(dir, "out/index.html"), "utf8")).toBe(page);
+      expect(readFileSync(path.join(dir, "out/png/mark.png"))).toEqual(bytes);
+      expect(readFileSync(path.join(dir, "out/svg/mark.svg"), "utf8")).toBe("<svg/>");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    const doc = api.services.artifacts.create({ projectId: a.id, title: "Notes", content: "x" });
+    expect((await api.app.request(`/api/artifacts/${doc.key}/zip`, { headers: { host: HOST } })).status).toBe(400);
+    // A page in the site may start a download of its own.
+    expect((await api.app.request(`/sites/${site.key}/`, { headers: { host: HOST } })).headers.get("content-security-policy")).toContain("sandbox allow-scripts allow-downloads");
+  });
+
   it("serve a site's files in a sandbox of their own, readable only by the site", async () => {
     const api = setup();
     const { a } = await seed(api);

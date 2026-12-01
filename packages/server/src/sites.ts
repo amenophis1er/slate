@@ -36,7 +36,8 @@ export function serveSite(c: Context, services: Services): Response {
   }
   const cdn = cdns ? ` ${CDNS.join(" ")}` : "";
   const csp = [
-    "sandbox allow-scripts",
+    // Downloads too: a kit's page may offer its files.
+    "sandbox allow-scripts allow-downloads",
     "default-src 'none'",
     `script-src 'unsafe-inline' ${own}${cdn}`,
     `style-src 'unsafe-inline' ${own}${cdn}${cdns ? " https://fonts.googleapis.com" : ""}`,
