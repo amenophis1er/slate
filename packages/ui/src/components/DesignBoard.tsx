@@ -57,6 +57,8 @@ interface Props {
   focus: string | null;
   onFocus: (frame: string | null) => void;
   onOps: (ops: DesignOp[]) => void;
+  /** With an earlier revision on show: the open frame as it is now, to show beside it. */
+  now?: { frame: DesignFrame; revision: number; revisionShown: number } | undefined;
   /** The shape selected in the focused frame, for agents asked about "this". */
   onSelection: (selection: Selection | null) => void;
 }
@@ -66,11 +68,11 @@ interface Props {
  * height, at a size to choose. A frame opens on its own, where its earlier iterations step with ← and →, one can be kept or branched into a
  * variant, compared with the current one, chosen, and downloaded.
  */
-export function DesignBoard({ design, readOnly, focus, onFocus, onOps, onSelection }: Props) {
+export function DesignBoard({ design, readOnly, focus, now, onFocus, onOps, onSelection }: Props) {
   const [zoom, setZoom] = useState(1);
   const sections = useMemo(() => sectionsOf(design), [design]);
   const current = focus ? design.frames.find((f) => f.id === focus) : undefined;
-  if (current) return <FocusView key={current.id} frame={current} design={design} readOnly={readOnly} onFocus={onFocus} onOps={onOps} onSelection={onSelection} />;
+  if (current) return <FocusView key={current.id} frame={current} design={design} readOnly={readOnly} now={now} onFocus={onFocus} onOps={onOps} onSelection={onSelection} />;
 
   const names = new Map(design.frames.map((f) => [f.id, f.name]));
   const height = ZOOMS[zoom]!;
@@ -146,6 +148,7 @@ function FocusView({
   frame,
   design,
   readOnly,
+  now,
   onFocus,
   onOps,
   onSelection,
@@ -153,6 +156,7 @@ function FocusView({
   frame: DesignFrame;
   design: Design;
   readOnly: boolean;
+  now?: Props["now"];
   onFocus: (frame: string | null) => void;
   onOps: (ops: DesignOp[]) => void;
   onSelection: (selection: Selection | null) => void;
@@ -397,8 +401,14 @@ function FocusView({
           )}
         </div>
       )}
-      <div className={styles.stage} data-compare={(compare && at !== null) || undefined}>
-        {compare && at !== null && (
+      <div className={styles.stage} data-compare={(compare && at !== null) || !!now || undefined}>
+        {now && (
+          <figure className={styles.side}>
+            <FrameView frame={now.frame} content={now.frame.content} interactive title={`${frame.name}, now`} />
+            <figcaption>Now, revision {now.revision}</figcaption>
+          </figure>
+        )}
+        {!now && compare && at !== null && (
           <figure className={styles.side}>
             <FrameView frame={frame} content={frame.content} interactive title={`${frame.name}, current`} />
             <figcaption>Current, iteration {total}</figcaption>
@@ -417,7 +427,14 @@ function FocusView({
         ) : (
           <figure className={styles.side}>
             <FrameView frame={frame} content={content} interactive title={frame.name} />
-            {compare && at !== null && <figcaption>Iteration {at}</figcaption>}
+            {now ? (
+              <figcaption>
+                Revision {now.revisionShown}
+                {at !== null ? `, iteration ${at}` : ""}
+              </figcaption>
+            ) : (
+              compare && at !== null && <figcaption>Iteration {at}</figcaption>
+            )}
           </figure>
         )}
       </div>

@@ -895,7 +895,7 @@ tools again rather than keep the old ones until it restarts.
 | `set_statuses` | project_id? or workspace_id, statuses: {key,label,kind,is_default?}[], remap? | statuses |
 | `create_artifact` | project_id?, cwd?, item_id?, kind?, title, content or content_file, note?, picture? | artifact; a site's or a design's without its content, with `site` (entry, file count, paths) or `board` (frames in short), and a design's with a picture of its frames |
 | `update_artifact` | artifact_id, title?, content? or content_file? or edits?: {old,new}[] or ops?: op[] (sheets), item_id?: id \| null, expected_revision?, note?, picture? | artifact, a site or a design in short as for create (a design's with a picture of the frames it drew anew); `conflict` returns the current one |
-| `read_artifact` | artifact_id, revision?, include_revisions?, draw?: frame[] | artifact with content (and its kept revisions; with draw, a picture of those frames in the order named, all for [], and the board in short in place of the content) |
+| `read_artifact` | artifact_id, revision?, include_revisions?, draw?: frame[] | artifact with content (and its kept revisions; with draw, a picture of those frames in the order named, all for [], and those frames in short in place of the content) |
 | `list_artifacts` | project_id?, cwd?, item_id? | artifacts without content |
 | `delete_artifact` | artifact_id, confirm: true | ok |
 

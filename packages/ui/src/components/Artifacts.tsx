@@ -309,6 +309,12 @@ function ArtifactPage({
   const design = useMemo(() => (latest.kind === "design" && doc ? readDesign(doc.content) : null), [latest.kind, doc]);
   // The frame open on its own, while it is on the board and the current revision is on show.
   const focused = design && viewing === null && frame && design.frames.some((f) => f.id === frame) ? frame : null;
+  // In an earlier revision the open frame stays open, as it was then, beside the frame as it is now.
+  const opened = design && frame && design.frames.some((f) => f.id === frame) ? frame : null;
+  const now = useMemo(() => {
+    if (viewing === null || !opened || artifact?.kind !== "design") return undefined;
+    return readDesign(artifact.content)?.frames.find((f) => f.id === opened);
+  }, [viewing, opened, artifact]);
   // The server is told which frame is open, so an agent asked about "this one" knows; and that none is, on the way out.
   // The page tells it again when it comes back into view (the daemon may have restarted since), with the selection.
   const selectionRef = useRef<Parameters<typeof api.focusFrame>[2]>(null);
@@ -569,7 +575,8 @@ function ArtifactPage({
         <DesignBoard
           design={design}
           readOnly={viewing !== null}
-          focus={focused}
+          focus={opened}
+          now={now ? { frame: now, revision: latest.revision, revisionShown: shown.revision } : undefined}
           onFocus={onFrame}
           onOps={sendDesignOps}
           onSelection={(selection) => {
