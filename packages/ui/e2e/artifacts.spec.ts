@@ -715,7 +715,9 @@ test("an SVG frame's shapes are selected, recoloured, moved, resized and removed
   await page.locator('[data-frame="drop"]').click();
   await expect(page).toHaveURL(new RegExp(`/artifacts/${made.key}/drop$`));
   const layers = page.getByRole("complementary", { name: "Layers" });
-  await expect(layers.getByRole("button")).toHaveText(["rect rect", "g mark", "path drop", "circle coal"]);
+  // Front first, as design tools list them.
+  const names = layers.locator("[data-layer] > button:not([aria-pressed])");
+  await expect(names).toHaveText(["g mark", "circle coal", "path drop", "rect rect"]);
   const coal = page.getByTestId("svg-drawing").locator("circle#coal");
 
   // A first click picks the group, a second goes into it.
@@ -765,10 +767,40 @@ test("an SVG frame's shapes are selected, recoloured, moved, resized and removed
   await props.getByRole("button", { name: "Enlarge" }).click();
   await expect.poll(async () => (await read()).content).toMatch(/<circle[^>]*transform="[^"]*scale\(1\.1\)/);
 
+  // Arrange: behind the drop by button, back in front by ⌘], then to the back by drag in the list.
+  const order = async () => [...(await read()).content.matchAll(/<(path|circle)[^>]*id="(\w+)"/g)].map((m) => m[2]).join(" ");
+  await props.getByRole("button", { name: "Send to back" }).click();
+  await expect.poll(order).toBe("coal drop");
+  await expect(names).toHaveText(["g mark", "path drop", "circle coal", "rect rect"]);
+  await expect(layers.locator('[data-layer] > button[aria-current="true"]')).toHaveText("circle coal");
+  await page.keyboard.press("ControlOrMeta+BracketRight");
+  await expect.poll(order).toBe("drop coal");
+  await expect(names).toHaveText(["g mark", "circle coal", "path drop", "rect rect"]);
+  const row = (name: string) => layers.locator("[data-layer]", { hasText: name });
+  const below = (await row("path drop").boundingBox())!;
+  await row("circle coal").dragTo(row("path drop"), { sourcePosition: { x: 7, y: 10 }, targetPosition: { x: 20, y: below.height - 3 } });
+  await expect.poll(order).toBe("coal drop");
+  await expect(page.getByText(/Moved coal behind drop/)).toBeVisible();
+
+  // Rename by double-click, hide and show by the eye.
+  await row("circle coal").locator("> button:not([aria-pressed])").dblclick();
+  await layers.getByLabel("Layer name").fill("Glow");
+  await layers.getByLabel("Layer name").press("Enter");
+  await expect.poll(async () => (await read()).content).toContain('data-name="Glow"');
+  await expect(names).toHaveText(["g mark", "path drop", "circle Glow", "rect rect"]);
+  await layers.getByRole("button", { name: "Hide drop" }).click();
+  await expect.poll(async () => (await read()).content).toMatch(/<path[^>]*display="none"/);
+  await expect(page.getByTestId("svg-drawing").locator("path#drop")).toBeHidden();
+  await layers.getByRole("button", { name: "Show drop" }).click();
+  await expect.poll(async () => (await read()).content).not.toContain('display="none"');
+
   // Remove it; Esc lets go, then leaves for the board.
-  await page.keyboard.press("Delete");
+  // The selection followed the shape through every move.
+  await expect(row("circle Glow").locator("> button:not([aria-pressed])")).toHaveAttribute("aria-current", "true");
+  await page.locator("body").press("Delete");
   await expect.poll(async () => (await read()).content).not.toContain('id="coal"');
-  await expect(layers.getByRole("button")).toHaveText(["rect rect", "g mark", "path drop"]);
+  await expect(names).toHaveText(["g mark", "path drop", "rect rect"]);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "svg-layers.png") });
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(new RegExp(`/artifacts/${made.key}$`));
   // Every edit is an iteration, so the first drop is still a ← away.

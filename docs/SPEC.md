@@ -1134,7 +1134,12 @@ an absolute base, since pages are no longer all at the root.
   frame's one-line `note`. The selected shape goes with the focus: `get_focus` returns
   its path (indices of element children from the root `<svg>`), name, element and
   markup, so "make this bigger" changes that shape. Earlier iterations and HTML frames
-  are shown in the sandbox, not edited. ⌘Z / Ctrl+Z undoes the edits made in this visit,
+  are shown in the sandbox, not edited. The layers list shows the front-most shape first. Dragging a row onto another of
+  the same parent puts it in front of or behind that one; Arrange (bring to front,
+  forward, backward, send to back; ⌘] and ⌘[, with ⇧ to the front or back) does the
+  same for the selected shape, and the selection follows it. Double-clicking a layer
+  renames it (`data-name`), and its eye hides or shows it (`display="none"`).
+  ⌘Z / Ctrl+Z undoes the edits made in this visit,
   ⇧⌘Z / Ctrl+Y redoes them (also buttons beside the iterations); each writes the
   earlier content back as a new iteration ("Undid: Changed the fill of coal"), and a
   change from elsewhere ends both. HTML entities in a frame's name or note are decoded.
