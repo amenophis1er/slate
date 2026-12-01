@@ -210,10 +210,11 @@ export function createProjectService(ctx: Ctx) {
   function remove(id: string): void {
     parse(idSchema, id);
     store.tx(() => {
+      // `id` may be the project's key: everything below is by its id.
       const row = projectRow(store, id);
-      db.prepare("DELETE FROM statuses WHERE scope_type = 'project' AND scope_id = ?").run(id);
-      db.prepare("DELETE FROM projects WHERE id = ?").run(id);
-      ctx.emit("project.deleted", { workspaceId: row.workspace_id, projectId: id, id });
+      db.prepare("DELETE FROM statuses WHERE scope_type = 'project' AND scope_id = ?").run(row.id);
+      db.prepare("DELETE FROM projects WHERE id = ?").run(row.id);
+      ctx.emit("project.deleted", { workspaceId: row.workspace_id, projectId: row.id, id: row.id });
     });
   }
 

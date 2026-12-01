@@ -196,8 +196,10 @@ describe("projects", () => {
     services.projects.update({ id: project.id, key: "NEW" });
     expect(services.projects.get("new").id).toBe(project.id);
     expect(services.projects.get(project.key!).key).toBe("NEW");
-    // Wherever a project id is taken: a board asked for by key.
-    expect(services.items.board({ projectId: "NEW" }).project.id).toBe(project.id);
+    // Removed by its key, it is gone; nothing else is.
+    services.items.create({ projectId: project.id, title: "Kept with its project" });
+    services.projects.remove("new");
+    expect(codeOf(() => services.projects.get(project.id))).toBe("not_found");
     expect(codeOf(() => services.projects.get("ZZZ"))).toBe("not_found");
   });
 });
