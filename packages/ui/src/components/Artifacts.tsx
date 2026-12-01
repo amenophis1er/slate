@@ -1,4 +1,4 @@
-import { AppWindow, ArrowLeft, Check, Copy, FileText, Globe, History as HistoryIcon, LayoutGrid, type LucideIcon, Pencil, Shapes, Table2, X } from "lucide-react";
+import { AppWindow, ArrowLeft, Check, Copy, Download, FileText, Globe, History as HistoryIcon, LayoutGrid, type LucideIcon, Pencil, Shapes, Table2, X } from "lucide-react";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { Suspense, lazy, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, type DesignOp, type Sheet, type SheetOp, api } from "../api";
@@ -15,6 +15,8 @@ import { readSheet, toTsv, withOps } from "../sheet";
 import { useTheme } from "../theme";
 import styles from "./Artifacts.module.css";
 import { ConfirmDelete } from "./ConfirmDelete";
+import { MoveArtifact } from "./MoveArtifact";
+import { navigate } from "../url";
 import { DesignBoard } from "./DesignBoard";
 import { HtmlFrame } from "./HtmlFrame";
 import { ItemKey } from "./ItemKey";
@@ -28,6 +30,14 @@ const ArtifactDoc = lazy(() => import("./ArtifactDoc"));
 const KIND: Record<ArtifactSummary["kind"], string> = { markdown: "Markdown", sheet: "Sheet", html: "Web page", canvas: "Canvas", design: "Design", site: "Site" };
 const ICON: Record<ArtifactSummary["kind"], LucideIcon> = { markdown: FileText, sheet: Table2, html: AppWindow, canvas: Shapes, design: LayoutGrid, site: Globe };
 /** What Copy copies, by kind. */
+/** What Download gives, to send to someone without slate. A site has its own, as a zip. */
+const DOWNLOAD: Record<string, string> = {
+  design: "One HTML page with every frame, to open in any browser",
+  sheet: "One HTML page with the table",
+  html: "The page as an HTML file",
+  markdown: "The document as a Markdown file",
+  canvas: "The drawing as an Excalidraw file",
+};
 const COPY: Record<ArtifactSummary["kind"], string> = { markdown: "Copy markdown", sheet: "Copy table", html: "Copy HTML", canvas: "Copy JSON", design: "Copy JSON", site: "Copy JSON" };
 const by = (a: Pick<ArtifactSummary, "author">) => (a.author === "user" ? "you" : "an agent");
 const lines = (n: number) => (n === 1 ? "1 line" : `${n} lines`);
@@ -490,6 +500,24 @@ function ArtifactPage({
               <button type="button" className={`btn ${styles.action}`} onClick={copy} disabled={!doc}>
                 {copied ? <Check size={14} strokeWidth={1.5} aria-hidden="true" /> : <Copy size={14} strokeWidth={1.5} aria-hidden="true" />} <span>{copied ? "Copied" : COPY[latest.kind]}</span>
               </button>
+              {latest.kind !== "site" && (
+                <a
+                  className={`btn ${styles.action}`}
+                  href={`/api/artifacts/${encodeURIComponent(summary.id)}/download${viewing === null ? "" : `?revision=${viewing}`}`}
+                  download
+                  title={DOWNLOAD[latest.kind]}
+                >
+                  <Download size={14} strokeWidth={1.5} aria-hidden="true" /> <span>Download</span>
+                </a>
+              )}
+              <MoveArtifact
+                artifact={latest}
+                className={`btn ${styles.action}`}
+                onMoved={(moved) => {
+                  void qc.invalidateQueries();
+                  if (moved.projectId !== latest.projectId) navigate({ project: moved.projectId, view: "artifacts", artifact: moved.id, item: null, frame: null });
+                }}
+              />
               <ConfirmDelete label="Delete" onConfirm={() => void api.deleteArtifact(summary.id).then(onBack, failed)} />
             </>
           )}
@@ -576,6 +604,7 @@ function ArtifactPage({
           design={design}
           readOnly={viewing !== null}
           focus={opened}
+          fonts={(svg) => api.inlineFonts(summary.id, svg)}
           now={now ? { frame: now, revision: latest.revision, revisionShown: shown.revision } : undefined}
           onFocus={onFrame}
           onOps={sendDesignOps}

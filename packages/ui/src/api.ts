@@ -180,6 +180,8 @@ export const api = {
   /** Claude Code's memories of the project (read-only), each with what it names that the code no longer has. */
   memories: (id: string) => request<ProjectMemories>("GET", `/projects/${id}/memories`),
   /** Says which frame of a design is open on its own (null: none), for agents asked about "this one". */
+  /** The SVG with its Google Fonts inlined, when the artifact's project loads from CDNs. */
+  inlineFonts: (id: string, svg: string) => request<{ svg: string }>("POST", `/artifacts/${id}/fonts`, { svg }).then((r) => r.svg),
   focusFrame: (id: string, frame: string | null, selection: { path: string; name: string; kind: string; markup: string } | null = null) =>
     request<{ focus: unknown }>("POST", `/artifacts/${id}/focus`, { frame, selection }),
   /** The personal space (artifacts that belong to no repository), or null while it has not been made. */
@@ -195,6 +197,8 @@ export const api = {
     request<Artifact>("PATCH", `/artifacts/${id}`, patch),
   deleteArtifact: (id: string) => request<{ ok: true }>("DELETE", `/artifacts/${id}`),
   artifactRevisions: (id: string) => request<ArtifactRevision[]>("GET", `/artifacts/${id}/revisions`),
+  /** To another project (it takes that project's next key), and onto one of its items, or none. */
+  moveArtifact: (id: string, to: { projectId: string; itemId: string | null }) => request<Artifact>("POST", `/artifacts/${id}/move`, to),
   restoreArtifact: (id: string, revision: number) => request<Artifact>("POST", `/artifacts/${id}/restore`, { revision }),
   /** Generate the views now (the tab's Generate button); 409 when the project is not TypeScript or JavaScript. */
   generateArchitecture: (id: string) => request<ArchitectureStatus & { queued: boolean }>("POST", `/projects/${id}/architecture-generate`),

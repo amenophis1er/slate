@@ -57,6 +57,8 @@ interface Props {
   focus: string | null;
   onFocus: (frame: string | null) => void;
   onOps: (ops: DesignOp[]) => void;
+  /** Inlines an SVG's web fonts, for a PNG that draws with them. */
+  fonts?: ((svg: string) => Promise<string>) | undefined;
   /** With an earlier revision on show: the open frame as it is now, to show beside it. */
   now?: { frame: DesignFrame; revision: number; revisionShown: number } | undefined;
   /** The shape selected in the focused frame, for agents asked about "this". */
@@ -68,11 +70,11 @@ interface Props {
  * height, at a size to choose. A frame opens on its own, where its earlier iterations step with ← and →, one can be kept or branched into a
  * variant, compared with the current one, chosen, and downloaded.
  */
-export function DesignBoard({ design, readOnly, focus, now, onFocus, onOps, onSelection }: Props) {
+export function DesignBoard({ design, readOnly, focus, now, fonts, onFocus, onOps, onSelection }: Props) {
   const [zoom, setZoom] = useState(1);
   const sections = useMemo(() => sectionsOf(design), [design]);
   const current = focus ? design.frames.find((f) => f.id === focus) : undefined;
-  if (current) return <FocusView key={current.id} frame={current} design={design} readOnly={readOnly} now={now} onFocus={onFocus} onOps={onOps} onSelection={onSelection} />;
+  if (current) return <FocusView key={current.id} frame={current} design={design} readOnly={readOnly} now={now} fonts={fonts} onFocus={onFocus} onOps={onOps} onSelection={onSelection} />;
 
   const names = new Map(design.frames.map((f) => [f.id, f.name]));
   const height = ZOOMS[zoom]!;
@@ -149,6 +151,7 @@ function FocusView({
   design,
   readOnly,
   now,
+  fonts,
   onFocus,
   onOps,
   onSelection,
@@ -157,6 +160,7 @@ function FocusView({
   design: Design;
   readOnly: boolean;
   now?: Props["now"];
+  fonts?: Props["fonts"];
   onFocus: (frame: string | null) => void;
   onOps: (ops: DesignOp[]) => void;
   onSelection: (selection: Selection | null) => void;
@@ -284,7 +288,7 @@ function FocusView({
     setError(null);
     if (kind === "svg") downloadSvg(frame, content);
     else if (kind === "html") downloadHtml(frame, content);
-    else downloadPng(frame, content).catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+    else downloadPng(frame, content, fonts).catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
   };
 
   return (

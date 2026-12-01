@@ -2,6 +2,8 @@ import { type ErrorCode, type LinkKind, SlateError, type Services, isSlateError,
 import { type Context, type ErrorHandler, Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { eventStream } from "./events.js";
+import { exportArtifact } from "./export.js";
+import { inlineFonts } from "./fonts.js";
 import { zip } from "./zip.js";
 
 const STATUS: Partial<Record<ErrorCode, ContentfulStatusCode>> = {
@@ -275,21 +277,37 @@ export function createApi(services: Services): Hono {
     return c.json({ focus: services.artifacts.focused() });
   });
   api.get("/focus", (c) => c.json({ focus: services.artifacts.focused() }));
-  // A site's files as one zip, to keep or hand on: "<title>.zip", the files at their paths.
-  api.get("/artifacts/:id/zip", (c) => {
+  // An SVG of this design with its Google Fonts inlined, for a PNG drawn in the page; as it was when the project loads nothing from CDNs.
+  api.post("/artifacts/:id/fonts", async (c) => {
+    const artifact = services.artifacts.get(c.req.param("id"));
+    const b = await body(c.req);
+    if (typeof b.svg !== "string") throw new SlateError("invalid_argument", "svg is required");
+    const cdns = services.projects.get(artifact.projectId).artifactCdns;
+    return c.json({ svg: cdns ? await inlineFonts(b.svg) : b.svg });
+  });
+  // An artifact as one file to hand on: a site's files as "<title>.zip", a design or a sheet as a page of its own,
+  // a web page, a document or a canvas as they are. /zip is the address sites had first.
+  const download = (c: Context) => {
     const revision = c.req.query("revision");
-    const artifact = services.artifacts.get(c.req.param("id"), revision ? Number(revision) : undefined);
-    if (artifact.kind !== "site") throw new SlateError("invalid_argument", `${artifact.key ?? artifact.id} is a ${artifact.kind}; only a site downloads as a zip`);
+    const artifact = services.artifacts.get(c.req.param("id")!, revision ? Number(revision) : undefined);
+    const name = artifact.title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || (artifact.key ?? "artifact").toLowerCase();
+    const headers = (type: string, ext: string) => ({ "Content-Type": type, "Content-Disposition": `attachment; filename="${name}.${ext}"`, "Cache-Control": "no-store" });
+    const file = exportArtifact(artifact);
+    if (file) return new Response(file.body, { headers: headers(file.type, file.ext) });
     const site = parseSite(artifact.content);
     const files = Object.keys(site.files)
       .sort()
       .map((path) => ({ path, body: siteFile(site, path)!.body }))
       .map((f) => ({ path: f.path, body: typeof f.body === "string" ? new TextEncoder().encode(f.body) : f.body }));
-    const name = artifact.title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || (artifact.key ?? "site");
-    return new Response(zip(files, new Date(artifact.updatedAt)), {
-      headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${name}.zip"`, "Cache-Control": "no-store" },
-    });
+    return new Response(zip(files, new Date(artifact.updatedAt)), { headers: headers("application/zip", "zip") });
+  };
+  api.get("/artifacts/:id/download", download);
+  api.get("/artifacts/:id/zip", (c) => {
+    const artifact = services.artifacts.get(c.req.param("id"));
+    if (artifact.kind !== "site") throw new SlateError("invalid_argument", `${artifact.key ?? artifact.id} is a ${artifact.kind}; only a site downloads as a zip`);
+    return download(c);
   });
+  api.post("/artifacts/:id/move", async (c) => c.json(services.artifacts.move({ ...(await body(c.req)), id: c.req.param("id") })));
   api.get("/artifacts/:id/revisions", (c) => c.json(services.artifacts.revisions(c.req.param("id"))));
   api.post("/artifacts/:id/restore", async (c) => c.json(services.artifacts.restore({ author: "user", ...(await body(c.req)), id: c.req.param("id") })));
 

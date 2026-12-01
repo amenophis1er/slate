@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Store, createServices } from "@slate/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/index.js";
 
 const HOST = "127.0.0.1:4848";
@@ -531,6 +531,72 @@ describe("a project named by its key", () => {
   });
 });
 
+
+describe("design fonts", () => {
+  it("inline a frame's Google Fonts for a PNG, the latin subsets only, when the project loads from CDNs", async () => {
+    const api = setup();
+    const { a } = await seed(api);
+    const home = tempDir();
+    const before = process.env.SLATE_HOME;
+    process.env.SLATE_HOME = home;
+    cleanups.push(() => (before === undefined ? delete process.env.SLATE_HOME : (process.env.SLATE_HOME = before)));
+    const css = "/* cyrillic */\n@font-face { font-family: 'Fraunces'; src: url(https://fonts.gstatic.com/s/fraunces/cyr.woff2) format('woff2'); }\n/* latin */\n@font-face { font-family: 'Fraunces'; src: url(https://fonts.gstatic.com/s/fraunces/lat.woff2) format('woff2'); }";
+    const fetched: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      fetched.push(String(url));
+      return String(url).includes("googleapis") ? new Response(css) : new Response(new Uint8Array([1, 2, 3]));
+    });
+    cleanups.push(() => vi.unstubAllGlobals());
+    const design = api.services.artifacts.create({ projectId: a.id, kind: "design", title: "Marks", content: JSON.stringify({ frames: [{ name: "Seal", content: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>' }] }) });
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg"><style>@import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@600&amp;display=swap');</style><text font-family="Fraunces, serif">A</text></svg>`;
+    // Off: as it was, and nothing fetched.
+    expect((await api.call("POST", `/api/artifacts/${design.key}/fonts`, { svg })).data.svg).toBe(svg);
+    expect(fetched).toEqual([]);
+    api.services.projects.update({ id: a.id, artifactCdns: true });
+    const out = (await api.call("POST", `/api/artifacts/${design.key}/fonts`, { svg })).data.svg as string;
+    expect(out).not.toContain("@import");
+    expect(out).toContain("url(data:font/woff2;base64,AQID)");
+    expect(out).not.toContain("cyr.woff2");
+    expect(fetched).toEqual(["https://fonts.googleapis.com/css2?family=Fraunces:wght@600&display=swap", "https://fonts.gstatic.com/s/fraunces/lat.woff2"]);
+  });
+});
+
+describe("downloads", () => {
+  it("give each kind as one file to hand on: a design or a sheet as a page, the others as they are", async () => {
+    const api = setup();
+    const { a } = await seed(api);
+    const get = async (key: string, query = "") => {
+      const res = await api.app.request(`/api/artifacts/${key}/download${query}`, { headers: { host: HOST } });
+      return { status: res.status, name: res.headers.get("content-disposition"), type: res.headers.get("content-type"), body: await res.text() };
+    };
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect fill="red" width="200" height="100"/></svg>';
+    const design = api.services.artifacts.create({
+      projectId: a.id,
+      kind: "design",
+      title: "Ember marks",
+      content: JSON.stringify({ note: "Two & a half ideas", frames: [{ name: "Seal", content: svg, note: "Round" }, { name: "Hero", kind: "html", content: "<h1>Hi</h1>", width: 1440, height: 900, section: "Pages" }] }),
+    });
+    const board = await get(design.key!);
+    expect(board).toMatchObject({ status: 200, name: 'attachment; filename="ember-marks.html"', type: "text/html; charset=utf-8" });
+    expect(board.body).toContain("<title>Ember marks</title>");
+    expect(board.body).toContain("Two &amp; a half ideas");
+    expect(board.body).toContain("<h2>Pages</h2>");
+    // Each frame in a frame of its own, its markup escaped into srcdoc.
+    expect(board.body.match(/<iframe /g)).toHaveLength(2);
+    expect(board.body).toContain('srcdoc="&lt;style&gt;');
+    expect(board.body).toContain("&lt;h1&gt;Hi&lt;/h1&gt;");
+
+    const sheet = api.services.artifacts.create({ projectId: a.id, kind: "sheet", title: "Carriers", content: JSON.stringify({ columns: ["Carrier", { name: "Price", type: "number" }, { name: "Tracked", type: "checkbox" }], rows: [["<DHL>", 9.4, true]] }) });
+    const table = await get(sheet.key!);
+    expect(table.name).toBe('attachment; filename="carriers.html"');
+    expect(table.body).toContain('<td class="text">&lt;DHL&gt;</td><td class="number">9.4</td><td class="checkbox">✓</td>');
+
+    const doc = api.services.artifacts.create({ projectId: a.id, title: "Launch plan", content: "# One" });
+    api.services.artifacts.update({ id: doc.id, content: "# Two", author: "agent" });
+    expect(await get(doc.key!)).toMatchObject({ name: 'attachment; filename="launch-plan.md"', body: "# Two" });
+    expect((await get(doc.key!, "?revision=1")).body).toBe("# One");
+  });
+});
 
 describe("sites", () => {
   it("download as a zip of their files, which unzip as they were", async () => {

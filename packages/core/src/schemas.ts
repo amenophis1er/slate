@@ -230,8 +230,11 @@ export const artifactUpdateSchema = z
   .refine((u) => [u.content, u.edits, u.ops].filter((x) => x !== undefined).length <= 1, { message: "pass one of content, edits or ops" });
 export const artifactListSchema = z.object({ projectId: idSchema, itemId: idSchema.optional() });
 export const artifactRestoreSchema = z.object({ id: idSchema, revision: z.int().min(1), author: artifactAuthorSchema.optional() });
+/** To another project, keeping its revisions; it takes that project's next key. itemId attaches it to an item there. */
+export const artifactMoveSchema = z.object({ id: idSchema, projectId: idSchema, itemId: idSchema.nullable().optional() });
 
 export type ArtifactCreateInput = z.input<typeof artifactCreateSchema>;
 export type ArtifactUpdateInput = z.input<typeof artifactUpdateSchema>;
 export type ArtifactListInput = z.input<typeof artifactListSchema>;
 export type ArtifactRestoreInput = z.input<typeof artifactRestoreSchema>;
+export type ArtifactMoveInput = z.input<typeof artifactMoveSchema>;

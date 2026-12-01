@@ -27,7 +27,7 @@ function renderer(): Promise<Resvg | null> {
   return resvg;
 }
 
-const FONT_CSS = /https:\/\/fonts\.googleapis\.com\/css2?\?[^'"()\s;]+/g;
+const FONT_CSS = /https:\/\/fonts\.googleapis\.com\/css2?\?(?:&amp;|[^'"()\s;])+/g;
 const fontFiles = new Map<string, Promise<string[]>>();
 
 /** The TrueType files a Google Fonts stylesheet names, downloaded once into $SLATE_HOME/cache/fonts. */
