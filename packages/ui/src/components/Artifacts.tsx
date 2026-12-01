@@ -518,7 +518,14 @@ function ArtifactPage({
             <SheetGrid sheet={viewing === null ? (optimistic ?? sheet) : sheet} readOnly={viewing !== null} onOps={sendOps} />
           </div>
         ) : design && mode === "document" ? (
-        <DesignBoard design={design} readOnly={viewing !== null} focus={focused} onFocus={onFrame} onOps={sendDesignOps} />
+        <DesignBoard
+          design={design}
+          readOnly={viewing !== null}
+          focus={focused}
+          onFocus={onFrame}
+          onOps={sendDesignOps}
+          onSelection={(selection) => focused && void api.focusFrame(summary.id, focused, selection).catch(() => {})}
+        />
       ) : latest.kind === "canvas" && mode === "document" ? (
           doc ? (
             <Suspense fallback={<div className={styles.fill} />}>

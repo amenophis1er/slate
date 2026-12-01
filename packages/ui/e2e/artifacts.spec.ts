@@ -609,7 +609,11 @@ test("a design is a board of frames: one opens on its own, steps through its ite
       ],
     }),
   });
-  const fillOf = (title: string) => page.frameLocator(`iframe[title="${title}"]`).first().locator("circle").getAttribute("fill");
+  // The current iteration of an SVG frame is drawn in the page, to be edited; an earlier one in a sandboxed frame.
+  const fillOf = async (title: string) =>
+    (await page.locator(`iframe[title="${title}"]`).count()) > 0
+      ? page.frameLocator(`iframe[title="${title}"]`).first().locator("circle").getAttribute("fill")
+      : page.getByTestId("svg-drawing").locator("circle").getAttribute("fill");
   await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.key}`);
   const cards = page.locator("[data-frame]");
   await expect(cards).toHaveCount(3);
@@ -630,13 +634,13 @@ test("a design is a board of frames: one opens on its own, steps through its ite
   await expect(page.getByText("Variants:")).toContainText("Seal, bean");
 
   // "Make it green": the agent changes that frame; the new iteration shows; ← steps back to the first.
-  await mcp("update_artifact", { artifact_id: made.key, ops: [{ op: "update_frame", frame: "seal", content: svg("#2f9e44"), note: "Greener" }] });
+  await mcp("update_artifact", { artifact_id: made.key, ops: [{ op: "update_frame", frame: "seal", content: svg("#2f9e44"), change: "Greener" }] });
   await expect(bar).toContainText("Iteration 2 of 2 · current");
-  expect(await fillOf("Seal")).toBe("#2f9e44");
-  expect((await api<{ revision: number; note: string | null }[]>("GET", `/artifacts/${made.id}/revisions`))[0]!.note).toBe("Updated frame seal");
+  await expect.poll(() => fillOf("Seal")).toBe("#2f9e44");
+  expect((await api<{ revision: number; note: string | null }[]>("GET", `/artifacts/${made.id}/revisions`))[0]!.note).toBe("Updated frame seal: Greener");
   await page.keyboard.press("ArrowLeft");
   await expect(bar).toContainText("Iteration 1 of 2");
-  expect(await fillOf("Seal")).toBe("#e8572a");
+  await expect.poll(() => fillOf("Seal")).toBe("#e8572a");
   await page.getByRole("button", { name: "Compare" }).click();
   await expect(page.locator('iframe[title="Seal, current"]')).toHaveCount(1);
   if (SHOTS) {
@@ -646,7 +650,7 @@ test("a design is a board of frames: one opens on its own, steps through its ite
   // Keep the first: it is current again, and the green one is kept as the earlier iteration in its place.
   await page.getByRole("button", { name: "Keep this one" }).click();
   await expect(bar).toContainText("Iteration 2 of 2 · current");
-  expect(await fillOf("Seal")).toBe("#e8572a");
+  await expect.poll(() => fillOf("Seal")).toBe("#e8572a");
 
   // Choose it, and download it.
   await page.getByRole("button", { name: "Choose" }).click();
@@ -666,7 +670,7 @@ test("a design is a board of frames: one opens on its own, steps through its ite
   await expect(bar).toContainText("Iteration 1 of 2");
   await page.getByRole("button", { name: "Branch" }).click();
   await expect(page).toHaveURL(new RegExp(`/artifacts/${made.key}/seal-variant$`));
-  expect(await fillOf("Seal variant")).toBe("#2f9e44");
+  await expect.poll(() => fillOf("Seal variant")).toBe("#2f9e44");
   await expect(page.getByText("Variant of")).toContainText("Seal");
 
   // Esc zooms out to the board, where the chosen one leads its family; Esc again leaves the design.
@@ -682,4 +686,67 @@ test("a design is a board of frames: one opens on its own, steps through its ite
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/artifacts$/);
+});
+
+test("an SVG frame's shapes are selected, recoloured, moved, resized and removed in place, and the agent sees the selection", async ({ page }) => {
+  const drop = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" onload="window.parent.__pwned='onload'">
+    <script>window.parent.__pwned = 'script'</script>
+    <rect width="512" height="512" fill="#FBF7F2"/>
+    <g id="mark"><path id="drop" d="M256 80 C300 80 380 220 380 300 A124 124 0 0 1 132 300 C132 220 212 80 256 80 Z" fill="#2A1D17"/>
+    <circle id="coal" cx="256" cy="310" r="50" fill="#E8572A" onclick="window.__pwned='click'"/></g>
+    <foreignObject width="10" height="10"><img xmlns="http://www.w3.org/1999/xhtml" src="x" onerror="window.__pwned='img'"/></foreignObject>
+  </svg>`;
+  const made = await mcp<{ id: string; key: string }>("create_artifact", { project_id: projectId, kind: "design", title: "Drop", content: JSON.stringify({ frames: [{ name: "Drop", content: drop }] }) });
+  const read = async () => {
+    const a = await api<{ content: string }>("GET", `/artifacts/${made.id}`);
+    return JSON.parse(a.content).frames[0] as { content: string; iterations: unknown[] };
+  };
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.key}`);
+  await page.locator('[data-frame="drop"]').click();
+  await expect(page).toHaveURL(new RegExp(`/artifacts/${made.key}/drop$`));
+  const layers = page.getByRole("complementary", { name: "Layers" });
+  await expect(layers.getByRole("button")).toHaveText(["rect rect", "g mark", "path drop", "circle coal"]);
+  const coal = page.getByTestId("svg-drawing").locator("circle#coal");
+
+  // A first click picks the group, a second goes into it.
+  await coal.click();
+  await expect(layers.getByRole("button", { name: "g mark" })).toHaveAttribute("aria-current", "true");
+  await coal.click();
+  await expect(layers.getByRole("button", { name: "circle coal" })).toHaveAttribute("aria-current", "true");
+  await expect.poll(async () => (await mcp<{ focus: { selection: { name: string; markup: string } | null } }>("get_focus", {})).focus?.selection?.name).toBe("coal");
+  // Nothing of the agent's markup ran in slate's page.
+  expect(await page.evaluate(() => (window as unknown as { __pwned?: string }).__pwned)).toBeUndefined();
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "svg-edit-selected.png") });
+
+  // Recolour: shown at once, saved as the frame's next iteration with a note.
+  const props = page.getByRole("region", { name: "Properties" });
+  await props.getByLabel("Fill").fill("#2f9e44");
+  await expect.poll(async () => (await read()).content).toContain('fill="#2f9e44"');
+  expect((await read()).iterations).toHaveLength(1);
+  expect((await api<{ note: string | null }[]>("GET", `/artifacts/${made.id}/revisions`))[0]!.note).toBe("Updated frame drop: Changed the fill of coal");
+  await expect(page.getByText("Iteration 2: Changed the fill of coal")).toBeVisible();
+
+  // Drag it, nudge it with the arrow keys, enlarge it.
+  const box = (await coal.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 + 20, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => /<circle[^>]*id="coal"[^>]*transform="translate\(([-\d.]+) ([-\d.]+)\)"/.exec((await read()).content)?.slice(1).map(Number)).toEqual([expect.any(Number), expect.any(Number)]);
+  const [x1] = /<circle[^>]*transform="translate\(([-\d.]+) ([-\d.]+)\)"/.exec((await read()).content)!.slice(1).map(Number);
+  expect(x1).toBeGreaterThan(10);
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect.poll(async () => Number(/<circle[^>]*transform="translate\(([-\d.]+)/.exec((await read()).content)![1])).toBeGreaterThan(x1!);
+  await expect(page.getByRole("group", { name: "Iterations" })).toContainText("· current");
+  await props.getByRole("button", { name: "Enlarge" }).click();
+  await expect.poll(async () => (await read()).content).toMatch(/<circle[^>]*transform="[^"]*scale\(1\.1\)/);
+
+  // Remove it; Esc lets go, then leaves for the board.
+  await page.keyboard.press("Delete");
+  await expect.poll(async () => (await read()).content).not.toContain('id="coal"');
+  await expect(layers.getByRole("button")).toHaveText(["rect rect", "g mark", "path drop"]);
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(new RegExp(`/artifacts/${made.key}$`));
+  // Every edit is an iteration, so the first drop is still a ← away.
+  expect((await read()).iterations.length).toBeGreaterThanOrEqual(5);
 });

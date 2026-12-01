@@ -269,7 +269,8 @@ export function createApi(services: Services): Hono {
   // The design frame open on its own in the page; agents read it with get_focus.
   api.post("/artifacts/:id/focus", async (c) => {
     const b = await body(c.req);
-    services.artifacts.setFocus(c.req.param("id"), typeof b.frame === "string" ? b.frame : null);
+    const selection = b.selection && typeof b.selection === "object" && typeof b.selection.path === "string" ? b.selection : null;
+    services.artifacts.setFocus(c.req.param("id"), typeof b.frame === "string" ? b.frame : null, selection);
     return c.json({ focus: services.artifacts.focused() });
   });
   api.get("/focus", (c) => c.json({ focus: services.artifacts.focused() }));

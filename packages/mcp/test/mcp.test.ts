@@ -576,6 +576,9 @@ describe("mcp git commits", () => {
     const after = await call("update_artifact", { artifact_id: made.key, ops: [{ op: "update_frame", frame: "seal", content: svg("green"), note: "Greener" }] });
     expect(JSON.parse(after.content).frames[0]).toMatchObject({ id: "seal", iterations: [{ note: null }] });
     expect((await call("get_focus")).focus.frame.iterations).toBe(1);
+    // The shape the user selected in it travels with the focus.
+    services.artifacts.setFocus(made.key, "seal", { path: "/0", name: "rect", kind: "rect", markup: '<rect width="256"/>' });
+    expect((await call("get_focus")).focus.selection).toEqual({ path: "/0", name: "rect", kind: "rect", markup: '<rect width="256"/>' });
     expect((await callError("update_artifact", { artifact_id: made.key, ops: [{ op: "update_frame", frame: "logo", content: "x" }] })).message).toContain("its frames are 'seal', 'mark'");
   });
 });

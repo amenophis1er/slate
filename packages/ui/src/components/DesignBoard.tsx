@@ -4,6 +4,7 @@ import type { Design, DesignFrame, DesignOp } from "../api";
 import { downloadHtml, downloadPng, downloadSvg, families, framePage } from "../design";
 import { FRAME_SANDBOX, frameDocument } from "../html";
 import styles from "./DesignBoard.module.css";
+import { type Selection, SvgEditor, type SvgEditorHandle } from "./SvgEditor";
 
 /** Thumbnail heights, from far to close. */
 const ZOOMS = [140, 220, 320];
@@ -54,6 +55,8 @@ interface Props {
   focus: string | null;
   onFocus: (frame: string | null) => void;
   onOps: (ops: DesignOp[]) => void;
+  /** The shape selected in the focused frame, for agents asked about "this". */
+  onSelection: (selection: Selection | null) => void;
 }
 
 /**
@@ -61,11 +64,11 @@ interface Props {
  * choose. A frame opens on its own, where its earlier iterations step with ← and →, one can be kept or branched into a
  * variant, compared with the current one, chosen, and downloaded.
  */
-export function DesignBoard({ design, readOnly, focus, onFocus, onOps }: Props) {
+export function DesignBoard({ design, readOnly, focus, onFocus, onOps, onSelection }: Props) {
   const [zoom, setZoom] = useState(1);
   const groups = useMemo(() => families(design), [design]);
   const current = focus ? design.frames.find((f) => f.id === focus) : undefined;
-  if (current) return <FocusView key={current.id} frame={current} design={design} readOnly={readOnly} onFocus={onFocus} onOps={onOps} />;
+  if (current) return <FocusView key={current.id} frame={current} design={design} readOnly={readOnly} onFocus={onFocus} onOps={onOps} onSelection={onSelection} />;
 
   const names = new Map(design.frames.map((f) => [f.id, f.name]));
   return (
@@ -118,7 +121,21 @@ export function DesignBoard({ design, readOnly, focus, onFocus, onOps }: Props) 
 }
 
 /** One frame on its own: its iterations, its family, and what can be done with it. */
-function FocusView({ frame, design, readOnly, onFocus, onOps }: { frame: DesignFrame; design: Design; readOnly: boolean; onFocus: (frame: string | null) => void; onOps: (ops: DesignOp[]) => void }) {
+function FocusView({
+  frame,
+  design,
+  readOnly,
+  onFocus,
+  onOps,
+  onSelection,
+}: {
+  frame: DesignFrame;
+  design: Design;
+  readOnly: boolean;
+  onFocus: (frame: string | null) => void;
+  onOps: (ops: DesignOp[]) => void;
+  onSelection: (selection: Selection | null) => void;
+}) {
   /** The iteration on show, from 1 (the oldest kept); null is the current content. */
   const [at, setAt] = useState<number | null>(null);
   const [compare, setCompare] = useState(false);
@@ -126,13 +143,27 @@ function FocusView({ frame, design, readOnly, onFocus, onOps }: { frame: DesignF
   const total = frame.iterations.length + 1;
   const shownIndex = at ?? total;
   const content = at === null ? frame.content : (frame.iterations[at - 1]?.content ?? frame.content);
-  const iterationNote = at === null ? null : frame.iterations[at - 1]?.note;
+  const iterationNote = at === null ? frame.change : frame.iterations[at - 1]?.note;
   // A new iteration from an agent lands as the current one: show it.
   const latest = useRef(frame.content);
   useEffect(() => {
     if (latest.current !== frame.content) setAt(null);
     latest.current = frame.content;
   }, [frame.content]);
+
+  /** The selected shape (its path), in an SVG frame's current iteration, which is edited in place. */
+  const [selected, setSelected] = useState<string | null>(null);
+  const editable = frame.kind === "svg" && at === null && !readOnly;
+  const editor = useRef<SvgEditorHandle>(null);
+  const select = (s: Selection | null) => {
+    setSelected(s?.path ?? null);
+    onSelection(s);
+  };
+  // Stepping to another iteration leaves the selection, which belongs to the current one.
+  useEffect(() => {
+    if (!editable && selected) select(null);
+  }, [editable]);
+  useEffect(() => () => onSelection(null), []);
 
   const step = (by: number) => {
     const next = Math.min(total, Math.max(1, shownIndex + by));
@@ -144,7 +175,17 @@ function FocusView({ frame, design, readOnly, onFocus, onOps }: { frame: DesignF
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
-      if (e.key === "Escape") onFocus(null);
+      const nudge = e.shiftKey ? 10 : 1;
+      if (selected && editable) {
+        // With a shape selected, the keys are its: Esc lets go of it, the arrows nudge it, Delete removes it.
+        if (e.key === "Escape") select(null);
+        else if (e.key === "ArrowLeft") editor.current?.nudge(-nudge, 0);
+        else if (e.key === "ArrowRight") editor.current?.nudge(nudge, 0);
+        else if (e.key === "ArrowUp") editor.current?.nudge(0, -nudge);
+        else if (e.key === "ArrowDown") editor.current?.nudge(0, nudge);
+        else if (e.key === "Delete" || e.key === "Backspace") editor.current?.remove();
+        else return;
+      } else if (e.key === "Escape") onFocus(null);
       else if (e.key === "ArrowLeft") step(-1);
       else if (e.key === "ArrowRight") step(1);
       else return;
@@ -275,10 +316,22 @@ function FocusView({ frame, design, readOnly, onFocus, onOps }: { frame: DesignF
             <figcaption>Current, iteration {total}</figcaption>
           </figure>
         )}
-        <figure className={styles.side}>
-          <FrameView frame={frame} content={content} interactive title={frame.name} />
-          {compare && at !== null && <figcaption>Iteration {at}</figcaption>}
-        </figure>
+        {editable ? (
+          <SvgEditor
+            ref={editor}
+            content={frame.content}
+            width={frame.width}
+            height={frame.height}
+            selected={selected}
+            onSelect={select}
+            onSave={(next, change) => onOps([{ op: "update_frame", frame: frame.id, content: next, change }])}
+          />
+        ) : (
+          <figure className={styles.side}>
+            <FrameView frame={frame} content={content} interactive title={frame.name} />
+            {compare && at !== null && <figcaption>Iteration {at}</figcaption>}
+          </figure>
+        )}
       </div>
       <div className={styles.strip} role="list" aria-label="Frames">
         {design.frames.map((f) => (

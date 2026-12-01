@@ -42,10 +42,14 @@ describe("design ops", () => {
   const board = () => parseDesign(JSON.stringify({ frames: [{ name: "Seal", content: svg("red") }, { name: "Mark", content: svg("blue") }] }));
 
   it("change one frame, keeping its earlier contents as iterations to restore or branch from", () => {
-    let d = applyDesignOps(board(), [{ op: "update_frame", frame: "seal", content: svg("green"), note: "Greener" }], NOW);
+    let d = applyDesignOps(board(), [{ op: "update_frame", frame: "seal", content: svg("green"), change: "Greener" }], NOW);
     d = applyDesignOps(d, [{ op: "update_frame", frame: "Seal", content: svg("teal") }], NOW);
     const seal = d.frames[0]!;
     expect(seal.content).toContain("teal");
+    // Each iteration says what made it: the first nothing, the green one "Greener".
+    expect(seal.iterations.map((i) => i.note)).toEqual([null, "Greener"]);
+    expect(seal.change).toBeNull();
+    expect(describeDesignOps([{ op: "update_frame", frame: "seal", change: "Greener" }])).toBe("Updated frame seal: Greener");
     expect(seal.iterations.map((i) => i.content.match(/fill="(\w+)"/)![1])).toEqual(["red", "green"]);
     expect(d.frames[1]!.iterations).toEqual([]);
 

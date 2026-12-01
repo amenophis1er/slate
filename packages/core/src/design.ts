@@ -36,8 +36,10 @@ export interface DesignFrame {
   parent: string | null;
   /** The one kept among its siblings (a root frame and its variants). */
   chosen: boolean;
-  /** Earlier contents, oldest first; the current content is not among them. */
+  /** Earlier contents, oldest first, each with what made it; the current content is not among them. */
   iterations: DesignIteration[];
+  /** What made the current content, in a few words ("Changed the fill of coal"); null for the first. */
+  change: string | null;
   /** One line on the idea, shown under the frame. */
   note: string | null;
 }
@@ -59,6 +61,7 @@ const frameInput = z.object({
   parent: z.string().nullable().optional(),
   chosen: z.boolean().optional(),
   note: z.string().max(500).nullable().optional(),
+  change: z.string().max(500).nullable().optional(),
   iterations: z.array(z.object({ content: z.string(), note: z.string().nullable().optional(), at: z.string() })).optional(),
 });
 const designSchema = z.object({ frames: z.array(frameInput).max(MAX_DESIGN_FRAMES) });
@@ -79,10 +82,11 @@ export const designOpSchema = z.discriminatedUnion("op", [
     op: z.literal("update_frame"),
     frame: frameRef,
     content: z.string().optional().describe("The frame's new content; the old one is kept as an iteration."),
+    change: z.string().max(500).optional().describe("What this change does, in a few words; shown on the iteration and in the revision."),
     name: frameName.optional(),
     width: side.optional(),
     height: side.optional(),
-    note: z.string().max(500).optional(),
+    note: z.string().max(500).optional().describe("The frame's idea, in one line (replaces it)."),
   }),
   z.object({ op: z.literal("duplicate_frame"), frame: frameRef, name: frameName.optional(), iteration: z.int().min(1).optional().describe("Branch from this earlier iteration (1 is the oldest) rather than the current content.") }),
   z.object({ op: z.literal("remove_frame"), frame: frameRef }),
@@ -138,6 +142,7 @@ function made(input: z.output<typeof frameInput>, taken: Set<string>): DesignFra
     chosen: input.chosen ?? false,
     iterations: (input.iterations ?? []).slice(-MAX_FRAME_ITERATIONS).map((i) => ({ content: i.content, note: i.note ?? null, at: i.at })),
     note: input.note ?? null,
+    change: input.change ?? null,
   };
 }
 
@@ -199,7 +204,7 @@ export function describeDesignOps(ops: DesignOp[]): string {
     choose_frame: "Chose",
     restore_iteration: "Restored an iteration of",
   };
-  const parts = ops.map((op) => `${verb[op.op]} ${op.op === "add_frame" ? `frame ${op.name}` : `frame ${op.frame}`}`);
+  const parts = ops.map((op) => `${verb[op.op]} ${op.op === "add_frame" ? `frame ${op.name}` : `frame ${op.frame}`}${op.op === "update_frame" && op.change ? `: ${op.change}` : ""}`);
   const text = parts.length > 3 ? `${parts.slice(0, 3).join(", ")} and ${parts.length - 3} more` : parts.join(", ");
   return text.slice(0, 500);
 }
@@ -215,8 +220,9 @@ export function applyDesignOps(design: Design, ops: DesignOp[], now: string): De
       if (!frame) throw invalid(`${where}: the board has no frame '${ref}'; its frames are ${out.frames.map((f) => `'${f.id}'`).join(", ") || "none yet"}`, { op: i });
       return frame;
     };
-    const keep = (frame: DesignFrame, note: string | null) => {
-      frame.iterations.push({ content: frame.content, note: frame.note === note ? null : frame.note, at: now });
+    /** The current content becomes the newest iteration, with what made it. */
+    const keep = (frame: DesignFrame) => {
+      frame.iterations.push({ content: frame.content, note: frame.change, at: now });
       if (frame.iterations.length > MAX_FRAME_ITERATIONS) frame.iterations.splice(0, frame.iterations.length - MAX_FRAME_ITERATIONS);
     };
     try {
@@ -236,9 +242,10 @@ export function applyDesignOps(design: Design, ops: DesignOp[], now: string): De
         case "update_frame": {
           const frame = find(op.frame);
           if (op.content !== undefined && op.content !== frame.content) {
-            keep(frame, op.note ?? null);
+            keep(frame);
             frame.content = op.content;
             frame.kind = kindOf(op.content);
+            frame.change = op.change ?? null;
           }
           if (op.name !== undefined) frame.name = op.name;
           if (op.width !== undefined) frame.width = op.width;
@@ -274,9 +281,10 @@ export function applyDesignOps(design: Design, ops: DesignOp[], now: string): De
           const old = frame.iterations[op.iteration - 1];
           if (!old) throw invalid(`frame '${frame.id}' has ${frame.iterations.length} earlier iterations; there is no iteration ${op.iteration}`);
           frame.iterations.splice(op.iteration - 1, 1);
-          keep(frame, null);
+          keep(frame);
           frame.content = old.content;
           frame.kind = kindOf(old.content);
+          frame.change = old.note;
           break;
         }
       }

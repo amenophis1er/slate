@@ -180,7 +180,8 @@ export const api = {
   /** Claude Code's memories of the project (read-only), each with what it names that the code no longer has. */
   memories: (id: string) => request<ProjectMemories>("GET", `/projects/${id}/memories`),
   /** Says which frame of a design is open on its own (null: none), for agents asked about "this one". */
-  focusFrame: (id: string, frame: string | null) => request<{ focus: unknown }>("POST", `/artifacts/${id}/focus`, { frame }),
+  focusFrame: (id: string, frame: string | null, selection: { path: string; name: string; kind: string; markup: string } | null = null) =>
+    request<{ focus: unknown }>("POST", `/artifacts/${id}/focus`, { frame, selection }),
   /** The personal space (artifacts that belong to no repository), or null while it has not been made. */
   personal: () => request<{ project: ProjectDetail | null }>("GET", "/personal"),
   /** The personal space, made now if it is not there yet. */
