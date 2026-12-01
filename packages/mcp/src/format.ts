@@ -57,9 +57,18 @@ export function withLinks(value: unknown, base: string, depth = 0): unknown {
 }
 
 /** Tool results are snake_case JSON; a string result (a document such as a board file) is returned as is. */
-export function ok(value: unknown): CallToolResult {
+export function ok(value: unknown, image?: Buffer | null): CallToolResult {
   if (typeof value === "string") return { content: [{ type: "text", text: value }] };
-  return { content: [{ type: "text", text: JSON.stringify(toSnake(value), null, 2) }] };
+  const text = { type: "text" as const, text: JSON.stringify(toSnake(value), null, 2) };
+  return { content: image ? [text, { type: "image", data: image.toString("base64"), mimeType: "image/png" }] : [text] };
+}
+
+/** A tool's result with a picture to show the agent beside it. */
+export class Pictured {
+  constructor(
+    readonly value: unknown,
+    readonly image: Buffer | null,
+  ) {}
 }
 
 export function fail(err: unknown): CallToolResult {

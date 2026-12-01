@@ -55,6 +55,30 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
   </details>
 
+- [ ] `bGvUixBuK9` PNG downloads use the design's web fonts <!-- slate id:bGvUixBuK9 rev:1 -->
+  - low · #artifacts #design #ui
+  <details><summary>Details</summary>
+
+  PNG export draws the SVG through an image, which cannot load external fonts, so a Google Font falls back. When the project allows CDNs, fetch the font CSS and font files and embed them as data URIs in the SVG before rasterising.
+
+  </details>
+
+- [ ] `4HDgRQWeZz` Move an artifact to another project, and attach it to an item <!-- slate id:4HDgRQWeZz rev:1 -->
+  - medium · #artifacts #core #ui #mcp
+  <details><summary>Details</summary>
+
+  Work started in the personal space can't be moved into the repository's project when it becomes real. Add a move (keeps revisions; new key in the target project, old key redirects) and an item ref of type artifact so an item shows its artifacts. MCP: `move_artifact`, `attach_ref` with an artifact key.
+
+  </details>
+
+- [ ] `bvNPiy0o7q` Share an artifact outside this machine: export as a self-contained file <!-- slate id:bvNPiy0o7q rev:1 -->
+  - `Later` · low · #artifacts #ui #cli
+  <details><summary>Details</summary>
+
+  Links are 127.0.0.1 only, by design. To send a board or page to someone: export a single self-contained HTML (design board with frames inlined, page, sheet as table), a zip for sites, PNGs for frames. No hosting.
+
+  </details>
+
 ## Planned
 
 - [ ] `fq4Bylf66w` PR status for `pr` refs via `gh` <!-- slate id:fq4Bylf66w rev:1 -->
@@ -70,6 +94,16 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
   <details><summary>Details</summary>
 
   From SLT-18: the skill and its three agents pass `claude plugin validate` but have never run for real. Run it on slate and on one other repo; fix what breaks.
+
+  </details>
+
+- [ ] `iPtylYrwY6` Build a design board frame by frame, or from files, instead of one JSON string <!-- slate id:iPtylYrwY6 rev:1 -->
+  - medium · #artifacts #design #mcp
+  <details><summary>Details</summary>
+
+  An agent inlined nine SVGs in one create call. Ops already add frames one at a time; the descriptions should lead with that (create with a few frames, then add_frame).
+
+  Also let a frame's content come from a local file path (`content_file`), read by the MCP server, as `slate site push` reads a folder, so an agent can build SVGs on disk and point slate at them.
 
   </details>
 
@@ -101,6 +135,19 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
   <details><summary>Details</summary>
 
   Compact milestone strip above Board and Roadmap; clicking a milestone opens the Roadmap at it, unfolded. Column headers and roadmap rows show a dot by status kind with the column's own label. Milestone chips are outlined with a flag so they never read as statuses. Roadmap is a vertical path (filled = finished, ring = current) with done items folded behind "Show N done" and an Overall / Closest to the finish aside.
+
+  </details>
+
+- [ ] `-Pu2bRH02b` Agents see what slate renders: design tool results carry a PNG of the changed frames <!-- slate id:-Pu2bRH02b rev:2 -->
+  - high · #artifacts #design #mcp
+  <details><summary>Details</summary>
+
+  From a first use on another machine: the agent drew the whole logo board with a local Python script before uploading, because create/update return JSON only and it could not see slate's render.
+
+  - Render SVG frames to PNG on the server (resvg, with the project's fonts; Google Fonts fetched when the CDN setting is on).
+  - `create_artifact` / `update_artifact` on a design return MCP image content for the frames they touched (capped, e.g. 4 frames, scaled to ~512 px); `read_artifact` takes `frame` to get one frame's image.
+  - HTML frames: say they are not rendered (or later, a headless render).
+  - Tool descriptions: check the image instead of rendering locally.
 
   </details>
 

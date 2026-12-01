@@ -582,6 +582,47 @@ describe("mcp git commits", () => {
     expect((await callError("update_artifact", { artifact_id: made.key, ops: [{ op: "update_frame", frame: "logo", content: "x" }] })).message).toContain("its frames are 'seal', 'mark'");
   });
 
+  it("a design's results carry a picture of the frames they drew, as slate draws them", async () => {
+    const { project } = await seed();
+    const svg = (fill: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="${fill}"/><text x="10" y="60" font-family="sans-serif">Ember</text></svg>`;
+    const raw = async (name: string, args: Json) => (await client.callTool({ name, arguments: args })) as Json;
+    const imageOf = (r: Json) => (r.content as { type: string; data?: string; mimeType?: string }[]).find((c) => c.type === "image");
+    const pixel = async (png: string, x: number, y: number) => {
+      const { Resvg } = await import("@resvg/resvg-js");
+      // Read the PNG back: draw it shifted into a one-pixel SVG, whose pixel is the one at (x, y).
+      const img = new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><image x="${-x}" y="${-y}" href="data:image/png;base64,${png}"/></svg>`).render();
+      return [...img.pixels.subarray(0, 3)];
+    };
+
+    const made = await raw("create_artifact", { project_id: project.id, kind: "design", title: "Ember", content: JSON.stringify({ frames: [{ name: "Seal", content: svg("#ff0000") }, { name: "Page", content: "<h1>Hi</h1>", width: 400, height: 300 }] }) });
+    const body = JSON.parse(textOf(made));
+    expect(body.picture).toMatchObject({ frames: ["seal", "page"] });
+    const sheet = imageOf(made)!;
+    expect(sheet.mimeType).toBe("image/png");
+    // Two cells of 360 after a 24 gap: the seal's fill shows inside the first.
+    expect(await pixel(sheet.data!, 40, 60)).toEqual([255, 0, 0]);
+
+    // An update shows only the frame it redrew; a rename, a note or a choice draws nothing.
+    const updated = await raw("update_artifact", { artifact_id: body.key, ops: [{ op: "update_frame", frame: "Seal", content: svg("#0000ff") }] });
+    expect(JSON.parse(textOf(updated)).picture.frames).toEqual(["seal"]);
+    expect(await pixel(imageOf(updated)!.data!, 100, 100)).toEqual([0, 0, 255]);
+    const renamed = await raw("update_artifact", { artifact_id: body.key, ops: [{ op: "update_frame", frame: "seal", name: "Seal 2", note: "x" }, { op: "choose_frame", frame: "seal" }] });
+    expect(imageOf(renamed)).toBeUndefined();
+    expect(JSON.parse(textOf(renamed)).picture).toBeUndefined();
+    const added = await raw("update_artifact", { artifact_id: body.key, ops: [{ op: "add_frame", name: "Mark", content: svg("#00ff00") }], picture: false });
+    expect(imageOf(added)).toBeUndefined();
+
+    // read_artifact draws what it is asked for.
+    const read = await raw("read_artifact", { artifact_id: body.key, draw: ["mark"] });
+    expect(JSON.parse(textOf(read)).picture.frames).toEqual(["mark"]);
+    expect(await pixel(imageOf(read)!.data!, 100, 100)).toEqual([0, 255, 0]);
+    expect(JSON.parse(textOf(await raw("read_artifact", { artifact_id: body.key, draw: [] }))).picture.frames).toEqual(["seal", "page", "mark"]);
+    expect(imageOf(await raw("read_artifact", { artifact_id: body.key }))).toBeUndefined();
+    expect((await callError("read_artifact", { artifact_id: body.key, draw: ["logo"] })).message).toContain("its frames are 'seal', 'page', 'mark'");
+    // Not a design: no picture.
+    expect(imageOf(await raw("create_artifact", { project_id: project.id, title: "Notes", content: "# Hi" }))).toBeUndefined();
+  });
+
   it("with the UI's address, results carry a url for each project, item, artifact and focused frame", async () => {
     const { project } = await seed();
     const linked = new Client({ name: "linked", version: "0" });

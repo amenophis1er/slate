@@ -1,7 +1,8 @@
 // Bundles cli + server + mcp + core into dist/ (node: builtins stay external, so
 // node:sqlite comes from the runtime), copies core's SQL migrations to
 // ./migrations (where core looks, relative to the bundle) and the built UI to
-// dist/ui (where the server looks first). The published package has no dependencies.
+// dist/ui (where the server looks first). The published package's only dependencies are
+// TypeScript and the native SVG renderer that draws design frames for agents.
 import { chmodSync, cpSync, existsSync, renameSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -32,7 +33,8 @@ await build({
   platform: "node",
   target: "node22",
   conditions: ["@slate/source"],
-  external: ["node:*"],
+  // The SVG renderer is native: installed as a dependency, with the build for the user's platform.
+  external: ["node:*", "@resvg/resvg-js"],
   // A few CommonJS dependencies call require(); give every ESM chunk one.
   banner: { js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);' },
   logLevel: "warning",
