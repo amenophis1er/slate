@@ -33,17 +33,25 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
   </details>
 
-- [ ] `Zbl4dhuXFB` `slate shipped` / `--require` follow-ups from the PR #3 review <!-- slate id:Zbl4dhuXFB rev:1 -->
-  - `Dev loop` · #cli #git
+- [ ] `3ngjuCKdq1` MCP Apps: show artifacts (and the board) inline in Claude Desktop and other hosts <!-- slate id:3ngjuCKdq1 rev:1 -->
+  - #artifacts #mcp
   <details><summary>Details</summary>
 
-  Left open after PR #3:
-  - `shipped` ignores an attached commit ref that overrides `(part)`, so `--check` misses it.
-  - `--require` resolves keys across all projects, while `shipped` only uses the cwd project, so a key from another project passes the hook but `shipped` reports "names no item".
-  - Any plain mention in the text finishes an item, even from Backlog ("regression introduced by SLT-12"). Consider counting only `slate:` lines, or only items already started.
-  - Comment lines: `git commit -m "#123 tidy"` passes `--require`; with `core.commentChar` set, the template and diff are read as the message; on a `slate/KEY` branch with `commit -v`, the shell and `checkMessage` disagree about what the message is.
-  - hooks.test skips the "not on PATH" assertion when a `slate` sits beside `git`.
-  - Tests missing for: id + key in one commit, a failed move, a tag on a merge commit.
+  MCP Apps (SEP-1865, stable since 2026-01-26): a tool's metadata points at a `ui://` HTML resource, which the host renders in a sandboxed frame in the conversation; the page receives the tool result and can call the server's tools through the host by `postMessage`. Reported support: Claude web and desktop, VS Code Insiders, Goose, Postman, Cowork (partly). Not Claude Code in a terminal.
+
+  For slate: `create_artifact` and `read_artifact` would show the artifact in the chat, editable through `update_artifact`; `get_board` and `get_item` could get small views too.
+
+  Catches: no event stream inside the frame (poll through tools); the renderers must be self-contained HTML pages, which is step 3 of SLT-66; only some clients show it.
+
+  Do after the renderers are a package (SLT-66). Check the current spec and Claude Desktop's support before starting.
+
+  </details>
+
+- [ ] `8__iNCNKNS` Design editor: draw on a frame (pen, shapes) <!-- slate id:8__iNCNKNS rev:1 -->
+  - `Later` · #artifacts #design #ui
+  <details><summary>Details</summary>
+
+  Follows SLT-69. Basic drawing tools in the frame editor: freehand pen, rectangle, ellipse, line. New shapes are added as named layers (e.g. "Shape 1") so agents can address them with `data-name`. Could also be used to sketch an annotation for the agent ("make this part rounder").
 
   </details>
 
@@ -67,43 +75,36 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
 ## In motion
 
-- [ ] `S8kbnqoAIv` Daemon keeps architecture views current (opt-in per project) <!-- slate id:S8kbnqoAIv rev:3 -->
-  - `Architecture map` · #arch
+- [ ] `yIlMQnhYuM` Notes and memories: Claude's project memories and human notes in one Notes tab <!-- slate id:yIlMQnhYuM rev:2 -->
+  - `Later` · #ui #mcp #plugin
+  - pr `https://github.com/amenophis1er/slate/pull/8` — Step 1: memory view (merged)
   <details><summary>Details</summary>
 
-  Replaces "re-run on done". Opt-in per project like the roadmap file: when the project's HEAD moves, the daemon regenerates facts.json and the deterministic views off the main thread, never commits. Agent-written components stay manual (/slate:arch); the tab says when they're behind the code. Skips with a stated reason when TypeScript 7 isn't available.
+  A Notes tab per project with two sources:
+
+  - **Claude's memories**: the files under `~/.claude/projects/<path-slug>/memory/` (one file per fact, plus the `MEMORY.md` index). Read and edited in place, never copied into the database, so Claude sees corrections in its next session. Keep the adapter thin, since the format is Claude Code's and can change.
+  - **Human notes**: slate-native, per project, kept like items. MCP gets `get_notes` and `add_note`. A pinned note goes into the plugin's SessionStart context. Notes are included in the board file export.
+
+  What sets it apart: memories that name files, functions or flags missing from the architecture facts are flagged as stale.
+
+  Steps:
+  1. Read-only memory view with stale flags.
+  2. Human notes, MCP tools and pinning.
+  3. Editing and deleting memories in place, and turning a note into an item.
+
+  Out of scope: duplicating item details or CLAUDE.md. A note is context (a decision, a constraint, a preference), not a task.
 
   </details>
 
-## To test
-
-- [ ] `3dS_6whm7t` Redesign: tokens, Atkinson Hyperlegible fonts and type scale <!-- slate id:3dS_6whm7t rev:1 -->
-  - `Redesign` · medium · #ui #design
-  <details><summary>Details</summary>
-
-  New design system on the `redesign` branch. `docs/design/tokens.json` keeps the old token names with the redesign's values; new status tokens (done, doing, check-fill, left, blocked-soft). Atkinson Hyperlegible Next/Mono replace IBM Plex. Type: title 28, display 20, heading 17, body 15, caption 13; labels are no longer uppercase. Radii 6/10/12/14 and pill.
-
-  Uncommitted on `redesign`; installed on the local daemon for testing.
-
-  </details>
-
-- [ ] `jB5okUpsm9` Project Overview view: ribbon, Doing now, Ready to check, Up next <!-- slate id:jB5okUpsm9 rev:1 -->
-  - `Redesign` · high · #ui
-  <details><summary>Details</summary>
-
-  Overview is the default project view. Summary line, milestone ribbon (equal segments in a grid, finished milestones before the current one fold into "N finished"), Doing now (left out when empty), Ready for you to check with Mark done and Send back, Up next in the current milestone (or the open work without a milestone), Where everything stands, Then in the next milestone.
-
-  Mark done moves to the first done column; Send back to the first active column, else the first backlog column.
-
-  </details>
-
-- [ ] `Ynqkb32Qae` Board and Roadmap restyle: milestone strip, kind dots, vertical roadmap path <!-- slate id:Ynqkb32Qae rev:1 -->
+- [ ] `Ynqkb32Qae` Board and Roadmap restyle: milestone strip, kind dots, vertical roadmap path <!-- slate id:Ynqkb32Qae rev:3 -->
   - `Redesign` · medium · #ui
   <details><summary>Details</summary>
 
   Compact milestone strip above Board and Roadmap; clicking a milestone opens the Roadmap at it, unfolded. Column headers and roadmap rows show a dot by status kind with the column's own label. Milestone chips are outlined with a flag so they never read as statuses. Roadmap is a vertical path (filled = finished, ring = current) with done items folded behind "Show N done" and an Overall / Closest to the finish aside.
 
   </details>
+
+## To test
 
 - [ ] `6QbSFPUzPT` Item panel: next-step actions, labelled fields, click-to-edit details, one Add row <!-- slate id:6QbSFPUzPT rev:1 -->
   - `Redesign` · medium · #ui
@@ -112,9 +113,6 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
   Buttons for the next step by status kind (Start; Ready to check / Mark done; Send back / Mark done; Reopen). Status, Milestone, Priority as labelled outlined selects. Details render as markdown by default; a click or Write edits in the body font. Empty refs, commits and link sections fold into one "Add: + ref + blocker + blocks + related" line. Delete is quiet until hovered.
 
   </details>
-
-- [ ] `cwVtaSTzWR` Single-project workspaces: no sidebar, name once, no Workspace tab <!-- slate id:cwVtaSTzWR rev:1 -->
-  - `Redesign` · low · #ui
 
 - [ ] `SugZFskm89` Board: keyboard-hint bar overlaps the last card of a long column <!-- slate id:SugZFskm89 rev:2 -->
   - medium · #bug #ui
@@ -215,13 +213,149 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
   </details>
 
 - [ ] `8RDkPYEaR2` Close the loop on releases: `slate shipped`, `(part)` commits, `hooks install --require`, plugin Stop hook <!-- slate id:8RDkPYEaR2 rev:2 -->
-  - `Dev loop` · #cli #git #plugin
+  - `Dev loop` · #cli #git #plugin · relates `Zbl4dhuXFB`
   - commit `c56dccdebe1a1c62aafba0351860008aa597dc6c`
   <details><summary>Details</summary>
 
   `slate shipped [<ref>]` moves the items a tag's commits name to done. `slate: KEY (part)` starts an item but never finishes it. `--require` refuses commits naming no item (`slate: none` passes). `--shipped-check` turns on the plugin Stop hook that says when a tag's items aren't done.
 
   To test: the Stop hook in a real Claude Code session.
+
+  </details>
+
+- [ ] `jY0nXXAfYu` Architecture for every project: Generate button, cached output, auto-update by default <!-- slate id:jY0nXXAfYu rev:3 -->
+  - `Architecture map` · #arch #ui #server · relates `S8kbnqoAIv`
+  - commit `959ec1b`
+  <details><summary>Details</summary>
+
+  - **Every TS/JS project gets the Architecture tab.** Where it's empty, a "Generate" button; the daemon generates on first open. Other languages get a short "not supported" line instead of a dead tab.
+  - **Projects that haven't opted in get their output in slate's cache** (`~/.slate/arch/<project>/`), not in the repo, so working trees stay clean and client repos get no unexpected files. A per-project "Commit to the repo" toggle keeps today's behaviour (write to `docs/architecture/`).
+  - **Auto-update on by default for the cached copy.** It stays opt-in for the in-repo copy.
+  - **Generate lazily** (on first open, then on each HEAD change), never all projects at startup. Generation needs TypeScript 7 at run time and takes seconds to a minute per repo.
+
+  Touches: arch-auto.ts (output dir, default on), the architecture routes and watcher (read from the cache or the repo), the UI empty state and ProjectSettings, and `slate arch generate --out`.
+
+  </details>
+
+- [ ] `S34oSM4nkh` First-run page ignores live events: the first workspace and project an agent creates need a reload <!-- slate id:S34oSM4nkh rev:2 -->
+  - medium · #bug #ui
+  <details><summary>Details</summary>
+
+  On a fresh install the page shows "Create a workspace". If an agent then creates the workspace and project over MCP, the page stays as it is until reloaded.
+
+  Cause: `App.tsx` subscribed to events with `home ? "all" : workspaceId`. With no workspace, `home` is false and `workspaceId` is null, so no event stream was opened at all.
+
+  Fix: follow every workspace while none exists. Test: `packages/ui/e2e/first-run.spec.ts`.
+
+  </details>
+
+- [ ] `S8kbnqoAIv` Daemon keeps architecture views current (opt-in per project) <!-- slate id:S8kbnqoAIv rev:4 -->
+  - `Architecture map` · #arch · relates `jY0nXXAfYu`
+  <details><summary>Details</summary>
+
+  Replaces "re-run on done". Opt-in per project like the roadmap file: when the project's HEAD moves, the daemon regenerates facts.json and the deterministic views off the main thread, never commits. Agent-written components stay manual (/slate:arch); the tab says when they're behind the code. Skips with a stated reason when TypeScript 7 isn't available.
+
+  </details>
+
+- [ ] `sMrlft-6Hr` Live updates miss what changes while the page switches event streams <!-- slate id:sMrlft-6Hr rev:2 -->
+  - medium · #bug #ui
+  <details><summary>Details</summary>
+
+  The page follows one workspace's events, or every workspace's on Home. Changing between them (going Home, opening a project in another workspace) closes one stream and opens another. A change that lands in between was never shown, and neither was anything that happened in a workspace the page was not following, until a reload.
+
+  Found through a flaky end-to-end test ("Home shows what needs you").
+
+  Fix: every stream that opens after the page's first refetches everything, as a reconnect after a dropped connection already did. Test: "what changes while the page switches the events it follows still shows" in `packages/ui/e2e/board.spec.ts`, which holds the new stream back so the write lands in the gap.
+
+  </details>
+
+- [ ] `NGj3x6dtvc` Readable URLs: /SLT/artifacts/SLT-A1 in place of ?project=_Ilrk…&view=artifacts <!-- slate id:NGj3x6dtvc rev:3 -->
+  - medium · #ui #server
+  <details><summary>Details</summary>
+
+  Asked by the user on 2026-11-30: the address carries a random project id and query parameters. Make it readable, like the keys.
+
+  ## Scheme
+
+  | Page | Address |
+  | --- | --- |
+  | Home | `/` |
+  | A project's overview | `/SLT` |
+  | Its board, roadmap | `/SLT/board`, `/SLT/roadmap` |
+  | An architecture view | `/SLT/architecture/system` |
+  | A memory in Notes | `/SLT/notes/work-autonomously` |
+  | An artifact | `/SLT/artifacts/SLT-A1` |
+  | An item open over any of these | `?item=SLT-42` added to it |
+  | Workspace view, Settings | `/workspace`, `/settings` |
+
+  The project is named by its key, in any case. Old addresses (`?project=<id>&view=…`) keep working and are rewritten to the new form on load.
+
+  ## What it takes
+  - `packages/ui/src/url.ts` is the one place addresses are read and written; it gains a path codec. The state inside the app stays by project id, since events and query keys use ids, so the codec needs the key for an id and back (from the overview, or `GET /api/projects/<key>` on a cold load).
+  - The built UI uses relative asset paths (`base: "./"`), which break under `/SLT/board`: add `<base href="/">` or build with an absolute base.
+  - The server already falls back to `index.html` for client routes; check paths with a dot (a memory's file name).
+  - `?item=` takes the item's key, not its id.
+  - Many end-to-end tests assert addresses; they move to the new form.
+
+  ## Acceptance
+  - Every page above opens from its address on a cold load, and Back and Forward work.
+  - An old address opens the same page and the bar shows the new form.
+  - A renamed project key still opens under its old key.
+
+  </details>
+
+- [ ] `z6wDE_z0zN` Artifacts without a repository: a personal space, and the renderers as a package <!-- slate id:z6wDE_z0zN rev:4 -->
+  - low · #artifacts #core #ui
+  <details><summary>Details</summary>
+
+  Asked by the user on 2026-11-30: artifacts are something they want at hand without a proper git project, and they asked whether the code is isolated enough to become a library later.
+
+  ## Done: step 2, the personal space (PR #30, 2026-12-01)
+
+  A workspace and project slate keeps in `$SLATE_HOME/personal`, marked `personal` (schema 9), made the first time it is asked for. Key `ME`: artifacts `ME-A1`, page `/ME/artifacts`.
+  - Home: Your space (latest artifacts, Open, or Start your space).
+  - Opened, only its Artifacts tab.
+  - Agents: `create_artifact` / `list_artifacts` with `personal: true`; from a folder in no project the error says so.
+  - New Document, Sheet, Drawing, Web page on every artifacts list and in the command palette.
+  - Kept out of the workspace switcher, Home's projects and the nesting checks.
+
+  ## To check
+  On Home, Start your space, then make a document there; from Claude Code in any folder outside a project, ask for "a sheet in my personal space".
+
+  ## Remaining (not started)
+  3. **The renderers as a package** (`packages/artifacts-ui`): `ArtifactDoc`, `SheetGrid`, `CanvasBoard`, `HtmlFrame` with `diff`, `doc`, `sheet`, `canvas`, `html`; their ties are the design tokens, the shared `Diagram` viewer and the theme hook. Needed for SLT-68 (MCP Apps).
+  4. **A storage adapter** (list, read, write, revisions, subscribe), so the page runs over slate's API or something else.
+  5. A standalone app or a hosted, shared version, only if wanted.
+
+  ## How isolated it is (about 2,100 lines)
+  Self-contained: `core/src/sheet.ts`, `core/src/canvas.ts`, the renderers above. Tied to slate: `core/src/services/artifacts.ts` (store, events, projects, keys) and `ui/src/components/Artifacts.tsx` (queries, addresses, item links, shortcuts).
+
+  </details>
+
+- [ ] `4O5IINnM1c` Design editor: edit text in place <!-- slate id:4O5IINnM1c rev:2 -->
+  - low · #artifacts #design #ui
+  <details><summary>Details</summary>
+
+  Follows SLT-69. Double-click a `<text>` element (Wordmark, Tagline) to edit its content inline. A properties strip for font size, letter spacing and fill would also help. Saved as a frame iteration like other edits.
+
+  </details>
+
+- [ ] `e81YKSv93g` Web page artifacts: libraries and multi-file sites <!-- slate id:e81YKSv93g rev:2 -->
+  - low · #artifacts #security
+  <details><summary>Details</summary>
+
+  Asked by the user on 2026-11-30: can a web page artifact be any complex static site, with any framework, or only HTML, CSS and JavaScript?
+
+  ## Today
+  One self-contained HTML document, at most 1 MB, in a sandboxed frame with no network. Any framework works **if its code is inlined in that one file** (a build that outputs a single HTML file, or a library pasted into a script tag). What does not work: loading a library from a CDN, several files (separate CSS, JS, images), fetching data, and anything that needs a build step slate would run.
+
+  ## Options
+  1. **A list of allowed CDNs** (cdnjs, jsDelivr, unpkg) in the frame's policy, for scripts, styles and fonts. Small change, and how Claude's own artifacts work. Cost: the page then makes requests to those hosts, and a script from one could change.
+  2. **Multi-file artifacts:** a set of files served to the frame from a path of its own, so a built site (a Vite `dist`) can be an artifact. Needs storage for files, a larger size cap, and care that the files' origin stays cut off from slate's API.
+  3. **Vendored libraries:** slate ships a few common ones (a chart library, a CSS framework) that a page can ask for by name, with no network.
+
+  ## Recommendation
+  Option 1 behind a per-project setting, off by default, then option 2 if built sites are wanted.
 
   </details>
 
@@ -686,5 +820,173 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
   <details><summary>Details</summary>
 
   Done 2026-11-28: `slate upgrade` from npm 0.1.0 to 0.1.1 on the real install: database backed up to ~/.slate/backups/slate-0.1.0-<time>.db, package installed, service restarted, health reports 0.1.1 at schema 6. Not exercised: a migration during upgrade (both versions at schema 6) and rotation to 5 backups (only one existed).
+
+  </details>
+
+- [x] `Zbl4dhuXFB` `slate shipped` / `--require` follow-ups from the PR #3 review <!-- slate id:Zbl4dhuXFB rev:3 -->
+  - `Dev loop` · #cli #git · relates `8RDkPYEaR2` · done 2026-11-29
+  - commit `2593c62d519ca10c782ad49a1ae23ef6954a9156`
+  <details><summary>Details</summary>
+
+  Left open after PR #3:
+  - `shipped` ignores an attached commit ref that overrides `(part)`, so `--check` misses it.
+  - `--require` resolves keys across all projects, while `shipped` only uses the cwd project, so a key from another project passes the hook but `shipped` reports "names no item".
+  - Any plain mention in the text finishes an item, even from Backlog ("regression introduced by SLT-12"). Consider counting only `slate:` lines, or only items already started.
+  - Comment lines: `git commit -m "#123 tidy"` passes `--require`; with `core.commentChar` set, the template and diff are read as the message; on a `slate/KEY` branch with `commit -v`, the shell and `checkMessage` disagree about what the message is.
+  - hooks.test skips the "not on PATH" assertion when a `slate` sits beside `git`.
+  - Tests missing for: id + key in one commit, a failed move, a tag on a merge commit.
+
+  </details>
+
+- [x] `hTnUXMsUGY` Artifacts: agent-made documents with live renderers <!-- slate id:hTnUXMsUGY rev:9 -->
+  - medium · #artifacts #mcp #ui · done 2026-11-30
+  - commit `b228ab1b13517c95102823edab81505dae8689b1`
+  <details><summary>Details</summary>
+
+  Agents create typed artifacts in a project, optionally attached to an item, and update them while the user watches live. The user can edit them too, and every revision is kept.
+
+  **Accepted by the user on 2026-11-30**, after a second look at the UI. Running on the local daemon as a local build of main (schema 8). Not released to npm yet.
+
+  ## Built (2026-11-30)
+
+  | Step | What | PR |
+  | --- | --- | --- |
+  | 1 | Storage with revisions, MCP tools, live Artifacts tab, markdown | #14 |
+  | 2 | History, changes between revisions, restore, editing | #16 |
+  | 3 | Sheets: an editable grid, cell operations for agents | #17 |
+  | 4 | Web pages in a sandboxed frame with no network | #18 |
+  | 5 | Canvas with Excalidraw | #19, #20 |
+
+  ## After the user's first review
+
+  The user found it working but limited: it should open in an immersive mode, it wasted the window, artifacts had no name to call them by, and the markdown renderer was basic (no Mermaid).
+
+  | Asked | Done | PR |
+  | --- | --- | --- |
+  | A name for an artifact | Readable keys, `SLT-A3`, taken by every tool and shown in the page, the list and the address | #22 |
+  | Immersive mode, use the space | An open artifact takes the whole window with a bar of its own; documents centred, sheets, pages and canvases edge to edge; the list is cards; editing shows the result beside the text | #23 |
+  | A richer markdown renderer | Mermaid drawn, code highlighted with Copy, an outline, callouts, checkboxes that tick the task, document typography | #24 |
+  | (found on the user's own document) | A Mermaid block with no language tag is drawn too | #25 |
+  | (found going over the page) | Esc closes the history first, an unsaved edit is guarded, the edit preview lags the typing | #26 |
+
+  ## Acceptance
+
+  Each criterion is asserted by `packages/ui/e2e/artifacts.spec.ts`, which CI runs.
+
+  | Criterion | State | Where |
+  | --- | --- | --- |
+  | An agent creates a markdown artifact and a sheet on an item; the open UI shows each write within a second | Passes, with a one-second limit | tests 1 and 3 |
+  | The user edits a sheet cell; `read_artifact` returns the edit and the revision says who made it | Passes, read back over MCP | test 3 |
+  | Revisions are listed and any one can be restored | Passes | test 2 |
+  | A website artifact cannot reach slate's API or MCP endpoint | Passes: twelve routes tried, all refused | test 4 |
+  | The UI is right | Accepted by the user, 2026-11-30 | this card |
+
+  ## Decisions made while building
+  - **Web pages get no network at all**, CDNs included, so a page must inline its CSS and JavaScript. Safest default; can be relaxed to a list of CDNs.
+  - **A web page can still navigate its own frame** to another address. That is not preventable from the page around it; it only knows its own content.
+  - **Sheets use a grid written for slate**, not ReactGrid or RevoGrid: no new dependency, and it matches the rest of the UI.
+  - **Canvas is Excalidraw 0.18.1 (MIT)**, loaded only when a canvas is opened, with its fonts served by slate.
+  - **A run of cell edits, strokes or ticked tasks by one author within two minutes is one revision.**
+  - **1 MB per artifact, last 50 revisions kept.**
+  - **Artifact keys are `<project key>-A<number>`**, so they cannot be mistaken for an item's.
+
+  ## Not done (candidates for later cards)
+  - No "New artifact" button: artifacts are created by agents (or the API). The tab appears once a project has one.
+  - Markdown: no math, and no image upload (images are links or data URIs).
+  - Canvas: no cell-style operations for agents; they edit the scene's JSON by exact replacement or rewrite it.
+  - Mermaid as a way for an agent to start a canvas.
+  - MCP Apps, so an artifact renders inline in Claude desktop and web.
+  - Board export does not carry artifacts.
+
+  ## Open question
+  It moves to a separate project only if artifacts are wanted outside code projects, or hosted and shared with other people.
+
+  </details>
+
+- [x] `3dS_6whm7t` Redesign: tokens, Atkinson Hyperlegible fonts and type scale <!-- slate id:3dS_6whm7t rev:2 -->
+  - `Redesign` · medium · #ui #design · done 2026-12-01
+  - commit `eb41b06b88c7ab836e9b7992d0af85cdf588fe3f`
+  <details><summary>Details</summary>
+
+  New design system on the `redesign` branch. `docs/design/tokens.json` keeps the old token names with the redesign's values; new status tokens (done, doing, check-fill, left, blocked-soft). Atkinson Hyperlegible Next/Mono replace IBM Plex. Type: title 28, display 20, heading 17, body 15, caption 13; labels are no longer uppercase. Radii 6/10/12/14 and pill.
+
+  Uncommitted on `redesign`; installed on the local daemon for testing.
+
+  </details>
+
+- [x] `jB5okUpsm9` Project Overview view: ribbon, Doing now, Ready to check, Up next <!-- slate id:jB5okUpsm9 rev:2 -->
+  - `Redesign` · high · #ui · done 2026-12-01
+  <details><summary>Details</summary>
+
+  Overview is the default project view. Summary line, milestone ribbon (equal segments in a grid, finished milestones before the current one fold into "N finished"), Doing now (left out when empty), Ready for you to check with Mark done and Send back, Up next in the current milestone (or the open work without a milestone), Where everything stands, Then in the next milestone.
+
+  Mark done moves to the first done column; Send back to the first active column, else the first backlog column.
+
+  </details>
+
+- [x] `cwVtaSTzWR` Single-project workspaces: no sidebar, name once, no Workspace tab <!-- slate id:cwVtaSTzWR rev:2 -->
+  - `Redesign` · low · #ui · done 2026-12-01
+
+- [x] `i-Q6G20Gx7` Design artifacts: a board of frames for logos, templates and mockups <!-- slate id:i-Q6G20Gx7 rev:8 -->
+  - low · #artifacts #ui #design · done 2026-12-01
+  - commit `45d6f91890a362adb5be0702c3c54d2033d3fc83`
+  <details><summary>Details</summary>
+
+  Asked by the user on 2026-12-01: an agent doing design work in slate (logos, templates) on a proper board, and zooming in on one suggestion to work on it, as in Claude.
+
+  ## Built (PR #32, 2026-12-01)
+  - **Kind `design`:** a board of frames, each an SVG or a small HTML page at a size, grouped by family (a frame and its variants, the chosen one first). Stored a frame per line.
+  - **Frame ops for agents:** `add_frame` (with `parent` for a variant), `update_frame` (old content kept as an iteration, last 12), `duplicate_frame` (from an iteration too), `remove_frame`, `choose_frame`, `restore_iteration`. Each revision says which frames changed.
+  - **Focus:** a frame opens on its own at `/<KEY>/artifacts/<A-KEY>/<frame>`; the page tells the server, and the new `get_focus` tool tells an agent, so "make it rounder" lands on that frame.
+  - **Focus view:** ← → through iterations, Compare with the current, Keep this one, Branch (opens the variant), Choose, download SVG and PNG (2×) or HTML; lineage links; a strip of all frames; Esc back to the board, then to the list.
+  - **Board:** thumbnails at S, M, L; chosen frame outlined and first. New → Design in the artifacts list.
+
+  ## Also fixed on the way
+  PR #31: one event stream for all slate tabs (a tab went stale, or did not load, with six or more slate tabs open).
+
+  ## To check
+  In Claude Code: "In my slate space, make a design called Ember with six logo ideas for a coffee brand, one frame each, SVG." Open one frame, then say "make it rounder" and "try three variations of this".
+
+  ## Not done
+  - Fonts: needs SLT-67 (CDN allowlist); system fonts until then.
+  - Image uploads, comments pinned to a frame, a zip of the board, free placement of frames on a canvas, a slider overlay for compare.
+
+  </details>
+
+- [x] `W8zUrt1yu9` Design: return frame urls from create_artifact and add_frame <!-- slate id:W8zUrt1yu9 rev:2 -->
+  - low · #artifacts #design #mcp · done 2026-12-01
+  - commit `45d6f91890a362adb5be0702c3c54d2033d3fc83`
+  <details><summary>Details</summary>
+
+  Follows SLT-69. `create_artifact` (kind design) and an `update_artifact` with `add_frame` returned only the artifact url; `frame_urls` appeared only on a later update. The agent had to guess `/ME/artifacts/ME-A8/e2-scored-dawn` when asked for a link to a new frame. Return `frame_urls` (or the url on each added frame) every time.
+
+  </details>
+
+- [x] `8V81JoD18s` Design history: render before/after side by side, not an XML diff <!-- slate id:8V81JoD18s rev:4 -->
+  - medium · #artifacts #design #ui · done 2026-12-01
+  - commit `55f4857582b1b9472dc8b1dfd4f576c6e1e34353`
+  <details><summary>Details</summary>
+
+  Follows SLT-69. In a design artifact, History → Changes shows the frames' SVG as a text/XML diff, just as for a markdown artifact. For designs it should show the frames that changed in a revision, rendered before and after side by side, and list frames added, removed or chosen. Text diff can stay behind a "Source" toggle.
+
+  Seen on ME-A8 (Levain), revisions 2–12.
+
+  </details>
+
+- [x] `NoIWCN-7Pn` Design: visibility toggles shouldn't make iterations or revisions <!-- slate id:NoIWCN-7Pn rev:3 -->
+  - medium · #artifacts #design #bug · done 2026-12-01
+  - commit `9a6c1e579344ed603a918b97348cd83b1a678202`
+  <details><summary>Details</summary>
+
+  Follows SLT-69. Hiding and showing layers in E3 on ME-A8 made eight iterations and eight revisions ("Hid Rays", "Showed Rays", …). That clutters both histories and caused an agent's `update_artifact` with `expected_revision` to hit a conflict. Merge quick toggles into one revision (debounce), or treat visibility as view state that is saved without creating an iteration.
+
+  </details>
+
+- [x] `nwRjQaSoEM` Design: make "the selected shape" resolvable for agents <!-- slate id:nwRjQaSoEM rev:3 -->
+  - low · #artifacts #design #mcp #ui · done 2026-12-01
+  - commit `9a6c1e579344ed603a918b97348cd83b1a678202`
+  <details><summary>Details</summary>
+
+  Follows SLT-69. The user asked for "the selected shape" while `get_focus` returned `selection: null`, so the agent had to ask which one they meant. Options: keep the last-clicked layer as the selection until something else is clicked, show the selection state more clearly in the editor, and/or have `get_focus` return `last_selection` with its timestamp.
 
   </details>
