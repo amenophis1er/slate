@@ -27,7 +27,8 @@ export function readSite(dir: string): Record<string, string> {
 /** Pages that load from the server's root (`src="/assets/..."`): they break under /sites/<key>/; build with a relative base. */
 export function rootLinks(files: Record<string, string>): string[] {
   return Object.entries(files)
-    .filter(([p]) => /\.html?$/i.test(p))
+    // Whole pages only: a fragment (a head snippet to paste into another site) is not loaded here.
+    .filter(([p, html]) => /\.html?$/i.test(p) && /<!doctype|<html[\s>]/i.test(html))
     .filter(([, html]) => /\s(?:src|href)=["']\/(?!\/)/i.test(html))
     .map(([p]) => p);
 }

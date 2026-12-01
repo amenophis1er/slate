@@ -40,9 +40,11 @@ export function withLinks(value: unknown, base: string, depth = 0): unknown {
   // A site: where its pages are served.
   if (url && record.kind === "site" && key) out.site_url = `${base}/sites/${key}/`;
   // A design: a link to each frame, so an agent can point at one without making it up.
-  if (url && record.kind === "design" && typeof record.content === "string") {
+  const board = record.board as { frames?: unknown } | undefined;
+  if (url && record.kind === "design" && (typeof record.content === "string" || Array.isArray(board?.frames))) {
     try {
-      const frames = (JSON.parse(record.content) as { frames?: { id?: unknown; name?: unknown }[] }).frames ?? [];
+      // From the content, or from the board in short that writes return in its place.
+      const frames = ((typeof record.content === "string" ? JSON.parse(record.content) : board) as { frames?: { id?: unknown; name?: unknown }[] }).frames ?? [];
       const links = frames.filter((f) => typeof f.id === "string").map((f) => ({ id: f.id as string, name: f.name, url: `${url}/${encodeURIComponent(f.id as string)}` }));
       if (links.length > 0) out.frame_urls = links;
     } catch {

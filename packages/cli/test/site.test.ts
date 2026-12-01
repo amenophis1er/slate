@@ -21,6 +21,8 @@ describe("a folder read as a site", () => {
     expect(Object.keys(files)).toEqual(["assets/app.js", "assets/logo.png", "index.html"]);
     expect(files["assets/logo.png"]).toBe(`data:image/png;base64,${Buffer.from([1, 2, 3]).toString("base64")}`);
     expect(rootLinks(files)).toEqual([]);
-    expect(rootLinks({ "index.html": '<script src="/assets/app.js"></script>', "b.html": '<a href="//cdn.x/y">' })).toEqual(["index.html"]);
+    expect(rootLinks({ "index.html": '<!doctype html><script src="/assets/app.js"></script>', "b.html": '<html><a href="//cdn.x/y">' })).toEqual(["index.html"]);
+    // A snippet to paste into another site is not a page here.
+    expect(rootLinks({ "head-snippet.html": '<link rel="icon" href="/favicon.svg">' })).toEqual([]);
   });
 });
