@@ -380,11 +380,13 @@ function Properties({
       <label className={styles.prop}>
         <span>{prop === "fill" ? "Fill" : "Stroke"}</span>
         {value === null || HEX.test(value) ? (
-          <input type="color" aria-label={prop === "fill" ? "Fill" : "Stroke"} defaultValue={value ? full(value) : "#000000"} onChange={(e) => set(prop, e.target.value)} />
+          <>
+            <input type="color" aria-label={prop === "fill" ? "Fill" : "Stroke"} defaultValue={value ? full(value) : "#000000"} onChange={(e) => set(prop, e.target.value)} />
+            <code>{value ?? "none"}</code>
+          </>
         ) : (
           <input className="input" aria-label={prop === "fill" ? "Fill" : "Stroke"} defaultValue={value} onChange={(e) => set(prop, e.target.value)} />
         )}
-        <code>{value ?? "none"}</code>
       </label>
     );
   };
