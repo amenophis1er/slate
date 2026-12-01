@@ -82,8 +82,14 @@ export function downloadHtml(frame: Pick<DesignFrame, "id">, content: string): v
  * The SVG drawn to a PNG at `scale` times its size. As an image, an SVG runs no script and loads nothing, so drawing
  * the agent's SVG here is safe, and leaves the canvas readable.
  */
-export async function downloadPng(frame: Pick<DesignFrame, "id" | "width" | "height">, content: string, scale = 2): Promise<void> {
-  const url = URL.createObjectURL(new Blob([svgFile(frame, content)], { type: "image/svg+xml" }));
+/**
+ * A PNG of the frame at twice its size. An image draws without the network, so a frame's web fonts are first inlined
+ * by the server (`fonts`), when the project allows them; without it, or offline, the fallback font draws it.
+ */
+export async function downloadPng(frame: Pick<DesignFrame, "id" | "width" | "height">, content: string, fonts?: (svg: string) => Promise<string>, scale = 2): Promise<void> {
+  let svg = svgFile(frame, content);
+  if (fonts && svg.includes("fonts.googleapis.com")) svg = await fonts(svg).catch(() => svg);
+  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   try {
     const img = new Image();
     img.decoding = "async";

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Store, createServices } from "@slate/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/index.js";
 
 const HOST = "127.0.0.1:4848";
@@ -531,6 +531,35 @@ describe("a project named by its key", () => {
   });
 });
 
+
+describe("design fonts", () => {
+  it("inline a frame's Google Fonts for a PNG, the latin subsets only, when the project loads from CDNs", async () => {
+    const api = setup();
+    const { a } = await seed(api);
+    const home = tempDir();
+    const before = process.env.SLATE_HOME;
+    process.env.SLATE_HOME = home;
+    cleanups.push(() => (before === undefined ? delete process.env.SLATE_HOME : (process.env.SLATE_HOME = before)));
+    const css = "/* cyrillic */\n@font-face { font-family: 'Fraunces'; src: url(https://fonts.gstatic.com/s/fraunces/cyr.woff2) format('woff2'); }\n/* latin */\n@font-face { font-family: 'Fraunces'; src: url(https://fonts.gstatic.com/s/fraunces/lat.woff2) format('woff2'); }";
+    const fetched: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      fetched.push(String(url));
+      return String(url).includes("googleapis") ? new Response(css) : new Response(new Uint8Array([1, 2, 3]));
+    });
+    cleanups.push(() => vi.unstubAllGlobals());
+    const design = api.services.artifacts.create({ projectId: a.id, kind: "design", title: "Marks", content: JSON.stringify({ frames: [{ name: "Seal", content: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>' }] }) });
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg"><style>@import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@600&amp;display=swap');</style><text font-family="Fraunces, serif">A</text></svg>`;
+    // Off: as it was, and nothing fetched.
+    expect((await api.call("POST", `/api/artifacts/${design.key}/fonts`, { svg })).data.svg).toBe(svg);
+    expect(fetched).toEqual([]);
+    api.services.projects.update({ id: a.id, artifactCdns: true });
+    const out = (await api.call("POST", `/api/artifacts/${design.key}/fonts`, { svg })).data.svg as string;
+    expect(out).not.toContain("@import");
+    expect(out).toContain("url(data:font/woff2;base64,AQID)");
+    expect(out).not.toContain("cyr.woff2");
+    expect(fetched).toEqual(["https://fonts.googleapis.com/css2?family=Fraunces:wght@600&display=swap", "https://fonts.gstatic.com/s/fraunces/lat.woff2"]);
+  });
+});
 
 describe("sites", () => {
   it("download as a zip of their files, which unzip as they were", async () => {

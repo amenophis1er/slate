@@ -2,6 +2,7 @@ import { type ErrorCode, type LinkKind, SlateError, type Services, isSlateError,
 import { type Context, type ErrorHandler, Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { eventStream } from "./events.js";
+import { inlineFonts } from "./fonts.js";
 import { zip } from "./zip.js";
 
 const STATUS: Partial<Record<ErrorCode, ContentfulStatusCode>> = {
@@ -275,6 +276,14 @@ export function createApi(services: Services): Hono {
     return c.json({ focus: services.artifacts.focused() });
   });
   api.get("/focus", (c) => c.json({ focus: services.artifacts.focused() }));
+  // An SVG of this design with its Google Fonts inlined, for a PNG drawn in the page; as it was when the project loads nothing from CDNs.
+  api.post("/artifacts/:id/fonts", async (c) => {
+    const artifact = services.artifacts.get(c.req.param("id"));
+    const b = await body(c.req);
+    if (typeof b.svg !== "string") throw new SlateError("invalid_argument", "svg is required");
+    const cdns = services.projects.get(artifact.projectId).artifactCdns;
+    return c.json({ svg: cdns ? await inlineFonts(b.svg) : b.svg });
+  });
   // A site's files as one zip, to keep or hand on: "<title>.zip", the files at their paths.
   api.get("/artifacts/:id/zip", (c) => {
     const revision = c.req.query("revision");

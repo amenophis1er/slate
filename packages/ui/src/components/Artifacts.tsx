@@ -576,6 +576,7 @@ function ArtifactPage({
           design={design}
           readOnly={viewing !== null}
           focus={opened}
+          fonts={(svg) => api.inlineFonts(summary.id, svg)}
           now={now ? { frame: now, revision: latest.revision, revisionShown: shown.revision } : undefined}
           onFocus={onFrame}
           onOps={sendDesignOps}
