@@ -1,6 +1,6 @@
 import { BringToFront, ChevronDown, ChevronUp, Eye, EyeOff, GripVertical, Minus, Plus, SendToBack, Trash2 } from "lucide-react";
 import { type ForwardedRef, forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Arrange, type Layer, arrange, at, layers, paintOf, parseSvg, placeBy, safeCopy, scaleAbout, serialize, setHidden, setName, setPaint, shapeName, translate } from "../svgedit";
+import { type Arrange, type Layer, type Prop, arrange, at, inheritedOf, isText, layers, paintOf, setText, textOf, parseSvg, placeBy, safeCopy, scaleAbout, serialize, setHidden, setName, setPaint, shapeName, translate } from "../svgedit";
 import styles from "./SvgEditor.module.css";
 
 /** A selected shape, as the focus tells agents. */
@@ -33,6 +33,8 @@ interface Props {
 }
 
 const HEX = /^#(?:[0-9a-f]{3}){1,2}$/i;
+/** Fonts every machine has, offered in the Font field; any other name may be typed. */
+export const FONTS = ["system-ui, sans-serif", "Georgia, serif", "ui-serif, Georgia, serif", "Helvetica, Arial, sans-serif", "ui-rounded, system-ui, sans-serif", "ui-monospace, monospace", "Times New Roman, serif"];
 const full = (hex: string) => (hex.length === 4 ? `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}` : hex);
 
 /** Point (x, y) of the screen in the coordinates of `el`'s parent. */
@@ -183,8 +185,11 @@ export const SvgEditor = forwardRef(function SvgEditor({ content, width, height,
 
   // A drag moves the selected shape; a click elsewhere selects what is under it.
   const drag = useRef<{ path: string; x: number; y: number; lastX: number; lastY: number; moved: boolean } | null>(null);
+  /** What the last press landed on: the pointer is captured, so a double-click itself lands on the stage. */
+  const pressed = useRef<Element | null>(null);
   const down = (e: React.PointerEvent) => {
     const target = e.nativeEvent.composedPath()[0] as Element | undefined;
+    pressed.current = target ?? null;
     const hit = target?.closest?.("[data-k]");
     const path = hit && hit.localName !== "svg" ? hit.getAttribute("data-k") : null;
     // A first click picks the outermost shape under the root, as design tools do; a click inside the selection goes
@@ -230,12 +235,27 @@ export const SvgEditor = forwardRef(function SvgEditor({ content, width, height,
     }
   };
 
+  // A double-click on a text edits its words in place, over the drawing.
+  const [typing, setTyping] = useState<string | null>(null);
+  const dbl = () => {
+    const target = pressed.current;
+    let hit = target?.closest?.("[data-k]") ?? null;
+    while (hit && hit.parentElement && ["tspan", "textpath"].includes(hit.localName.toLowerCase())) hit = hit.parentElement.closest("[data-k]");
+    const path = hit && hit.localName.toLowerCase() === "text" ? hit.getAttribute("data-k") : null;
+    const orig = path && doc ? at(doc, path) : null;
+    if (!path || !orig || textOf(orig) === null) return;
+    if (path !== selected) select(path);
+    setTyping(path);
+  };
+
   const el = selected && doc ? at(doc, selected) : null;
+  const typed = typing && doc ? at(doc, typing) : null;
   return (
     <div className={styles.editor}>
       <div
         ref={stage}
         className={styles.stage}
+        onDoubleClick={dbl}
         onPointerDown={down}
         onPointerMove={moveDrag}
         onPointerUp={up}
@@ -246,6 +266,31 @@ export const SvgEditor = forwardRef(function SvgEditor({ content, width, height,
       >
         {scale > 0 && <div ref={host} className={styles.drawing} style={{ width: width * scale, height: height * scale }} data-testid="svg-drawing" />}
         {box && <div className={styles.outline} style={{ left: box.x - 2, top: box.y - 2, width: box.width + 4, height: box.height + 4 }} aria-hidden="true" />}
+        {box && typed && typing === selected && (
+          <input
+            className={`input ${styles.typing}`}
+            aria-label="Text"
+            autoFocus
+            defaultValue={textOf(typed) ?? ""}
+            style={{ left: box.x - 4, top: box.y + box.height / 2 - 16, width: Math.max(box.width + 8, 180) }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onFocus={(e) => e.currentTarget.select()}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Escape") {
+                e.currentTarget.value = textOf(typed) ?? "";
+                e.currentTarget.blur();
+              }
+            }}
+            onBlur={(e) => {
+              const path = typing;
+              const text = e.currentTarget.value;
+              setTyping(null);
+              if (path && text !== textOf(typed)) commit(path, (orig) => void setText(orig, text), `Changed the text of ${nameOf(path)} to “${text.slice(0, 40)}”`);
+            }}
+          />
+        )}
       </div>
       <aside className={styles.panel} aria-label="Layers">
         <h3>Layers</h3>
@@ -345,7 +390,7 @@ export const SvgEditor = forwardRef(function SvgEditor({ content, width, height,
           commit(selected, (orig) => orig.remove(), `Removed ${nameOf(selected)}`);
           onSelect(null);
         }} />}
-        {!selected && <p className={styles.hint}>Click a shape, or a layer, to change it. Drag it on the drawing to move it, or in the list to reorder it; double-click a layer to rename it.</p>}
+        {!selected && <p className={styles.hint}>Click a shape, or a layer, to change it; double-click a text to change its words. Drag it on the drawing to move it, or in the list to reorder it; double-click a layer to rename it.</p>}
       </aside>
     </div>
   );
@@ -375,7 +420,7 @@ function Properties({
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
   }, []);
-  const set = (prop: "fill" | "stroke" | "stroke-width" | "opacity", value: string) => {
+  const set = (prop: Prop, value: string) => {
     const change = (target: Element) => setPaint(target, prop, value);
     onPreview(change);
     if (timer.current) clearTimeout(timer.current);
@@ -398,6 +443,13 @@ function Properties({
     );
   };
   const opacity = Number(paintOf(el, "opacity") ?? 1);
+  const text = isText(el) ? textOf(el) : null;
+  const font = (prop: Prop, label: string, input: (value: string, placeholder: string) => React.ReactNode) => (
+    <label className={styles.prop}>
+      <span>{label}</span>
+      {input(paintOf(el, prop) ?? "", inheritedOf(el, prop) ?? "")}
+    </label>
+  );
   return (
     <section className={styles.props} aria-label="Properties">
       <h3>
@@ -421,6 +473,81 @@ function Properties({
           <SendToBack size={14} strokeWidth={1.5} />
         </button>
       </div>
+      {isText(el) && (
+        <div className={styles.textProps} role="group" aria-label="Text">
+          <label className={styles.prop}>
+            <span>Text</span>
+            {text === null ? (
+              <code title="Its words are in several runs; edit the frame as text">several runs</code>
+            ) : (
+              <input
+                className="input"
+                aria-label="Words"
+                defaultValue={text}
+                // Shown as typed, saved when the field is left (or Enter), so the field keeps its place while typing.
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === "Enter") e.currentTarget.blur();
+                }}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  onPreview((target) => void setText(target, value));
+                }}
+                onBlur={(e) => {
+                  const value = e.target.value;
+                  if (value !== text) onChange((target) => void setText(target, value), `Changed the text of ${name} to “${value.slice(0, 40)}”`);
+                }}
+              />
+            )}
+          </label>
+          {font("font-family", "Font", (value, placeholder) => (
+            <>
+              <input className="input" aria-label="Font" list="slate-fonts" defaultValue={value} placeholder={placeholder || "inherited"}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === "Enter") e.currentTarget.blur();
+                }}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  onPreview((target) => setPaint(target, "font-family", v));
+                }}
+                onBlur={(e) => {
+                  const v = e.target.value.trim();
+                  if (v !== value) onChange((target) => (v ? setPaint(target, "font-family", v) : target.removeAttribute("font-family")), `Changed the font of ${name}`);
+                }}
+              />
+              <datalist id="slate-fonts">
+                {FONTS.map((f) => (
+                  <option key={f} value={f} />
+                ))}
+              </datalist>
+            </>
+          ))}
+          {font("font-size", "Size", (value, placeholder) => (
+            <input className="input" type="number" min={1} step={1} aria-label="Font size" defaultValue={value} placeholder={placeholder} onChange={(e) => set("font-size", e.target.value)} />
+          ))}
+          {font("letter-spacing", "Spacing", (value, placeholder) => (
+            <input className="input" type="number" step={0.5} aria-label="Letter spacing" defaultValue={value} placeholder={placeholder || "0"} onChange={(e) => set("letter-spacing", e.target.value)} />
+          ))}
+          {font("font-weight", "Weight", (value, placeholder) => (
+            <select className="input" aria-label="Font weight" defaultValue={value} onChange={(e) => set("font-weight", e.target.value)}>
+              <option value="">{placeholder ? `inherited (${placeholder})` : "normal"}</option>
+              {["300", "400", "500", "600", "700", "800", "900"].map((w) => (
+                <option key={w} value={w}>
+                  {w}
+                </option>
+              ))}
+              {value && !/^\d+$/.test(value) && <option value={value}>{value}</option>}
+            </select>
+          ))}
+          {font("font-style", "Style", (value) => (
+            <select className="input" aria-label="Font style" defaultValue={value} onChange={(e) => set("font-style", e.target.value)}>
+              <option value="">normal</option>
+              <option value="italic">italic</option>
+            </select>
+          ))}
+        </div>
+      )}
       {paint("fill")}
       {paint("stroke")}
       <label className={styles.prop}>

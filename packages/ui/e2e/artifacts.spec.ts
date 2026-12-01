@@ -855,3 +855,51 @@ test("a design's history draws what a revision changed, frame by frame, before a
   await page.getByRole("button", { name: "Show the frames" }).click();
   await expect(seal).toBeVisible();
 });
+
+test("a text in an SVG frame is edited in place: its words by double-click, its font in Properties", async ({ page }) => {
+  const logo = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360" font-family="Georgia, serif"><rect width="480" height="360" fill="#F5EBDD"/><text data-name="Wordmark" x="240" y="200" text-anchor="middle" font-size="48">LEVAIN</text><text data-name="Tagline" x="240" y="250" text-anchor="middle" font-size="14"><tspan>baked at dawn</tspan></text></svg>`;
+  const made = await mcp<{ id: string; key: string }>("create_artifact", { project_id: projectId, kind: "design", title: "Type", content: JSON.stringify({ frames: [{ name: "Logo", content: logo }] }) });
+  const read = async () => JSON.parse((await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content).frames[0] as { content: string; iterations: unknown[] };
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.key}`);
+  await page.locator('[data-frame="logo"]').click();
+  const word = page.getByTestId("svg-drawing").locator("text").first();
+  await expect(word).toBeVisible();
+
+  // Double-click the wordmark: a field over it takes its words; Enter saves them as an iteration.
+  await word.dblclick();
+  const field = page.getByRole("textbox", { name: "Text", exact: true });
+  await expect(field).toHaveValue("LEVAIN");
+  await field.fill("Levain & Co");
+  await field.press("Enter");
+  await expect.poll(async () => (await read()).content).toContain(">Levain &amp; Co</text>");
+  await expect(page.getByText(/Changed the text of Wordmark to “Levain & Co”/)).toBeVisible();
+  // Esc leaves the words as they were.
+  await word.dblclick();
+  await field.fill("nope");
+  await field.press("Escape");
+  await expect(field).toBeHidden();
+  expect((await read()).content).not.toContain("nope");
+
+  // Properties: font (inherited shown), size, spacing, weight; a tspan's words too.
+  const props = page.getByRole("region", { name: "Properties" });
+  await expect(props.getByLabel("Font", { exact: true })).toHaveAttribute("placeholder", "Georgia, serif");
+  await props.getByLabel("Font size").fill("56");
+  await expect.poll(async () => (await read()).content).toContain('font-size="56"');
+  await props.getByLabel("Letter spacing").fill("6");
+  await expect.poll(async () => (await read()).content).toContain('letter-spacing="6"');
+  await props.getByLabel("Font weight").selectOption("700");
+  await expect.poll(async () => (await read()).content).toContain('font-weight="700"');
+  await props.getByLabel("Font", { exact: true }).fill("Helvetica, Arial, sans-serif");
+  await props.getByLabel("Font", { exact: true }).press("Enter");
+  await expect.poll(async () => (await read()).content).toMatch(/<text[^>]*font-family="Helvetica, Arial, sans-serif"[^>]*>Levain/);
+
+  await page.getByRole("complementary", { name: "Layers" }).getByRole("button", { name: "text Tagline" }).click();
+  await props.getByLabel("Words").fill("since 1990");
+  await props.getByLabel("Words").press("Enter");
+  await expect.poll(async () => (await read()).content).toContain("<tspan>since 1990</tspan>");
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "svg-text.png") });
+  // Each change is an iteration; ⌘Z undoes the last.
+  expect((await read()).iterations.length).toBeGreaterThanOrEqual(5);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await read()).content).toContain("<tspan>baked at dawn</tspan>");
+});

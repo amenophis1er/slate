@@ -173,8 +173,11 @@ export function placeBy(el: Element, other: Element, above: boolean): string {
   return pathOf(el);
 }
 
+/** The presentation properties the editor reads and sets. */
+export type Prop = "fill" | "stroke" | "stroke-width" | "opacity" | "font-size" | "font-family" | "font-weight" | "font-style" | "letter-spacing";
+
 /** A paint or number a shape has, from its attribute or its inline style; the style wins, as in the browser. */
-export function paintOf(el: Element, prop: "fill" | "stroke" | "stroke-width" | "opacity"): string | null {
+export function paintOf(el: Element, prop: Prop): string | null {
   const style = /(?:^|;)\s*([\w-]+)\s*:\s*([^;]+)/g;
   let found: string | null = null;
   for (const m of (el.getAttribute("style") ?? "").matchAll(style)) if (m[1] === prop) found = m[2]!.trim();
@@ -182,11 +185,46 @@ export function paintOf(el: Element, prop: "fill" | "stroke" | "stroke-width" | 
 }
 
 /** Sets a paint or number on a shape: in its inline style when the style already sets it, else as an attribute. */
-export function setPaint(el: Element, prop: "fill" | "stroke" | "stroke-width" | "opacity", value: string): void {
+export function setPaint(el: Element, prop: Prop, value: string): void {
   const style = el.getAttribute("style") ?? "";
   const re = new RegExp(`(^|;)\\s*${prop}\\s*:[^;]*`);
   if (re.test(style)) el.setAttribute("style", style.replace(re, `$1${prop}:${value}`));
   else el.setAttribute(prop, value);
+}
+
+/** What a shape gets from the nearest ancestor that sets `prop` (a font, mostly); null when none does. */
+export function inheritedOf(el: Element, prop: Prop): string | null {
+  for (let at = el.parentElement; at; at = at.parentElement) {
+    const value = paintOf(at, prop);
+    if (value !== null) return value;
+  }
+  return null;
+}
+
+export const isText = (el: Element) => ["text", "tspan", "textpath"].includes(el.localName.toLowerCase());
+
+/** The element whose words are a text shape's one run: itself, or its only tspan or textPath; null when it has several. */
+function run(el: Element): Element | null {
+  if (!isText(el)) return null;
+  const kids = [...el.children];
+  if (kids.length === 0) return el;
+  const loose = [...el.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? "").trim() !== "");
+  if (kids.length === 1 && !loose && isText(kids[0]!)) return run(kids[0]!);
+  return null;
+}
+
+/** The words of a text shape, when they are one run; null when they are split in several (edit those as text). */
+export function textOf(el: Element): string | null {
+  const target = run(el);
+  return target ? (target.textContent ?? "") : null;
+}
+
+/** Sets the words of a text shape's one run; false when it has several. */
+export function setText(el: Element, text: string): boolean {
+  const target = run(el);
+  if (!target) return false;
+  target.textContent = text;
+  return true;
 }
 
 /** Moves a shape by (dx, dy) in its parent's units, before whatever transform it has. */

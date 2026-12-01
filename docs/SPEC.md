@@ -1148,6 +1148,10 @@ an absolute base, since pages are no longer all at the root.
   changed ones (renamed, chosen, moved, resized) on their own; the text diff is
   behind "Show the text diff". The page tells the server its frame and
   selection again when the frame changes and when it comes back into view.
+  A text is edited in place: a double-click on it puts a field over it for its words
+  (Enter saves, Esc leaves them), and Properties shows its words, font (the inherited
+  one as a hint), size, letter spacing, weight and style. Words in several runs (a
+  text with mixed tspans) are left to the text editor.
   ⌘Z / Ctrl+Z undoes the edits made in this visit,
   ⇧⌘Z / Ctrl+Y redoes them (also buttons beside the iterations); each writes the
   earlier content back as a new iteration ("Undid: Changed the fill of coal"), and a
