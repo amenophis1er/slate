@@ -574,7 +574,10 @@ describe("mcp git commits", () => {
     services.artifacts.setFocus(made.key, "seal");
     expect((await call("get_focus")).focus).toMatchObject({ artifact: { key: made.key, title: "Ember" }, frame: { id: "seal", name: "Seal", kind: "svg", width: 256, iterations: 0 } });
     const after = await call("update_artifact", { artifact_id: made.key, ops: [{ op: "update_frame", frame: "seal", content: svg("green"), note: "Greener" }] });
-    expect(JSON.parse(after.content).frames[0]).toMatchObject({ id: "seal", iterations: [{ note: null }] });
+    // A write says what the board holds rather than echoing every SVG.
+    expect(after).not.toHaveProperty("content");
+    expect(after.board.frames[0]).toMatchObject({ id: "seal", iterations: 1, note: "Greener" });
+    expect(JSON.parse((await call("read_artifact", { artifact_id: made.key })).content).frames[0]).toMatchObject({ id: "seal", iterations: [{ note: null }] });
     expect((await call("get_focus")).focus.frame.iterations).toBe(1);
     // The shape the user selected in it travels with the focus.
     services.artifacts.setFocus(made.key, "seal", { path: "/0", name: "rect", kind: "rect", markup: '<rect width="256"/>' });
@@ -617,6 +620,10 @@ describe("mcp git commits", () => {
     expect(JSON.parse(textOf(read)).picture.frames).toEqual(["mark"]);
     expect(await pixel(imageOf(read)!.data!, 100, 100)).toEqual([0, 255, 0]);
     expect(JSON.parse(textOf(await raw("read_artifact", { artifact_id: body.key, draw: [] }))).picture.frames).toEqual(["seal", "page", "mark"]);
+    // In the order asked for, and the picture without the SVGs.
+    const asked = JSON.parse(textOf(await raw("read_artifact", { artifact_id: body.key, draw: ["mark", "seal"] })));
+    expect(asked.picture.frames).toEqual(["mark", "seal"]);
+    expect(asked).not.toHaveProperty("content");
     expect(imageOf(await raw("read_artifact", { artifact_id: body.key }))).toBeUndefined();
     expect((await callError("read_artifact", { artifact_id: body.key, draw: ["logo"] })).message).toContain("its frames are 'seal', 'page', 'mark'");
     // Not a design: no picture.
@@ -648,7 +655,8 @@ describe("mcp git commits", () => {
       ],
       picture: false,
     });
-    const frames = JSON.parse(after.content).frames;
+    expect(after.board.frames.map((f: Json) => f.id)).toEqual(["seal", "mark"]);
+    const frames = JSON.parse((await call("read_artifact", { artifact_id: board.key })).content).frames;
     expect(frames.map((f: Json) => [f.id, f.content.includes("red") ? "red" : f.content.includes("blue") ? "blue" : "?", f.section])).toEqual([
       ["seal", "red", null],
       ["mark", "blue", "Round 2"],
@@ -656,7 +664,11 @@ describe("mcp git commits", () => {
     expect(frames[0].change).toBe("Red");
 
     const site = await call("create_artifact", { project_id: project.id, kind: "site", title: "S", content: JSON.stringify({ files: { "index.html": "<p>hi</p>" } }) });
-    const pushed = JSON.parse((await call("update_artifact", { artifact_id: site.key, cwd: dir, ops: [{ op: "put_file", path: "img/dot.png", content_file: "dot.png" }, { op: "put_file", path: "logo.svg", content_file: "seal.svg" }] })).content);
+    const put = await call("update_artifact", { artifact_id: site.key, cwd: dir, ops: [{ op: "put_file", path: "img/dot.png", content_file: "dot.png" }, { op: "put_file", path: "logo.svg", content_file: "seal.svg" }] });
+    // A site's write says which files it holds, not what is in them.
+    expect(put).not.toHaveProperty("content");
+    expect(put.site).toEqual({ entry: "index.html", file_count: 3, files: ["img/dot.png", "index.html", "logo.svg"] });
+    const pushed = JSON.parse((await call("read_artifact", { artifact_id: site.key })).content);
     expect(pushed.files["img/dot.png"]).toBe("data:image/png;base64,iVBORw==");
     expect(pushed.files["logo.svg"]).toContain("<svg");
   });
