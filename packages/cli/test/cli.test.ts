@@ -6,7 +6,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { start } from "@slate/server";
 import { afterEach, describe, expect, it } from "vitest";
-import { connectUpstream, createProxyServer, ensureServer, resolvePort } from "../src/index.js";
+import { connectUpstream, createProxyServer, ensureServer, resolvePort, watchTools } from "../src/index.js";
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
@@ -81,6 +81,34 @@ describe("stdio proxy", () => {
     expect((await client.listPrompts()).prompts.map((p) => p.name).sort()).toEqual(["plan_phase", "status_report"]);
     const prompt = await client.getPrompt({ name: "plan_phase", arguments: { project_id: project.id, milestone: "v1" } });
     expect(JSON.stringify(prompt.messages)).toContain("From the agent");
+  });
+});
+
+describe("the proxy's tool list", () => {
+  it("is said to have changed when the daemon's tools change, so a running agent session asks again", async () => {
+    const { ToolListChangedNotificationSchema } = await import("@modelcontextprotocol/sdk/types.js");
+    let tools = [{ name: "a", inputSchema: { type: "object" as const } }];
+    const upstream = { listTools: async () => ({ tools }) };
+    const proxy = createProxyServer({ ...upstream, getServerVersion: () => undefined, getServerCapabilities: () => ({ tools: {}, resources: {}, prompts: {} }), getInstructions: () => undefined } as never, { cwd: "/", version: "test" });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await proxy.connect(a);
+    const client = new Client({ name: "agent", version: "0" });
+    let told = 0;
+    client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
+      told++;
+    });
+    await client.connect(b);
+    cleanups.push(() => client.close());
+    expect(client.getServerCapabilities()?.tools?.listChanged).toBe(true);
+
+    const stop = watchTools(proxy, upstream, 20);
+    cleanups.push(stop);
+    await new Promise((r) => setTimeout(r, 80));
+    expect(told).toBe(0);
+    tools = [...tools, { name: "b", inputSchema: { type: "object" as const } }];
+    await expect.poll(() => told, { timeout: 2000 }).toBe(1);
+    await new Promise((r) => setTimeout(r, 80));
+    expect(told).toBe(1);
   });
 });
 
