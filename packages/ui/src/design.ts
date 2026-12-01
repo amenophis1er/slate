@@ -103,3 +103,50 @@ export async function downloadPng(frame: Pick<DesignFrame, "id" | "width" | "hei
     URL.revokeObjectURL(url);
   }
 }
+
+/** What happened to one frame between two revisions of a board. */
+export interface FrameChange {
+  id: string;
+  name: string;
+  what: "added" | "removed" | "redrawn" | "edited";
+  before: DesignFrame | null;
+  after: DesignFrame | null;
+  /** Lines on what else changed: name, idea, section, size, chosen. */
+  details: string[];
+}
+
+/** The difference between two revisions of a board: lines on the board itself, and each frame that changed, in board order. */
+export function compareDesigns(before: Design, after: Design): { board: string[]; frames: FrameChange[] } {
+  const board: string[] = [];
+  if (before.note !== after.note) board.push(after.note ? (before.note ? "Board note rewritten" : "Board note added") : "Board note removed");
+  const names = (d: Design) => d.sections.map((s) => s.name);
+  for (const s of after.sections) {
+    const old = before.sections.find((x) => x.name === s.name);
+    if (!old) board.push(`Section “${s.name}” added`);
+    else if (old.note !== s.note) board.push(`Section “${s.name}”: note ${s.note ? (old.note ? "rewritten" : "added") : "removed"}`);
+  }
+  for (const s of before.sections) if (!names(after).includes(s.name)) board.push(`Section “${s.name}” removed or renamed`);
+  const common = names(before).filter((n) => names(after).includes(n));
+  const order = names(after).filter((n) => common.includes(n));
+  if (common.join("\n") !== order.join("\n")) board.push("Sections reordered");
+
+  const frames: FrameChange[] = [];
+  const old = new Map(before.frames.map((f) => [f.id, f]));
+  for (const f of after.frames) {
+    const was = old.get(f.id);
+    if (!was) {
+      frames.push({ id: f.id, name: f.name, what: "added", before: null, after: f, details: [] });
+      continue;
+    }
+    const details: string[] = [];
+    if (was.name !== f.name) details.push(`Renamed from “${was.name}”`);
+    if (was.note !== f.note) details.push(f.note ? `Idea: ${f.note}` : "Idea removed");
+    if (was.section !== f.section) details.push(f.section ? `Moved to “${f.section}”` : "Moved out of its section");
+    if (was.width !== f.width || was.height !== f.height) details.push(`Resized from ${was.width} × ${was.height} to ${f.width} × ${f.height}`);
+    if (was.chosen !== f.chosen) details.push(f.chosen ? "Chosen" : "No longer chosen");
+    const redrawn = was.content !== f.content;
+    if (redrawn || details.length > 0) frames.push({ id: f.id, name: f.name, what: redrawn ? "redrawn" : "edited", before: was, after: f, details });
+  }
+  for (const f of before.frames) if (!after.frames.some((x) => x.id === f.id)) frames.push({ id: f.id, name: f.name, what: "removed", before: f, after: null, details: [] });
+  return { board, frames };
+}

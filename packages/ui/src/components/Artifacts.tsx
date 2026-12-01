@@ -3,6 +3,7 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { Suspense, lazy, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, type DesignOp, type Sheet, type SheetOp, api } from "../api";
 import { diffCounts, diffLines, foldDiff } from "../diff";
+import { DesignChanges } from "./DesignChanges";
 import { toggleTask } from "../doc";
 import { since } from "../home";
 import { useKeys } from "../keys";
@@ -627,6 +628,35 @@ function History({
 
 /** What a revision changed: its text against the revision before it, line by line. */
 function Changes({ doc, before }: { doc: Artifact; before: Artifact | "first" | "gone" | undefined }) {
+  // A design's changes are drawn, frame by frame; its text stays a click away.
+  const [source, setSource] = useState(false);
+  if (doc.kind === "design" && before !== "gone" && before !== undefined && !source) {
+    return (
+      <>
+        <div className={styles.sourceBar}>
+          <button type="button" className="btn btn-ghost" onClick={() => setSource(true)}>
+            Show the text diff
+          </button>
+        </div>
+        <DesignChanges before={before === "first" ? '{"frames":[]}' : before.content} after={doc.content} against={before === "first" ? null : before.revision} />
+      </>
+    );
+  }
+  return (
+    <>
+      {doc.kind === "design" && source && (
+        <div className={styles.sourceBar}>
+          <button type="button" className="btn btn-ghost" onClick={() => setSource(false)}>
+            Show the frames
+          </button>
+        </div>
+      )}
+      <TextChanges doc={doc} before={before} />
+    </>
+  );
+}
+
+function TextChanges({ doc, before }: { doc: Artifact; before: Artifact | "first" | "gone" | undefined }) {
   const old = before === "first" ? "" : typeof before === "object" ? before.content : null;
   const diff = useMemo(() => (old === null ? null : diffLines(old, doc.content)), [old, doc.content]);
   if (before === "gone") return <p className={styles.quiet}>The revision before this one is no longer kept, so there is nothing to compare it with.</p>;

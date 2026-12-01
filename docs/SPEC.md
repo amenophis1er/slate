@@ -1142,7 +1142,11 @@ an absolute base, since pages are no longer all at the root.
   changes (`update_frame` with `quiet`): they keep no iteration, and a run of them by
   one author within two minutes is one revision ("Changed what shows in frame …").
   `get_focus` also returns `last_selection` (with `at`) when nothing is selected now:
-  the shape last selected in the open frame. The page tells the server its frame and
+  the shape last selected in the open frame. In History, a design's Changes are drawn:
+  the board's own changes (note, sections) in a line each, then each frame that
+  changed, redrawn ones before and after side by side, added, removed and otherwise
+  changed ones (renamed, chosen, moved, resized) on their own; the text diff is
+  behind "Show the text diff". The page tells the server its frame and
   selection again when the frame changes and when it comes back into view.
   ⌘Z / Ctrl+Z undoes the edits made in this visit,
   ⇧⌘Z / Ctrl+Y redoes them (also buttons beside the iterations); each writes the
