@@ -1,0 +1,289 @@
+import { ArrowLeft, ChevronLeft, ChevronRight, Columns2, Download, GitBranch, Star, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { Design, DesignFrame, DesignOp } from "../api";
+import { downloadHtml, downloadPng, downloadSvg, families, framePage } from "../design";
+import { FRAME_SANDBOX, frameDocument } from "../html";
+import styles from "./DesignBoard.module.css";
+
+/** Thumbnail heights, from far to close. */
+const ZOOMS = [140, 220, 320];
+
+/**
+ * One frame, drawn at its own size in a sandboxed frame and scaled to fit its box. Thumbnails take no input; the
+ * focused frame does, so a page's buttons work.
+ */
+function FrameView({ frame, content, interactive = false, title }: { frame: DesignFrame; content: string; interactive?: boolean; title: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(0);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    // An SVG is drawn as large as its box allows; an HTML page no larger than its own size, where its text would blur.
+    const most = frame.kind === "html" ? 1 : 8;
+    const fit = () => setScale(Math.min(el.clientWidth / frame.width, el.clientHeight / frame.height, most));
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [frame.width, frame.height, frame.kind]);
+  const doc = useMemo(() => frameDocument(framePage(frame.kind, content)), [frame.kind, content]);
+  return (
+    <div ref={box} className={styles.fit}>
+      {scale > 0 && (
+        <div className={styles.scaled} style={{ width: frame.width * scale, height: frame.height * scale }}>
+          <iframe
+            className={styles.frame}
+            title={title}
+            sandbox={FRAME_SANDBOX}
+            referrerPolicy="no-referrer"
+            srcDoc={doc}
+            tabIndex={interactive ? 0 : -1}
+            style={{ width: frame.width, height: frame.height, transform: `scale(${scale})`, pointerEvents: interactive ? "auto" : "none" }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface Props {
+  design: Design;
+  /** An earlier revision: shown, not changed. */
+  readOnly: boolean;
+  /** The frame open on its own (its id), or null for the board. */
+  focus: string | null;
+  onFocus: (frame: string | null) => void;
+  onOps: (ops: DesignOp[]) => void;
+}
+
+/**
+ * A design: a board of frames, grouped by family (a frame and its variants, the chosen one first), at a size to
+ * choose. A frame opens on its own, where its earlier iterations step with ← and →, one can be kept or branched into a
+ * variant, compared with the current one, chosen, and downloaded.
+ */
+export function DesignBoard({ design, readOnly, focus, onFocus, onOps }: Props) {
+  const [zoom, setZoom] = useState(1);
+  const groups = useMemo(() => families(design), [design]);
+  const current = focus ? design.frames.find((f) => f.id === focus) : undefined;
+  if (current) return <FocusView key={current.id} frame={current} design={design} readOnly={readOnly} onFocus={onFocus} onOps={onOps} />;
+
+  const names = new Map(design.frames.map((f) => [f.id, f.name]));
+  return (
+    <div className={styles.board}>
+      <div className={styles.boardBar}>
+        <span className={styles.count}>
+          {design.frames.length === 1 ? "1 frame" : `${design.frames.length} frames`}
+          {groups.length !== design.frames.length && `, ${groups.length} ideas`}
+        </span>
+        <span className={styles.grow} />
+        <div className={styles.segmented} role="radiogroup" aria-label="Size">
+          {["S", "M", "L"].map((label, i) => (
+            <button key={label} type="button" role="radio" aria-checked={zoom === i} onClick={() => setZoom(i)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {design.frames.length === 0 ? (
+        <p className={styles.empty}>No frames yet. Ask an agent: “add three logo ideas to this design”, or edit it as text.</p>
+      ) : (
+        <div className={styles.families}>
+          {groups.map((group) => (
+            <section key={group[0]!.id} className={styles.family} aria-label={group[0]!.name}>
+              {group.map((f) => (
+                <button key={f.id} type="button" className={styles.card} data-frame={f.id} data-chosen={f.chosen || undefined} onClick={() => onFocus(f.id)} title="Open on its own">
+                  <div className={styles.thumb} style={{ height: ZOOMS[zoom], width: Math.min(520, Math.max(140, (ZOOMS[zoom]! * f.width) / f.height)) }}>
+                    <FrameView frame={f} content={f.content} title={f.name} />
+                  </div>
+                  <span className={styles.cardName}>
+                    {f.chosen && <Star size={13} strokeWidth={2} className={styles.star} aria-label="Chosen" />}
+                    {f.name}
+                  </span>
+                  <span className={styles.cardMeta}>
+                    {f.parent && names.has(f.parent) ? `Variant of ${names.get(f.parent)}` : `${f.width} × ${f.height}`}
+                    {f.iterations.length > 0 && ` · ${f.iterations.length + 1} iterations`}
+                  </span>
+                  {f.note && <span className={styles.cardNote}>{f.note}</span>}
+                </button>
+              ))}
+            </section>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One frame on its own: its iterations, its family, and what can be done with it. */
+function FocusView({ frame, design, readOnly, onFocus, onOps }: { frame: DesignFrame; design: Design; readOnly: boolean; onFocus: (frame: string | null) => void; onOps: (ops: DesignOp[]) => void }) {
+  /** The iteration on show, from 1 (the oldest kept); null is the current content. */
+  const [at, setAt] = useState<number | null>(null);
+  const [compare, setCompare] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const total = frame.iterations.length + 1;
+  const shownIndex = at ?? total;
+  const content = at === null ? frame.content : (frame.iterations[at - 1]?.content ?? frame.content);
+  const iterationNote = at === null ? null : frame.iterations[at - 1]?.note;
+  // A new iteration from an agent lands as the current one: show it.
+  const latest = useRef(frame.content);
+  useEffect(() => {
+    if (latest.current !== frame.content) setAt(null);
+    latest.current = frame.content;
+  }, [frame.content]);
+
+  const step = (by: number) => {
+    const next = Math.min(total, Math.max(1, shownIndex + by));
+    setAt(next === total ? null : next);
+  };
+  // Esc steps back to the board, ← and → through the iterations; before the page's own keys.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
+      if (e.key === "Escape") onFocus(null);
+      else if (e.key === "ArrowLeft") step(-1);
+      else if (e.key === "ArrowRight") step(1);
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
+
+  const parent = frame.parent ? design.frames.find((f) => f.id === frame.parent) : undefined;
+  const variants = design.frames.filter((f) => f.parent === frame.id);
+  const download = (kind: "svg" | "png" | "html") => {
+    setError(null);
+    if (kind === "svg") downloadSvg(frame, content);
+    else if (kind === "html") downloadHtml(frame, content);
+    else downloadPng(frame, content).catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+  };
+
+  return (
+    <div className={styles.focus}>
+      <div className={styles.focusBar}>
+        <button type="button" className={`btn ${styles.tool}`} onClick={() => onFocus(null)} title="Back to the board (Esc)">
+          <ArrowLeft size={14} strokeWidth={1.5} aria-hidden="true" /> Board
+        </button>
+        <h2 className={styles.focusName}>
+          {frame.chosen && <Star size={14} strokeWidth={2} className={styles.star} aria-label="Chosen" />}
+          {frame.name}
+        </h2>
+        <span className={styles.size}>
+          {frame.width} × {frame.height}
+        </span>
+        <div className={styles.iterations} role="group" aria-label="Iterations">
+          <button type="button" className="btn btn-ghost" aria-label="Earlier iteration" title="Earlier (←)" disabled={shownIndex <= 1} onClick={() => step(-1)}>
+            <ChevronLeft size={16} strokeWidth={1.5} />
+          </button>
+          <span className={styles.iterationLabel} aria-live="polite">
+            Iteration {shownIndex} of {total}
+            {at === null ? " · current" : ""}
+          </span>
+          <button type="button" className="btn btn-ghost" aria-label="Later iteration" title="Later (→)" disabled={at === null} onClick={() => step(1)}>
+            <ChevronRight size={16} strokeWidth={1.5} />
+          </button>
+        </div>
+        <span className={styles.grow} />
+        {!readOnly && at !== null && (
+          <>
+            <button type="button" className={`btn ${styles.tool}`} aria-pressed={compare} onClick={() => setCompare(!compare)}>
+              <Columns2 size={14} strokeWidth={1.5} aria-hidden="true" /> Compare
+            </button>
+            <button
+              type="button"
+              className={`btn btn-primary ${styles.tool}`}
+              onClick={() => {
+                onOps([{ op: "restore_iteration", frame: frame.id, iteration: at }]);
+                setAt(null);
+                setCompare(false);
+              }}
+            >
+              Keep this one
+            </button>
+          </>
+        )}
+        {!readOnly && (
+          <button type="button" className={`btn ${styles.tool}`} title="A variant of this frame, beside it on the board" onClick={() => onOps([{ op: "duplicate_frame", frame: frame.id, ...(at !== null ? { iteration: at } : {}) }])}>
+            <GitBranch size={14} strokeWidth={1.5} aria-hidden="true" /> Branch
+          </button>
+        )}
+        {!readOnly && (
+          <button type="button" className={`btn ${styles.tool}`} aria-pressed={frame.chosen} onClick={() => onOps([{ op: "choose_frame", frame: frame.id, chosen: !frame.chosen }])}>
+            <Star size={14} strokeWidth={1.5} aria-hidden="true" /> {frame.chosen ? "Chosen" : "Choose"}
+          </button>
+        )}
+        {frame.kind === "svg" ? (
+          <>
+            <button type="button" className={`btn ${styles.tool}`} onClick={() => download("svg")} title="Download as an SVG file">
+              <Download size={14} strokeWidth={1.5} aria-hidden="true" /> SVG
+            </button>
+            <button type="button" className={`btn ${styles.tool}`} onClick={() => download("png")} title="Download as a PNG, at twice its size">
+              <Download size={14} strokeWidth={1.5} aria-hidden="true" /> PNG
+            </button>
+          </>
+        ) : (
+          <button type="button" className={`btn ${styles.tool}`} onClick={() => download("html")} title="Download as an HTML file">
+            <Download size={14} strokeWidth={1.5} aria-hidden="true" /> HTML
+          </button>
+        )}
+      </div>
+      {(error || iterationNote || parent || variants.length > 0 || frame.note) && (
+        <div className={styles.lineage}>
+          {error && (
+            <span className={styles.error} role="alert">
+              {error}
+              <button type="button" className="btn btn-ghost" aria-label="Dismiss" onClick={() => setError(null)}>
+                <X size={14} strokeWidth={1.5} />
+              </button>
+            </span>
+          )}
+          {iterationNote && <span>Iteration {shownIndex}: {iterationNote}</span>}
+          {!iterationNote && frame.note && <span>{frame.note}</span>}
+          {parent && (
+            <span>
+              Variant of{" "}
+              <button type="button" className={styles.link} onClick={() => onFocus(parent.id)}>
+                {parent.name}
+              </button>
+            </span>
+          )}
+          {variants.length > 0 && (
+            <span>
+              Variants:{" "}
+              {variants.map((v, i) => (
+                <span key={v.id}>
+                  {i > 0 && ", "}
+                  <button type="button" className={styles.link} onClick={() => onFocus(v.id)}>
+                    {v.name}
+                  </button>
+                </span>
+              ))}
+            </span>
+          )}
+        </div>
+      )}
+      <div className={styles.stage} data-compare={(compare && at !== null) || undefined}>
+        {compare && at !== null && (
+          <figure className={styles.side}>
+            <FrameView frame={frame} content={frame.content} interactive title={`${frame.name}, current`} />
+            <figcaption>Current, iteration {total}</figcaption>
+          </figure>
+        )}
+        <figure className={styles.side}>
+          <FrameView frame={frame} content={content} interactive title={frame.name} />
+          {compare && at !== null && <figcaption>Iteration {at}</figcaption>}
+        </figure>
+      </div>
+      <div className={styles.strip} role="list" aria-label="Frames">
+        {design.frames.map((f) => (
+          <button key={f.id} type="button" role="listitem" className={styles.stripItem} aria-current={f.id === frame.id || undefined} title={f.name} onClick={() => onFocus(f.id)}>
+            <FrameView frame={f} content={f.content} title={`${f.name}, thumbnail`} />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

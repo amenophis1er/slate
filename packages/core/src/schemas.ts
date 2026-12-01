@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { designOpSchema } from "./design.js";
 import { sheetOpSchema } from "./sheet.js";
 
 export const MAX_LIST_LIMIT = 1000;
@@ -184,7 +185,9 @@ export type RefAddInput = z.input<typeof refAddSchema>;
 export type LinkInput = z.input<typeof linkSchema>;
 
 /** How an artifact is rendered. */
-export const ARTIFACT_KINDS = ["markdown", "sheet", "html", "canvas"] as const;
+export const ARTIFACT_KINDS = ["markdown", "sheet", "html", "canvas", "design"] as const;
+/** An op on a sheet (cells, rows, columns) or a design (frames); which ones apply depends on the artifact's kind. */
+export const artifactOpSchema = z.discriminatedUnion("op", [...sheetOpSchema.options, ...designOpSchema.options]);
 export const artifactKindSchema = z.enum(ARTIFACT_KINDS);
 /** Who wrote a revision: an agent (over MCP) or the user (in the UI). */
 export const artifactAuthorSchema = z.enum(["agent", "user"]);
@@ -213,7 +216,7 @@ export const artifactUpdateSchema = z
     content: artifactContentSchema.optional(),
     edits: z.array(artifactEditSchema).min(1).max(200).optional(),
     /** Sheets only: changes to cells, rows and columns, applied in order. */
-    ops: z.array(sheetOpSchema).min(1).max(2000).optional(),
+    ops: z.array(artifactOpSchema).min(1).max(2000).optional(),
     /** Attach it to another item, or null to detach it. */
     itemId: idSchema.nullable().optional(),
     expectedRevision: z.int().min(1).optional(),

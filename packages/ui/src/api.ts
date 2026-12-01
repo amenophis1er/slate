@@ -1,4 +1,5 @@
 import type {
+  DesignOp,
   SheetOp,
   Artifact,
   ArtifactKind,
@@ -32,6 +33,9 @@ import type {
 
 export type {
   ArchRun,
+  Design,
+  DesignFrame,
+  DesignOp,
   Sheet,
   SheetCell,
   SheetColumn,
@@ -175,6 +179,8 @@ export const api = {
   /** The view's markdown. */
   /** Claude Code's memories of the project (read-only), each with what it names that the code no longer has. */
   memories: (id: string) => request<ProjectMemories>("GET", `/projects/${id}/memories`),
+  /** Says which frame of a design is open on its own (null: none), for agents asked about "this one". */
+  focusFrame: (id: string, frame: string | null) => request<{ focus: unknown }>("POST", `/artifacts/${id}/focus`, { frame }),
   /** The personal space (artifacts that belong to no repository), or null while it has not been made. */
   personal: () => request<{ project: ProjectDetail | null }>("GET", "/personal"),
   /** The personal space, made now if it is not there yet. */
@@ -184,7 +190,7 @@ export const api = {
   /** The project's artifacts (or one item's), most recently changed first, without their content. */
   artifacts: (projectId: string, itemId?: string) => request<ArtifactSummary[]>("GET", `/projects/${projectId}/artifacts${itemId ? `?itemId=${encodeURIComponent(itemId)}` : ""}`),
   artifact: (id: string, revision?: number) => request<Artifact>("GET", `/artifacts/${id}${revision ? `?revision=${revision}` : ""}`),
-  updateArtifact: (id: string, patch: { title?: string; content?: string; ops?: SheetOp[]; itemId?: string | null; expectedRevision?: number; note?: string; burst?: boolean }) =>
+  updateArtifact: (id: string, patch: { title?: string; content?: string; ops?: (SheetOp | DesignOp)[]; itemId?: string | null; expectedRevision?: number; note?: string; burst?: boolean }) =>
     request<Artifact>("PATCH", `/artifacts/${id}`, patch),
   deleteArtifact: (id: string) => request<{ ok: true }>("DELETE", `/artifacts/${id}`),
   artifactRevisions: (id: string) => request<ArtifactRevision[]>("GET", `/artifacts/${id}/revisions`),

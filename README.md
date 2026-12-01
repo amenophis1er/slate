@@ -50,8 +50,8 @@ for the plugin, including how to show the current item in the status line.
 - Optional git-driven moves: a first commit moves an item to active, landing on the default branch moves it to review.
 - `slate shipped` after a release moves the items its commits name to done; `slate hooks install --require`
   refuses a commit that names no item.
-- Artifacts: documents, sheets, drawings and small web pages an agent writes into the project (a plan, a comparison
-  table, a diagram, a dashboard), shown on their own page and updated there as the agent rewrites them. You can edit
+- Artifacts: documents, sheets, drawings, design boards and small web pages an agent writes into the project (a plan,
+  a comparison table, a diagram, logo ideas, a dashboard), shown on their own page and updated there as the agent rewrites them. You can edit
   them too, and every revision is kept. Artifacts that belong to no repository go in your personal space (`ME-A1`),
   from any folder. Drawings use Excalidraw; web pages run in a sandboxed frame with no network
   access.

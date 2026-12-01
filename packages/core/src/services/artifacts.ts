@@ -22,6 +22,8 @@ import {
 } from "../schemas.js";
 import type { Artifact, ArtifactAuthor, ArtifactKind, ArtifactRevision, ArtifactSummary } from "../types.js";
 import { parseCanvas, serializeCanvas } from "../canvas.js";
+import { type DesignOp, applyDesignOps, describeDesignOps, parseDesign, serializeDesign } from "../design.js";
+import type { SheetOp } from "../sheet.js";
 import { applySheetOps, parseSheet, serializeSheet } from "../sheet.js";
 import { type Ctx, parse } from "./context.js";
 import { itemRow, projectRow } from "./rows.js";
@@ -95,7 +97,10 @@ export function createArtifactService(ctx: Ctx) {
 
   /** The content as it is stored for its kind: a sheet or a canvas is checked and written in its canonical form. */
   function stored(kind: string, content: string): string {
-    return sized(kind === "sheet" ? serializeSheet(parseSheet(content)) : kind === "canvas" ? serializeCanvas(parseCanvas(content)) : content);
+    if (kind === "sheet") return sized(serializeSheet(parseSheet(content)));
+    if (kind === "canvas") return sized(serializeCanvas(parseCanvas(content)));
+    if (kind === "design") return sized(serializeDesign(parseDesign(content)));
+    return sized(content);
   }
 
   /** The item an artifact is attached to must be in the artifact's project. */
@@ -179,9 +184,14 @@ export function createArtifactService(ctx: Ctx) {
       }
       const project = projectRow(store, current.project_id);
       const title = parsed.title ?? current.title;
-      if (parsed.ops && current.kind !== "sheet") throw invalid(`ops change a sheet; this artifact is ${current.kind}. Use content or edits`);
+      if (parsed.ops && current.kind !== "sheet" && current.kind !== "design") throw invalid(`ops change a sheet or a design; this artifact is ${current.kind}. Use content or edits`);
+      const DESIGN_OPS = new Set(["add_frame", "update_frame", "duplicate_frame", "remove_frame", "choose_frame", "restore_iteration"]);
+      const misplaced = parsed.ops?.find((op) => DESIGN_OPS.has(op.op) !== (current.kind === "design"));
+      if (misplaced) throw invalid(`the op '${misplaced.op}' does not apply to a ${current.kind}`);
       const content = parsed.ops
-        ? sized(serializeSheet(applySheetOps(parseSheet(current.content), parsed.ops)))
+        ? current.kind === "design"
+          ? sized(serializeDesign(applyDesignOps(parseDesign(current.content), parsed.ops as DesignOp[], ctx.now())))
+          : sized(serializeSheet(applySheetOps(parseSheet(current.content), parsed.ops as SheetOp[])))
         : parsed.edits
           ? stored(current.kind, applyEdits(current.content, parsed.edits))
           : parsed.content === undefined
@@ -193,7 +203,9 @@ export function createArtifactService(ctx: Ctx) {
       const now = ctx.now();
       const revision = rewritten ? current.revision + 1 : current.revision;
       db.prepare("UPDATE artifacts SET title = ?, content = ?, item_id = ?, revision = ?, updated_at = ? WHERE id = ?").run(title, content, itemId, revision, now, current.id);
-      if (rewritten) keep(current.id, revision, title, content, parsed.author ?? "agent", parsed.note, now, parsed.ops !== undefined || parsed.burst === true);
+      // A design's revision says which frames changed, so a change to one frame is its own revision.
+      const note = parsed.note ?? (current.kind === "design" && parsed.ops ? describeDesignOps(parsed.ops as DesignOp[]) : undefined);
+      if (rewritten) keep(current.id, revision, title, content, parsed.author ?? "agent", note, now, parsed.ops !== undefined || parsed.burst === true);
       ctx.emit("artifact.updated", { workspaceId: project.workspace_id, projectId: project.id, id: current.id, revision });
       return get(current.id);
     });
@@ -252,7 +264,43 @@ export function createArtifactService(ctx: Ctx) {
     });
   }
 
-  return { create, update, get, list, revisions, restore, remove };
+  /**
+   * The frame of a design the user has open on its own, as the page last said (kept in memory: a restart forgets it).
+   * An agent asked to "make it rounder" reads it to know which frame "it" is.
+   */
+  let focus: { artifactId: string; frame: string; since: string } | null = null;
+
+  /** The page says which frame is open (`frame`), or that none is (null). */
+  function setFocus(ref: string, frame: string | null): void {
+    const current = row(ref);
+    if (frame === null) {
+      if (focus?.artifactId === current.id) focus = null;
+      return;
+    }
+    if (current.kind !== "design") throw invalid(`artifact ${ref} is ${current.kind}; only a design has frames to focus`);
+    focus = { artifactId: current.id, frame, since: ctx.now() };
+  }
+
+  /** The focused frame, with its artifact, or null. A frame no longer on the board is no focus. */
+  function focused(): { artifact: ArtifactSummary; frame: { id: string; name: string; kind: string; width: number; height: number; iterations: number }; since: string } | null {
+    if (!focus) return null;
+    let current: Row;
+    try {
+      current = row(focus.artifactId);
+    } catch {
+      focus = null;
+      return null;
+    }
+    const frame = parseDesign(current.content).frames.find((f) => f.id === focus!.frame);
+    if (!frame) return null;
+    return {
+      artifact: summary(current),
+      frame: { id: frame.id, name: frame.name, kind: frame.kind, width: frame.width, height: frame.height, iterations: frame.iterations.length },
+      since: focus.since,
+    };
+  }
+
+  return { create, update, get, list, revisions, restore, remove, setFocus, focused };
 }
 
 export type ArtifactService = ReturnType<typeof createArtifactService>;

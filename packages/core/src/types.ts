@@ -287,7 +287,7 @@ export type RefContent =
   | { ref: Ref; path: string; state: "binary"; size: number }
   | { ref: Ref; path: string; state: "missing" };
 
-export type ArtifactKind = "markdown" | "sheet" | "html" | "canvas";
+export type ArtifactKind = "markdown" | "sheet" | "html" | "canvas" | "design";
 export type ArtifactAuthor = "agent" | "user";
 
 /** An artifact as lists show it: everything but its content. */

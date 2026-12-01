@@ -156,7 +156,7 @@ CREATE TABLE artifacts (
   number INTEGER,                     -- per project, never reused: its key is <project key>-A<number>, SLT-A3
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   item_id TEXT REFERENCES items(id) ON DELETE SET NULL,
-  kind TEXT NOT NULL,                 -- 'markdown', 'sheet', 'html' or 'canvas'; validated in code, so a new kind needs no rebuild
+  kind TEXT NOT NULL,                 -- 'markdown', 'sheet', 'html', 'canvas' or 'design'; validated in code
   title TEXT NOT NULL,
   content TEXT NOT NULL,              -- the current revision's, at most 1 MB
   revision INTEGER NOT NULL DEFAULT 1,
@@ -889,7 +889,20 @@ context can resolve it.
 | `list_artifacts` | project_id?, cwd?, item_id? | artifacts without content |
 | `delete_artifact` | artifact_id, confirm: true | ok |
 
-`kind` is `markdown`, `sheet`, `html` or `canvas`. A `canvas` is an Excalidraw scene,
+`kind` is `markdown`, `sheet`, `html`, `canvas` or `design`. A `design` is a board of
+frames for logos, cards and page mockups: `{"frames": [{name, content, kind?, width?,
+height?, parent?, note?}]}`. A frame is an SVG (its size from `width`/`height` or the
+`viewBox`) or a small HTML page with a size; its id is made from its name
+(`roasters-seal`) and kept through renames; `parent` makes it a variant of another
+frame; `chosen` marks the one kept in its family; `iterations` keeps its earlier
+contents (the last 12). It is stored with a frame per line. `update_artifact` takes
+frame ops: `add_frame`, `update_frame` (the old content becomes an iteration),
+`duplicate_frame` (optionally from an iteration), `remove_frame` (its variants move to
+its parent), `choose_frame`, `restore_iteration` (it becomes current; the current one
+becomes an iteration in its place). A design revision written by ops says which frames
+changed ("Updated frame seal"). The page reports the frame open on its own (`POST
+/artifacts/:id/focus`, kept in memory), which `get_focus` and `GET /api/focus` return,
+so an agent told "make it rounder" knows which frame "it" is. A `canvas` is an Excalidraw scene,
 `{"elements": [...], "appState"?, "files"?}`, stored as an Excalidraw file with an
 element per line. An element may be in Excalidraw's short form
 (`{"id": "api", "type": "rectangle", "x": 0, "y": 0, "width": 180, "height": 70, "label": {"text": "API"}}`,
@@ -1083,6 +1096,15 @@ an absolute base, since pages are no longer all at the root.
   one revision. A revision from elsewhere replaces the scene, told from the user's own
   by the scene's version. An earlier revision opens in view mode. Keys typed on the
   canvas are Excalidraw's, not slate's shortcuts.
+  A **design** shows as a board: frames grouped by family (a frame and its variants,
+  the chosen one first), each drawn at its own size in the sandbox and scaled to a
+  card, at three sizes. A frame opens on its own
+  (`/SLT/artifacts/SLT-A6/roasters-seal`): ← and → step through its iterations,
+  Compare shows an earlier one beside the current, Keep this one restores it, Branch
+  makes a variant (from the iteration on show) and opens it, Choose marks it, and it
+  downloads as SVG and PNG (drawn from the SVG as an image, at twice its size) or, for
+  an HTML frame, as HTML. A strip of the board's frames runs along the bottom. Esc
+  goes back to the board, and again to the list.
 - **Notes view**: shown for a project Claude Code keeps memories of. They are read
   where Claude Code keeps them, `~/.claude/projects/<slug>/memory/*.md` (or under
   `CLAUDE_CONFIG_DIR`; the slug is the project path with every character other than a

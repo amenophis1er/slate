@@ -13,7 +13,7 @@ import {
   positionSchema,
   prioritySchema,
   refTypeSchema,
-  sheetOpSchema,
+  artifactOpSchema,
   statusKeySchema,
   statusKindSchema,
   tagsSchema,
@@ -480,7 +480,7 @@ export function registerTools(server: McpServer, services: Services): void {
 
   tool(
     "create_artifact",
-    "Make an artifact (its key, such as SLT-A3, is the name to give the user): a document the user sees in the project's Artifacts tab the moment it is written, and again each time you update it. Use it for what is worth reading on its own page (a plan, a report, a comparison, research notes) rather than an item's details. kind is 'markdown' (GitHub-flavored; raw HTML is shown as text), 'html', 'sheet' or 'canvas'. 'canvas' is a drawing the user can edit (Excalidraw): its content is JSON, {\"elements\": [...]}, where an element may be Excalidraw's short form, for example {\"id\": \"api\", \"type\": \"rectangle\", \"x\": 0, \"y\": 0, \"width\": 180, \"height\": 70, \"label\": {\"text\": \"API\"}}, {\"type\": \"text\", \"x\": 0, \"y\": -40, \"text\": \"Title\"}, or an arrow between two elements by id, {\"type\": \"arrow\", \"x\": 180, \"y\": 35, \"start\": {\"id\": \"api\"}, \"end\": {\"id\": \"db\"}, \"label\": {\"text\": \"reads\"}}; types are rectangle, ellipse, diamond, arrow, line, text, and optional strokeColor and backgroundColor are CSS colors. Give every element an id and lay elements out on a grid with room between them (x and y are pixels). Once the user has edited it the elements come back in Excalidraw's full form. 'html' is a web page shown in a sandboxed frame: it must be self-contained, with its CSS and JavaScript inline and its images as data: URIs, because the frame has no network access (no CDN scripts, fonts or fetch), no storage and no way to reach slate; give it a light background of its own. 'sheet' is a table the user can edit: its content is JSON, {\"columns\": [\"Name\", {\"name\": \"Price\", \"type\": \"number\"}], \"rows\": [[\"Tea\", 4.5]]}, where a column type is text, number or checkbox (inferred when left out) and a cell is text, a number, true, false or null. Pass item_id to attach it to the item it belongs to. Content is at most 1 MB.",
+    "Make an artifact (its key, such as SLT-A3, is the name to give the user): a document the user sees in the project's Artifacts tab the moment it is written, and again each time you update it. Use it for what is worth reading on its own page (a plan, a report, a comparison, research notes) rather than an item's details. kind is 'markdown' (GitHub-flavored; raw HTML is shown as text), 'html', 'sheet', 'canvas' or 'design'. 'design' is a board of frames for logos, icons, cards and page mockups: its content is JSON, {\"frames\": [{\"name\": \"Roaster's seal\", \"content\": \"<svg ...>...</svg>\", \"note\": \"the idea in one line\"}]}, where a frame's content is an SVG (its size taken from width/height or viewBox) or a small self-contained HTML page with width and height (a hero 1440x900); frames render in a sandbox with no network, so fonts are system ones. Make one frame per idea, so the user can open one, iterate on it and branch from it. 'canvas' is a drawing the user can edit (Excalidraw): its content is JSON, {\"elements\": [...]}, where an element may be Excalidraw's short form, for example {\"id\": \"api\", \"type\": \"rectangle\", \"x\": 0, \"y\": 0, \"width\": 180, \"height\": 70, \"label\": {\"text\": \"API\"}}, {\"type\": \"text\", \"x\": 0, \"y\": -40, \"text\": \"Title\"}, or an arrow between two elements by id, {\"type\": \"arrow\", \"x\": 180, \"y\": 35, \"start\": {\"id\": \"api\"}, \"end\": {\"id\": \"db\"}, \"label\": {\"text\": \"reads\"}}; types are rectangle, ellipse, diamond, arrow, line, text, and optional strokeColor and backgroundColor are CSS colors. Give every element an id and lay elements out on a grid with room between them (x and y are pixels). Once the user has edited it the elements come back in Excalidraw's full form. 'html' is a web page shown in a sandboxed frame: it must be self-contained, with its CSS and JavaScript inline and its images as data: URIs, because the frame has no network access (no CDN scripts, fonts or fetch), no storage and no way to reach slate; give it a light background of its own. 'sheet' is a table the user can edit: its content is JSON, {\"columns\": [\"Name\", {\"name\": \"Price\", \"type\": \"number\"}], \"rows\": [[\"Tea\", 4.5]]}, where a column type is text, number or checkbox (inferred when left out) and a cell is text, a number, true, false or null. Pass item_id to attach it to the item it belongs to. Content is at most 1 MB.",
     {
       project_id: projectId,
       personal,
@@ -496,13 +496,13 @@ export function registerTools(server: McpServer, services: Services): void {
 
   tool(
     "update_artifact",
-    "Change an artifact; the open page updates at once. Pass edits to change parts of a long document: each replaces one exact piece of the current text (old must occur once; include enough of its surroundings), applied in order, and nothing is written if one fails. Or pass content to replace everything. For a sheet, pass ops to change cells, rows and columns without resending it (rows and columns are numbered from 1; a column may be given by name): {op:'set', row, column, value}, {op:'append', rows}, {op:'insert', at, rows}, {op:'remove_rows', rows:[n]}, {op:'add_column', name, type?, at?}, {op:'remove_column', column}, {op:'rename_column', column, name?, type?}. Ops land beside the user's own cell edits, so prefer them to replacing the content. Every change of title or content is kept as a revision. The user can edit artifacts too: read it first when it may have changed, and pass expected_revision to fail with 'conflict' (which returns the current artifact) rather than overwrite their edit.",
+    "Change an artifact; the open page updates at once. Pass edits to change parts of a long document: each replaces one exact piece of the current text (old must occur once; include enough of its surroundings), applied in order, and nothing is written if one fails. Or pass content to replace everything. For a design, pass ops on one frame at a time: {op:'add_frame', name, content, kind?, width?, height?, parent?, note?} (parent makes it a variant of that frame), {op:'update_frame', frame, content?, name?, width?, height?, note?} (the old content is kept as an iteration the user can step back to), {op:'duplicate_frame', frame, name?, iteration?}, {op:'remove_frame', frame}, {op:'choose_frame', frame}, {op:'restore_iteration', frame, iteration}; a frame is named by its id or its name. When the user says 'this one', 'it' or 'make it rounder' about a design, call get_focus first. For a sheet, pass ops to change cells, rows and columns without resending it (rows and columns are numbered from 1; a column may be given by name): {op:'set', row, column, value}, {op:'append', rows}, {op:'insert', at, rows}, {op:'remove_rows', rows:[n]}, {op:'add_column', name, type?, at?}, {op:'remove_column', column}, {op:'rename_column', column, name?, type?}. Ops land beside the user's own cell edits, so prefer them to replacing the content. Every change of title or content is kept as a revision. The user can edit artifacts too: read it first when it may have changed, and pass expected_revision to fail with 'conflict' (which returns the current artifact) rather than overwrite their edit.",
     {
       artifact_id: artifactId,
       title: titleSchema.optional(),
       content: z.string().optional().describe("The whole new content. Not with edits."),
       edits: z.array(z.object({ old: z.string().min(1), new: z.string() })).optional().describe("Exact replacements, applied in order."),
-      ops: z.array(sheetOpSchema).optional().describe("Sheets only: changes to cells, rows and columns, applied in order; nothing is written if one fails."),
+      ops: z.array(artifactOpSchema).optional().describe("Sheets: changes to cells, rows and columns. Designs: changes to frames. Applied in order; nothing is written if one fails."),
       item_id: itemId.nullable().optional().describe("Attach it to this item (id, key, or number with cwd), or null to detach it."),
       expected_revision: z.int().min(1).optional(),
       note: z.string().optional().describe("One line on this revision, shown in its history."),
@@ -529,6 +529,14 @@ export function registerTools(server: McpServer, services: Services): void {
       const where = artifactProject(a, false);
       return where ? services.artifacts.list({ projectId: where.id, itemId: a.item_id }) : [];
     },
+  );
+
+  tool(
+    "get_focus",
+    "The design frame the user has open on its own in slate right now, if any: the artifact (key, title), the frame (id, name, kind, size, how many earlier iterations it has) and since when. Call it when the user refers to 'this', 'it' or 'the one I'm looking at' about a design, then change that frame with update_artifact ops. Null when no frame is open. Read-only.",
+    {},
+    READ,
+    () => ({ focus: services.artifacts.focused() }),
   );
 
   tool("delete_artifact", "Permanently delete an artifact and its revisions. Irreversible. Requires confirm: true. Only when the user explicitly asks.", { artifact_id: artifactId, confirm }, DESTROY, (a) => {
