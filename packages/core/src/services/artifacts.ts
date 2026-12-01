@@ -196,7 +196,7 @@ export function createArtifactService(ctx: Ctx) {
       const project = projectRow(store, current.project_id);
       const title = parsed.title ?? current.title;
       if (parsed.ops && current.kind !== "sheet" && current.kind !== "design") throw invalid(`ops change a sheet or a design; this artifact is ${current.kind}. Use content or edits`);
-      const DESIGN_OPS = new Set(["add_frame", "update_frame", "duplicate_frame", "remove_frame", "choose_frame", "restore_iteration"]);
+      const DESIGN_OPS = new Set(["add_frame", "update_frame", "duplicate_frame", "remove_frame", "choose_frame", "restore_iteration", "set_section", "describe_board"]);
       const misplaced = parsed.ops?.find((op) => DESIGN_OPS.has(op.op) !== (current.kind === "design"));
       if (misplaced) throw invalid(`the op '${misplaced.op}' does not apply to a ${current.kind}`);
       const content = parsed.ops

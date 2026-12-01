@@ -1106,9 +1106,14 @@ an absolute base, since pages are no longer all at the root.
   one revision. A revision from elsewhere replaces the scene, told from the user's own
   by the scene's version. An earlier revision opens in view mode. Keys typed on the
   canvas are Excalidraw's, not slate's shortcuts.
-  A **design** shows as a board: frames grouped by family (a frame and its variants,
-  the chosen one first), each drawn at its own size in the sandbox and scaled to a
-  card, at three sizes. A frame opens on its own
+  A **design** shows as a board laid out as a designer presents rounds: the board's
+  note, then its sections in order (the untitled one first), each with its title and
+  note, then its frames at one height (three sizes to choose), each captioned above
+  with its name, a star when chosen, and Open and Download, its idea under it. A
+  design's content may carry `note` and `sections: [{name, note}]`, with each frame's
+  `section` naming one; `set_section {name, note?, rename?, at?}` and
+  `describe_board {note}` change them, a new frame goes in `add_frame`'s `section` (a
+  variant in its parent's), and `update_frame` moves one with `section`. A frame opens on its own
   (`/SLT/artifacts/SLT-A6/roasters-seal`): ← and → step through its iterations,
   Compare shows an earlier one beside the current, Keep this one restores it, Branch
   makes a variant (from the iteration on show) and opens it, Choose marks it, and it

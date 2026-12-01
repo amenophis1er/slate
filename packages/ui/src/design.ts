@@ -1,12 +1,13 @@
 import type { Design, DesignFrame } from "./api";
 
-const EMPTY: Design = { frames: [] };
+const EMPTY: Design = { note: null, sections: [], frames: [] };
 
 /** The board in an artifact's content, which the server keeps in one form; an unreadable one shows as empty. */
 export function readDesign(content: string): Design {
   try {
     const raw = JSON.parse(content) as Partial<Design>;
-    return Array.isArray(raw.frames) ? { frames: raw.frames } : EMPTY;
+    if (!Array.isArray(raw.frames)) return EMPTY;
+    return { note: raw.note ?? null, sections: Array.isArray(raw.sections) ? raw.sections : [], frames: raw.frames.map((f) => ({ ...f, section: f.section ?? null })) };
   } catch {
     return EMPTY;
   }
@@ -16,6 +17,20 @@ export function readDesign(content: string): Design {
 export function framePage(kind: DesignFrame["kind"], content: string): string {
   if (kind === "html") return content;
   return `<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}svg{display:block;width:100%;height:100%}</style>${content}`;
+}
+
+/** The board's sections in the order shown, each with its frames: the untitled one first, when it has frames. */
+export function sectionsOf(design: Design): { name: string | null; note: string | null; frames: DesignFrame[] }[] {
+  const names = design.sections.map((s) => s.name);
+  for (const f of design.frames) if (f.section && !names.includes(f.section)) names.push(f.section);
+  const out: { name: string | null; note: string | null; frames: DesignFrame[] }[] = [];
+  const loose = design.frames.filter((f) => !f.section);
+  if (loose.length > 0) out.push({ name: null, note: null, frames: loose });
+  for (const name of names) {
+    const frames = design.frames.filter((f) => f.section === name);
+    out.push({ name, note: design.sections.find((s) => s.name === name)?.note ?? null, frames });
+  }
+  return out;
 }
 
 /** The frames grouped by family (a root and its variants), the chosen one first in each. */

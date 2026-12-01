@@ -1,7 +1,7 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, Columns2, Download, GitBranch, Star, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Columns2, Download, GitBranch, Maximize2, Star, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Design, DesignFrame, DesignOp } from "../api";
-import { downloadHtml, downloadPng, downloadSvg, families, framePage } from "../design";
+import { downloadHtml, downloadPng, downloadSvg, framePage, sectionsOf } from "../design";
 import { FRAME_SANDBOX, frameDocument } from "../html";
 import styles from "./DesignBoard.module.css";
 import { type Selection, SvgEditor, type SvgEditorHandle } from "./SvgEditor";
@@ -60,24 +60,22 @@ interface Props {
 }
 
 /**
- * A design: a board of frames, grouped by family (a frame and its variants, the chosen one first), at a size to
- * choose. A frame opens on its own, where its earlier iterations step with ← and →, one can be kept or branched into a
+ * A design: a board of frames in titled sections (rounds), each frame captioned above and all of a section at one
+ * height, at a size to choose. A frame opens on its own, where its earlier iterations step with ← and →, one can be kept or branched into a
  * variant, compared with the current one, chosen, and downloaded.
  */
 export function DesignBoard({ design, readOnly, focus, onFocus, onOps, onSelection }: Props) {
   const [zoom, setZoom] = useState(1);
-  const groups = useMemo(() => families(design), [design]);
+  const sections = useMemo(() => sectionsOf(design), [design]);
   const current = focus ? design.frames.find((f) => f.id === focus) : undefined;
   if (current) return <FocusView key={current.id} frame={current} design={design} readOnly={readOnly} onFocus={onFocus} onOps={onOps} onSelection={onSelection} />;
 
   const names = new Map(design.frames.map((f) => [f.id, f.name]));
+  const height = ZOOMS[zoom]!;
   return (
     <div className={styles.board}>
       <div className={styles.boardBar}>
-        <span className={styles.count}>
-          {design.frames.length === 1 ? "1 frame" : `${design.frames.length} frames`}
-          {groups.length !== design.frames.length && `, ${groups.length} ideas`}
-        </span>
+        {design.note ? <p className={styles.boardNote}>{design.note}</p> : <span className={styles.count}>{design.frames.length === 1 ? "1 frame" : `${design.frames.length} frames`}</span>}
         <span className={styles.grow} />
         <div className={styles.segmented} role="radiogroup" aria-label="Size">
           {["S", "M", "L"].map((label, i) => (
@@ -90,28 +88,49 @@ export function DesignBoard({ design, readOnly, focus, onFocus, onOps, onSelecti
       {design.frames.length === 0 ? (
         <p className={styles.empty}>No frames yet. Ask an agent: “add three logo ideas to this design”, or edit it as text.</p>
       ) : (
-        <div className={styles.families}>
-          {groups.map((group) => (
-            <section key={group[0]!.id} className={styles.family} data-variants={group.length > 1 || undefined} aria-label={group[0]!.name}>
-              {group.map((f) => {
-                const width = Math.min(520, Math.max(140, (ZOOMS[zoom]! * f.width) / f.height));
-                return (
-                <button key={f.id} type="button" className={styles.card} style={{ width: width + 16 }} data-frame={f.id} data-chosen={f.chosen || undefined} onClick={() => onFocus(f.id)} title="Open on its own">
-                  <div className={styles.thumb} style={{ height: ZOOMS[zoom], width }}>
-                    <FrameView frame={f} content={f.content} title={f.name} />
-                  </div>
-                  <span className={styles.cardName}>
-                    {f.chosen && <Star size={13} strokeWidth={2} className={styles.star} aria-label="Chosen" />}
-                    {f.name}
-                  </span>
-                  <span className={styles.cardMeta}>
-                    {f.parent && names.has(f.parent) ? `Variant of ${names.get(f.parent)}` : `${f.width} × ${f.height}`}
-                    {f.iterations.length > 0 && ` · ${f.iterations.length + 1} iterations`}
-                  </span>
-                  {f.note && <span className={styles.cardNote}>{f.note}</span>}
-                </button>
-                );
-              })}
+        <div className={styles.sections}>
+          {sections.map((section) => (
+            <section key={section.name ?? ""} className={styles.section} aria-label={section.name ?? "Frames"}>
+              {section.name && (
+                <header className={styles.sectionHead}>
+                  <h2>{section.name}</h2>
+                  {section.note && <p>{section.note}</p>}
+                </header>
+              )}
+              <div className={styles.tiles}>
+                {section.frames.map((f) => {
+                  const width = Math.min(640, Math.max(96, (height * f.width) / f.height));
+                  const parent = f.parent ? names.get(f.parent) : undefined;
+                  return (
+                    <figure key={f.id} className={styles.tile} style={{ width }} data-frame={f.id} data-chosen={f.chosen || undefined}>
+                      <figcaption className={styles.caption}>
+                        <span className={styles.captionName} title={parent ? `${f.name}: variant of ${parent}` : f.name}>
+                          {f.chosen && <Star size={12} strokeWidth={2} className={styles.star} aria-label="Chosen" />}
+                          {f.name}
+                        </span>
+                        <span className={styles.captionTools}>
+                          <button type="button" className={styles.icon} aria-label={`Open ${f.name}`} title="Open on its own" onClick={() => onFocus(f.id)}>
+                            <Maximize2 size={13} strokeWidth={1.5} />
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.icon}
+                            aria-label={`Download ${f.name}`}
+                            title={f.kind === "svg" ? "Download as SVG" : "Download as HTML"}
+                            onClick={() => (f.kind === "svg" ? downloadSvg(f, f.content) : downloadHtml(f, f.content))}
+                          >
+                            <Download size={13} strokeWidth={1.5} />
+                          </button>
+                        </span>
+                      </figcaption>
+                      <button type="button" className={styles.thumb} style={{ height }} onClick={() => onFocus(f.id)} aria-label={`${f.name}, open on its own`}>
+                        <FrameView frame={f} content={f.content} title={f.name} />
+                      </button>
+                      {f.note && <p className={styles.tileNote}>{f.note}</p>}
+                    </figure>
+                  );
+                })}
+              </div>
             </section>
           ))}
         </div>
