@@ -28,6 +28,22 @@ const OUTSIDE_URL = /url\(\s*(?!['"]?#)/i;
 /** An @import of a Google Fonts stylesheet, the one thing from outside a drawing's style may load (when allowed). */
 const FONT_IMPORT = /@import\s+(?:url\(\s*)?(['"]?)https:\/\/fonts\.googleapis\.com\/[^'"()\s;]*\1\s*\)?\s*;?/gi;
 
+/**
+ * The Google Fonts stylesheets a drawing's styles import. A browser ignores the fonts a shadow root declares, so the
+ * editor loads these in the page itself for the drawing to use them.
+ */
+export function fontImports(content: string): string[] {
+  const doc = parseSvg(content);
+  if (!doc) return [];
+  const out = new Set<string>();
+  for (const style of doc.querySelectorAll("style")) {
+    const css = style.textContent ?? "";
+    if (cleanCss(css, true) === null) continue;
+    for (const m of css.matchAll(/https:\/\/fonts\.googleapis\.com\/[^'"()\s;]*/g)) out.add(m[0]);
+  }
+  return [...out];
+}
+
 function cleanCss(css: string, fonts: boolean): string | null {
   const rest = fonts ? css.replace(FONT_IMPORT, "") : css;
   if (OUTSIDE_URL.test(rest) || /@import|expression\s*\(|javascript:/i.test(rest)) return null;

@@ -1,6 +1,6 @@
 import { BringToFront, ChevronDown, ChevronUp, Eye, EyeOff, GripVertical, Minus, Plus, SendToBack, Trash2 } from "lucide-react";
 import { type ForwardedRef, forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Arrange, type Layer, type Prop, arrange, at, inheritedOf, isText, layers, paintOf, setText, textOf, parseSvg, placeBy, safeCopy, scaleAbout, serialize, setHidden, setName, setPaint, shapeName, translate } from "../svgedit";
+import { fontImports, type Arrange, type Layer, type Prop, arrange, at, inheritedOf, isText, layers, paintOf, setText, textOf, parseSvg, placeBy, safeCopy, scaleAbout, serialize, setHidden, setName, setPaint, shapeName, translate } from "../svgedit";
 import { useFrameNetwork } from "./FrameNetwork";
 import styles from "./SvgEditor.module.css";
 
@@ -60,6 +60,20 @@ export const SvgEditor = forwardRef(function SvgEditor({ content, width, height,
   const doc = useMemo(() => parseSvg(content), [content]);
   const cdns = useFrameNetwork();
   const list: Layer[] = useMemo(() => (doc ? layers(doc) : []), [doc]);
+
+  // The web fonts the drawing imports are loaded in the page (a shadow root's own @font-face rules are ignored).
+  useEffect(() => {
+    if (!cdns) return;
+    for (const href of fontImports(content)) {
+      if ([...document.querySelectorAll<HTMLLinkElement>("link[data-slate-font]")].some((l) => l.href === href)) continue;
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = href;
+      link.referrerPolicy = "no-referrer";
+      link.dataset.slateFont = "";
+      document.head.append(link);
+    }
+  }, [content, cdns]);
 
   // Fit the drawing to the stage; an SVG may be drawn larger than its size.
   useLayoutEffect(() => {
