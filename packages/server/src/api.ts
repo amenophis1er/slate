@@ -4,6 +4,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { eventStream } from "./events.js";
 import { exportArtifact } from "./export.js";
 import { inlineFonts } from "./fonts.js";
+import { designKit } from "./kit.js";
 import { zip } from "./zip.js";
 
 const STATUS: Partial<Record<ErrorCode, ContentfulStatusCode>> = {
@@ -306,6 +307,18 @@ export function createApi(services: Services): Hono {
     const artifact = services.artifacts.get(c.req.param("id"));
     if (artifact.kind !== "site") throw new SlateError("invalid_argument", `${artifact.key ?? artifact.id} is a ${artifact.kind}; only a site downloads as a zip`);
     return download(c);
+  });
+  // A design as a kit: every frame (or the chosen ones, with ?chosen=1) as SVG and PNG at 1× and 2×, in a zip.
+  api.get("/artifacts/:id/kit", async (c) => {
+    const revision = c.req.query("revision");
+    const artifact = services.artifacts.get(c.req.param("id"), revision ? Number(revision) : undefined);
+    if (artifact.kind !== "design") throw new SlateError("invalid_argument", `${artifact.key ?? artifact.id} is a ${artifact.kind}; only a design downloads as a kit`);
+    const cdns = services.projects.get(artifact.projectId).artifactCdns;
+    const files = await designKit(artifact, { cdns, chosen: c.req.query("chosen") === "1" });
+    const name = artifact.title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || (artifact.key ?? "design").toLowerCase();
+    return new Response(zip(files, new Date(artifact.updatedAt)), {
+      headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${name}-kit.zip"`, "Cache-Control": "no-store" },
+    });
   });
   api.post("/artifacts/:id/move", async (c) => c.json(services.artifacts.move({ ...(await body(c.req)), id: c.req.param("id") })));
   api.get("/artifacts/:id/revisions", (c) => c.json(services.artifacts.revisions(c.req.param("id"))));

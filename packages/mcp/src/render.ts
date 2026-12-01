@@ -73,6 +73,13 @@ async function drawSvg(Render: Resvg, content: string, width: number, cdns: bool
   }
 }
 
+/** One SVG frame as a PNG `width` pixels wide; null when it cannot be drawn here (an HTML frame, no renderer). */
+export async function renderFrame(frame: DesignFrame, width: number, cdns: boolean): Promise<Buffer | null> {
+  const Render = await renderer();
+  if (!Render || frame.kind !== "svg") return null;
+  return drawSvg(Render, frame.content, width, cdns);
+}
+
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 

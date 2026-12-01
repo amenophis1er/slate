@@ -46,7 +46,11 @@ export function withLinks(value: unknown, base: string, depth = 0): unknown {
       // From the content, or from the board in short that writes return in its place.
       const frames = ((typeof record.content === "string" ? JSON.parse(record.content) : board) as { frames?: { id?: unknown; name?: unknown }[] }).frames ?? [];
       const links = frames.filter((f) => typeof f.id === "string").map((f) => ({ id: f.id as string, name: f.name, url: `${url}/${encodeURIComponent(f.id as string)}` }));
-      if (links.length > 0) out.frame_urls = links;
+      if (links.length > 0) {
+        out.frame_urls = links;
+        // Its frames as files to hand on: SVG, and PNG at 1x and 2x (the chosen ones, when some are).
+        out.kit_url = `${base}/api/artifacts/${key}/kit?chosen=1`;
+      }
     } catch {
       // Not readable: no frame links.
     }
