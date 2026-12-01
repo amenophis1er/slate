@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, type Board as BoardData, type Item } from "../api";
 import { useExit } from "../flip";
@@ -10,7 +11,7 @@ import { useTheme } from "../theme";
 import { TOUCH_VIEW, type TouchScope, commitStamp, scopeParam } from "../touch";
 import { type View, learn, useUrlState } from "../url";
 import styles from "./App.module.css";
-import { Artifacts, names } from "./Artifacts";
+import { Artifacts, NEW_KINDS, names, newArtifact } from "./Artifacts";
 import { Architecture, ArchitectureEmpty } from "./Architecture";
 import { Notes } from "./Notes";
 import { Board, BoardKeys } from "./Board";
@@ -43,9 +44,14 @@ export function App() {
   const [milestoneTarget, setMilestoneTarget] = useState<{ name: string | null; at: number } | null>(null);
   const theme = useTheme();
   const move = useMoveItem();
+  const qc = useQueryClient();
 
-  const known = (id: string | null) => (id && workspaces.data?.some((w) => w.id === id) ? id : null);
-  const workspaceId = project.data?.workspaceId ?? known(storedWorkspace) ?? workspaces.data?.[0]?.id ?? null;
+  // The personal space's workspace is slate's own: not listed with the user's, nor picked for them.
+  const userWorkspaces = (workspaces.data ?? []).filter((w) => !w.personal);
+  /** The open project is the personal space: a space of artifacts, with no board. */
+  const personal = project.data?.personal === true;
+  const known = (id: string | null) => (id && userWorkspaces.some((w) => w.id === id) ? id : null);
+  const workspaceId = project.data?.workspaceId ?? known(storedWorkspace) ?? userWorkspaces[0]?.id ?? null;
   const projects = useProjects(workspaceId);
   const projectList = projects.data ?? [];
   /** A workspace that is one project: no sidebar, no Workspace tab. */
@@ -63,10 +69,10 @@ export function App() {
   const memories = useMemories(url.project);
   const notesTab = (memories.data?.memories.length ?? 0) > 0;
   const artifacts = useArtifacts(url.project);
-  const artifactsTab = (artifacts.data?.length ?? 0) > 0;
+  const artifactsTab = personal || (artifacts.data?.length ?? 0) > 0;
   /** An open artifact takes the whole window: no header, no sidebar, only its own bar and a way back. */
   const immersive = url.view === "artifacts" && !!url.project && !!url.artifact;
-  const noWorkspaces = workspaces.data?.length === 0;
+  const noWorkspaces = workspaces.data !== undefined && userWorkspaces.length === 0 && !personal;
   const view = url.view;
   const firstRun = noWorkspaces && view !== "settings";
   // The root URL, with no project, is Home; Workspace and Settings work without a project.
@@ -75,7 +81,7 @@ export function App() {
   useLiveEvents(home || noWorkspaces ? "all" : workspaceId);
 
   useEffect(() => {
-    if (project.data && project.data.workspaceId !== storedWorkspace) {
+    if (project.data && !project.data.personal && project.data.workspaceId !== storedWorkspace) {
       setStoredWorkspace(project.data.workspaceId);
       save("workspace", project.data.workspaceId);
     }
@@ -97,15 +103,17 @@ export function App() {
 
   // And the Artifacts tab; an artifact that is gone (deleted while open, or a stale link) closes to the list.
   useEffect(() => {
+    // The personal space is its artifacts: any other view of it is the list.
+    if (personal && view !== "artifacts" && view !== "settings") return go({ view: "artifacts" }, { replace: true });
     if (view !== "artifacts" || !artifacts.data) return;
-    if (artifacts.data.length === 0) go({ view: "overview" }, { replace: true });
+    if (artifacts.data.length === 0 && !personal) go({ view: "overview" }, { replace: true });
     else if (url.artifact) {
       const open = artifacts.data.find((a) => names(a, url.artifact!));
       if (!open) go({ artifact: null }, { replace: true });
       // The address names it by its key, whatever the link used.
       else if (open.key && url.artifact !== open.key) go({ artifact: open.key }, { replace: true });
     }
-  }, [view, artifacts.data, url.artifact, go]);
+  }, [view, artifacts.data, url.artifact, personal, go]);
 
   useEffect(() => {
     if (url.item) setSelectedId(url.item);
@@ -211,6 +219,12 @@ export function App() {
   function paletteCommands(): Command[] {
     const list: Command[] = [];
     if (project.data) {
+      const where = project.data.id;
+      for (const { kind, label } of NEW_KINDS) {
+        list.push({ id: `artifact:${kind}`, label: `New artifact: ${label.toLowerCase()}`, run: () => void newArtifact(qc, where, kind).then((a) => go({ view: "artifacts", artifact: a.key ?? a.id, item: null })) });
+      }
+    }
+    if (project.data && !personal) {
       list.push({
         id: "new",
         label: "New item",
@@ -262,7 +276,7 @@ export function App() {
       {!immersive && <Header
         home={home}
         onHome={goHome}
-        workspaces={workspaces.data ?? []}
+        workspaces={personal ? (workspaces.data ?? []) : userWorkspaces}
         workspaceId={workspaceId}
         project={project.data ?? null}
         projects={projectList}
@@ -270,6 +284,7 @@ export function App() {
         architecture={!home && archTab}
         notes={!home && notesTab}
         artifacts={!home && artifactsTab}
+        personal={personal}
         view={view}
         onView={(v) => go({ view: v })}
         onWorkspace={selectWorkspace}
@@ -284,7 +299,7 @@ export function App() {
           )}
           <div className={`${styles.view} ${immersive ? styles.flush : ""}`}>
             {firstRun && <FirstRun onCreated={selectWorkspace} />}
-            {home && overview.data && <Home overview={overview.data} onProject={(id) => go({ project: id, item: null, view: "overview" })} onWorkspace={openWorkspace} />}
+            {home && overview.data && <Home overview={overview.data} onPersonal={(id, artifact) => go({ project: id, view: "artifacts", artifact: artifact ?? null, item: null })} onProject={(id) => go({ project: id, item: null, view: "overview" })} onWorkspace={openWorkspace} />}
             {!firstRun && view === "overview" && url.project && board.data && (
               <Overview board={board.data} onOpen={(id) => openItem(id)} onMilestone={showMilestone} />
             )}
@@ -316,7 +331,7 @@ export function App() {
             )}
             {!firstRun && view === "notes" && url.project && <Notes projectId={url.project} open={url.memory} onOpen={(memory) => go({ memory })} />}
             {!firstRun && view === "artifacts" && url.project && artifacts.data && (
-              <Artifacts artifacts={artifacts.data} open={url.artifact} covered={!!url.item} onOpen={(artifact) => go({ artifact })} onItem={(id) => openItem(id)} />
+              <Artifacts projectId={url.project} personal={personal} artifacts={artifacts.data} open={url.artifact} covered={!!url.item} onOpen={(artifact) => go({ artifact })} onItem={(id) => openItem(id)} />
             )}
             {!firstRun && view === "workspace" && (
               <WorkspaceView

@@ -458,6 +458,23 @@ export function registerTools(server: McpServer, services: Services): void {
     return { ok: true };
   });
 
+  /**
+   * The project an artifact tool works in: the user's personal space with `personal`, else the given or cwd's project.
+   * With neither, the error says the personal space is there. `make`: create the personal space if it is not yet.
+   */
+  const personal = z.boolean().optional().describe("The user's personal space, for artifacts that belong to no repository (their key is ME-A1). Use it when the user asks for one there, or when cwd is in no project.");
+  function artifactProject(a: { personal?: boolean | undefined; project_id?: string | undefined; cwd?: string | undefined }, make: boolean) {
+    if (a.personal) return make ? services.personal.ensure() : services.personal.find();
+    try {
+      return project(a);
+    } catch (err) {
+      if (err instanceof SlateError && (err.code === "no_project" || err.code === "no_context")) {
+        throw new SlateError(err.code, `${err.message}. For an artifact that belongs to no repository, pass personal: true: it goes in the user's personal space.`, err.data);
+      }
+      throw err;
+    }
+  }
+
   /** Tool arguments that name an artifact take its id or its key. */
   const artifactId = idSchema.describe("The artifact: its id, or its key (SLT-A3), which is how the user names it.");
 
@@ -466,6 +483,7 @@ export function registerTools(server: McpServer, services: Services): void {
     "Make an artifact (its key, such as SLT-A3, is the name to give the user): a document the user sees in the project's Artifacts tab the moment it is written, and again each time you update it. Use it for what is worth reading on its own page (a plan, a report, a comparison, research notes) rather than an item's details. kind is 'markdown' (GitHub-flavored; raw HTML is shown as text), 'html', 'sheet' or 'canvas'. 'canvas' is a drawing the user can edit (Excalidraw): its content is JSON, {\"elements\": [...]}, where an element may be Excalidraw's short form, for example {\"id\": \"api\", \"type\": \"rectangle\", \"x\": 0, \"y\": 0, \"width\": 180, \"height\": 70, \"label\": {\"text\": \"API\"}}, {\"type\": \"text\", \"x\": 0, \"y\": -40, \"text\": \"Title\"}, or an arrow between two elements by id, {\"type\": \"arrow\", \"x\": 180, \"y\": 35, \"start\": {\"id\": \"api\"}, \"end\": {\"id\": \"db\"}, \"label\": {\"text\": \"reads\"}}; types are rectangle, ellipse, diamond, arrow, line, text, and optional strokeColor and backgroundColor are CSS colors. Give every element an id and lay elements out on a grid with room between them (x and y are pixels). Once the user has edited it the elements come back in Excalidraw's full form. 'html' is a web page shown in a sandboxed frame: it must be self-contained, with its CSS and JavaScript inline and its images as data: URIs, because the frame has no network access (no CDN scripts, fonts or fetch), no storage and no way to reach slate; give it a light background of its own. 'sheet' is a table the user can edit: its content is JSON, {\"columns\": [\"Name\", {\"name\": \"Price\", \"type\": \"number\"}], \"rows\": [[\"Tea\", 4.5]]}, where a column type is text, number or checkbox (inferred when left out) and a cell is text, a number, true, false or null. Pass item_id to attach it to the item it belongs to. Content is at most 1 MB.",
     {
       project_id: projectId,
+      personal,
       item_id: itemId.optional(),
       kind: artifactKindSchema.optional().describe("Default: markdown."),
       title: titleSchema,
@@ -473,7 +491,7 @@ export function registerTools(server: McpServer, services: Services): void {
       note: z.string().optional().describe("One line on this revision, shown in its history."),
     },
     WRITE,
-    (a) => services.artifacts.create({ projectId: project(a).id, itemId: a.item_id, kind: a.kind, title: a.title, content: a.content, note: a.note, author: "agent" }),
+    (a) => services.artifacts.create({ projectId: artifactProject(a, true)!.id, itemId: a.item_id, kind: a.kind, title: a.title, content: a.content, note: a.note, author: "agent" }),
   );
 
   tool(
@@ -505,9 +523,12 @@ export function registerTools(server: McpServer, services: Services): void {
   tool(
     "list_artifacts",
     "List a project's artifacts, or one item's with item_id, most recently changed first: id, key, title, kind, item, revision, author of the last change, size. Without content; use read_artifact for that. Read-only.",
-    { project_id: projectId, item_id: itemId.optional() },
+    { project_id: projectId, personal, item_id: itemId.optional() },
     READ,
-    (a) => services.artifacts.list({ projectId: project(a).id, itemId: a.item_id }),
+    (a) => {
+      const where = artifactProject(a, false);
+      return where ? services.artifacts.list({ projectId: where.id, itemId: a.item_id }) : [];
+    },
   );
 
   tool("delete_artifact", "Permanently delete an artifact and its revisions. Irreversible. Requires confirm: true. Only when the user explicitly asks.", { artifact_id: artifactId, confirm }, DESTROY, (a) => {

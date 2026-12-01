@@ -40,6 +40,7 @@ export { currentBranch, headCommit, keyFromBranch } from "./git.js";
 export { resolveCommit, findCommitsMentioning, changedFiles, clearGitCache, GIT_CACHE_TTL_MS, DEFAULT_COMMIT_SCAN, MAX_CHANGED_FILES, type ChangedFiles } from "./git.js";
 export { KEY_TOKEN, type Mention, keyTokens, mentionsIn, saysNoItem } from "./mentions.js";
 export { claudeMemoryDir, checkable, frontmatter, MAX_MEMORIES, type Memory, type ProjectMemories, type StaleMention } from "./services/memories.js";
+export { PERSONAL_KEY } from "./services/personal.js";
 export { ARTIFACT_BURST_MS, MAX_ARTIFACT_REVISIONS } from "./services/artifacts.js";
 export { MAX_CANVAS_ELEMENTS, parseCanvas, serializeCanvas, type Canvas } from "./canvas.js";
 export { MAX_SHEET_COLUMNS, SHEET_COLUMN_TYPES, applySheetOps, parseSheet, serializeSheet, sheetOpSchema, sheetToTsv, type Sheet, type SheetCell, type SheetColumn, type SheetColumnType, type SheetOp } from "./sheet.js";

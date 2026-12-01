@@ -1,4 +1,7 @@
 import { ChevronRight } from "lucide-react";
+import { useState } from "react";
+import { api } from "../api";
+import { useArtifacts } from "../queries";
 import type { Overview } from "../api";
 import { byRecent, needsYou, needsYouLine, type ProjectLine, since, summarize } from "../home";
 import styles from "./Home.module.css";
@@ -6,6 +9,8 @@ import { KindDot, ProgressBar } from "./Progress";
 
 interface Props {
   overview: Overview;
+  /** Opens the personal space (made on the way if need be), or one of its artifacts. */
+  onPersonal: (projectId: string, artifact?: string) => void;
   onProject: (id: string) => void;
   onWorkspace: (id: string) => void;
 }
@@ -14,7 +19,10 @@ interface Props {
  * What needs you across every project, then one grid with a card per project, busiest first. A card
  * names its workspace when that differs from the project's name; projects with no items fold into a line.
  */
-export function Home({ overview, onProject, onWorkspace }: Props) {
+export function Home({ overview: all, onPersonal, onProject, onWorkspace }: Props) {
+  // The personal space has a section of its own; the rest is about the user's workspaces.
+  const overview = { ...all, workspaces: all.workspaces.filter((w) => !w.personal) };
+  const space = all.workspaces.find((w) => w.personal)?.projects[0] ?? null;
   const waiting = needsYou(overview);
   const summaries = overview.workspaces.map(summarize);
   const lines = summaries.flatMap((s) => s.lines).sort(byRecent);
@@ -50,6 +58,8 @@ export function Home({ overview, onProject, onWorkspace }: Props) {
         )}
       </section>
 
+      <PersonalSpace projectId={space?.id ?? null} onOpen={onPersonal} />
+
       <section className={styles.projects} aria-labelledby="projects-h">
         <h2 id="projects-h" className={styles.title}>
           Projects
@@ -75,6 +85,46 @@ export function Home({ overview, onProject, onWorkspace }: Props) {
         </div>
       </section>
     </div>
+  );
+}
+
+/** The personal space on Home: its latest artifacts, or a way to start it. */
+function PersonalSpace({ projectId, onOpen }: { projectId: string | null; onOpen: (projectId: string, artifact?: string) => void }) {
+  const artifacts = useArtifacts(projectId).data ?? [];
+  const [busy, setBusy] = useState(false);
+  const open = (artifact?: string) => {
+    if (projectId) return onOpen(projectId, artifact);
+    setBusy(true);
+    void api.openPersonal().then(({ project }) => onOpen(project.id), () => setBusy(false));
+  };
+  return (
+    <section className={styles.space} aria-labelledby="space-h">
+      <div className={styles.spaceTop}>
+        <div>
+          <h2 id="space-h" className={styles.title}>
+            Your space
+          </h2>
+          <p className={styles.lede}>Documents, sheets, drawings and pages that belong to no repository.</p>
+        </div>
+        <button type="button" className="btn" disabled={busy} onClick={() => open()}>
+          {projectId ? "Open" : "Start your space"}
+        </button>
+      </div>
+      {artifacts.length > 0 && (
+        <ul className={styles.spaceList}>
+          {artifacts.slice(0, 6).map((a) => (
+            <li key={a.id}>
+              <button type="button" className={styles.spaceRow} onClick={() => open(a.key ?? a.id)}>
+                <span className={styles.spaceName}>{a.title}</span>
+                <span className={styles.spaceMeta}>
+                  {a.key && <span className="mono-sm">{a.key}</span>} {since(a.updatedAt)}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

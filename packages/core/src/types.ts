@@ -7,6 +7,8 @@ export interface Workspace {
   id: string;
   name: string;
   rootPath: string;
+  /** slate's own workspace for the personal space (see `personal`); the UI does not list it with the others. */
+  personal: boolean;
   createdAt: string;
   updatedAt: string;
   missing: boolean;
@@ -18,6 +20,8 @@ export interface WorkspaceWithCounts extends Workspace {
 
 export interface Project {
   id: string;
+  /** The personal space: artifacts that belong to no repository, kept by slate in $SLATE_HOME/personal. */
+  personal: boolean;
   /** 2 to 5 letters, unique across the store: the prefix of item keys (SLT in SLT-42). */
   key: string | null;
   /** Items move from git activity: first commit → first active column, on the default branch → first review column. */

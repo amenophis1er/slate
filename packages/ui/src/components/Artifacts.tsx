@@ -1,5 +1,5 @@
 import { AppWindow, ArrowLeft, Check, Copy, FileText, History as HistoryIcon, type LucideIcon, Pencil, Shapes, Table2, X } from "lucide-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { Suspense, lazy, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, type Sheet, type SheetOp, api } from "../api";
 import { diffCounts, diffLines, foldDiff } from "../diff";
@@ -30,7 +30,36 @@ const lines = (n: number) => (n === 1 ? "1 line" : `${n} lines`);
 /** Whether `ref` (the URL's `artifact`) names the artifact: its key, in any case, or its id. */
 export const names = (a: ArtifactSummary, ref: string) => a.id === ref || a.key?.toLowerCase() === ref.toLowerCase();
 
+/** What a new artifact starts as, by kind. */
+const STARTERS: Record<ArtifactSummary["kind"], { title: string; content: string; label: string }> = {
+  markdown: { label: "Document", title: "Untitled document", content: "# Untitled document\n\n" },
+  sheet: { label: "Sheet", title: "Untitled sheet", content: JSON.stringify({ columns: ["Name", { name: "Done", type: "checkbox" }, "Notes"], rows: [[null, false, null]] }) },
+  canvas: { label: "Drawing", title: "Untitled drawing", content: JSON.stringify({ elements: [] }) },
+  html: {
+    label: "Web page",
+    title: "Untitled page",
+    content: '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<style>\n  body { font: 16px/1.5 system-ui, sans-serif; margin: 32px; color: #18202b; background: #fff; }\n</style>\n</head>\n<body>\n<h1>Untitled page</h1>\n<p>Inline CSS and JavaScript only: the page has no network.</p>\n</body>\n</html>\n',
+  },
+};
+/** Artifacts the user just made from text: they open ready to be written. */
+const editOnOpen = new Set<string>();
+
+/** Makes an artifact of `kind` in the project, by the user, and returns it; a document or a page opens in Edit. */
+export async function newArtifact(qc: QueryClient, projectId: string, kind: ArtifactSummary["kind"]): Promise<Artifact> {
+  const start = STARTERS[kind];
+  const made = await api.createArtifact(projectId, { kind, title: start.title, content: start.content });
+  if (kind === "markdown" || kind === "html") editOnOpen.add(made.id);
+  // In the list before it is opened: a page that does not find what it opens goes back to the list.
+  qc.setQueryData<ArtifactSummary[]>(keys.artifacts(projectId), (list) => [made, ...(list ?? []).filter((a) => a.id !== made.id)]);
+  return made;
+}
+export const NEW_KINDS = (Object.keys(STARTERS) as ArtifactSummary["kind"][]).map((kind) => ({ kind, label: STARTERS[kind].label }));
+
 interface Props {
+  /** The project the artifacts are in. */
+  projectId: string;
+  /** The personal space: its list says what it is for. */
+  personal: boolean;
   /** The project's artifacts, most recently changed first. */
   artifacts: ArtifactSummary[];
   /** The open artifact's key or id (the URL's `artifact`), and how to change it. */
@@ -46,7 +75,7 @@ interface Props {
  * The project's artifacts: documents agents (and the user) make in it. The list, or the open one on a page of its own,
  * which follows every write as it lands.
  */
-export function Artifacts({ artifacts, open, covered, onOpen, onItem }: Props) {
+export function Artifacts({ projectId, personal, artifacts, open, covered, onOpen, onItem }: Props) {
   const current = open ? artifacts.find((a) => names(a, open)) : undefined;
   if (current) return <ArtifactPage key={current.id} summary={current} covered={covered} onBack={() => onOpen(null)} onItem={onItem} />;
   // The address names an artifact that is not there (deleted, or a stale link): the app is on its way back to the list.
@@ -54,9 +83,21 @@ export function Artifacts({ artifacts, open, covered, onOpen, onItem }: Props) {
   return (
     <div className={styles.index}>
       <header className={styles.header}>
-        <h2>Artifacts</h2>
-        <p className="caption">Documents, sheets, drawings and pages made in this project, by agents and by you. An open one updates as it is written.</p>
+        <div className={styles.headerTop}>
+          <h2>{personal ? "Your space" : "Artifacts"}</h2>
+          <NewArtifact projectId={projectId} onCreated={(a) => onOpen(a.key ?? a.id)} />
+        </div>
+        <p className="caption">
+          {personal
+            ? "Documents, sheets, drawings and pages that belong to no repository. Ask an agent anywhere to put one here, or start one."
+            : "Documents, sheets, drawings and pages made in this project, by agents and by you. An open one updates as it is written."}
+        </p>
       </header>
+      {artifacts.length === 0 && (
+        <p className={styles.none}>
+          Nothing here yet. Start one above, or ask an agent: “make a sheet of … in my personal space”.
+        </p>
+      )}
       <ul className={styles.cards} aria-label="Artifacts">
         {artifacts.map((a) => {
           const Icon = ICON[a.kind];
@@ -89,6 +130,37 @@ export function Artifacts({ artifacts, open, covered, onOpen, onItem }: Props) {
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+/** New: one button per kind; the artifact made opens. */
+function NewArtifact({ projectId, onCreated }: { projectId: string; onCreated: (a: Artifact) => void }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className={styles.newRow} role="group" aria-label="New artifact">
+      <span className={styles.newLabel}>New</span>
+      {NEW_KINDS.map(({ kind, label }) => {
+        const Icon = ICON[kind];
+        return (
+          <button
+            key={kind}
+            type="button"
+            className={`btn ${styles.action}`}
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              setError(null);
+              newArtifact(qc, projectId, kind).then(onCreated, (err: unknown) => setError(err instanceof Error ? err.message : String(err))).finally(() => setBusy(false));
+            }}
+          >
+            <Icon size={14} strokeWidth={1.5} aria-hidden="true" /> {label}
+          </button>
+        );
+      })}
+      {error && <span className={styles.newError} role="alert">{error}</span>}
     </div>
   );
 }
@@ -140,6 +212,13 @@ function ArtifactPage({ summary, covered, onBack, onItem }: { summary: ArtifactS
   /** A sheet with the user's edits the server has not answered yet, so a cell shows what was typed at once. */
   const [optimistic, setOptimistic] = useState<Sheet | null>(null);
   const unanswered = useRef(0);
+
+  // An artifact the user just made from text opens ready to be written.
+  useEffect(() => {
+    if (!artifact || !editOnOpen.has(artifact.id)) return;
+    editOnOpen.delete(artifact.id);
+    setDraft({ base: artifact.revision, title: artifact.title, content: artifact.content });
+  }, [artifact]);
 
   // The list's row is there before the content is, and after a write it is the newer of the two.
   const latest = artifact && artifact.revision >= summary.revision ? artifact : summary;

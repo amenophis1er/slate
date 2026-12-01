@@ -88,8 +88,9 @@ export function createProjectService(ctx: Ctx) {
   }
 
   function workspaceContaining(p: string): WorkspaceRow | undefined {
+    // The personal space's folder is slate's own: nothing the user registers lands in it.
     const all = db.prepare("SELECT * FROM workspaces").all() as unknown as WorkspaceRow[];
-    return all.find((w) => isInside(p, w.root_path));
+    return all.find((w) => w.personal !== 1 && isInside(p, w.root_path));
   }
 
   function create(input: ProjectCreateInput): ProjectDetail {

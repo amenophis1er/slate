@@ -9,6 +9,7 @@ export interface WorkspaceRow {
   id: string;
   name: string;
   root_path: string;
+  personal: number;
   created_at: string;
   updated_at: string;
 }
@@ -21,6 +22,7 @@ export interface ProjectRow {
   description: string | null;
   milestones: string;
   archived: number;
+  personal: number;
   created_at: string;
   updated_at: string;
   key: string | null;
@@ -81,6 +83,7 @@ export function toWorkspace(row: WorkspaceRow): Workspace {
     id: row.id,
     name: row.name,
     rootPath: row.root_path,
+    personal: row.personal === 1,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     missing: !existsSync(row.root_path),
@@ -90,6 +93,7 @@ export function toWorkspace(row: WorkspaceRow): Workspace {
 export function toProject(row: ProjectRow): Project {
   return {
     id: row.id,
+    personal: row.personal === 1,
     key: row.key,
     gitTransitions: row.git_transitions === 1,
     roadmapFile: row.roadmap_file,

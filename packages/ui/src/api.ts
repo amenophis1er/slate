@@ -1,6 +1,7 @@
 import type {
   SheetOp,
   Artifact,
+  ArtifactKind,
   ArtifactRevision,
   ArtifactSummary,
   ArchitectureStatus,
@@ -174,6 +175,12 @@ export const api = {
   /** The view's markdown. */
   /** Claude Code's memories of the project (read-only), each with what it names that the code no longer has. */
   memories: (id: string) => request<ProjectMemories>("GET", `/projects/${id}/memories`),
+  /** The personal space (artifacts that belong to no repository), or null while it has not been made. */
+  personal: () => request<{ project: ProjectDetail | null }>("GET", "/personal"),
+  /** The personal space, made now if it is not there yet. */
+  openPersonal: () => request<{ project: ProjectDetail }>("POST", "/personal"),
+  createArtifact: (projectId: string, body: { kind: ArtifactKind; title: string; content: string }) =>
+    request<Artifact>("POST", `/projects/${projectId}/artifacts`, { ...body, author: "user" }),
   /** The project's artifacts (or one item's), most recently changed first, without their content. */
   artifacts: (projectId: string, itemId?: string) => request<ArtifactSummary[]>("GET", `/projects/${projectId}/artifacts${itemId ? `?itemId=${encodeURIComponent(itemId)}` : ""}`),
   artifact: (id: string, revision?: number) => request<Artifact>("GET", `/artifacts/${id}${revision ? `?revision=${revision}` : ""}`),
