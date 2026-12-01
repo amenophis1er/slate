@@ -20,7 +20,7 @@ import {
   titleSchema,
 } from "@slate/core";
 import { z } from "zod";
-import { callerPath, fail, ok } from "./format.js";
+import { callerPath, fail, ok, withLinks } from "./format.js";
 
 const cwd = z
   .string()
@@ -86,7 +86,7 @@ const READ: ToolAnnotations = { readOnlyHint: true, openWorldHint: false };
 const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 const DESTROY: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
 
-export function registerTools(server: McpServer, services: Services): void {
+export function registerTools(server: McpServer, services: Services, baseUrl?: string): void {
   function tool<S extends z.ZodRawShape>(
     name: string,
     description: string,
@@ -96,7 +96,8 @@ export function registerTools(server: McpServer, services: Services): void {
   ): void {
     server.registerTool(name, { description, inputSchema: { ...shape, cwd }, annotations }, (async (args: never) => {
       try {
-        return ok(await handler(withKeys(args)));
+        const result = await handler(withKeys(args));
+        return ok(baseUrl && typeof result !== "string" ? withLinks(result, baseUrl) : result);
       } catch (err) {
         return fail(err);
       }

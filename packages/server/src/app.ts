@@ -58,7 +58,7 @@ export function createApp({ services, port, version, startedAt = Date.now(), uiD
     c.json({ jsonrpc: "2.0", error: { code: -32000, message: "Method not allowed" }, id: null }, 405, { Allow: "POST" }),
   );
   app.post("/mcp", async (c) => {
-    const server = createMcpServer(services, { version });
+    const server = createMcpServer(services, { version, baseUrl: `http://127.0.0.1:${port}` });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);
     try {
