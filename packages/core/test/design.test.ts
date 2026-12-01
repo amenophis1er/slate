@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import { applyDesignOps, describeDesignOps, familyOf, parseDesign, serializeDesign } from "../src/index.js";
+import { codeOf, setup } from "./helpers.js";
+
+const NOW = "2026-12-01T10:00:00.000Z";
+const svg = (fill: string, size = 512) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><circle cx="50%" cy="50%" r="40%" fill="${fill}"/></svg>`;
+const messageOf = (fn: () => unknown) => {
+  try {
+    fn();
+  } catch (err) {
+    return (err as Error).message;
+  }
+  return null;
+};
+
+describe("a design's text", () => {
+  it("is read leniently and written a frame per line, with ids from names and sizes from the SVG", () => {
+    const design = parseDesign(
+      JSON.stringify({
+        frames: [
+          { name: "Roaster's seal", content: svg("#e8572a", 256) },
+          { name: "Hero", content: "<h1>Ember</h1>", width: 1440, height: 900 },
+          { name: "Seal, bean", content: `<svg viewBox="0 0 300 200"></svg>`, parent: "Roaster's seal" },
+        ],
+      }),
+    );
+    expect(design.frames.map((f) => [f.id, f.kind, f.width, f.height, f.parent])).toEqual([
+      ["roaster-s-seal", "svg", 256, 256, null],
+      ["hero", "html", 1440, 900, null],
+      ["seal-bean", "svg", 300, 200, "roaster-s-seal"],
+    ]);
+    const text = serializeDesign(design);
+    expect(text.split("\n")).toHaveLength(8);
+    expect(parseDesign(text)).toEqual(design);
+    expect(serializeDesign(parseDesign('{"frames":[]}'))).toBe('{\n  "frames": []\n}\n');
+    expect(messageOf(() => parseDesign("<svg/>"))).toContain("a design's content is JSON");
+    expect(messageOf(() => parseDesign('{"frames":[{"content":"x"}]}'))).toContain("design: frames.0.name");
+  });
+});
+
+describe("design ops", () => {
+  const board = () => parseDesign(JSON.stringify({ frames: [{ name: "Seal", content: svg("red") }, { name: "Mark", content: svg("blue") }] }));
+
+  it("change one frame, keeping its earlier contents as iterations to restore or branch from", () => {
+    let d = applyDesignOps(board(), [{ op: "update_frame", frame: "seal", content: svg("green"), note: "Greener" }], NOW);
+    d = applyDesignOps(d, [{ op: "update_frame", frame: "Seal", content: svg("teal") }], NOW);
+    const seal = d.frames[0]!;
+    expect(seal.content).toContain("teal");
+    expect(seal.iterations.map((i) => i.content.match(/fill="(\w+)"/)![1])).toEqual(["red", "green"]);
+    expect(d.frames[1]!.iterations).toEqual([]);
+
+    // Back to the first: the current one is kept as the newest iteration.
+    d = applyDesignOps(d, [{ op: "restore_iteration", frame: "seal", iteration: 1 }], NOW);
+    expect(d.frames[0]!.content).toContain("red");
+    expect(d.frames[0]!.iterations.map((i) => i.content.match(/fill="(\w+)"/)![1])).toEqual(["green", "teal"]);
+
+    // A variant from an iteration sits after its family, sized like its parent.
+    d = applyDesignOps(d, [{ op: "duplicate_frame", frame: "seal", iteration: 1, name: "Seal, green" }], NOW);
+    expect(d.frames.map((f) => `${f.id}<${f.parent ?? ""}`)).toEqual(["seal<", "seal-green<seal", "mark<"]);
+    expect(d.frames[1]!.content).toContain("green");
+    d = applyDesignOps(d, [{ op: "add_frame", name: "Seal, bean", content: svg("brown"), parent: "seal-green" }], NOW);
+    expect(d.frames.map((f) => f.id)).toEqual(["seal", "seal-green", "seal-bean", "mark"]);
+    expect(familyOf(d, d.frames[2]!).map((f) => f.id)).toEqual(["seal", "seal-green", "seal-bean"]);
+
+    // Choosing one unchooses the rest of its family only.
+    d = applyDesignOps(d, [{ op: "choose_frame", frame: "mark" }, { op: "choose_frame", frame: "seal-green" }, { op: "choose_frame", frame: "seal-bean" }], NOW);
+    expect(d.frames.filter((f) => f.chosen).map((f) => f.id)).toEqual(["seal-bean", "mark"]);
+
+    // Removing a frame keeps its variants, under its parent.
+    d = applyDesignOps(d, [{ op: "remove_frame", frame: "seal-green" }], NOW);
+    expect(d.frames.find((f) => f.id === "seal-bean")!.parent).toBe("seal");
+  });
+
+  it("fail naming the op, and say what the frames are", () => {
+    expect(messageOf(() => applyDesignOps(board(), [{ op: "update_frame", frame: "seal", content: "x" }, { op: "update_frame", frame: "logo", content: "y" }], NOW))).toBe(
+      "op 2 (update_frame): the board has no frame 'logo'; its frames are 'seal', 'mark'",
+    );
+    expect(messageOf(() => applyDesignOps(board(), [{ op: "restore_iteration", frame: "seal", iteration: 1 }], NOW))).toContain("has 0 earlier iterations");
+    expect(describeDesignOps([{ op: "update_frame", frame: "seal" }])).toBe("Updated frame seal");
+  });
+});
+
+describe("design artifacts", () => {
+  it("are changed frame by frame, each change a revision that names its frame", () => {
+    const { services, project } = setup();
+    const made = services.artifacts.create({ projectId: project.id, kind: "design", title: "Ember", content: JSON.stringify({ frames: [{ name: "Seal", content: svg("red") }, { name: "Mark", content: svg("blue") }] }) });
+    const after = services.artifacts.update({ id: made.id, ops: [{ op: "update_frame", frame: "seal", content: svg("green") }] });
+    expect(after.revision).toBe(2);
+    expect(services.artifacts.revisions(made.id)[0]).toMatchObject({ revision: 2, note: "Updated frame seal" });
+    // Only that frame's line changed.
+    const lines = (t: string) => t.split("\n");
+    const changed = lines(after.content).filter((l, i) => l !== lines(made.content)[i]);
+    expect(changed).toHaveLength(1);
+    expect(changed[0]).toContain('"id":"seal"');
+    // Sheet ops do not apply to a design, nor frame ops to a sheet.
+    expect(codeOf(() => services.artifacts.update({ id: made.id, ops: [{ op: "append", rows: [["x"]] }] }))).toBe("invalid_argument");
+    const sheet = services.artifacts.create({ projectId: project.id, kind: "sheet", title: "S", content: '{"columns":["a"]}' });
+    expect(codeOf(() => services.artifacts.update({ id: sheet.id, ops: [{ op: "remove_frame", frame: "x" }] }))).toBe("invalid_argument");
+  });
+});

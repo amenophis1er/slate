@@ -1,16 +1,18 @@
-import { AppWindow, ArrowLeft, Check, Copy, FileText, History as HistoryIcon, type LucideIcon, Pencil, Shapes, Table2, X } from "lucide-react";
+import { AppWindow, ArrowLeft, Check, Copy, FileText, History as HistoryIcon, LayoutGrid, type LucideIcon, Pencil, Shapes, Table2, X } from "lucide-react";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { Suspense, lazy, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, type Sheet, type SheetOp, api } from "../api";
+import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, type DesignOp, type Sheet, type SheetOp, api } from "../api";
 import { diffCounts, diffLines, foldDiff } from "../diff";
 import { toggleTask } from "../doc";
 import { since } from "../home";
 import { useKeys } from "../keys";
 import { keys, useArtifact, useArtifactAt, useArtifactRevisions, useItemArtifacts } from "../queries";
+import { readDesign } from "../design";
 import { readSheet, toTsv, withOps } from "../sheet";
 import { useTheme } from "../theme";
 import styles from "./Artifacts.module.css";
 import { ConfirmDelete } from "./ConfirmDelete";
+import { DesignBoard } from "./DesignBoard";
 import { HtmlFrame } from "./HtmlFrame";
 import { ItemKey } from "./ItemKey";
 import { SheetGrid } from "./SheetGrid";
@@ -20,10 +22,10 @@ const CanvasBoard = lazy(() => import("./CanvasBoard"));
 /** Likewise the document renderer, with its highlighter. */
 const ArtifactDoc = lazy(() => import("./ArtifactDoc"));
 
-const KIND: Record<ArtifactSummary["kind"], string> = { markdown: "Markdown", sheet: "Sheet", html: "Web page", canvas: "Canvas" };
-const ICON: Record<ArtifactSummary["kind"], LucideIcon> = { markdown: FileText, sheet: Table2, html: AppWindow, canvas: Shapes };
+const KIND: Record<ArtifactSummary["kind"], string> = { markdown: "Markdown", sheet: "Sheet", html: "Web page", canvas: "Canvas", design: "Design" };
+const ICON: Record<ArtifactSummary["kind"], LucideIcon> = { markdown: FileText, sheet: Table2, html: AppWindow, canvas: Shapes, design: LayoutGrid };
 /** What Copy copies, by kind. */
-const COPY: Record<ArtifactSummary["kind"], string> = { markdown: "Copy markdown", sheet: "Copy table", html: "Copy HTML", canvas: "Copy JSON" };
+const COPY: Record<ArtifactSummary["kind"], string> = { markdown: "Copy markdown", sheet: "Copy table", html: "Copy HTML", canvas: "Copy JSON", design: "Copy JSON" };
 const by = (a: Pick<ArtifactSummary, "author">) => (a.author === "user" ? "you" : "an agent");
 const lines = (n: number) => (n === 1 ? "1 line" : `${n} lines`);
 
@@ -35,6 +37,7 @@ const STARTERS: Record<ArtifactSummary["kind"], { title: string; content: string
   markdown: { label: "Document", title: "Untitled document", content: "# Untitled document\n\n" },
   sheet: { label: "Sheet", title: "Untitled sheet", content: JSON.stringify({ columns: ["Name", { name: "Done", type: "checkbox" }, "Notes"], rows: [[null, false, null]] }) },
   canvas: { label: "Drawing", title: "Untitled drawing", content: JSON.stringify({ elements: [] }) },
+  design: { label: "Design", title: "Untitled design", content: JSON.stringify({ frames: [] }) },
   html: {
     label: "Web page",
     title: "Untitled page",
@@ -67,6 +70,9 @@ interface Props {
   onOpen: (id: string | null) => void;
   /** An item's panel is open over the artifact: Esc is the panel's, not the artifact's. */
   covered: boolean;
+  /** A design's frame open on its own (the address's), and how to change it. */
+  frame: string | null;
+  onFrame: (frame: string | null) => void;
   /** Opens an item's panel. */
   onItem: (id: string) => void;
 }
@@ -75,9 +81,9 @@ interface Props {
  * The project's artifacts: documents agents (and the user) make in it. The list, or the open one on a page of its own,
  * which follows every write as it lands.
  */
-export function Artifacts({ projectId, personal, artifacts, open, covered, onOpen, onItem }: Props) {
+export function Artifacts({ projectId, personal, artifacts, open, covered, frame, onFrame, onOpen, onItem }: Props) {
   const current = open ? artifacts.find((a) => names(a, open)) : undefined;
-  if (current) return <ArtifactPage key={current.id} summary={current} covered={covered} onBack={() => onOpen(null)} onItem={onItem} />;
+  if (current) return <ArtifactPage key={current.id} summary={current} covered={covered} frame={frame} onFrame={onFrame} onBack={() => onOpen(null)} onItem={onItem} />;
   // The address names an artifact that is not there (deleted, or a stale link): the app is on its way back to the list.
   if (open) return null;
   return (
@@ -195,7 +201,21 @@ interface Draft {
   content: string;
 }
 
-function ArtifactPage({ summary, covered, onBack, onItem }: { summary: ArtifactSummary; covered: boolean; onBack: () => void; onItem: (id: string) => void }) {
+function ArtifactPage({
+  summary,
+  covered,
+  frame,
+  onFrame,
+  onBack,
+  onItem,
+}: {
+  summary: ArtifactSummary;
+  covered: boolean;
+  frame: string | null;
+  onFrame: (frame: string | null) => void;
+  onBack: () => void;
+  onItem: (id: string) => void;
+}) {
   const artifact = useArtifact(summary.id).data;
   const fresh = useJustUpdated(artifact);
   const [history, setHistory] = useState(false);
@@ -246,6 +266,34 @@ function ArtifactPage({ summary, covered, onBack, onItem }: { summary: ArtifactS
   const restore = () => {
     if (viewing === null) return;
     void api.restoreArtifact(summary.id, viewing).then(() => setViewing(null), failed);
+  };
+
+  const design = useMemo(() => (latest.kind === "design" && doc ? readDesign(doc.content) : null), [latest.kind, doc]);
+  // The frame open on its own, while it is on the board and the current revision is on show.
+  const focused = design && viewing === null && frame && design.frames.some((f) => f.id === frame) ? frame : null;
+  // The server is told which frame is open, so an agent asked about "this one" knows; and that none is, on the way out.
+  useEffect(() => {
+    if (latest.kind !== "design") return;
+    void api.focusFrame(summary.id, focused).catch(() => {});
+    if (!focused) return;
+    const gone = () => navigator.sendBeacon?.(`/api/artifacts/${summary.id}/focus`, new Blob([JSON.stringify({ frame: null })], { type: "text/plain" }));
+    window.addEventListener("pagehide", gone);
+    return () => {
+      window.removeEventListener("pagehide", gone);
+      void api.focusFrame(summary.id, null).catch(() => {});
+    };
+  }, [latest.kind, summary.id, focused]);
+  const sendDesignOps = (ops: DesignOp[]) => {
+    setError(null);
+    api.updateArtifact(summary.id, { ops }).then((written) => {
+      qc.setQueryData(keys.artifact(summary.id), written);
+      // A branch opens the new frame.
+      if (ops.some((op) => op.op === "duplicate_frame") && design) {
+        const before = new Set(design.frames.map((f) => f.id));
+        const added = readDesign(written.content).frames.find((f) => !before.has(f.id));
+        if (added) onFrame(added.id);
+      }
+    }, failed);
   };
 
   const sendOps = (ops: SheetOp[]) => {
@@ -469,7 +517,9 @@ function ArtifactPage({ summary, covered, onBack, onItem }: { summary: ArtifactS
           <div className={styles.fill}>
             <SheetGrid sheet={viewing === null ? (optimistic ?? sheet) : sheet} readOnly={viewing !== null} onOps={sendOps} />
           </div>
-        ) : latest.kind === "canvas" && mode === "document" ? (
+        ) : design && mode === "document" ? (
+        <DesignBoard design={design} readOnly={viewing !== null} focus={focused} onFocus={onFrame} onOps={sendDesignOps} />
+      ) : latest.kind === "canvas" && mode === "document" ? (
           doc ? (
             <Suspense fallback={<div className={styles.fill} />}>
               <CanvasBoard key={viewing ?? "current"} content={doc.content} title={shown.title} readOnly={viewing !== null} dark={theme.dark} onSave={saveCanvas} />

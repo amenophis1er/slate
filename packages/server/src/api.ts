@@ -266,6 +266,13 @@ export function createApi(services: Services): Hono {
     services.artifacts.remove(c.req.param("id"));
     return c.json({ ok: true });
   });
+  // The design frame open on its own in the page; agents read it with get_focus.
+  api.post("/artifacts/:id/focus", async (c) => {
+    const b = await body(c.req);
+    services.artifacts.setFocus(c.req.param("id"), typeof b.frame === "string" ? b.frame : null);
+    return c.json({ focus: services.artifacts.focused() });
+  });
+  api.get("/focus", (c) => c.json({ focus: services.artifacts.focused() }));
   api.get("/artifacts/:id/revisions", (c) => c.json(services.artifacts.revisions(c.req.param("id"))));
   api.post("/artifacts/:id/restore", async (c) => c.json(services.artifacts.restore({ author: "user", ...(await body(c.req)), id: c.req.param("id") })));
 

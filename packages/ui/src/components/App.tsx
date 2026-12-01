@@ -331,7 +331,7 @@ export function App() {
             )}
             {!firstRun && view === "notes" && url.project && <Notes projectId={url.project} open={url.memory} onOpen={(memory) => go({ memory })} />}
             {!firstRun && view === "artifacts" && url.project && artifacts.data && (
-              <Artifacts projectId={url.project} personal={personal} artifacts={artifacts.data} open={url.artifact} covered={!!url.item} onOpen={(artifact) => go({ artifact })} onItem={(id) => openItem(id)} />
+              <Artifacts projectId={url.project} personal={personal} artifacts={artifacts.data} open={url.artifact} covered={!!url.item} frame={url.frame} onFrame={(frame) => go({ frame })} onOpen={(artifact) => go({ artifact, frame: null })} onItem={(id) => openItem(id)} />
             )}
             {!firstRun && view === "workspace" && (
               <WorkspaceView

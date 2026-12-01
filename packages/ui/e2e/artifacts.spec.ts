@@ -594,3 +594,92 @@ test("a canvas artifact is a drawing an agent starts and the user goes on with",
   }
   expect(elsewhere).toEqual([]);
 });
+
+test("a design is a board of frames: one opens on its own, steps through its iterations, branches, and downloads", async ({ page }) => {
+  const svg = (fill: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><circle cx="128" cy="128" r="100" fill="${fill}"/></svg>`;
+  const made = await mcp<{ id: string; key: string }>("create_artifact", {
+    project_id: projectId,
+    kind: "design",
+    title: "Ember marks",
+    content: JSON.stringify({
+      frames: [
+        { name: "Seal", content: svg("#e8572a"), note: "A single glowing coal." },
+        { name: "Mark", content: svg("#18202b") },
+        { name: "Hero", content: "<!doctype html><body style='margin:0;font:48px system-ui'><h1>Ember</h1></body>", width: 1440, height: 900 },
+      ],
+    }),
+  });
+  const fillOf = (title: string) => page.frameLocator(`iframe[title="${title}"]`).first().locator("circle").getAttribute("fill");
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.key}`);
+  const cards = page.locator("[data-frame]");
+  await expect(cards).toHaveCount(3);
+  await expect(cards.first()).toContainText("A single glowing coal.");
+
+  // An agent adds a variant: it joins its family, live.
+  await mcp("update_artifact", { artifact_id: made.key, ops: [{ op: "add_frame", name: "Seal, bean", parent: "seal", content: svg("#7a3b1d") }] });
+  await expect(cards).toHaveCount(4);
+  await expect(page.getByRole("region", { name: "Seal" }).locator("[data-frame]")).toHaveCount(2);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "design-board.png") });
+
+  // Zoom in on Seal: the address says so, and so does get_focus.
+  await cards.filter({ hasText: /^Seal/ }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/artifacts/${made.key}/seal$`));
+  await expect.poll(async () => (await mcp<{ focus: { frame: { id: string } } | null }>("get_focus", {})).focus?.frame.id).toBe("seal");
+  const bar = page.getByRole("group", { name: "Iterations" });
+  await expect(bar).toContainText("Iteration 1 of 1 · current");
+  await expect(page.getByText("Variants:")).toContainText("Seal, bean");
+
+  // "Make it green": the agent changes that frame; the new iteration shows; ← steps back to the first.
+  await mcp("update_artifact", { artifact_id: made.key, ops: [{ op: "update_frame", frame: "seal", content: svg("#2f9e44"), note: "Greener" }] });
+  await expect(bar).toContainText("Iteration 2 of 2 · current");
+  expect(await fillOf("Seal")).toBe("#2f9e44");
+  expect((await api<{ revision: number; note: string | null }[]>("GET", `/artifacts/${made.id}/revisions`))[0]!.note).toBe("Updated frame seal");
+  await page.keyboard.press("ArrowLeft");
+  await expect(bar).toContainText("Iteration 1 of 2");
+  expect(await fillOf("Seal")).toBe("#e8572a");
+  await page.getByRole("button", { name: "Compare" }).click();
+  await expect(page.locator('iframe[title="Seal, current"]')).toHaveCount(1);
+  if (SHOTS) {
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(SHOTS, "design-compare.png") });
+  }
+  // Keep the first: it is current again, and the green one is kept as the earlier iteration in its place.
+  await page.getByRole("button", { name: "Keep this one" }).click();
+  await expect(bar).toContainText("Iteration 2 of 2 · current");
+  expect(await fillOf("Seal")).toBe("#e8572a");
+
+  // Choose it, and download it.
+  await page.getByRole("button", { name: "Choose" }).click();
+  await expect(page.getByRole("button", { name: "Chosen" })).toBeVisible();
+  const svgFile = page.waitForEvent("download");
+  await page.getByRole("button", { name: "SVG", exact: true }).click();
+  expect((await svgFile).suggestedFilename()).toBe("seal.svg");
+  const pngFile = page.waitForEvent("download");
+  await page.getByRole("button", { name: "PNG", exact: true }).click();
+  const png = await pngFile;
+  expect(png.suggestedFilename()).toBe("seal.png");
+  const head = (await import("node:fs")).readFileSync((await png.path())!).subarray(0, 8);
+  expect([...head]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+  // Branch from an earlier iteration: the new variant opens.
+  await page.keyboard.press("ArrowLeft");
+  await expect(bar).toContainText("Iteration 1 of 2");
+  await page.getByRole("button", { name: "Branch" }).click();
+  await expect(page).toHaveURL(new RegExp(`/artifacts/${made.key}/seal-variant$`));
+  expect(await fillOf("Seal variant")).toBe("#2f9e44");
+  await expect(page.getByText("Variant of")).toContainText("Seal");
+
+  // Esc zooms out to the board, where the chosen one leads its family; Esc again leaves the design.
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(new RegExp(`/artifacts/${made.key}$`));
+  const family = page.getByRole("region", { name: "Seal" }).locator("[data-frame]");
+  await expect(family).toHaveCount(3);
+  await expect(family.first()).toHaveAttribute("data-chosen", "true");
+  await expect.poll(async () => (await mcp<{ focus: unknown }>("get_focus", {})).focus).toBeNull();
+  // An HTML frame downloads as HTML.
+  await cards.filter({ hasText: "Hero" }).click();
+  await expect(page.getByRole("button", { name: "HTML", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/artifacts$/);
+});

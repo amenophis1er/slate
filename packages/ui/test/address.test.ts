@@ -11,7 +11,7 @@ const names: Names = {
   itemKey: (id) => flip(items)[id] ?? null,
 };
 const none: Names = { projectId: () => null, projectKey: () => null, itemId: () => null, itemKey: () => null };
-const blank: UrlState = { view: "overview", project: null, item: null, arch: null, milestone: null, component: null, memory: null, artifact: null, pending: null };
+const blank: UrlState = { view: "overview", project: null, item: null, arch: null, milestone: null, component: null, memory: null, artifact: null, frame: null, pending: null };
 const read = (address: string, known = names) => {
   const [path, search = ""] = address.split("?");
   return fromAddress(path!, search, known);
@@ -29,6 +29,7 @@ describe("a page's address", () => {
       ["/SLT/notes/work-autonomously", { project: "p1", view: "notes", memory: "work-autonomously.md" }],
       ["/SLT/artifacts", { project: "p1", view: "artifacts" }],
       ["/SLT/artifacts/SLT-A1", { project: "p1", view: "artifacts", artifact: "SLT-A1" }],
+      ["/SLT/artifacts/SLT-A1/roasters-seal", { project: "p1", view: "artifacts", artifact: "SLT-A1", frame: "roasters-seal" }],
       ["/KL/settings", { project: "p2", view: "settings" }],
       ["/workspace", { view: "workspace" }],
       ["/settings", { view: "settings" }],

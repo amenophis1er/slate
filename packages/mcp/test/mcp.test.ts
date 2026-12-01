@@ -12,6 +12,7 @@ type Json = Record<string, any>;
 
 let client: Client;
 let store: Store;
+let services: ReturnType<typeof createServices>;
 let root: string;
 const dirs: string[] = [];
 
@@ -40,7 +41,8 @@ async function callError(name: string, args: Json = {}): Promise<{ code: string;
 
 beforeEach(async () => {
   store = Store.open({ memory: true });
-  const server = createMcpServer(createServices(store), { version: "test" });
+  services = createServices(store);
+  const server = createMcpServer(services, { version: "test" });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
   client = new Client({ name: "test", version: "0" });
@@ -71,7 +73,7 @@ describe("mcp surface", () => {
         "list_projects", "create_project", "update_project", "delete_project", "resolve_context",
         "get_board", "export_board", "import_board", "scan_todos", "add_item", "add_items", "get_item", "get_item_commits", "get_touched_components", "update_item", "move_item", "delete_item",
         "get_next", "claim_item", "release_item", "get_overview", "attach_ref", "remove_ref", "read_ref", "link_items", "unlink_items", "search_items", "set_statuses",
-        "create_artifact", "update_artifact", "read_artifact", "list_artifacts", "delete_artifact",
+        "create_artifact", "update_artifact", "read_artifact", "list_artifacts", "delete_artifact", "get_focus",
       ].sort(),
     );
     for (const t of tools) {
@@ -561,6 +563,20 @@ describe("mcp git commits", () => {
     expect(made.key).toBe("ME-A1");
     expect((await call("list_artifacts", { personal: true })).map((a: { key: string }) => a.key)).toEqual(["ME-A1"]);
     expect((await call("update_artifact", { artifact_id: "ME-A1", edits: [{ old: "- One", new: "- One\n- Two" }] })).revision).toBe(2);
+  });
+
+  it("a design is changed frame by frame, and get_focus says which frame the user has open", async () => {
+    const { project } = await seed();
+    const svg = (fill: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="${fill}"/></svg>`;
+    const made = await call("create_artifact", { project_id: project.id, kind: "design", title: "Ember", content: JSON.stringify({ frames: [{ name: "Seal", content: svg("red") }, { name: "Mark", content: svg("blue") }] }) });
+    expect(await call("get_focus")).toEqual({ focus: null });
+    // The page says the user opened Seal.
+    services.artifacts.setFocus(made.key, "seal");
+    expect((await call("get_focus")).focus).toMatchObject({ artifact: { key: made.key, title: "Ember" }, frame: { id: "seal", name: "Seal", kind: "svg", width: 256, iterations: 0 } });
+    const after = await call("update_artifact", { artifact_id: made.key, ops: [{ op: "update_frame", frame: "seal", content: svg("green"), note: "Greener" }] });
+    expect(JSON.parse(after.content).frames[0]).toMatchObject({ id: "seal", iterations: [{ note: null }] });
+    expect((await call("get_focus")).focus.frame.iterations).toBe(1);
+    expect((await callError("update_artifact", { artifact_id: made.key, ops: [{ op: "update_frame", frame: "logo", content: "x" }] })).message).toContain("its frames are 'seal', 'mark'");
   });
 });
 
