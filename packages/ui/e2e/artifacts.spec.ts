@@ -2,7 +2,7 @@
  * The Artifacts tab against the built server (`pnpm -r build` first): an agent makes and rewrites an artifact over MCP
  * while the page is open. SLATE_E2E_SHOTS=<dir> also saves light, dark and phone screenshots there.
  */
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -893,6 +893,20 @@ test("a design downloads as one page of its frames, to open without slate", asyn
   await expect(opened.getByRole("heading", { name: "Kit marks" })).toBeVisible();
   await expect(opened.frameLocator('iframe[title="Seal"]').locator("rect")).toHaveAttribute("fill", "red");
   await opened.close();
+});
+
+test("a design downloads as a kit: its frames as SVG and PNG", async ({ page }) => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="red"/></svg>';
+  const made = await mcp<{ key: string }>("create_artifact", { project_id: projectId, kind: "design", title: "Kit pack", content: JSON.stringify({ frames: [{ name: "Seal", content: svg, chosen: true }, { name: "Other", content: svg }] }) });
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.key}`);
+  const kit = page.getByRole("article", { name: "Kit pack" }).getByRole("link", { name: "Kit" });
+  await expect(kit).toHaveAttribute("title", "A zip of the chosen frame: SVG, and PNG at 1× and 2×");
+  const [download] = await Promise.all([page.waitForEvent("download"), kit.click()]);
+  expect(download.suggestedFilename()).toBe("kit-pack-kit.zip");
+  const file = path.join(test.info().outputDir, "kit.zip");
+  await download.saveAs(file);
+  const names = execFileSync("unzip", ["-Z1", file]).toString().trim().split("\n");
+  expect(names.sort()).toEqual(["index.html", "seal.png", "seal.svg", "seal@2x.png"]);
 });
 
 test("an artifact moves from the personal space into a project, onto one of its items", async ({ page }) => {

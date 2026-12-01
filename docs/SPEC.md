@@ -949,7 +949,10 @@ stylesheet in the editor too; a PNG download draws with it, the daemon inlining 
 (`POST /api/artifacts/:id/fonts`, latin subsets, cached in `$SLATE_HOME/cache/fonts`). Every other kind has a Download
 in its header, one file to send to someone without slate: a design as an HTML page of its frames (each in a sandboxed
 iframe, by section, with notes), a sheet as an HTML table, a web page as its HTML, a document as Markdown, a canvas as
-an `.excalidraw` file. Agents see the frames as slate draws them: a design's
+an `.excalidraw` file. A design also has Kit, a zip to hand on as a ready-made kit (`GET /api/artifacts/:id/kit[?chosen=1][&revision=n]`):
+its chosen frames, or all when none is, each SVG frame as `.svg` (Google Fonts inlined when the CDNs are allowed) and
+as `.png` and `@2x.png`, an HTML frame as `.html`, in a folder per section, with the board page as `index.html`;
+agents get its address as `kit_url`. Agents see the frames as slate draws them: a design's
 `create_artifact` result carries an image (MCP image content, a PNG) of its frames, `update_artifact`'s one of
 the frames it added or redrew (not for a rename, a note or a choice), and `read_artifact` with `draw` one of the
 frames it names; `picture: false` leaves it out. The daemon draws SVG frames with resvg (a native dependency of

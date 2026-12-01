@@ -598,6 +598,47 @@ describe("downloads", () => {
   });
 });
 
+describe("design kits", () => {
+  it("zip each frame as SVG and PNG at 1x and 2x, an HTML frame as its page, in a folder per section", async () => {
+    const api = setup();
+    const { a } = await seed(api);
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="32"><rect fill="red" width="64" height="32"/></svg>';
+    const design = api.services.artifacts.create({
+      projectId: a.id,
+      kind: "design",
+      title: "Ember marks",
+      content: JSON.stringify({
+        frames: [
+          { name: "Seal", content: svg, width: 64, height: 32, chosen: true },
+          { name: "Seal", content: svg, width: 64, height: 32 },
+          { name: "Hero page", kind: "html", content: "<h1>Hi</h1>", width: 1440, height: 900, section: "Pages" },
+        ],
+      }),
+    });
+    const unzip = async (query = "") => {
+      const res = await api.app.request(`/api/artifacts/${design.key}/kit${query}`, { headers: { host: HOST } });
+      expect(res.headers.get("content-disposition")).toBe('attachment; filename="ember-marks-kit.zip"');
+      const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "slate-kit-")));
+      cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+      writeFileSync(path.join(dir, "kit.zip"), Buffer.from(await res.arrayBuffer()));
+      execFileSync("unzip", ["-q", "kit.zip", "-d", "out"], { cwd: dir, stdio: "pipe" });
+      const list = execFileSync("find", [".", "-type", "f"], { cwd: path.join(dir, "out") }).toString().trim().split("\n").map((f) => f.slice(2)).sort();
+      return { dir: path.join(dir, "out"), list };
+    };
+    const all = await unzip();
+    expect(all.list).toEqual(["index.html", "pages/hero-page.html", "seal-2.png", "seal-2.svg", "seal-2@2x.png", "seal.png", "seal.svg", "seal@2x.png"]);
+    const png = readFileSync(path.join(all.dir, "seal@2x.png"));
+    expect(png.readUInt32BE(16)).toBe(128); // width in the IHDR
+    expect(readFileSync(path.join(all.dir, "seal.png")).readUInt32BE(16)).toBe(64);
+    expect(readFileSync(path.join(all.dir, "pages/hero-page.html"), "utf8")).toBe("<h1>Hi</h1>");
+
+    expect((await unzip("?chosen=1")).list).toEqual(["index.html", "seal.png", "seal.svg", "seal@2x.png"]);
+
+    const doc = api.services.artifacts.create({ projectId: a.id, title: "Plan", content: "# One" });
+    expect((await api.app.request(`/api/artifacts/${doc.key}/kit`, { headers: { host: HOST } })).status).toBe(400);
+  });
+});
+
 describe("sites", () => {
   it("download as a zip of their files, which unzip as they were", async () => {
     const api = setup();
