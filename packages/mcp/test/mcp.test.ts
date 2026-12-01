@@ -600,6 +600,7 @@ describe("mcp git commits", () => {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>';
     const design = await ask("create_artifact", { project_id: project.id, kind: "design", title: "Marks", content: JSON.stringify({ frames: [{ name: "Drop coal", content: svg }] }) });
     expect(design.url).toBe(`http://127.0.0.1:4848/${key}/artifacts/${design.key}`);
+    expect(design.frame_urls).toEqual([{ id: "drop-coal", name: "Drop coal", url: `${design.url}/drop-coal` }]);
     expect((await ask("list_artifacts", { project_id: project.id }))[0].url).toBe(design.url);
     services.artifacts.setFocus(design.key, "drop-coal");
     expect((await ask("get_focus")).focus.url).toBe(`${design.url}/drop-coal`);
