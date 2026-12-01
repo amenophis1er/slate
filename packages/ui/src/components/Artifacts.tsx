@@ -272,13 +272,23 @@ function ArtifactPage({
   // The frame open on its own, while it is on the board and the current revision is on show.
   const focused = design && viewing === null && frame && design.frames.some((f) => f.id === frame) ? frame : null;
   // The server is told which frame is open, so an agent asked about "this one" knows; and that none is, on the way out.
+  // The page tells it again when it comes back into view (the daemon may have restarted since), with the selection.
+  const selectionRef = useRef<Parameters<typeof api.focusFrame>[2]>(null);
   useEffect(() => {
     if (latest.kind !== "design") return;
+    selectionRef.current = null;
     void api.focusFrame(summary.id, focused).catch(() => {});
     if (!focused) return;
     const gone = () => navigator.sendBeacon?.(`/api/artifacts/${summary.id}/focus`, new Blob([JSON.stringify({ frame: null })], { type: "text/plain" }));
+    const back = () => {
+      if (document.visibilityState === "visible") void api.focusFrame(summary.id, focused, selectionRef.current).catch(() => {});
+    };
     window.addEventListener("pagehide", gone);
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("focus", back);
     return () => {
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("focus", back);
       window.removeEventListener("pagehide", gone);
       void api.focusFrame(summary.id, null).catch(() => {});
     };
@@ -524,7 +534,10 @@ function ArtifactPage({
           focus={focused}
           onFocus={onFrame}
           onOps={sendDesignOps}
-          onSelection={(selection) => focused && void api.focusFrame(summary.id, focused, selection).catch(() => {})}
+          onSelection={(selection) => {
+            selectionRef.current = selection;
+            if (focused) void api.focusFrame(summary.id, focused, selection).catch(() => {});
+          }}
         />
       ) : latest.kind === "canvas" && mode === "document" ? (
           doc ? (

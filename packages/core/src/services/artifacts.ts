@@ -125,10 +125,14 @@ export function createArtifactService(ctx: Ctx) {
    * Records a revision. With `burst` (a write by `ops`, or one that says it is a step of a run), the revision before it is dropped when the same author wrote
    * it, without a note, less than ARTIFACT_BURST_MS ago: the two read as one change. The first revision always stays.
    */
-  function keep(id: string, revision: number, title: string, content: string, author: ArtifactAuthor, note: string | undefined, at: string, burst = false): void {
+  function keep(id: string, revision: number, title: string, content: string, author: ArtifactAuthor, note: string | undefined, at: string, burst = false, merge = false): void {
+    const since = new Date(Date.parse(at) - ARTIFACT_BURST_MS).toISOString();
     if (burst && note === undefined && revision > 2) {
-      const since = new Date(Date.parse(at) - ARTIFACT_BURST_MS).toISOString();
       db.prepare("DELETE FROM artifact_revisions WHERE artifact_id = ? AND revision = ? AND author = ? AND note IS NULL AND created_at >= ?").run(id, revision - 1, author, since);
+    }
+    // A run of view changes (hiding, showing) by one author reads as one revision.
+    if (merge && note !== undefined && revision > 2) {
+      db.prepare("DELETE FROM artifact_revisions WHERE artifact_id = ? AND revision = ? AND author = ? AND note = ? AND created_at >= ?").run(id, revision - 1, author, note, since);
     }
     db.prepare("INSERT INTO artifact_revisions (artifact_id, revision, title, content, author, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
       id,
@@ -215,8 +219,11 @@ export function createArtifactService(ctx: Ctx) {
       const revision = rewritten ? current.revision + 1 : current.revision;
       db.prepare("UPDATE artifacts SET title = ?, content = ?, item_id = ?, revision = ?, updated_at = ? WHERE id = ?").run(title, content, itemId, revision, now, current.id);
       // A design's revision says which frames changed, so a change to one frame is its own revision.
-      const note = parsed.note ?? (current.kind === "design" && parsed.ops ? describeDesignOps(parsed.ops as DesignOp[]) : undefined);
-      if (rewritten) keep(current.id, revision, title, content, parsed.author ?? "agent", note, now, parsed.ops !== undefined || parsed.burst === true);
+      const designOps = current.kind === "design" ? (parsed.ops as DesignOp[] | undefined) : undefined;
+      const quiet = !!designOps?.length && designOps.every((op) => op.op === "update_frame" && op.quiet === true);
+      const frames = [...new Set(designOps?.map((op) => ("frame" in op ? String(op.frame) : "")) ?? [])];
+      const note = parsed.note ?? (quiet ? `Changed what shows in frame ${frames.join(", ")}` : designOps ? describeDesignOps(designOps) : undefined);
+      if (rewritten) keep(current.id, revision, title, content, parsed.author ?? "agent", note, now, parsed.ops !== undefined || parsed.burst === true, quiet && parsed.note === undefined);
       ctx.emit("artifact.updated", { workspaceId: project.workspace_id, projectId: project.id, id: current.id, revision });
       return get(current.id);
     });
@@ -279,7 +286,7 @@ export function createArtifactService(ctx: Ctx) {
    * The frame of a design the user has open on its own, as the page last said (kept in memory: a restart forgets it).
    * An agent asked to "make it rounder" reads it to know which frame "it" is.
    */
-  let focus: { artifactId: string; frame: string; selection: FocusSelection | null; since: string } | null = null;
+  let focus: { artifactId: string; frame: string; selection: FocusSelection | null; since: string; last: (FocusSelection & { at: string }) | null } | null = null;
 
   /** The page says which frame is open (`frame`), or that none is (null), and which shape of it is selected. */
   function setFocus(ref: string, frame: string | null, selection: FocusSelection | null = null): void {
@@ -292,7 +299,11 @@ export function createArtifactService(ctx: Ctx) {
     const shape = selection
       ? { path: String(selection.path).slice(0, 200), name: String(selection.name).slice(0, 120), kind: String(selection.kind).slice(0, 40), markup: String(selection.markup).slice(0, 4000) }
       : null;
-    focus = { artifactId: current.id, frame, selection: shape, since: ctx.now() };
+    // The last shape selected in this frame is kept after it is let go, so "the selected shape" still resolves.
+    const same = focus?.artifactId === current.id && focus.frame === frame;
+    const last = shape ? { ...shape, at: ctx.now() } : same ? focus!.last : null;
+    const since = same && focus ? focus.since : ctx.now();
+    focus = { artifactId: current.id, frame, selection: shape, since, last };
   }
 
   /** The focused frame, with its artifact, or null. A frame no longer on the board is no focus. */
@@ -300,6 +311,7 @@ export function createArtifactService(ctx: Ctx) {
     artifact: ArtifactSummary;
     frame: { id: string; name: string; kind: string; width: number; height: number; iterations: number };
     selection: FocusSelection | null;
+    last_selection: (FocusSelection & { at: string }) | null;
     since: string;
   } | null {
     if (!focus) return null;
@@ -316,6 +328,7 @@ export function createArtifactService(ctx: Ctx) {
       artifact: summary(current),
       frame: { id: frame.id, name: frame.name, kind: frame.kind, width: frame.width, height: frame.height, iterations: frame.iterations.length },
       selection: focus.selection,
+      last_selection: focus.selection ? null : focus.last,
       since: focus.since,
     };
   }

@@ -793,8 +793,18 @@ test("an SVG frame's shapes are selected, recoloured, moved, resized and removed
   await layers.getByRole("button", { name: "Hide drop" }).click();
   await expect.poll(async () => (await read()).content).toMatch(/<path[^>]*display="none"/);
   await expect(page.getByTestId("svg-drawing").locator("path#drop")).toBeHidden();
+  const kept = (await read()).iterations.length;
   await layers.getByRole("button", { name: "Show drop" }).click();
   await expect.poll(async () => (await read()).content).not.toContain('display="none"');
+  // Hiding and showing are view changes: no iteration, and the two are one revision.
+  expect((await read()).iterations).toHaveLength(kept);
+  const notes = (await api<{ note: string | null }[]>("GET", `/artifacts/${made.id}/revisions`)).map((r) => r.note);
+  expect(notes[0]).toBe("Changed what shows in frame drop");
+  expect(notes[1]).not.toBe("Changed what shows in frame drop");
+  // Let go of the shape: the agent still learns which one was last selected.
+  await page.keyboard.press("Escape");
+  await expect.poll(async () => (await mcp<{ focus: { selection: unknown; last_selection: { name: string } | null } }>("get_focus", {})).focus?.last_selection?.name).toBe("Glow");
+  await row("circle Glow").locator("> button:not([aria-pressed])").click();
 
   // Remove it; Esc lets go, then leaves for the board.
   // The selection followed the shape through every move.
