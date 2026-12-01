@@ -34,6 +34,8 @@ describe("a design's text", () => {
     expect(design.note).toBeNull();
     expect(parseDesign(text)).toEqual(design);
     expect(serializeDesign(parseDesign('{"frames":[]}'))).toBe('{\n  "frames": []\n}\n');
+    // Entities an agent escaped in a name or note are the characters it meant.
+    expect(parseDesign('{"frames":[{"name":"Pulse &amp; iron","note":"heart &lt;3","content":"<svg/>"}]}').frames[0]).toMatchObject({ name: "Pulse & iron", note: "heart <3" });
     expect(messageOf(() => parseDesign("<svg/>"))).toContain("a design's content is JSON");
     expect(messageOf(() => parseDesign('{"frames":[{"content":"x"}]}'))).toContain("design: frames.0.name");
   });

@@ -736,6 +736,20 @@ test("an SVG frame's shapes are selected, recoloured, moved, resized and removed
   expect((await api<{ note: string | null }[]>("GET", `/artifacts/${made.id}/revisions`))[0]!.note).toBe("Updated frame drop: Changed the fill of coal");
   await expect(page.getByText("Iteration 2: Changed the fill of coal")).toBeVisible();
 
+  // ⌘Z / Ctrl+Z undoes it, ⇧⌘Z redoes it, each written back as an iteration.
+  await page.locator("body").click({ position: { x: 5, y: 5 } }).catch(() => {});
+  await coal.click();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await read()).content).toContain('fill="#E8572A"');
+  await expect(page.getByText("Iteration 3: Undid: Changed the fill of coal")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(async () => (await read()).content).toContain('fill="#2f9e44"');
+  await expect(page.getByRole("button", { name: "Redo" })).toBeDisabled();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(async () => (await read()).content).toContain('fill="#E8572A"');
+  await page.getByRole("button", { name: "Redo" }).click();
+  await expect.poll(async () => (await read()).content).toContain('fill="#2f9e44"');
+
   // Drag it, nudge it with the arrow keys, enlarge it.
   const box = (await coal.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

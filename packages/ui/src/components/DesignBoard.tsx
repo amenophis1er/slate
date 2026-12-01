@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, Columns2, Download, GitBranch, Maximize2, Star, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Columns2, Download, GitBranch, Maximize2, Redo2, Star, Undo2, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Design, DesignFrame, DesignOp } from "../api";
 import { downloadHtml, downloadPng, downloadSvg, framePage, sectionsOf } from "../design";
@@ -178,6 +178,44 @@ function FocusView({
     setSelected(s?.path ?? null);
     onSelection(s);
   };
+  /**
+   * Undo and redo of the edits made here, in this visit: each step is the content before it and what it did. Undoing
+   * writes the earlier content back (a new iteration, so nothing is lost); a change from elsewhere (an agent) ends both.
+   */
+  const [undo, setUndo] = useState<{ content: string; change: string }[]>([]);
+  const [redo, setRedo] = useState<{ content: string; change: string }[]>([]);
+  const ours = useRef<string | null>(null);
+  useEffect(() => {
+    if (ours.current !== null && frame.content !== ours.current) {
+      setUndo([]);
+      setRedo([]);
+    }
+    ours.current = null;
+  }, [frame.content]);
+  const write = (content: string, change: string) => {
+    ours.current = content;
+    onOps([{ op: "update_frame", frame: frame.id, content, change }]);
+  };
+  const save = (content: string, change: string) => {
+    setUndo((u) => [...u, { content: frame.content, change }]);
+    setRedo([]);
+    write(content, change);
+  };
+  const back = () => {
+    const last = undo.at(-1);
+    if (!last) return;
+    setUndo((u) => u.slice(0, -1));
+    setRedo((r) => [...r, { content: frame.content, change: last.change }]);
+    write(last.content, `Undid: ${last.change}`);
+  };
+  const forward = () => {
+    const last = redo.at(-1);
+    if (!last) return;
+    setRedo((r) => r.slice(0, -1));
+    setUndo((u) => [...u, { content: frame.content, change: last.change }]);
+    write(last.content, `Redid: ${last.change}`);
+  };
+
   // Stepping to another iteration leaves the selection, which belongs to the current one.
   useEffect(() => {
     if (!editable && selected) select(null);
@@ -191,7 +229,19 @@ function FocusView({
   // Esc steps back to the board, ← and → through the iterations; before the page's own keys.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.defaultPrevented) return;
+      // ⌘Z / Ctrl+Z undoes an edit made here, ⇧⌘Z / Ctrl+Y redoes it; in a field they are the field's.
+      const field = e.target as HTMLElement | null;
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && editable && !(field && ["INPUT", "TEXTAREA"].includes(field.tagName) && (field as HTMLInputElement).type !== "color" && (field as HTMLInputElement).type !== "range")) {
+        const key = e.key.toLowerCase();
+        if (key === "z" && !e.shiftKey) back();
+        else if ((key === "z" && e.shiftKey) || key === "y") forward();
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
       const nudge = e.shiftKey ? 10 : 1;
@@ -249,6 +299,16 @@ function FocusView({
             <ChevronRight size={16} strokeWidth={1.5} />
           </button>
         </div>
+        {editable && (
+          <div className={styles.iterations} role="group" aria-label="Undo">
+            <button type="button" className="btn btn-ghost" aria-label="Undo" title={undo.length ? `Undo: ${undo.at(-1)!.change} (⌘Z)` : "Nothing to undo"} disabled={undo.length === 0} onClick={back}>
+              <Undo2 size={16} strokeWidth={1.5} />
+            </button>
+            <button type="button" className="btn btn-ghost" aria-label="Redo" title={redo.length ? `Redo: ${redo.at(-1)!.change} (⇧⌘Z)` : "Nothing to redo"} disabled={redo.length === 0} onClick={forward}>
+              <Redo2 size={16} strokeWidth={1.5} />
+            </button>
+          </div>
+        )}
         <span className={styles.grow} />
         {!readOnly && at !== null && (
           <>
@@ -343,7 +403,7 @@ function FocusView({
             height={frame.height}
             selected={selected}
             onSelect={select}
-            onSave={(next, change) => onOps([{ op: "update_frame", frame: frame.id, content: next, change }])}
+            onSave={save}
           />
         ) : (
           <figure className={styles.side}>

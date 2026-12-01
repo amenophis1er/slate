@@ -1134,7 +1134,10 @@ an absolute base, since pages are no longer all at the root.
   frame's one-line `note`. The selected shape goes with the focus: `get_focus` returns
   its path (indices of element children from the root `<svg>`), name, element and
   markup, so "make this bigger" changes that shape. Earlier iterations and HTML frames
-  are shown in the sandbox, not edited.
+  are shown in the sandbox, not edited. ⌘Z / Ctrl+Z undoes the edits made in this visit,
+  ⇧⌘Z / Ctrl+Y redoes them (also buttons beside the iterations); each writes the
+  earlier content back as a new iteration ("Undid: Changed the fill of coal"), and a
+  change from elsewhere ends both. HTML entities in a frame's name or note are decoded.
 - **Notes view**: shown for a project Claude Code keeps memories of. They are read
   where Claude Code keeps them, `~/.claude/projects/<slug>/memory/*.md` (or under
   `CLAUDE_CONFIG_DIR`; the slug is the project path with every character other than a

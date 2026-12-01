@@ -154,6 +154,10 @@ function svgSize(content: string): { width: number; height: number } | null {
   return box ? { width: Math.round(Number(box[1])), height: Math.round(Number(box[2])) } : null;
 }
 
+/** Names and notes are plain text; an agent that wrote HTML entities in them (`Pulse &amp; iron`) meant the characters. */
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", "#39": "'", nbsp: "\u00a0" };
+export const plain = (text: string) => text.replace(/&(amp|lt|gt|quot|apos|#39|nbsp);/g, (_, name: string) => ENTITIES[name]!);
+
 const clampSide = (n: number) => Math.min(MAX_SIDE, Math.max(16, Math.round(n)));
 
 function made(input: z.output<typeof frameInput>, taken: Set<string>): DesignFrame {
@@ -161,7 +165,7 @@ function made(input: z.output<typeof frameInput>, taken: Set<string>): DesignFra
   const size = kind === "svg" ? svgSize(input.content) : null;
   return {
     id: input.id && /^[a-z0-9][a-z0-9-]{0,63}$/.test(input.id) && !taken.has(input.id) ? (taken.add(input.id), input.id) : slugFor(input.name, taken),
-    name: input.name,
+    name: plain(input.name),
     kind,
     width: input.width ?? clampSide(size?.width ?? (kind === "svg" ? 512 : 1200)),
     height: input.height ?? clampSide(size?.height ?? (kind === "svg" ? 512 : 800)),
@@ -169,7 +173,7 @@ function made(input: z.output<typeof frameInput>, taken: Set<string>): DesignFra
     parent: input.parent ?? null,
     chosen: input.chosen ?? false,
     iterations: (input.iterations ?? []).slice(-MAX_FRAME_ITERATIONS).map((i) => ({ content: i.content, note: i.note ?? null, at: i.at })),
-    note: input.note ?? null,
+    note: input.note == null ? null : plain(input.note),
     change: input.change ?? null,
     section: input.section ?? null,
   };
@@ -305,10 +309,10 @@ export function applyDesignOps(design: Design, ops: DesignOp[], now: string): De
             frame.kind = kindOf(op.content);
             frame.change = op.change ?? null;
           }
-          if (op.name !== undefined) frame.name = op.name;
+          if (op.name !== undefined) frame.name = plain(op.name);
           if (op.width !== undefined) frame.width = op.width;
           if (op.height !== undefined) frame.height = op.height;
-          if (op.note !== undefined) frame.note = op.note;
+          if (op.note !== undefined) frame.note = plain(op.note);
           if (op.section !== undefined) {
             frame.section = op.section;
             if (op.section && !out.sections.some((s) => s.name === op.section)) out.sections.push({ name: op.section, note: null });
