@@ -77,8 +77,8 @@ export function App() {
   const firstRun = noWorkspaces && view !== "settings";
   // The root URL, with no project, is Home; Workspace and Settings work without a project.
   const home = !firstRun && !url.project && view !== "settings" && view !== "workspace";
-  // With no workspace yet (first run, or its settings) there is none to follow, so everything is: the first one an agent creates shows.
-  useLiveEvents(home || noWorkspaces ? "all" : workspaceId);
+  // Every workspace's events, in every tab through one stream (see live.ts): the first workspace an agent creates shows too.
+  useLiveEvents(true);
 
   useEffect(() => {
     if (project.data && !project.data.personal && project.data.workspaceId !== storedWorkspace) {

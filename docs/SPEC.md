@@ -687,6 +687,15 @@ commit** on an in-process bus. The SSE endpoint subscribes to that bus. Events
 are invalidation signals, not a replayable log: a client that misses events
 refetches what it shows on reconnect.
 
+The UI keeps **one stream per browser**, not one per tab: over HTTP/1.1 a browser keeps
+at most six connections open to a site, and a stream holds one, so a seventh slate tab
+could not load and fewer could leave a tab's refetches waiting. The tab that holds a
+Web Lock (`slate:events`) opens the unfiltered stream and passes each event to the
+other tabs on a BroadcastChannel; when it closes, a waiting tab takes the lock and the
+stream. Every tab invalidates what an event touches. A stream that opens after one was
+already following (a reconnect, or a takeover) makes every tab refetch, as events in
+between were missed. A browser without locks or channels keeps a stream per tab.
+
 ```
 { type, workspaceId, projectId?, id, revision?, at }
 
