@@ -632,7 +632,14 @@ describe("design kits", () => {
     expect(readFileSync(path.join(all.dir, "seal.png")).readUInt32BE(16)).toBe(64);
     expect(readFileSync(path.join(all.dir, "pages/hero-page.html"), "utf8")).toBe("<h1>Hi</h1>");
 
-    expect((await unzip("?chosen=1")).list).toEqual(["index.html", "seal.png", "seal.svg", "seal@2x.png"]);
+    expect((await unzip("?frames=chosen")).list).toEqual(["index.html", "seal.png", "seal.svg", "seal@2x.png"]);
+    // One section alone is not a folder.
+    api.services.artifacts.update({
+      id: design.id,
+      author: "agent",
+      content: JSON.stringify({ frames: [{ name: "Seal", content: svg, width: 64, height: 32 }, { name: "Hero page", kind: "html", content: "<h1>Hi</h1>", width: 1440, height: 900, section: "Pages", chosen: true }] }),
+    });
+    expect((await unzip("?frames=chosen")).list).toEqual(["hero-page.html", "index.html"]);
 
     const doc = api.services.artifacts.create({ projectId: a.id, title: "Plan", content: "# One" });
     expect((await api.app.request(`/api/artifacts/${doc.key}/kit`, { headers: { host: HOST } })).status).toBe(400);

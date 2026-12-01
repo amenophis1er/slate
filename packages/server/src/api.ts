@@ -308,13 +308,13 @@ export function createApi(services: Services): Hono {
     if (artifact.kind !== "site") throw new SlateError("invalid_argument", `${artifact.key ?? artifact.id} is a ${artifact.kind}; only a site downloads as a zip`);
     return download(c);
   });
-  // A design as a kit: every frame (or the chosen ones, with ?chosen=1) as SVG and PNG at 1× and 2×, in a zip.
+  // A design as a kit: every frame (or the chosen ones, with ?frames=chosen) as SVG and PNG at 1× and 2×, in a zip.
   api.get("/artifacts/:id/kit", async (c) => {
     const revision = c.req.query("revision");
     const artifact = services.artifacts.get(c.req.param("id"), revision ? Number(revision) : undefined);
     if (artifact.kind !== "design") throw new SlateError("invalid_argument", `${artifact.key ?? artifact.id} is a ${artifact.kind}; only a design downloads as a kit`);
     const cdns = services.projects.get(artifact.projectId).artifactCdns;
-    const files = await designKit(artifact, { cdns, chosen: c.req.query("chosen") === "1" });
+    const files = await designKit(artifact, { cdns, chosen: c.req.query("frames") === "chosen" || c.req.query("chosen") === "1" });
     const name = artifact.title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || (artifact.key ?? "design").toLowerCase();
     return new Response(zip(files, new Date(artifact.updatedAt)), {
       headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${name}-kit.zip"`, "Cache-Control": "no-store" },

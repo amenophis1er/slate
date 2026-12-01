@@ -1,4 +1,4 @@
-import { AppWindow, ArrowLeft, Check, Copy, Download, FileText, Globe, History as HistoryIcon, LayoutGrid, type LucideIcon, Package, Pencil, Shapes, Table2, X } from "lucide-react";
+import { AppWindow, ArrowLeft, Check, Copy, Download, FileText, Globe, History as HistoryIcon, LayoutGrid, type LucideIcon, Pencil, Shapes, Table2, X } from "lucide-react";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { Suspense, lazy, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, type DesignOp, type Sheet, type SheetOp, api } from "../api";
@@ -15,6 +15,7 @@ import { readSheet, toTsv, withOps } from "../sheet";
 import { useTheme } from "../theme";
 import styles from "./Artifacts.module.css";
 import { ConfirmDelete } from "./ConfirmDelete";
+import { KitDownload } from "./KitDownload";
 import { MoveArtifact } from "./MoveArtifact";
 import { navigate } from "../url";
 import { DesignBoard } from "./DesignBoard";
@@ -38,12 +39,6 @@ const DOWNLOAD: Record<string, string> = {
   markdown: "The document as a Markdown file",
   canvas: "The drawing as an Excalidraw file",
 };
-/** What Kit gives: the chosen frames when some are, else all of them. */
-function kitTitle(frames: { chosen: boolean }[]): string {
-  const chosen = frames.filter((f) => f.chosen).length;
-  const which = chosen > 0 ? (chosen === 1 ? "the chosen frame" : `the ${chosen} chosen frames`) : "every frame";
-  return `A zip of ${which}: SVG, and PNG at 1× and 2×`;
-}
 const COPY: Record<ArtifactSummary["kind"], string> = { markdown: "Copy markdown", sheet: "Copy table", html: "Copy HTML", canvas: "Copy JSON", design: "Copy JSON", site: "Copy JSON" };
 const by = (a: Pick<ArtifactSummary, "author">) => (a.author === "user" ? "you" : "an agent");
 const lines = (n: number) => (n === 1 ? "1 line" : `${n} lines`);
@@ -517,14 +512,12 @@ function ArtifactPage({
                 </a>
               )}
               {latest.kind === "design" && design && design.frames.length > 0 && (
-                <a
+                <KitDownload
                   className={`btn ${styles.action}`}
-                  href={`/api/artifacts/${encodeURIComponent(summary.id)}/kit?chosen=1${viewing === null ? "" : `&revision=${viewing}`}`}
-                  download
-                  title={kitTitle(design.frames)}
-                >
-                  <Package size={14} strokeWidth={1.5} aria-hidden="true" /> <span>Kit</span>
-                </a>
+                  href={`/api/artifacts/${encodeURIComponent(summary.id)}/kit${viewing === null ? "" : `?revision=${viewing}`}`}
+                  total={design.frames.length}
+                  chosen={design.frames.filter((f) => f.chosen).length}
+                />
               )}
               <MoveArtifact
                 artifact={latest}
