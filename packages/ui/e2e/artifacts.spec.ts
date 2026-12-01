@@ -895,6 +895,27 @@ test("a design downloads as one page of its frames, to open without slate", asyn
   await opened.close();
 });
 
+test("an artifact moves from the personal space into a project, onto one of its items", async ({ page }) => {
+  const item = await mcp<{ id: string; key: string }>("add_item", { project_id: projectId, title: "Brand kit" });
+  const made = await mcp<{ id: string; key: string; project_id: string }>("create_artifact", { personal: true, title: "Kit notes", content: "# Kit" });
+  await page.goto(`${base}/?project=${made.project_id}&view=artifacts&artifact=${made.key}`);
+  const doc = page.getByRole("article", { name: "Kit notes" });
+  await doc.getByRole("button", { name: "Move" }).click();
+  const dialog = page.getByRole("dialog", { name: "Move the artifact" });
+  const key = (await api<{ key: string }>("GET", `/projects/${projectId}`)).key;
+  await dialog.getByLabel("Project").selectOption(projectId);
+  await expect(dialog.getByText("takes that project's next key")).toBeVisible();
+  await dialog.getByLabel("Item").selectOption({ label: `${item.key} Brand kit` });
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "artifact-move.png") });
+  await dialog.getByRole("button", { name: "Move" }).click();
+  // Now in the project, under its key, on the item.
+  const moved = page.getByRole("article", { name: "Kit notes" });
+  await expect(page).toHaveURL(new RegExp(`/${key}/artifacts/${key}-A\\d+$`));
+  await expect(moved.getByRole("button", { name: /Brand kit/ })).toBeVisible();
+  const listed = await api<{ key: string; item: { key: string } | null }[]>("GET", `/projects/${projectId}/artifacts`);
+  expect(listed.find((a) => a.key.startsWith(`${key}-A`) && a.item?.key === item.key)).toBeTruthy();
+});
+
 test("a text in an SVG frame is edited in place: its words by double-click, its font in Properties", async ({ page }) => {
   const logo = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360" font-family="Georgia, serif"><rect width="480" height="360" fill="#F5EBDD"/><text data-name="Wordmark" x="240" y="200" text-anchor="middle" font-size="48">LEVAIN</text><text data-name="Tagline" x="240" y="250" text-anchor="middle" font-size="14"><tspan>baked at dawn</tspan></text></svg>`;
   const made = await mcp<{ id: string; key: string }>("create_artifact", { project_id: projectId, kind: "design", title: "Type", content: JSON.stringify({ frames: [{ name: "Logo", content: logo }] }) });

@@ -307,6 +307,7 @@ export function createApi(services: Services): Hono {
     if (artifact.kind !== "site") throw new SlateError("invalid_argument", `${artifact.key ?? artifact.id} is a ${artifact.kind}; only a site downloads as a zip`);
     return download(c);
   });
+  api.post("/artifacts/:id/move", async (c) => c.json(services.artifacts.move({ ...(await body(c.req)), id: c.req.param("id") })));
   api.get("/artifacts/:id/revisions", (c) => c.json(services.artifacts.revisions(c.req.param("id"))));
   api.post("/artifacts/:id/restore", async (c) => c.json(services.artifacts.restore({ author: "user", ...(await body(c.req)), id: c.req.param("id") })));
 

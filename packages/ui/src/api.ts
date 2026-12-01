@@ -197,6 +197,8 @@ export const api = {
     request<Artifact>("PATCH", `/artifacts/${id}`, patch),
   deleteArtifact: (id: string) => request<{ ok: true }>("DELETE", `/artifacts/${id}`),
   artifactRevisions: (id: string) => request<ArtifactRevision[]>("GET", `/artifacts/${id}/revisions`),
+  /** To another project (it takes that project's next key), and onto one of its items, or none. */
+  moveArtifact: (id: string, to: { projectId: string; itemId: string | null }) => request<Artifact>("POST", `/artifacts/${id}/move`, to),
   restoreArtifact: (id: string, revision: number) => request<Artifact>("POST", `/artifacts/${id}/restore`, { revision }),
   /** Generate the views now (the tab's Generate button); 409 when the project is not TypeScript or JavaScript. */
   generateArchitecture: (id: string) => request<ArchitectureStatus & { queued: boolean }>("POST", `/projects/${id}/architecture-generate`),

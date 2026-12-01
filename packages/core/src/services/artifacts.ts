@@ -12,11 +12,13 @@ import {
   type ArtifactCreateInput,
   type ArtifactListInput,
   type ArtifactRestoreInput,
+  type ArtifactMoveInput,
   type ArtifactUpdateInput,
   MAX_ARTIFACT_BYTES,
   artifactCreateSchema,
   artifactListSchema,
   artifactRestoreSchema,
+  artifactMoveSchema,
   artifactUpdateSchema,
   idSchema,
 } from "../schemas.js";
@@ -280,6 +282,29 @@ export function createArtifactService(ctx: Ctx) {
     });
   }
 
+  /**
+   * To another project, with its revisions: it takes that project's next number (ME-A2 becomes SLT-A7; the old key
+   * names nothing after), and leaves the item it was attached to, which stays behind, for `itemId` there if given.
+   */
+  function move(input: ArtifactMoveInput): Artifact {
+    const parsed = parse(artifactMoveSchema, input);
+    return store.tx(() => {
+      const current = row(parsed.id);
+      const from = projectRow(store, current.project_id);
+      const to = projectRow(store, parsed.projectId);
+      if (to.id === from.id) {
+        if (parsed.itemId === undefined) return get(current.id);
+        return update({ id: current.id, itemId: parsed.itemId, author: "user" });
+      }
+      const itemId = parsed.itemId == null ? null : itemIn(to.id, parsed.itemId);
+      db.prepare("UPDATE artifacts SET project_id = ?, number = ?, item_id = ?, updated_at = ? WHERE id = ?").run(to.id, takeArtifactNumber(store, to.id), itemId, ctx.now(), current.id);
+      if (focus?.artifactId === current.id) focus = null;
+      ctx.emit("artifact.deleted", { workspaceId: from.workspace_id, projectId: from.id, id: current.id });
+      ctx.emit("artifact.created", { workspaceId: to.workspace_id, projectId: to.id, id: current.id, revision: current.revision });
+      return get(current.id);
+    });
+  }
+
   function remove(id: string): void {
     store.tx(() => {
       const current = row(id);
@@ -340,7 +365,7 @@ export function createArtifactService(ctx: Ctx) {
     };
   }
 
-  return { create, update, get, list, revisions, restore, remove, setFocus, focused };
+  return { create, update, get, list, revisions, restore, move, remove, setFocus, focused };
 }
 
 export type ArtifactService = ReturnType<typeof createArtifactService>;

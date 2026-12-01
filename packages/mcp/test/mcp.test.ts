@@ -73,7 +73,7 @@ describe("mcp surface", () => {
         "list_projects", "create_project", "update_project", "delete_project", "resolve_context",
         "get_board", "export_board", "import_board", "scan_todos", "add_item", "add_items", "get_item", "get_item_commits", "get_touched_components", "update_item", "move_item", "delete_item",
         "get_next", "claim_item", "release_item", "get_overview", "attach_ref", "remove_ref", "read_ref", "link_items", "unlink_items", "search_items", "set_statuses",
-        "create_artifact", "update_artifact", "read_artifact", "list_artifacts", "delete_artifact", "get_focus",
+        "create_artifact", "update_artifact", "read_artifact", "list_artifacts", "move_artifact", "delete_artifact", "get_focus",
       ].sort(),
     );
     for (const t of tools) {
@@ -530,6 +530,21 @@ describe("mcp git commits", () => {
     expect((await callError("delete_artifact", { artifact_id: made.id })).code).toBe("schema");
     expect(await call("delete_artifact", { artifact_id: made.id, confirm: true })).toEqual({ ok: true });
     expect((await callError("read_artifact", { artifact_id: made.id })).code).toBe("not_found");
+  });
+
+  it("an artifact moves from the personal space into a project, with its revisions, onto an item there", async () => {
+    const { project, repo } = await seed();
+    const item = await call("add_item", { project_id: project.id, title: "Brand kit" });
+    const made = await call("create_artifact", { personal: true, title: "Kit notes", content: "one" });
+    await call("update_artifact", { artifact_id: made.key, content: "two" });
+    expect(made.key).toBe("ME-A1");
+    const moved = await call("move_artifact", { artifact_id: "ME-A1", cwd: repo, item_id: String(item.key) });
+    expect(moved).toMatchObject({ id: made.id, key: `${project.key}-A1`, project_id: project.id, revision: 2, item: { key: item.key } });
+    expect((await call("read_artifact", { artifact_id: moved.key, revision: 1 })).content).toBe("one");
+    expect((await callError("read_artifact", { artifact_id: "ME-A1" })).code).toBe("not_found");
+    expect(await call("list_artifacts", { personal: true })).toEqual([]);
+    // In its project, item_id alone attaches it elsewhere, or nowhere.
+    expect((await call("move_artifact", { artifact_id: moved.key, cwd: repo, item_id: null })).item).toBeNull();
   });
 
   it("a sheet artifact is made from JSON and changed cell by cell", async () => {

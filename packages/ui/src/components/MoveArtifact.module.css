@@ -1,0 +1,44 @@
+.wrap {
+  position: relative;
+}
+.panel {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  z-index: 30;
+  width: 320px;
+  padding: var(--space-3);
+  display: grid;
+  gap: var(--space-3);
+  background: var(--bg-elevated);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-popover);
+}
+.field {
+  display: grid;
+  gap: 4px;
+  font: var(--type-label);
+  color: var(--fg-muted);
+}
+.field select {
+  width: 100%;
+  min-height: 30px;
+  font: var(--type-body);
+  color: var(--fg);
+}
+.hint {
+  margin: 0;
+  font: var(--type-label);
+  color: var(--fg-muted);
+}
+.error {
+  margin: 0;
+  font: var(--type-label);
+  color: var(--danger);
+}
+.buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}

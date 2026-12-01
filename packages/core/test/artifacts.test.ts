@@ -68,6 +68,28 @@ describe("artifacts", () => {
     expect(services.artifacts.revisions(a.id)[0]).toMatchObject({ revision: 4, note: "Restored revision 1" });
   });
 
+  it("move to another project with their revisions, taking its next key, and attach to an item there", () => {
+    const { services, project, root, add, events } = setup();
+    const here = add("Here");
+    const a = services.artifacts.create({ projectId: project.id, itemId: here.id, title: "Kit", content: "one" });
+    services.artifacts.update({ id: a.id, content: "two" });
+    const other = services.projects.create({ name: "client", path: gitRepo(mkdirs(root, "client")) });
+    services.artifacts.create({ projectId: other.id, title: "Already there", content: "x" });
+    const there = services.items.create({ projectId: other.id, title: "Brand" });
+    events.length = 0;
+    const moved = services.artifacts.move({ id: a.key!, projectId: other.id, itemId: there.key! });
+    expect(moved).toMatchObject({ id: a.id, projectId: other.id, key: `${other.key}-A2`, revision: 2, content: "two", item: { id: there.id } });
+    expect(services.artifacts.get(moved.key!, 1).content).toBe("one");
+    expect(codeOf(() => services.artifacts.get(a.key!))).toBe("not_found");
+    expect(services.artifacts.list({ projectId: project.id })).toEqual([]);
+    expect(events.map((e) => [e.type, e.projectId])).toEqual([["artifact.deleted", project.id], ["artifact.created", other.id]]);
+    // Its old item stays behind; an item of another project is refused; in its own project the item alone changes.
+    expect(codeOf(() => services.artifacts.move({ id: moved.id, projectId: project.id, itemId: there.id }))).toBe("invalid_argument");
+    expect(services.artifacts.move({ id: moved.id, projectId: other.id, itemId: null }).item).toBeNull();
+    // Back home it takes a new number there too: numbers are not used again.
+    expect(services.artifacts.move({ id: moved.id, projectId: project.id }).key).toBe(`${project.key}-A2`);
+  });
+
   it("move between items of their project, outlive a deleted item, and go with their project", () => {
     const { services, project, root, add, events } = setup();
     const first = add("First");

@@ -15,6 +15,8 @@ import { readSheet, toTsv, withOps } from "../sheet";
 import { useTheme } from "../theme";
 import styles from "./Artifacts.module.css";
 import { ConfirmDelete } from "./ConfirmDelete";
+import { MoveArtifact } from "./MoveArtifact";
+import { navigate } from "../url";
 import { DesignBoard } from "./DesignBoard";
 import { HtmlFrame } from "./HtmlFrame";
 import { ItemKey } from "./ItemKey";
@@ -508,6 +510,14 @@ function ArtifactPage({
                   <Download size={14} strokeWidth={1.5} aria-hidden="true" /> <span>Download</span>
                 </a>
               )}
+              <MoveArtifact
+                artifact={latest}
+                className={`btn ${styles.action}`}
+                onMoved={(moved) => {
+                  void qc.invalidateQueries();
+                  if (moved.projectId !== latest.projectId) navigate({ project: moved.projectId, view: "artifacts", artifact: moved.id, item: null, frame: null });
+                }}
+              />
               <ConfirmDelete label="Delete" onConfirm={() => void api.deleteArtifact(summary.id).then(onBack, failed)} />
             </>
           )}

@@ -897,6 +897,7 @@ tools again rather than keep the old ones until it restarts.
 | `update_artifact` | artifact_id, title?, content? or content_file? or edits?: {old,new}[] or ops?: op[] (sheets), item_id?: id \| null, expected_revision?, note?, picture? | artifact, a site or a design in short as for create (a design's with a picture of the frames it drew anew); `conflict` returns the current one |
 | `read_artifact` | artifact_id, revision?, include_revisions?, draw?: frame[] | artifact with content (and its kept revisions; with draw, a picture of those frames in the order named, all for [], and those frames in short in place of the content) |
 | `list_artifacts` | project_id?, cwd?, item_id? | artifacts without content |
+| `move_artifact` | artifact_id, project_id? or cwd, item_id?: id \| null | the artifact in short, under the target project's next key (the old key names nothing after; revisions go with it); within its own project, item_id alone attaches it. The page's Move does the same (`POST /api/artifacts/:id/move`) |
 | `delete_artifact` | artifact_id, confirm: true | ok |
 
 `kind` is `markdown`, `sheet`, `html`, `canvas` or `design`. A `design` is a board of

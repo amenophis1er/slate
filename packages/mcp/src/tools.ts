@@ -698,6 +698,21 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     () => ({ focus: services.artifacts.focused() }),
   );
 
+  tool(
+    "move_artifact",
+    "Move an artifact to another project, with all its revisions: work begun in the personal space (ME-A2) that now belongs to a repository's project. It takes that project's next key (SLT-A7); the old key no longer names it, so give the user the new key and url. The target is project_id, or the project cwd is in. item_id attaches it to an item of that project. Within its own project, item_id alone attaches it (null detaches).",
+    {
+      artifact_id: artifactId,
+      project_id: idSchema.optional().describe("The project to move it to. Optional when cwd is inside it."),
+      item_id: itemId.nullable().optional().describe("Attach it to this item of the target project (id, key, or number), or null for none."),
+    },
+    WRITE,
+    (a) => {
+      const to = project(a);
+      return summarized(services.artifacts.move({ id: a.artifact_id, projectId: to.id, itemId: a.item_id }));
+    },
+  );
+
   tool("delete_artifact", "Permanently delete an artifact and its revisions. Irreversible. Requires confirm: true. Only when the user explicitly asks.", { artifact_id: artifactId, confirm }, DESTROY, (a) => {
     services.artifacts.remove(a.artifact_id);
     return { ok: true };
