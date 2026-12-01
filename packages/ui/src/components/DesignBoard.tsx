@@ -13,7 +13,7 @@ const ZOOMS = [140, 220, 320];
  * One frame, drawn at its own size in a sandboxed frame and scaled to fit its box. Thumbnails take no input; the
  * focused frame does, so a page's buttons work.
  */
-function FrameView({ frame, content, interactive = false, title }: { frame: DesignFrame; content: string; interactive?: boolean; title: string }) {
+export function FrameView({ frame, content, interactive = false, title }: { frame: DesignFrame; content: string; interactive?: boolean; title: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0);
   useLayoutEffect(() => {

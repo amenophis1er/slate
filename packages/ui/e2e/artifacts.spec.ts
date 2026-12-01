@@ -818,3 +818,40 @@ test("an SVG frame's shapes are selected, recoloured, moved, resized and removed
   // Every edit is an iteration, so the first drop is still a ← away.
   expect((await read()).iterations.length).toBeGreaterThanOrEqual(5);
 });
+
+test("a design's history draws what a revision changed, frame by frame, before and after", async ({ page }) => {
+  const svg = (fill: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="${fill}"/></svg>`;
+  const made = await mcp<{ id: string; key: string }>("create_artifact", {
+    project_id: projectId,
+    kind: "design",
+    title: "Marks",
+    content: JSON.stringify({ frames: [{ name: "Seal", content: svg("red") }, { name: "Mark", content: svg("blue") }, { name: "Old", content: svg("gray") }] }),
+  });
+  await mcp("update_artifact", {
+    artifact_id: made.key,
+    ops: [
+      { op: "update_frame", frame: "seal", content: svg("green"), change: "Greener" },
+      { op: "choose_frame", frame: "mark" },
+      { op: "remove_frame", frame: "old" },
+      { op: "add_frame", name: "New", content: svg("gold"), section: "Round 2" },
+    ],
+  });
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.key}`);
+  await page.getByRole("button", { name: "History" }).click();
+  await page.getByRole("radio", { name: "Changes" }).click();
+  await expect(page.getByText("4 frames changed, against revision 1.")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Board changes" })).toContainText("Section “Round 2” added");
+  const seal = page.getByRole("region", { name: "Seal: redrawn" });
+  await expect(seal).toContainText("Greener");
+  await expect(seal.locator("iframe")).toHaveCount(2);
+  expect(await seal.locator("iframe").evaluateAll((els) => els.map((e) => (e as HTMLIFrameElement).srcdoc.match(/fill="(\w+)"/)?.[1]))).toEqual(["red", "green"]);
+  await expect(page.getByRole("region", { name: "Mark: changed" })).toContainText("Chosen");
+  await expect(page.getByRole("region", { name: "Old: removed" }).locator("iframe")).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "New: added" })).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "design-changes.png") });
+  // The text diff is a click away, and back.
+  await page.getByRole("button", { name: "Show the text diff" }).click();
+  await expect(page.getByRole("group", { name: "Changed lines" })).toBeVisible();
+  await page.getByRole("button", { name: "Show the frames" }).click();
+  await expect(seal).toBeVisible();
+});

@@ -559,3 +559,9 @@
   color: var(--fg-subtle);
   white-space: nowrap;
 }
+
+.sourceBar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 var(--space-2);
+}
