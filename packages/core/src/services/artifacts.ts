@@ -28,6 +28,17 @@ import { applySheetOps, parseSheet, serializeSheet } from "../sheet.js";
 import { type Ctx, parse } from "./context.js";
 import { itemRow, projectRow } from "./rows.js";
 
+/**
+ * A shape the user selected in a focused SVG frame: its place (indices of element children from the root `<svg>`,
+ * `/1/1`), what the layers list calls it, its element name, and its markup as it is now.
+ */
+export interface FocusSelection {
+  path: string;
+  name: string;
+  kind: string;
+  markup: string;
+}
+
 /** Revisions kept per artifact; older ones are dropped as new ones are written. */
 export const MAX_ARTIFACT_REVISIONS = 50;
 /** A sheet filled in cell by cell would be a revision per cell: one author's `ops` this close together are kept as one. */
@@ -268,21 +279,29 @@ export function createArtifactService(ctx: Ctx) {
    * The frame of a design the user has open on its own, as the page last said (kept in memory: a restart forgets it).
    * An agent asked to "make it rounder" reads it to know which frame "it" is.
    */
-  let focus: { artifactId: string; frame: string; since: string } | null = null;
+  let focus: { artifactId: string; frame: string; selection: FocusSelection | null; since: string } | null = null;
 
-  /** The page says which frame is open (`frame`), or that none is (null). */
-  function setFocus(ref: string, frame: string | null): void {
+  /** The page says which frame is open (`frame`), or that none is (null), and which shape of it is selected. */
+  function setFocus(ref: string, frame: string | null, selection: FocusSelection | null = null): void {
     const current = row(ref);
     if (frame === null) {
       if (focus?.artifactId === current.id) focus = null;
       return;
     }
     if (current.kind !== "design") throw invalid(`artifact ${ref} is ${current.kind}; only a design has frames to focus`);
-    focus = { artifactId: current.id, frame, since: ctx.now() };
+    const shape = selection
+      ? { path: String(selection.path).slice(0, 200), name: String(selection.name).slice(0, 120), kind: String(selection.kind).slice(0, 40), markup: String(selection.markup).slice(0, 4000) }
+      : null;
+    focus = { artifactId: current.id, frame, selection: shape, since: ctx.now() };
   }
 
   /** The focused frame, with its artifact, or null. A frame no longer on the board is no focus. */
-  function focused(): { artifact: ArtifactSummary; frame: { id: string; name: string; kind: string; width: number; height: number; iterations: number }; since: string } | null {
+  function focused(): {
+    artifact: ArtifactSummary;
+    frame: { id: string; name: string; kind: string; width: number; height: number; iterations: number };
+    selection: FocusSelection | null;
+    since: string;
+  } | null {
     if (!focus) return null;
     let current: Row;
     try {
@@ -296,6 +315,7 @@ export function createArtifactService(ctx: Ctx) {
     return {
       artifact: summary(current),
       frame: { id: frame.id, name: frame.name, kind: frame.kind, width: frame.width, height: frame.height, iterations: frame.iterations.length },
+      selection: focus.selection,
       since: focus.since,
     };
   }

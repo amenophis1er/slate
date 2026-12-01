@@ -271,3 +271,8 @@
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
 }
+
+/* An SVG being edited takes the stage edge to edge, its layers on the right. */
+.stage:has(> [class*="editor"]) {
+  padding: 0;
+}

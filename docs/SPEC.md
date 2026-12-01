@@ -1110,6 +1110,21 @@ an absolute base, since pages are no longer all at the root.
   downloads as SVG and PNG (drawn from the SVG as an image, at twice its size) or, for
   an HTML frame, as HTML. A strip of the board's frames runs along the bottom. Esc
   goes back to the board, and again to the list.
+  The current iteration of an **SVG frame is edited in place**: it is drawn in slate's
+  page, from a copy cleaned by an allowlist (drawing elements and their attributes only;
+  no script, event handler, foreignObject or link; references only inside the SVG,
+  images only as `data:` URIs; nothing fetched by CSS) into a shadow root, so its styles
+  stay inside it. A layers list beside it names its shapes (id or label, else kind). A
+  first click picks the outermost shape, a click inside the selection goes one level
+  deeper; the selected shape is outlined and can be dragged, nudged with the arrow keys
+  (Shift: 10 px), recoloured (fill, stroke), given a stroke width or an opacity, made
+  10% larger or smaller about its centre, or removed (Delete). Each change is made on
+  the original markup and saved as the frame's next iteration with what it did
+  ("Changed the fill of coal"); `update_frame` takes that as `change`, apart from the
+  frame's one-line `note`. The selected shape goes with the focus: `get_focus` returns
+  its path (indices of element children from the root `<svg>`), name, element and
+  markup, so "make this bigger" changes that shape. Earlier iterations and HTML frames
+  are shown in the sandbox, not edited.
 - **Notes view**: shown for a project Claude Code keeps memories of. They are read
   where Claude Code keeps them, `~/.claude/projects/<slug>/memory/*.md` (or under
   `CLAUDE_CONFIG_DIR`; the slug is the project path with every character other than a
