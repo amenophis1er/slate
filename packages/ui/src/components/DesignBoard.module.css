@@ -47,27 +47,30 @@
   color: var(--fg-muted);
   text-align: center;
 }
+/* Ideas flow side by side; a frame with variants keeps them together, on a tray of their own. */
 .families {
-  display: grid;
-  gap: var(--space-5);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4);
 }
 .family {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: var(--space-3);
-  padding-bottom: var(--space-5);
-  border-bottom: var(--hairline) solid var(--border);
 }
-.family:last-child {
-  border-bottom: 0;
+.family[data-variants] {
+  padding: var(--space-3);
+  border: var(--hairline) dashed var(--border-strong);
+  border-radius: var(--radius-lg);
 }
 .card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: 2px;
-  width: min(100%, max-content);
-  min-width: 180px;
-  max-width: 520px;
+  max-width: 100%;
   padding: var(--space-2) var(--space-2) var(--space-3);
   border: var(--hairline) solid var(--border);
   border-radius: var(--radius-md);
@@ -107,7 +110,6 @@
 }
 .cardNote {
   color: var(--fg-muted);
-  max-width: 48ch;
 }
 .star {
   color: var(--accent);

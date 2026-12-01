@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { BIN, START_TIMEOUT_MS, launchDaemon, logFile, spawnServer } from "./daemon.js";
 import { DEFAULT_PORT, baseUrl, connectLines, health, liveLock, waitForHealth } from "./local.js";
-import { connectUpstream, createProxyServer } from "./proxy.js";
+import { connectUpstream, createProxyServer, watchTools } from "./proxy.js";
 import type { ServiceManager } from "./service.js";
 import { VERSION } from "./version.js";
 
@@ -97,7 +97,9 @@ export async function mcpStdio(port: number): Promise<number> {
     server.onclose = () => resolve();
   });
   await server.connect(new StdioServerTransport());
+  const stop = watchTools(server, upstream);
   await closed;
+  stop();
   await upstream.close();
   return 0;
 }

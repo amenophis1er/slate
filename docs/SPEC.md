@@ -849,6 +849,11 @@ Every tool accepts an optional `cwd`. When omitted, the stdio transport uses the
 process cwd; HTTP clients should pass it. `project_id` is optional wherever
 context can resolve it.
 
+`slate mcp` (the stdio proxy agents run) declares `tools.listChanged` and checks the
+daemon's tool list every 30 s; when it changes (slate was upgraded under a running
+agent session) it sends `notifications/tools/list_changed`, so the client lists the
+tools again rather than keep the old ones until it restarts.
+
 ### Tools
 
 | Tool | Input | Returns |

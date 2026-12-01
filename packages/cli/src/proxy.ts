@@ -29,7 +29,8 @@ export function createProxyServer(upstream: Client, options: { cwd: string; vers
   const instructions = upstream.getInstructions();
   const server = new Server(
     { name: info?.name ?? "slate", version: info?.version ?? options.version },
-    { capabilities, ...(instructions ? { instructions } : {}) },
+    // The proxy says when the daemon's tools change (see watchTools), so the client asks for them again.
+    { capabilities: { ...capabilities, tools: { ...capabilities.tools, listChanged: true } }, ...(instructions ? { instructions } : {}) },
   );
   server.setRequestHandler(ListToolsRequestSchema, (req) => upstream.listTools(req.params));
   server.setRequestHandler(CallToolRequestSchema, (req) => {
@@ -43,4 +44,35 @@ export function createProxyServer(upstream: Client, options: { cwd: string; vers
   server.setRequestHandler(ListPromptsRequestSchema, (req) => upstream.listPrompts(req.params));
   server.setRequestHandler(GetPromptRequestSchema, (req) => upstream.getPrompt(req.params));
   return server;
+}
+
+/** How often the proxy checks whether the daemon's tools changed. */
+export const TOOLS_CHECK_MS = 30_000;
+
+/**
+ * Tells the client when the daemon's tools change: an agent session started before slate was upgraded otherwise keeps
+ * the old list (an artifact kind or a tool it does not know) until it is restarted. The list is compared every
+ * `everyMs`; a change sends `notifications/tools/list_changed`, after which the client lists the tools again. A daemon
+ * that does not answer is skipped. Returns the stop function.
+ */
+export function watchTools(server: Server, upstream: Pick<Client, "listTools">, everyMs = TOOLS_CHECK_MS): () => void {
+  let known: string | null = null;
+  let busy = false;
+  const check = async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      const now = JSON.stringify((await upstream.listTools()).tools);
+      if (known !== null && now !== known) await server.sendToolListChanged();
+      known = now;
+    } catch {
+      // the daemon is restarting, or the client has gone: the next check will tell
+    } finally {
+      busy = false;
+    }
+  };
+  void check();
+  const timer = setInterval(() => void check(), everyMs);
+  timer.unref?.();
+  return () => clearInterval(timer);
 }

@@ -89,10 +89,12 @@ export function DesignBoard({ design, readOnly, focus, onFocus, onOps }: Props) 
       ) : (
         <div className={styles.families}>
           {groups.map((group) => (
-            <section key={group[0]!.id} className={styles.family} aria-label={group[0]!.name}>
-              {group.map((f) => (
-                <button key={f.id} type="button" className={styles.card} data-frame={f.id} data-chosen={f.chosen || undefined} onClick={() => onFocus(f.id)} title="Open on its own">
-                  <div className={styles.thumb} style={{ height: ZOOMS[zoom], width: Math.min(520, Math.max(140, (ZOOMS[zoom]! * f.width) / f.height)) }}>
+            <section key={group[0]!.id} className={styles.family} data-variants={group.length > 1 || undefined} aria-label={group[0]!.name}>
+              {group.map((f) => {
+                const width = Math.min(520, Math.max(140, (ZOOMS[zoom]! * f.width) / f.height));
+                return (
+                <button key={f.id} type="button" className={styles.card} style={{ width: width + 16 }} data-frame={f.id} data-chosen={f.chosen || undefined} onClick={() => onFocus(f.id)} title="Open on its own">
+                  <div className={styles.thumb} style={{ height: ZOOMS[zoom], width }}>
                     <FrameView frame={f} content={f.content} title={f.name} />
                   </div>
                   <span className={styles.cardName}>
@@ -105,7 +107,8 @@ export function DesignBoard({ design, readOnly, focus, onFocus, onOps }: Props) 
                   </span>
                   {f.note && <span className={styles.cardNote}>{f.note}</span>}
                 </button>
-              ))}
+                );
+              })}
             </section>
           ))}
         </div>
