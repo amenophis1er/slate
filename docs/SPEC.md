@@ -1177,8 +1177,25 @@ an absolute base, since pages are no longer all at the root.
   ("Changed the fill of coal"); `update_frame` takes that as `change`, apart from the
   frame's one-line `note`. The selected shape goes with the focus: `get_focus` returns
   its path (indices of element children from the root `<svg>`), name, element and
-  markup, so "make this bigger" changes that shape. Earlier iterations and HTML frames
-  are shown in the sandbox, not edited. The layers list shows the front-most shape first. Dragging a row onto another of
+  markup, so "make this bigger" changes that shape. Earlier iterations are shown in the
+  sandbox, not edited.
+  The current iteration of an **HTML frame is edited in place** too, for prototypes: the
+  page runs in its sandbox as everywhere, from a copy of its source with each element of
+  the body stamped with its path (`data-slate-k`, indices of element children from
+  `<body>`; an inline `<svg>` is one element) and a small script last in its body, which
+  speaks with slate by messages only: a click selects the element under it (outlined,
+  and what is under the pointer dashed), a double-click edits its words in place (an
+  element with no elements inside; Enter saves, Esc leaves them), and the selection's
+  computed style comes back as hints. Layers lists the body's elements in page order
+  (scripts, styles and the like left out); Properties sets, inline, its words, font,
+  size, weight, style, alignment, text colour, background, padding, margin, radius and
+  opacity, moves it up or down among its siblings (⌘[ ⌘], or a drag in Layers), duplicates
+  or removes it (Delete). A change is made on the source, never the running page, and
+  saved in the shape it came (a fragment stays one) as the frame's next iteration; words
+  and styles show at once without reloading the page, anything else reloads it, and a
+  message from a page about to be replaced is ignored. Select / Try it switches whether
+  clicks pick elements or reach the page, to use it as a prototype. `get_focus` gives the
+  selected element as it does a shape (its kind is its tag). The layers list shows the front-most shape first. Dragging a row onto another of
   the same parent puts it in front of or behind that one; Arrange (bring to front,
   forward, backward, send to back; ⌘] and ⌘[, with ⇧ to the front or back) does the
   same for the selected shape, and the selection follows it. Double-clicking a layer
