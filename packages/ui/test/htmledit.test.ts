@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { STAMP, at, duplicate, editablePage, htmlLayers, isWholeDocument, parseHtml, pathOf, placeNear, reorder, rgbToHex, serializeHtml, setHidden, setStyle, setText, styleOf, textOf } from "../src/htmledit";
+import { STAMP, at, duplicate, editablePage, htmlLayers, isWholeDocument, parseHtml, pathOf, placeNear, reorder, rgbToHex, serializeHtml, setInlineHtml, setHidden, setStyle, setText, styleOf, textOf } from "../src/htmledit";
 
 const CARD = `<div class="card"><h2 id="title">Top story</h2><p>Body <b>bold</b></p><button>Read</button></div><style>.card{padding:8px}</style><script>document.title="x"</script>`;
 
@@ -65,6 +65,13 @@ describe("an HTML frame's elements", () => {
     expect(doc.querySelector(`style[${STAMP}]`)).toBeNull();
     expect(doc.body.lastElementChild?.localName).toBe("script");
     expect(doc.body.lastElementChild?.textContent).toContain("postMessage");
+  });
+
+  it("take a line edited in place with its inline tags, and nothing else", () => {
+    const doc = parseHtml(`<h1>Lift<br><span>Any hour.</span></h1>`);
+    const h1 = at(doc, "/0")!;
+    setInlineHtml(h1, `Lift <b onclick="x()">harder</b>.<br><span data-slate-k="/0/1" contenteditable="true">Any time.</span><div>block</div><script>bad()</script><a href="javascript:x()">link</a>`);
+    expect(h1.innerHTML).toBe(`Lift <b>harder</b>.<br><span>Any time.</span>blockbad()<a>link</a>`);
   });
 
   it("read colours for a colour field", () => {
