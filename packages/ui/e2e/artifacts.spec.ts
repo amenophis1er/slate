@@ -1177,6 +1177,13 @@ test("a web page works like a page frame: screen sizes, a tab of its own, and it
   await page.keyboard.press("Enter");
   await expect.poll(async () => (await api<{ content: string; revision: number; author: string }>("GET", `/artifacts/${made.id}`)).content).toContain("<h1>Hello there</h1>");
   expect(await api<{ revision: number; author: string }>("GET", `/artifacts/${made.id}`)).toMatchObject({ revision: 2, author: "user" });
+  // ⌘Z undoes it, ⇧⌘Z redoes it.
+  const content = async () => (await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content;
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(content).toContain("<h1>Welcome <em>in</em></h1>");
+  await expect(frame.locator("h1")).toHaveText("Welcome in");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(content).toContain("<h1>Hello there</h1>");
 });
 
 test("a site of several files runs from its own path, sandboxed: its module script, styles, image and pages, but not slate's API", async ({ page }) => {
