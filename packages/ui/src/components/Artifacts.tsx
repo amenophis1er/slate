@@ -1,4 +1,4 @@
-import { AppWindow, ArrowLeft, Check, Copy, Download, FileText, Globe, History as HistoryIcon, LayoutGrid, type LucideIcon, Pencil, Shapes, Table2, X } from "lucide-react";
+import { AppWindow, ArrowLeft, Check, Copy, Download, ExternalLink, FileText, Globe, History as HistoryIcon, LayoutGrid, type LucideIcon, Pencil, Shapes, Table2, X } from "lucide-react";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { Suspense, lazy, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, type DesignOp, type Sheet, type SheetOp, api } from "../api";
@@ -19,6 +19,7 @@ import { KitDownload } from "./KitDownload";
 import { MoveArtifact } from "./MoveArtifact";
 import { navigate } from "../url";
 import { DesignBoard } from "./DesignBoard";
+import { HtmlEditor } from "./HtmlEditor";
 import { HtmlFrame } from "./HtmlFrame";
 import { ItemKey } from "./ItemKey";
 import { SheetGrid } from "./SheetGrid";
@@ -380,6 +381,15 @@ function ArtifactPage({
     api.updateArtifact(summary.id, { content, burst: true }).then((written) => qc.setQueryData(keys.artifact(summary.id), written), failed);
   };
 
+  /** A web page edited in place: shown at once, saved as a step of the user's revision. */
+  const [pageSelection, setPageSelection] = useState<string | null>(null);
+  const savePage = (content: string) => {
+    if (!artifact) return;
+    setError(null);
+    qc.setQueryData(keys.artifact(summary.id), { ...artifact, content });
+    api.updateArtifact(summary.id, { content, burst: true }).then((written) => qc.setQueryData(keys.artifact(summary.id), written), failed);
+  };
+
   /** A task ticked in the document is ticked in its markdown: a step of the user's revision, refused if it was rewritten meanwhile. */
   const tickTask = (line: number) => {
     if (!artifact) return;
@@ -501,6 +511,17 @@ function ArtifactPage({
               <button type="button" className={`btn ${styles.action}`} onClick={copy} disabled={!doc}>
                 {copied ? <Check size={14} strokeWidth={1.5} aria-hidden="true" /> : <Copy size={14} strokeWidth={1.5} aria-hidden="true" />} <span>{copied ? "Copied" : COPY[latest.kind]}</span>
               </button>
+              {latest.kind === "html" && (
+                <a
+                  className={`btn ${styles.action}`}
+                  href={`/pages/${encodeURIComponent(summary.key ?? summary.id)}${viewing === null ? "" : `?revision=${viewing}`}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Open the page full size in a tab of its own"
+                >
+                  <ExternalLink size={14} strokeWidth={1.5} aria-hidden="true" /> <span>Open in a tab</span>
+                </a>
+              )}
               {latest.kind !== "site" && (
                 <a
                   className={`btn ${styles.action}`}
@@ -637,7 +658,24 @@ function ArtifactPage({
         ) : latest.kind === "site" && mode === "document" ? (
           doc ? <SiteView id={summary.key ?? summary.id} revision={shown.revision} latest={viewing === null} content={doc.content} title={shown.title} /> : <div className={styles.fill} />
         ) : latest.kind === "html" && mode === "document" ? (
-          doc ? <HtmlFrame content={doc.content} title={shown.title} /> : <div className={styles.fill} />
+          doc ? (
+            <div style={{ height: "100%" }}>
+              <HtmlEditor
+                key={viewing ?? "current"}
+                fill
+                readOnly={viewing !== null}
+                content={doc.content}
+                width={0}
+                height={0}
+                title={shown.title}
+                selected={pageSelection}
+                onSelect={(s) => setPageSelection(s?.path ?? null)}
+                onSave={savePage}
+              />
+            </div>
+          ) : (
+            <div className={styles.fill} />
+          )
         ) : mode === "changes" ? (
           <div className={styles.scroller}>
             <div className={styles.paper}>{doc && <Changes doc={doc} before={shown.revision === 1 ? "first" : revisions && (earlier === null || before.isError) ? "gone" : before.data} />}</div>

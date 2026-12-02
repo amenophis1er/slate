@@ -1206,7 +1206,12 @@ an absolute base, since pages are no longer all at the root.
   sandboxing policy like a site's, so its origin is nobody's), Copy code and Download page;
   a design's own Download is named Board page. Beside Preview and Edit, Desktop, Tablet
   and Phone show the page at 1280, 820 and 390 px wide (scaled to fit, not reloaded),
-  starting at the frame's own size. `get_focus` gives the
+  starting at the frame's own size. A web page (an `html` artifact) is shown the same way:
+  filling the space until a screen is picked (pressed again, back to filling it), with
+  Preview and Edit as for a page frame, each change saved as a step of the user's
+  revision; an earlier revision is shown without Edit. Its header has Open in a tab
+  (`/pages/<artifact>[?revision=n]`, sandboxed as above). A site's bar has the same
+  Desktop, Tablet and Phone, which resize its frame without reloading it. `get_focus` gives the
   selected element as it does a shape (its kind is its tag). The layers list shows the front-most shape first. Dragging a row onto another of
   the same parent puts it in front of or behind that one; Arrange (bring to front,
   forward, backward, send to back; ⌘] and ⌘[, with ⇧ to the front or back) does the

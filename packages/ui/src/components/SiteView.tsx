@@ -1,5 +1,6 @@
 import { Download, ExternalLink, FolderTree } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { SCREENS, type Screen, ScreenSwitch, useFit } from "./ScreenSwitch";
 import styles from "./SiteView.module.css";
 
 /** A site's files, read from its content; an unreadable one has none. */
@@ -30,6 +31,11 @@ export function SiteView({ id, revision, latest, content, title }: { id: string;
   const [visit, setVisit] = useState(0);
   const base = `/sites/${encodeURIComponent(latest ? id : `${id}@${revision}`)}/`;
   const total = files.reduce((n, f) => n + f.size, 0);
+  /** The screen the site is shown on (null: the whole space); changing it resizes the frame, not reloads it. */
+  const [screen, setScreen] = useState<Screen | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const size = screen ? SCREENS[screen] : null;
+  const { scale } = useFit(stage, size?.width ?? 0, size?.height ?? 0, 32, 32);
   return (
     <div className={styles.site}>
       <div className={styles.bar}>
@@ -38,6 +44,7 @@ export function SiteView({ id, revision, latest, content, title }: { id: string;
         </span>
         <span className={styles.path}>/{page || entry}</span>
         <span className={styles.grow} />
+        {files.length > 0 && <ScreenSwitch value={screen} onChange={setScreen} clearable />}
         <button type="button" className={`btn btn-ghost ${styles.small}`} aria-pressed={listing} onClick={() => setListing((v) => !v)}>
           <FolderTree size={14} strokeWidth={1.5} aria-hidden="true" /> Files
         </button>
@@ -54,7 +61,19 @@ export function SiteView({ id, revision, latest, content, title }: { id: string;
         {files.length === 0 ? (
           <p className={styles.empty}>No files yet. Ask an agent to build a site here, or push a folder with “slate site push”.</p>
         ) : (
-          <iframe key={`${revision}:${page}:${visit}`} className={styles.frame} title={title} sandbox="allow-scripts allow-downloads" referrerPolicy="no-referrer" src={`${base}${page}`} />
+          <div ref={stage} className={styles.stage} data-screen={screen ?? undefined}>
+            <div style={size ? { width: size.width * scale, height: size.height * scale, boxShadow: "0 0 0 1px var(--border)" } : { width: "100%", height: "100%" }}>
+              <iframe
+                key={`${revision}:${page}:${visit}`}
+                className={styles.frame}
+                title={title}
+                sandbox="allow-scripts allow-downloads"
+                referrerPolicy="no-referrer"
+                src={`${base}${page}`}
+                style={size ? { width: size.width, height: size.height, transform: `scale(${scale})`, transformOrigin: "0 0" } : undefined}
+              />
+            </div>
+          </div>
         )}
         {listing && (
           <ul className={styles.files} aria-label="Files">

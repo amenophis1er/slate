@@ -56,6 +56,7 @@ export function createApp({ services, port, version, startedAt = Date.now(), uiD
   app.get("/events", (c) => eventStream(c, services));
   app.get("/sites/:ref", (c) => c.redirect(`/sites/${c.req.param("ref")}/`, 301));
   app.get("/sites/:ref/*", (c) => serveSite(c, services));
+  app.get("/pages/:ref", (c) => servePage(c, services));
   app.get("/pages/:ref/:frame", (c) => servePage(c, services));
 
   // Stateless streamable HTTP: a fresh MCP server per request over the shared services.
