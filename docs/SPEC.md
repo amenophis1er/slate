@@ -1209,7 +1209,7 @@ an absolute base, since pages are no longer all at the root.
   starting at the frame's own size. A web page (an `html` artifact) is shown the same way:
   filling the space until a screen is picked (pressed again, back to filling it), with
   Preview and Edit as for a page frame, each change saved as a step of the user's
-  revision; an earlier revision is shown without Edit. Its header has Open in a tab
+  revision, ⌘Z / ⇧⌘Z (Ctrl+Y) undoing and redoing the edits made in this visit; an earlier revision is shown without Edit. Its header has Open in a tab
   (`/pages/<artifact>[?revision=n]`, sandboxed as above). A site's bar has the same
   Desktop, Tablet and Phone, which resize its frame without reloading it. `get_focus` gives the
   selected element as it does a shape (its kind is its tag). The layers list shows the front-most shape first. Dragging a row onto another of

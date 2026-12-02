@@ -77,15 +77,25 @@ export const HtmlEditor = forwardRef(function HtmlEditor({ content, fill = false
    * The source the frame runs. A change already shown in the page (words, a colour) does not reload it, so it keeps its
    * scroll and its state; anything else (a removal, a move, an agent's change, an undo) does.
    */
-  const [running, setRunning] = useState(content);
+  const [running, setRunning] = useState({ content, n: 0 });
   const shownInPlace = useRef<string | null>(null);
+  /** The page shows changes made in place since it was loaded: its source alone no longer says what it shows. */
+  const diverged = useRef(false);
+  const reload = (next: string) => {
+    const was = diverged.current;
+    diverged.current = false;
+    setRunning((r) => (r.content === next && !was ? r : { content: next, n: r.n + 1 }));
+  };
   useEffect(() => {
-    if (content === shownInPlace.current) return;
+    if (content === shownInPlace.current) {
+      diverged.current = true;
+      return;
+    }
     shownInPlace.current = null;
-    setRunning(content);
+    reload(content);
   }, [content]);
   const version = useRef(0);
-  const page = useMemo(() => frameDocument(editablePage(running, ++version.current), cdns), [running, cdns]);
+  const page = useMemo(() => frameDocument(editablePage(running.content, ++version.current), cdns), [running, cdns]);
 
 
   const send = (message: Record<string, unknown>) => frame.current?.contentWindow?.postMessage({ slate: 1, ...message }, "*");
@@ -160,7 +170,7 @@ export const HtmlEditor = forwardRef(function HtmlEditor({ content, fill = false
     if (latest.current === before) return;
     if (inPlace) shownInPlace.current = latest.current;
     // Anything the page does not show yet runs at once, rather than when the server answers: its paths change now.
-    else setRunning(latest.current);
+    else reload(latest.current);
     onSave(latest.current, note, quiet);
     if (typeof moved === "string" && moved !== path && path === selected) onSelect({ path: moved, name: elementName(el), kind: el.localName.toLowerCase(), markup: el.outerHTML.slice(0, 4000) });
   };

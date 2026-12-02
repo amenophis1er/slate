@@ -383,12 +383,54 @@ function ArtifactPage({
 
   /** A web page edited in place: shown at once, saved as a step of the user's revision. */
   const [pageSelection, setPageSelection] = useState<string | null>(null);
-  const savePage = (content: string) => {
+  const writePage = (content: string) => {
     if (!artifact) return;
     setError(null);
+    pageWritten.current = content;
     qc.setQueryData(keys.artifact(summary.id), { ...artifact, content });
     api.updateArtifact(summary.id, { content, burst: true }).then((written) => qc.setQueryData(keys.artifact(summary.id), written), failed);
   };
+  /**
+   * Undo and redo of the edits made to the page here, in this visit (⌘Z, ⇧⌘Z / Ctrl+Y): each writes the earlier content
+   * back; a change from elsewhere (an agent, Edit source) ends both.
+   */
+  const pageUndo = useRef<string[]>([]);
+  const pageRedo = useRef<string[]>([]);
+  const pageWritten = useRef<string | null>(null);
+  useEffect(() => {
+    if (!artifact || latest.kind !== "html") return;
+    if (pageWritten.current !== null && artifact.content !== pageWritten.current) {
+      pageUndo.current = [];
+      pageRedo.current = [];
+      pageWritten.current = null;
+    }
+  }, [artifact?.content]);
+  const savePage = (content: string) => {
+    if (!artifact) return;
+    pageUndo.current.push(artifact.content);
+    pageRedo.current = [];
+    writePage(content);
+  };
+  useEffect(() => {
+    if (latest.kind !== "html" || viewing !== null || mode !== "document" || draft !== null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.defaultPrevented || !artifact) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
+      const key = e.key.toLowerCase();
+      const redo = (key === "z" && e.shiftKey) || key === "y";
+      if (key !== "z" && key !== "y") return;
+      const from = redo ? pageRedo.current : pageUndo.current;
+      const to = redo ? pageUndo.current : pageRedo.current;
+      const content = from.pop();
+      if (content === undefined) return;
+      e.preventDefault();
+      to.push(artifact.content);
+      writePage(content);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   /** A task ticked in the document is ticked in its markdown: a step of the user's revision, refused if it was rewritten meanwhile. */
   const tickTask = (line: number) => {
