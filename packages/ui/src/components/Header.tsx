@@ -1,4 +1,4 @@
-import { Moon, Settings, Sun } from "lucide-react";
+import { CircleHelp, Moon, Settings, Sun } from "lucide-react";
 import type { Item, Project, WorkspaceWithCounts } from "../api";
 import { useTheme } from "../theme";
 import type { View } from "../url";
@@ -42,11 +42,15 @@ interface HeaderProps {
   onWorkspace: (id: string) => void;
   onOpenItem: (item: Item) => void;
   onPalette: () => void;
+  /** Opens Settings on a tab (`agents`), or on its first. */
+  onSettings: (tab: string | null) => void;
+  /** The Settings tab on show. */
+  settingsTab: string | null;
 }
 
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl ";
 
-export function Header({ home, onHome, workspaces, workspaceId, project, projects, solo, architecture, notes, artifacts, personal, view, onView, onWorkspace, onOpenItem, onPalette }: HeaderProps) {
+export function Header({ home, onHome, workspaces, workspaceId, project, projects, solo, architecture, notes, artifacts, personal, view, onView, onWorkspace, onOpenItem, onPalette, onSettings, settingsTab }: HeaderProps) {
   const theme = useTheme();
   return (
     <header className={styles.header}>
@@ -68,7 +72,7 @@ export function Header({ home, onHome, workspaces, workspaceId, project, project
         <span className={styles.here}>Home</span>
       ) : (
         <>
-          <WorkspaceSwitcher workspaces={workspaces} currentId={workspaceId} onSelect={onWorkspace} onManage={() => onView("settings")} />
+          <WorkspaceSwitcher workspaces={workspaces} currentId={workspaceId} onSelect={onWorkspace} onManage={() => onSettings("workspace")} />
           {project && !(solo && sameName(project.name, workspaces.find((w) => w.id === workspaceId)?.name)) && (
             <>
               <span className={styles.sep}>/</span>
@@ -104,10 +108,20 @@ export function Header({ home, onHome, workspaces, workspaceId, project, project
       <button
         type="button"
         className="btn btn-ghost"
+        aria-label="Help"
+        title="Help: connecting agents, what they can do, and shortcuts"
+        aria-pressed={view === "settings" && (settingsTab === "agents" || settingsTab === "shortcuts")}
+        onClick={() => onSettings("agents")}
+      >
+        <CircleHelp size={16} strokeWidth={1.5} />
+      </button>
+      <button
+        type="button"
+        className="btn btn-ghost"
         aria-label="Settings"
         title="Settings"
-        aria-pressed={view === "settings"}
-        onClick={() => onView("settings")}
+        aria-pressed={view === "settings" && settingsTab !== "agents" && settingsTab !== "shortcuts"}
+        onClick={() => onSettings(null)}
       >
         <Settings size={16} strokeWidth={1.5} />
       </button>

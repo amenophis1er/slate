@@ -11,7 +11,7 @@ const names: Names = {
   itemKey: (id) => flip(items)[id] ?? null,
 };
 const none: Names = { projectId: () => null, projectKey: () => null, itemId: () => null, itemKey: () => null };
-const blank: UrlState = { view: "overview", project: null, item: null, arch: null, milestone: null, component: null, memory: null, artifact: null, frame: null, pending: null };
+const blank: UrlState = { view: "overview", project: null, item: null, arch: null, milestone: null, component: null, memory: null, artifact: null, frame: null, pending: null, tab: null };
 const read = (address: string, known = names) => {
   const [path, search = ""] = address.split("?");
   return fromAddress(path!, search, known);
@@ -59,5 +59,17 @@ describe("a page's address", () => {
     // A word that is no key and no view is not a project.
     expect(read("/assets/x.js", none)).toEqual(blank);
     expect(read("/workspace", none).pending).toBeNull();
+  });
+});
+
+describe("settings tabs", () => {
+  const names: Names = { projectKey: (id) => (id === "p1" ? "SLT" : null), projectId: (k) => (k === "SLT" ? "p1" : null), itemKey: () => null, itemId: () => null };
+  it("puts the tab in the path, with or without a project", () => {
+    expect(toAddress({ ...blank, view: "settings", tab: "agents" }, names)).toBe("/settings/agents");
+    expect(toAddress({ ...blank, view: "settings", project: "p1", tab: "about" }, names)).toBe("/SLT/settings/about");
+    expect(toAddress({ ...blank, view: "settings" }, names)).toBe("/settings");
+    expect(fromAddress("/settings/shortcuts", "", names)).toMatchObject({ view: "settings", tab: "shortcuts" });
+    expect(fromAddress("/SLT/settings/agents", "", names)).toMatchObject({ view: "settings", project: "p1", tab: "agents" });
+    expect(fromAddress("/SLT/board", "", names).tab).toBeNull();
   });
 });

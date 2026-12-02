@@ -140,3 +140,139 @@
   border-radius: 50%;
   background: var(--success);
 }
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  max-width: 760px;
+}
+.tabs {
+  display: flex;
+  gap: var(--space-1);
+  border-bottom: var(--hairline) solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tab {
+  flex: none;
+  font: var(--type-label);
+  color: var(--fg-muted);
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: calc(-1 * var(--hairline));
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+}
+.tab:hover {
+  color: var(--fg);
+}
+.tab[aria-selected="true"] {
+  color: var(--fg);
+  border-bottom-color: var(--accent);
+}
+.subheading {
+  font: var(--type-label);
+  color: var(--fg-muted);
+  margin-top: var(--space-2);
+}
+.toolGroup {
+  display: grid;
+  gap: var(--space-1);
+}
+.commands {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+}
+.command {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-2) 0;
+  border-top: var(--hairline) solid var(--border);
+}
+.command:first-child {
+  border-top: 0;
+}
+.command dt {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.command dd {
+  margin: 0;
+  font: var(--type-caption);
+  color: var(--fg-muted);
+}
+.badge {
+  font: var(--type-caption);
+  font-size: 11px;
+  line-height: 16px;
+  padding: 0 5px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-subtle);
+  color: var(--fg-muted);
+}
+.badge.danger {
+  color: var(--danger);
+}
+.filter {
+  margin-left: auto;
+  width: 200px;
+  max-width: 100%;
+}
+.on,
+.off {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.on svg {
+  color: var(--success);
+}
+.off {
+  color: var(--fg-muted);
+}
+.shortcuts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+}
+.shortcut {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: center;
+  padding: 6px 0;
+  border-top: var(--hairline) solid var(--border);
+}
+.shortcut:first-child {
+  border-top: 0;
+}
+.shortcut dt {
+  display: flex;
+  gap: 4px;
+}
+.shortcut dd {
+  margin: 0;
+}
+.shortcut kbd {
+  display: inline-block;
+  min-width: 22px;
+  text-align: center;
+  padding: 1px 5px;
+  border-color: var(--border-strong);
+  border-bottom-width: 2px;
+  background: var(--bg);
+  color: var(--fg);
+}
+@media (max-width: 600px) {
+  .command {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .filter {
+    margin-left: 0;
+    width: 100%;
+  }
+}

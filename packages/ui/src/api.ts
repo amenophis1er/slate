@@ -148,8 +148,16 @@ export interface Health {
   latestVersion?: string;
 }
 
+/** What the slate MCP server offers, and how Claude Code on this machine reaches it. */
+export interface AgentsInfo {
+  tools: { name: string; description: string; readOnly: boolean; destructive: boolean }[];
+  prompts: { name: string; title: string; description: string; args: string[] }[];
+  claude: { plugin: boolean; mcp: boolean };
+}
+
 export const api = {
   health: () => request<Health>("GET", "/health"),
+  agents: () => request<AgentsInfo>("GET", "/agents"),
 
   overview: () => request<Overview>("GET", "/overview"),
 

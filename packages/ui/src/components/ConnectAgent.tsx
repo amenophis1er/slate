@@ -15,7 +15,7 @@ function selectText(node: HTMLElement) {
 }
 
 /** A mono code block with a Copy button that reads "Copied" for 1.5s. Without clipboard access it selects the text instead. */
-function CodeLine({ text, label }: { text: string; label: string }) {
+export function CodeLine({ text, label }: { text: string; label: string }) {
   const code = useRef<HTMLElement>(null);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -43,13 +43,13 @@ function CodeLine({ text, label }: { text: string; label: string }) {
   );
 }
 
-/** How to register slate with Claude Code, and the config other MCP clients take. */
-export function ConnectAgent() {
+/** How to register slate with Claude Code, and the config other MCP clients take; with `others`, only the latter. */
+export function ConnectAgent({ others = false }: { others?: boolean }) {
   const health = useQuery({ queryKey: keys.health, queryFn: api.health, staleTime: 60_000 });
   const port = serverPort(window.location, health.data);
   return (
     <div className={styles.connect}>
-      <CodeLine text={connectCommand(port)} label="command" />
+      {!others && <CodeLine text={connectCommand(port)} label="command" />}
       <details className={styles.other}>
         <summary className={styles.summary}>
           <ChevronRight size={14} strokeWidth={1.5} className={styles.chevron} aria-hidden />

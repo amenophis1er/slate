@@ -183,6 +183,10 @@ export function App() {
       return;
     }
     armedG.current = 0;
+    if (e.key === "?") {
+      go({ view: "settings", tab: "shortcuts", item: null });
+      return;
+    }
     if (e.key !== "Escape") return false;
     if (url.item) go({ item: null });
     else if (immersive) return false;
@@ -279,7 +283,9 @@ export function App() {
       }
     }
     list.push({ id: "theme", label: "Toggle theme", detail: theme.dark ? "light" : "dark", run: theme.toggle });
-    if (view !== "settings") list.push({ id: "settings", label: "Open settings", run: () => go({ view: "settings" }) });
+    if (view !== "settings") list.push({ id: "settings", label: "Open settings", run: () => go({ view: "settings", tab: null }) });
+    list.push({ id: "help:agents", label: "Help: connect an agent, slash commands and MCP tools", run: () => go({ view: "settings", tab: "agents", item: null }) });
+    list.push({ id: "help:shortcuts", label: "Help: keyboard shortcuts", run: () => go({ view: "settings", tab: "shortcuts", item: null }) });
     return list;
   }
 
@@ -305,6 +311,8 @@ export function App() {
         onWorkspace={selectWorkspace}
         onOpenItem={openFound}
         onPalette={() => setPalette(true)}
+        onSettings={(tab) => go({ view: "settings", tab, item: null })}
+        settingsTab={url.tab}
       />}
       {!home && !solo && !immersive && <Sidebar projects={projectList} boards={boards} currentId={url.project} onSelect={selectProject} />}
       <CommitIndex.Provider value={commitIndex.data?.items ?? NO_COMMITS}>
@@ -367,6 +375,8 @@ export function App() {
                 project={project.data ?? null}
                 onWorkspace={selectWorkspace}
                 onProjectDeleted={() => go({ project: null, item: null }, { replace: true })}
+                tab={url.tab}
+                onTab={(tab) => go({ tab }, { replace: true })}
               />
             )}
           </div>

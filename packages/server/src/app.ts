@@ -2,6 +2,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import type { Services } from "@slate/core";
 import { createMcpServer } from "@slate/mcp";
 import { Hono } from "hono";
+import { agentsInfo } from "./agents.js";
 import { createApi, handleError } from "./api.js";
 import { eventStream } from "./events.js";
 import { servePage, serveSite } from "./sites.js";
@@ -17,13 +18,15 @@ export interface AppOptions {
   uiDir?: string;
   /** Daily update check; health reports no update when absent. */
   updates?: UpdateChecker;
+  /** Home directory whose Claude Code setup /api/agents reports; the user's own by default. */
+  home?: string;
 }
 
 function forbidden(message: string) {
   return { error: { code: "forbidden", message } };
 }
 
-export function createApp({ services, port, version, startedAt = Date.now(), uiDir = DEFAULT_UI_DIR, updates }: AppOptions): Hono {
+export function createApp({ services, port, version, startedAt = Date.now(), uiDir = DEFAULT_UI_DIR, updates, home }: AppOptions): Hono {
   const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
   const origins = new Set([...hosts].map((h) => `http://${h}`));
   const app = new Hono();
@@ -51,6 +54,7 @@ export function createApp({ services, port, version, startedAt = Date.now(), uiD
   app.get("/health", (c) => c.json(health()));
   app.get("/api/health", (c) => c.json(health()));
 
+  app.get("/api/agents", (c) => c.json(agentsInfo(home)));
   const api = createApi(services);
   app.route("/api", api);
   app.get("/events", (c) => eventStream(c, services));
