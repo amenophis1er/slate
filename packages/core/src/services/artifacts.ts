@@ -284,7 +284,7 @@ export function createArtifactService(ctx: Ctx) {
 
   /**
    * To another project, with its revisions: it takes that project's next number (ME-A2 becomes SLT-A7; the old key
-   * names nothing after), and leaves the item it was attached to, which stays behind, for `itemId` there if given.
+   * still opens it), and leaves the item it was attached to, which stays behind, for `itemId` there if given.
    */
   function move(input: ArtifactMoveInput): Artifact {
     const parsed = parse(artifactMoveSchema, input);
@@ -297,6 +297,9 @@ export function createArtifactService(ctx: Ctx) {
         return update({ id: current.id, itemId: parsed.itemId, author: "user" });
       }
       const itemId = parsed.itemId == null ? null : itemIn(to.id, parsed.itemId);
+      // Its key here still opens it.
+      if (current.number !== null)
+        db.prepare("INSERT OR IGNORE INTO artifact_old_keys (project_id, number, artifact_id) VALUES (?, ?, ?)").run(current.project_id, current.number, current.id);
       db.prepare("UPDATE artifacts SET project_id = ?, number = ?, item_id = ?, updated_at = ? WHERE id = ?").run(to.id, takeArtifactNumber(store, to.id), itemId, ctx.now(), current.id);
       if (focus?.artifactId === current.id) focus = null;
       ctx.emit("artifact.deleted", { workspaceId: from.workspace_id, projectId: from.id, id: current.id });
