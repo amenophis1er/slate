@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, Columns2, Download, GitBranch, Maximize2, Redo2, Star, Undo2, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Columns2, Copy, Download, ExternalLink, GitBranch, Maximize2, Redo2, Star, Undo2, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Design, DesignFrame, DesignOp } from "../api";
 import { downloadHtml, downloadPng, downloadSvg, framePage, sectionsOf } from "../design";
@@ -64,6 +64,8 @@ interface Props {
   now?: { frame: DesignFrame; revision: number; revisionShown: number } | undefined;
   /** The shape selected in the focused frame, for agents asked about "this". */
   onSelection: (selection: Selection | null) => void;
+  /** Where an HTML frame opens as a page of its own (an earlier iteration of it given from 1). */
+  pageUrl?: ((frame: DesignFrame, iteration: number | null) => string) | undefined;
 }
 
 /**
@@ -71,11 +73,11 @@ interface Props {
  * height, at a size to choose. A frame opens on its own, where its earlier iterations step with ← and →, one can be kept or branched into a
  * variant, compared with the current one, chosen, and downloaded.
  */
-export function DesignBoard({ design, readOnly, focus, now, fonts, onFocus, onOps, onSelection }: Props) {
+export function DesignBoard({ design, readOnly, focus, now, fonts, pageUrl, onFocus, onOps, onSelection }: Props) {
   const [zoom, setZoom] = useState(1);
   const sections = useMemo(() => sectionsOf(design), [design]);
   const current = focus ? design.frames.find((f) => f.id === focus) : undefined;
-  if (current) return <FocusView key={current.id} frame={current} design={design} readOnly={readOnly} now={now} fonts={fonts} onFocus={onFocus} onOps={onOps} onSelection={onSelection} />;
+  if (current) return <FocusView key={current.id} frame={current} design={design} readOnly={readOnly} now={now} fonts={fonts} pageUrl={pageUrl} onFocus={onFocus} onOps={onOps} onSelection={onSelection} />;
 
   const names = new Map(design.frames.map((f) => [f.id, f.name]));
   const height = ZOOMS[zoom]!;
@@ -153,11 +155,13 @@ function FocusView({
   readOnly,
   now,
   fonts,
+  pageUrl,
   onFocus,
   onOps,
   onSelection,
 }: {
   frame: DesignFrame;
+  pageUrl?: Props["pageUrl"];
   design: Design;
   readOnly: boolean;
   now?: Props["now"];
@@ -169,6 +173,7 @@ function FocusView({
   /** The iteration on show, from 1 (the oldest kept); null is the current content. */
   const [at, setAt] = useState<number | null>(null);
   const [compare, setCompare] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const total = frame.iterations.length + 1;
   const shownIndex = at ?? total;
@@ -366,9 +371,29 @@ function FocusView({
             </button>
           </>
         ) : (
-          <button type="button" className={`btn ${styles.tool}`} onClick={() => download("html")} title="Download as an HTML file">
-            <Download size={14} strokeWidth={1.5} aria-hidden="true" /> HTML
-          </button>
+          <>
+            {pageUrl && (
+              <a className={`btn ${styles.tool}`} href={pageUrl(frame, at)} target="_blank" rel="noopener noreferrer" title="Open this page full size in a tab of its own">
+                <ExternalLink size={14} strokeWidth={1.5} aria-hidden="true" /> Open
+              </a>
+            )}
+            <button
+              type="button"
+              className={`btn ${styles.tool}`}
+              title="Copy the page's code: one HTML file, its styles and scripts inline"
+              onClick={() => {
+                void navigator.clipboard.writeText(content).then(() => {
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1500);
+                });
+              }}
+            >
+              {copied ? <Check size={14} strokeWidth={1.5} aria-hidden="true" /> : <Copy size={14} strokeWidth={1.5} aria-hidden="true" />} {copied ? "Copied" : "Copy code"}
+            </button>
+            <button type="button" className={`btn ${styles.tool}`} onClick={() => download("html")} title="Download this page as one HTML file that works anywhere">
+              <Download size={14} strokeWidth={1.5} aria-hidden="true" /> Download page
+            </button>
+          </>
         )}
       </div>
       {(error || iterationNote || parent || variants.length > 0 || frame.note) && (

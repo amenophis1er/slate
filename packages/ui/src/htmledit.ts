@@ -332,3 +332,52 @@ export function editablePage(content: string, version = 0): string {
   doc.body.append(script);
   return `<!doctype html>\n${doc.documentElement.outerHTML}`;
 }
+
+/** Google Fonts offered for a page when its project allows the CDNs: a family, the weights asked for, its fallback. */
+export const GOOGLE_FONTS: { family: string; axis: string; fallback: string }[] = [
+  { family: "Inter", axis: "wght@300..900", fallback: "sans-serif" },
+  { family: "DM Sans", axis: "wght@100..1000", fallback: "sans-serif" },
+  { family: "Manrope", axis: "wght@200..800", fallback: "sans-serif" },
+  { family: "Montserrat", axis: "wght@100..900", fallback: "sans-serif" },
+  { family: "Poppins", axis: "wght@300;400;500;600;700;800", fallback: "sans-serif" },
+  { family: "Rubik", axis: "wght@300..900", fallback: "sans-serif" },
+  { family: "Sora", axis: "wght@100..800", fallback: "sans-serif" },
+  { family: "Space Grotesk", axis: "wght@300..700", fallback: "sans-serif" },
+  { family: "Work Sans", axis: "wght@100..900", fallback: "sans-serif" },
+  { family: "Anton", axis: "", fallback: "Impact, sans-serif" },
+  { family: "Archivo Black", axis: "", fallback: "sans-serif" },
+  { family: "Barlow Condensed", axis: "wght@300;400;500;600;700;800", fallback: "'Arial Narrow', sans-serif" },
+  { family: "Bebas Neue", axis: "", fallback: "Impact, sans-serif" },
+  { family: "Oswald", axis: "wght@200..700", fallback: "'Arial Narrow', sans-serif" },
+  { family: "Roboto Condensed", axis: "wght@100..900", fallback: "'Arial Narrow', sans-serif" },
+  { family: "Teko", axis: "wght@300..700", fallback: "Impact, sans-serif" },
+  { family: "Fraunces", axis: "wght@100..900", fallback: "Georgia, serif" },
+  { family: "Instrument Serif", axis: "", fallback: "Georgia, serif" },
+  { family: "Playfair Display", axis: "wght@400..900", fallback: "Georgia, serif" },
+  { family: "JetBrains Mono", axis: "wght@100..800", fallback: "ui-monospace, monospace" },
+];
+
+/** The font-family value a Google Font is set with: its name, then its fallback. */
+export const googleFontValue = (f: (typeof GOOGLE_FONTS)[number]) => `'${f.family}', ${f.fallback}`;
+
+/** The Google Font a font-family value starts with, if it is one of those offered. */
+export function googleFontOf(value: string): (typeof GOOGLE_FONTS)[number] | null {
+  const first = value.split(",")[0]?.trim().replace(/^['"]|['"]$/g, "").toLowerCase() ?? "";
+  return GOOGLE_FONTS.find((f) => f.family.toLowerCase() === first) ?? null;
+}
+
+const fontHref = (f: (typeof GOOGLE_FONTS)[number]) => `https://fonts.googleapis.com/css2?family=${f.family.replace(/ /g, "+")}${f.axis ? `:${f.axis}` : ""}&display=swap`;
+
+/** Makes the page load a Google Font: a stylesheet link in its head, once. */
+export function addGoogleFont(doc: Document, font: (typeof GOOGLE_FONTS)[number]): void {
+  const name = `family=${font.family.replace(/ /g, "+")}`;
+  const has = [...doc.querySelectorAll('link[rel="stylesheet"]')].some((l) => {
+    const href = l.getAttribute("href") ?? "";
+    return href.startsWith("https://fonts.googleapis.com/") && (href.includes(`${name}:`) || href.includes(`${name}&`) || href.endsWith(name));
+  });
+  if (has) return;
+  const link = doc.createElement("link");
+  link.setAttribute("rel", "stylesheet");
+  link.setAttribute("href", fontHref(font));
+  doc.head.append(link);
+}

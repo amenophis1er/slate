@@ -2,7 +2,11 @@ import { ChevronDown, ChevronUp, Copy, MousePointer2, Pointer, Trash2 } from "lu
 import { type ForwardedRef, forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FRAME_SANDBOX, frameDocument } from "../html";
 import {
+  GOOGLE_FONTS,
   type Order,
+  addGoogleFont,
+  googleFontOf,
+  googleFontValue,
   type StyleProp,
   at,
   duplicate,
@@ -215,7 +219,21 @@ export const HtmlEditor = forwardRef(function HtmlEditor({ content, width, heigh
             looks={looks?.path === selected ? looks.values : null}
             onOrder={(to) => order(selected, to)}
             onPreview={(prop, value) => send({ type: "style", path: selected, prop, value })}
-            onStyle={(prop, value, note) => commit(selected, (orig) => setStyle(orig, prop, value), note, true)}
+            cdns={cdns}
+            onStyle={(prop, value, note) => {
+              // A Google Font is loaded by the page itself: a link in its head, so the page reloads with it.
+              const google = prop === "font-family" && cdns ? googleFontOf(value) : null;
+              if (google)
+                commit(
+                  selected,
+                  (orig) => {
+                    setStyle(orig, prop, value);
+                    addGoogleFont(orig.ownerDocument, google);
+                  },
+                  `Set the font of ${nameOf(selected)} to ${google.family}`,
+                );
+              else commit(selected, (orig) => setStyle(orig, prop, value), note, true);
+            }}
             onText={(text) => {
               send({ type: "text", path: selected, text });
               commit(selected, (orig) => void setText(orig, text), `Changed the text of ${nameOf(selected)} to “${text.slice(0, 40)}”`, true);
@@ -255,6 +273,7 @@ function ElementProperties({
   el,
   name,
   looks,
+  cdns,
   onOrder,
   onPreview,
   onStyle,
@@ -265,6 +284,7 @@ function ElementProperties({
   el: Element;
   name: string;
   looks: Record<string, string> | null;
+  cdns: boolean;
   onOrder: (to: Order) => void;
   onPreview: (prop: StyleProp, value: string) => void;
   onStyle: (prop: StyleProp, value: string, note: string) => void;
@@ -367,9 +387,14 @@ function ElementProperties({
               {FONTS.map((f) => (
                 <option key={f} value={f} />
               ))}
+              {cdns &&
+                GOOGLE_FONTS.map((f) => (
+                  <option key={f.family} value={googleFontValue(f)} label={`${f.family} · Google Fonts`} />
+                ))}
             </datalist>
           </>,
         )}
+        {!cdns && <p className={styles.hint}>Google Fonts are off for this project, so pages load none: allow public CDNs in its settings to pick one here.</p>}
         {field("font-size", text("font-size"))}
         {field(
           "font-weight",
