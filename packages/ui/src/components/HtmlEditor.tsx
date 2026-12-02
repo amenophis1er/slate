@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, Copy, Eye, EyeOff, GripVertical, MousePointer2, Pointer, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Copy, MousePointer2, Pointer, Trash2 } from "lucide-react";
 import { type ForwardedRef, forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FRAME_SANDBOX, frameDocument } from "../html";
 import {
@@ -12,12 +12,10 @@ import {
   isLeafText,
   isWholeDocument,
   parseHtml,
-  placeNear,
   reorder,
   rgbToHex,
   serializeHtml,
-  setHidden,
-  setName,
+  setInlineHtml,
   setStyle,
   setText,
   styleOf,
@@ -42,7 +40,7 @@ const ORDERED: Record<Order, string> = { first: "Moved {} to the top", earlier: 
 const ORDER_OF = { front: "last", forward: "later", backward: "earlier", back: "first" } as const;
 
 /**
- * An HTML frame with its elements to pick and change: a click on the page (or in the layers list) selects an element,
+ * An HTML frame with its elements to pick and change: a click on the page selects an element,
  * a double-click edits its words in place, and Properties sets its colours, type and spacing. The page runs in its
  * sandboxed frame as it does everywhere. It opens in Preview, working as it will (links, menus, forms); Edit shows
  * Layers and Properties and makes clicks pick elements.
@@ -117,6 +115,10 @@ export const HtmlEditor = forwardRef(function HtmlEditor({ content, width, heigh
     else if (m.type === "text" && typeof m.path === "string" && typeof m.text === "string") {
       const text = m.text;
       commit(m.path, (el) => void setText(el, text), `Changed the text of ${nameOf(m.path)} to “${text.slice(0, 40)}”`, true);
+    } else if (m.type === "html" && typeof m.path === "string" && typeof m.html === "string") {
+      const html = m.html;
+      const words = (new DOMParser().parseFromString(html, "text/html").body.textContent ?? "").replace(/\s+/g, " ").trim();
+      commit(m.path, (el) => setInlineHtml(el, html), `Changed the text of ${nameOf(m.path)} to “${words.slice(0, 40)}”`, true);
     } else if (m.type === "key") {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: String(m.key), code: String(m.code), metaKey: !!m.metaKey, ctrlKey: !!m.ctrlKey, shiftKey: !!m.shiftKey, altKey: !!m.altKey, bubbles: true, cancelable: true }));
     }
@@ -167,26 +169,6 @@ export const HtmlEditor = forwardRef(function HtmlEditor({ content, width, heigh
     arrange: (to) => selected && order(selected, ORDER_OF[to]),
   }));
 
-  // The layers list: drag a row onto another of the same parent to put it before or after; double-click to rename.
-  const [renaming, setRenaming] = useState<string | null>(null);
-  const [dragged, setDragged] = useState<string | null>(null);
-  const [over, setOver] = useState<{ path: string; above: boolean } | null>(null);
-  const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
-  const drop = (target: string, above: boolean) => {
-    const from = dragged;
-    setDragged(null);
-    setOver(null);
-    if (!from || from === target || parentOf(from) !== parentOf(target)) return;
-    commit(
-      from,
-      (el) => {
-        const other = at(el.ownerDocument, target);
-        return other ? placeNear(el, other, above) : undefined;
-      },
-      `Moved ${nameOf(from)} ${above ? "above" : "below"} ${nameOf(target)}`,
-    );
-  };
-
   const el = selected ? at(doc, selected) : null;
   return (
     <div className={styles.editor} data-panel={edit || undefined} style={edit ? undefined : { gridTemplateColumns: "minmax(0, 1fr)" }}>
@@ -224,100 +206,13 @@ export const HtmlEditor = forwardRef(function HtmlEditor({ content, width, heigh
         )}
       </div>
       {edit && (
-      <aside className={styles.panel} aria-label="Layers">
-        <div className={styles.row}>
-          <h3>Layers</h3>
-          <span className={styles.grow} />
-        </div>
-        <ul className={styles.layers}>
-          {list.map((l) => (
-            <li
-              key={l.path}
-              className={styles.layerRow}
-              data-layer={l.path}
-              data-hidden={l.hidden || undefined}
-              data-drop={over?.path === l.path ? (over.above ? "above" : "below") : undefined}
-              draggable={renaming !== l.path}
-              onDragStart={(e) => {
-                setDragged(l.path);
-                e.dataTransfer.effectAllowed = "move";
-                e.dataTransfer.setData("text/plain", l.name);
-              }}
-              onDragOver={(e) => {
-                if (!dragged || dragged === l.path || parentOf(dragged) !== parentOf(l.path)) return;
-                e.preventDefault();
-                const r = e.currentTarget.getBoundingClientRect();
-                const above = e.clientY < r.top + r.height / 2;
-                if (over?.path !== l.path || over.above !== above) setOver({ path: l.path, above });
-              }}
-              onDragLeave={() => setOver((o) => (o?.path === l.path ? null : o))}
-              onDrop={(e) => {
-                e.preventDefault();
-                drop(l.path, over?.path === l.path ? over.above : true);
-              }}
-              onDragEnd={() => {
-                setDragged(null);
-                setOver(null);
-              }}
-            >
-              <span className={styles.grip} aria-hidden="true">
-                <GripVertical size={12} strokeWidth={1.5} />
-              </span>
-              {renaming === l.path ? (
-                <input
-                  className={`input ${styles.rename}`}
-                  aria-label="Layer name"
-                  autoFocus
-                  defaultValue={l.name}
-                  style={{ marginLeft: l.depth * 14 }}
-                  onFocus={(e) => e.currentTarget.select()}
-                  onKeyDown={(e) => {
-                    e.stopPropagation();
-                    if (e.key === "Enter") e.currentTarget.blur();
-                    if (e.key === "Escape") {
-                      e.currentTarget.value = l.name;
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  onBlur={(e) => {
-                    setRenaming(null);
-                    const name = e.currentTarget.value.trim();
-                    if (name !== l.name) commit(l.path, (orig) => setName(orig, name), name ? `Renamed ${l.name} to ${name}` : `Cleared the name of ${l.name}`, false, true);
-                  }}
-                />
-              ) : (
-                <button
-                  type="button"
-                  className={styles.layer}
-                  style={{ paddingLeft: 4 + l.depth * 14 }}
-                  aria-current={l.path === selected || undefined}
-                  title="Click to select, double-click to rename, drag to reorder"
-                  onClick={() => select(l.path === selected ? null : l.path)}
-                  onDoubleClick={() => setRenaming(l.path)}
-                >
-                  <span className={styles.kind}>{l.kind}</span> {l.name}
-                </button>
-              )}
-              <button
-                type="button"
-                className={styles.eye}
-                aria-label={`${l.hidden ? "Show" : "Hide"} ${l.name}`}
-                aria-pressed={l.hidden}
-                title={l.hidden ? "Show" : "Hide"}
-                onClick={() => commit(l.path, (orig) => setHidden(orig, !l.hidden), `${l.hidden ? "Showed" : "Hid"} ${l.name}`, false, true)}
-              >
-                {l.hidden ? <EyeOff size={13} strokeWidth={1.5} /> : <Eye size={13} strokeWidth={1.5} />}
-              </button>
-            </li>
-          ))}
-        </ul>
+      <aside className={styles.panel} aria-label="Properties panel">
         {el && selected && (
           <ElementProperties
             key={`${selected}:${content.length}`}
             el={el}
             name={nameOf(selected)}
             looks={looks?.path === selected ? looks.values : null}
-            onRename={() => setRenaming(selected)}
             onOrder={(to) => order(selected, to)}
             onPreview={(prop, value) => send({ type: "style", path: selected, prop, value })}
             onStyle={(prop, value, note) => commit(selected, (orig) => setStyle(orig, prop, value), note, true)}
@@ -333,7 +228,7 @@ export const HtmlEditor = forwardRef(function HtmlEditor({ content, width, heigh
           />
         )}
         {!selected && (
-          <p className={styles.hint}>Click an element on the page, or a layer, to change it; double-click words to edit them in place. Drag a layer to move it in the page; double-click it to rename it.</p>
+          <p className={styles.hint}>Click an element on the page to change its colours, type and spacing; double-click any text to edit it in place. To edit another view of the page, open it in Preview first, then come back to Edit.</p>
         )}
       </aside>
       )}
@@ -360,7 +255,6 @@ function ElementProperties({
   el,
   name,
   looks,
-  onRename,
   onOrder,
   onPreview,
   onStyle,
@@ -371,7 +265,6 @@ function ElementProperties({
   el: Element;
   name: string;
   looks: Record<string, string> | null;
-  onRename: () => void;
   onOrder: (to: Order) => void;
   onPreview: (prop: StyleProp, value: string) => void;
   onStyle: (prop: StyleProp, value: string, note: string) => void;
@@ -437,11 +330,7 @@ function ElementProperties({
   const words = isLeafText(el) ? textOf(el) : null;
   return (
     <section className={styles.props} aria-label="Properties">
-      <h3>
-        <button type="button" className={styles.nameButton} title="Rename" onClick={onRename}>
-          {name}
-        </button>
-      </h3>
+<h3>{name}</h3>
       <div className={styles.row} role="group" aria-label="Arrange">
         <span className={styles.rowLabel}>Order</span>
         <span className={styles.grow} />

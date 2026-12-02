@@ -60,6 +60,33 @@ export function stamp(doc: Document): void {
   walk(doc.body, "");
 }
 
+/** Tags that sit inside a line of text: a line made only of these is edited as one, in place. */
+export const INLINE = new Set(["span", "b", "strong", "i", "em", "a", "br", "small", "mark", "u", "s", "sub", "sup", "code", "abbr", "time", "q", "wbr"]);
+
+/**
+ * Sets an element's content to a line of text edited in place: only text and the inline tags above are kept (anything
+ * else is unwrapped to its text), and no handler, script link or stamp survives.
+ */
+export function setInlineHtml(el: Element, html: string): void {
+  const box = el.ownerDocument.createElement("div");
+  box.innerHTML = html;
+  const walk = (node: Element) => {
+    for (const kid of [...node.children]) {
+      walk(kid);
+      if (!INLINE.has(kid.localName.toLowerCase())) {
+        kid.replaceWith(...kid.childNodes);
+        continue;
+      }
+      for (const attr of [...kid.attributes]) {
+        const n = attr.name.toLowerCase();
+        if (n.startsWith("on") || n === STAMP || n === "contenteditable" || /^\s*javascript:/i.test(attr.value)) kid.removeAttribute(attr.name);
+      }
+    }
+  };
+  walk(box);
+  el.replaceChildren(...box.childNodes);
+}
+
 /** Has words of its own and no elements inside: its text can be edited as one run. */
 export const isLeafText = (el: Element) => el.children.length === 0 && (el.textContent ?? "").trim() !== "" && !["svg", "textarea"].includes(el.localName.toLowerCase());
 
@@ -234,20 +261,33 @@ const AGENT = (version: number) => `(() => {
   };
   for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "auxclick", "submit", "touchstart"]) addEventListener(t, stop, { capture: true, passive: false });
   addEventListener("click", (e) => { if (stop(e) && e.detail < 2) post({ type: "pick", path: pick(e.target) }); }, true);
+  const INLINE = new Set(${JSON.stringify([...INLINE])});
+  const inlineOnly = (el) => [...el.querySelectorAll("*")].every((k) => INLINE.has(k.localName));
+  // Its markup as written: without the stamps, or the line break a browser leaves at the end of an edit.
+  const markupOf = (html) => {
+    const copy = document.createElement("div");
+    copy.innerHTML = html;
+    for (const k of copy.querySelectorAll("[" + K + "]")) k.removeAttribute(K);
+    return copy.innerHTML.replace(/<br>$/, "");
+  };
+  let rich = false;
   const finish = (save) => {
     const el = typing; if (!el) return;
     typing = null; el.removeAttribute("contenteditable");
-    const text = el.textContent;
-    if (!save) { el.textContent = before; return; }
-    if (text !== before) post({ type: "text", path: el.getAttribute(K), text });
+    if (!save) { if (rich) el.innerHTML = before; else el.textContent = before; return; }
+    if (rich) { const html = markupOf(el.innerHTML); if (html !== markupOf(before)) post({ type: "html", path: el.getAttribute(K), html }); }
+    else if (el.textContent !== before) post({ type: "text", path: el.getAttribute(K), text: el.textContent });
   };
   addEventListener("dblclick", (e) => {
     if (!edit) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    const el = e.target && e.target.closest ? e.target.closest("[" + K + "]") : null;
-    if (!el || el.children.length > 0 || !el.textContent.trim()) return;
-    typing = el; before = el.textContent;
-    el.setAttribute("contenteditable", "plaintext-only");
+    let el = e.target && e.target.closest ? e.target.closest("[" + K + "]") : null;
+    // A word inside a line (a span, a bold word) edits the whole line, when the line holds only such words.
+    while (el && INLINE.has(el.localName) && el.parentElement && el.parentElement.hasAttribute(K) && inlineOnly(el.parentElement)) el = el.parentElement;
+    if (!el || !el.textContent.trim() || !inlineOnly(el) || el.localName === "svg") return;
+    rich = el.children.length > 0;
+    typing = el; before = rich ? el.innerHTML : el.textContent;
+    el.setAttribute("contenteditable", rich ? "true" : "plaintext-only");
     el.focus();
     const r = document.createRange(); r.selectNodeContents(el);
     const s = getSelection(); s.removeAllRanges(); s.addRange(r);

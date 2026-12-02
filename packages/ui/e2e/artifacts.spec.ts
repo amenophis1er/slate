@@ -939,7 +939,7 @@ test("an artifact moves from the personal space into a project, onto one of its 
 });
 
 test("an HTML frame opens as a working page; Edit picks its elements and changes them in place: words, colours, order", async ({ page }) => {
-  const html = `<main style="font-family:system-ui;padding:24px"><h1 id="headline">Top stories</h1><p class="lede">Three for today</p><button onclick="this.textContent='Clicked'">Read story</button></main>`;
+  const html = `<main style="font-family:system-ui;padding:24px"><h1 id="headline">Top stories</h1><p class="lede">Three for today</p><button onclick="this.textContent='Clicked'">Read story</button><h2 class="mixed">Lift heavier.<br><span style="color:#ff5a1f">Any hour.</span></h2></main>`;
   const made = await mcp<{ id: string; key: string }>("create_artifact", {
     project_id: projectId,
     kind: "design",
@@ -950,19 +950,19 @@ test("an HTML frame opens as a working page; Edit picks its elements and changes
   await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.key}`);
   await page.locator('[data-frame="stack"]').click();
   const frame = page.frameLocator('[data-testid="html-page"]');
-  const layers = page.getByRole("complementary", { name: "Layers" });
-  // It opens as a working page, full width: a click reaches it, and there is no Layers.
+  const panel = page.getByRole("complementary", { name: "Properties panel" });
+  // It opens as a working page, full width: a click reaches it, and no panel.
   await frame.locator("button").click();
   await expect(frame.locator("button")).toHaveText("Clicked");
-  await expect(layers).toBeHidden();
-  // Edit shows Layers and makes clicks pick elements.
+  await expect(panel).toBeHidden();
+  // Edit shows the panel and makes clicks pick elements.
   await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
-  await expect(layers.getByRole("button", { name: "h1 headline" })).toBeVisible();
+  await expect(panel.getByText("double-click any text")).toBeVisible();
 
   // A click on the page selects the element under it, and agents see it.
   await frame.locator("p.lede").click();
   const props = page.getByRole("region", { name: "Properties" });
-  await expect(props.getByRole("button", { name: "p.lede “Three for today”" })).toBeVisible();
+  await expect(props.getByRole("heading", { name: "p.lede “Three for today”" })).toBeVisible();
   await expect.poll(async () => (await api<{ focus: { selection: { path: string; kind: string } | null } | null }>("GET", "/focus")).focus?.selection).toMatchObject({ path: "/0/1", kind: "p" });
   // Its colour, from the page, then set here.
   await props.getByLabel("Text colour").fill("#c0392b");
@@ -979,13 +979,35 @@ test("an HTML frame opens as a working page; Edit picks its elements and changes
   await expect.poll(async () => (await read()).content).toContain(`<h1 id="headline">Today's news</h1>`);
   await expect(page.getByText(/Changed the text of headline to “Today's news”/)).toBeVisible();
 
+  // A line with a break and a coloured word in it is edited whole, in place; its tags stay.
+  await frame.locator("h2.mixed span").dblclick();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Train harder.");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await read()).content).toContain('<h2 class="mixed">Train harder.</h2>');
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await read()).content).toContain('<h2 class="mixed">Lift heavier.<br><span style="color:#ff5a1f">Any hour.</span></h2>');
+  await expect(frame.locator("h2.mixed span")).toHaveText("Any hour.");
+  await frame.locator("h2.mixed span").dblclick();
+  // Only the selected words go: the end of "Any hour." is replaced, the break and the span stay.
+  await frame.locator("h2.mixed span").evaluate((span) => {
+    const range = document.createRange();
+    range.setStart(span.firstChild!, 4);
+    range.setEnd(span.firstChild!, 9);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+  });
+  await page.keyboard.type("time.");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await read()).content).toContain('<h2 class="mixed">Lift heavier.<br><span style="color:#ff5a1f">Any time.</span></h2>');
+
   // Order: the button moves up, above the lede; Delete removes the selection; ⌘Z brings it back.
   await frame.locator("button").click();
   await props.getByRole("button", { name: "Move up" }).click();
   await expect.poll(async () => (await read()).content).toMatch(/<\/h1><button[^>]*>Read story<\/button><p/);
   await expect(frame.locator("main > :nth-child(2)")).toHaveText("Read story");
   await frame.locator("p.lede").click();
-  await expect(props.getByRole("button", { name: "p.lede “Three for today”" })).toBeVisible();
+  await expect(props.getByRole("heading", { name: "p.lede “Three for today”" })).toBeVisible();
   await page.keyboard.press("Delete");
   await expect.poll(async () => (await read()).content).not.toContain("lede");
   await page.keyboard.press("ControlOrMeta+z");
@@ -995,7 +1017,7 @@ test("an HTML frame opens as a working page; Edit picks its elements and changes
   await frame.locator("button").click();
   await expect(frame.locator("button")).toHaveText("Read story");
   await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Preview" }).click();
-  await expect(layers).toBeHidden();
+  await expect(panel).toBeHidden();
   await frame.locator("button").click();
   await expect(frame.locator("button")).toHaveText("Clicked");
   expect((await read()).content).toContain(">Read story</button>");
