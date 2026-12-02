@@ -897,7 +897,7 @@ tools again rather than keep the old ones until it restarts.
 | `update_artifact` | artifact_id, title?, content? or content_file? or edits?: {old,new}[] or ops?: op[] (sheets), item_id?: id \| null, expected_revision?, note?, picture? | artifact, a site or a design in short as for create (a design's with a picture of the frames it drew anew); `conflict` returns the current one |
 | `read_artifact` | artifact_id, revision?, include_revisions?, draw?: frame[] | artifact with content (and its kept revisions; with draw, a picture of those frames in the order named, all for [], and those frames in short in place of the content) |
 | `list_artifacts` | project_id?, cwd?, item_id? | artifacts without content |
-| `move_artifact` | artifact_id, project_id? or cwd, item_id?: id \| null | the artifact in short, under the target project's next key (the old key names nothing after; revisions go with it); within its own project, item_id alone attaches it. The page's Move does the same (`POST /api/artifacts/:id/move`) |
+| `move_artifact` | artifact_id, project_id? or cwd, item_id?: id \| null | the artifact in short, under the target project's next key (the old key still opens it; revisions go with it); within its own project, item_id alone attaches it. The page's Move does the same (`POST /api/artifacts/:id/move`) |
 | `delete_artifact` | artifact_id, confirm: true | ok |
 
 `kind` is `markdown`, `sheet`, `html`, `canvas` or `design`. A `design` is a board of
@@ -988,7 +988,9 @@ An artifact tool whose cwd is in no project says to pass `personal: true`.
 An artifact has a readable key, the project's key, `-A` and a per-project number
 (`SLT-A3`), which is the name people and agents call it by: every tool and route that
 takes an artifact's id takes its key too, in any case, under the project's current or
-an old key. The page's address carries it (`/SLT/artifacts/SLT-A3`).
+an old key. An artifact moved to another project keeps its old keys too (`artifact_old_keys`): ME-A2, moved to
+become SLT-A7, still opens it, and a page address with the old key goes to the new one. Numbers are never used
+again, so an old key names no other artifact. The page's address carries it (`/SLT/artifacts/SLT-A3`).
 
 An artifact is a document worth its own page (a plan, a report, research), shown in
 the Artifacts view and refetched there on every write. `edits` replaces exact pieces

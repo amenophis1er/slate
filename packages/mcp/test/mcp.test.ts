@@ -541,7 +541,8 @@ describe("mcp git commits", () => {
     const moved = await call("move_artifact", { artifact_id: "ME-A1", cwd: repo, item_id: String(item.key) });
     expect(moved).toMatchObject({ id: made.id, key: `${project.key}-A1`, project_id: project.id, revision: 2, item: { key: item.key } });
     expect((await call("read_artifact", { artifact_id: moved.key, revision: 1 })).content).toBe("one");
-    expect((await callError("read_artifact", { artifact_id: "ME-A1" })).code).toBe("not_found");
+    // Its old key still reads it, under its new one.
+    expect(await call("read_artifact", { artifact_id: "ME-A1" })).toMatchObject({ id: made.id, key: moved.key });
     expect(await call("list_artifacts", { personal: true })).toEqual([]);
     // In its project, item_id alone attaches it elsewhere, or nowhere.
     expect((await call("move_artifact", { artifact_id: moved.key, cwd: repo, item_id: null })).item).toBeNull();

@@ -921,7 +921,7 @@ test("an artifact moves from the personal space into a project, onto one of its 
   const dialog = page.getByRole("dialog", { name: "Move the artifact" });
   const key = (await api<{ key: string }>("GET", `/projects/${projectId}`)).key;
   await dialog.getByLabel("Project").selectOption(projectId);
-  await expect(dialog.getByText("takes that project's next key")).toBeVisible();
+  await expect(dialog.getByText("takes that project's next key; the old one still opens it")).toBeVisible();
   await dialog.getByLabel("Item").selectOption({ label: `${item.key} Brand kit` });
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "artifact-move.png") });
   await dialog.getByRole("button", { name: "Move" }).click();
@@ -931,6 +931,11 @@ test("an artifact moves from the personal space into a project, onto one of its 
   await expect(moved.getByRole("button", { name: /Brand kit/ })).toBeVisible();
   const listed = await api<{ key: string; item: { key: string } | null }[]>("GET", `/projects/${projectId}/artifacts`);
   expect(listed.find((a) => a.key.startsWith(`${key}-A`) && a.item?.key === item.key)).toBeTruthy();
+  const newUrl = page.url();
+  // A link with its old key opens it where it is now.
+  await page.goto(`${base}/?project=${made.project_id}&view=artifacts&artifact=${made.key}`);
+  await expect(page).toHaveURL(newUrl);
+  await expect(page.getByRole("article", { name: "Kit notes" })).toBeVisible();
 });
 
 test("a text in an SVG frame is edited in place: its words by double-click, its font in Properties", async ({ page }) => {

@@ -700,7 +700,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "move_artifact",
-    "Move an artifact to another project, with all its revisions: work begun in the personal space (ME-A2) that now belongs to a repository's project. It takes that project's next key (SLT-A7); the old key no longer names it, so give the user the new key and url. The target is project_id, or the project cwd is in. item_id attaches it to an item of that project. Within its own project, item_id alone attaches it (null detaches).",
+    "Move an artifact to another project, with all its revisions: work begun in the personal space (ME-A2) that now belongs to a repository's project. It takes that project's next key (SLT-A7); the old key still opens it, but give the user the new key and url. The target is project_id, or the project cwd is in. item_id attaches it to an item of that project. Within its own project, item_id alone attaches it (null detaches).",
     {
       artifact_id: artifactId,
       project_id: idSchema.optional().describe("The project to move it to. Optional when cwd is inside it."),

@@ -80,7 +80,9 @@ describe("artifacts", () => {
     const moved = services.artifacts.move({ id: a.key!, projectId: other.id, itemId: there.key! });
     expect(moved).toMatchObject({ id: a.id, projectId: other.id, key: `${other.key}-A2`, revision: 2, content: "two", item: { id: there.id } });
     expect(services.artifacts.get(moved.key!, 1).content).toBe("one");
-    expect(codeOf(() => services.artifacts.get(a.key!))).toBe("not_found");
+    // Its old key still opens it, as it is now.
+    expect(services.artifacts.get(a.key!)).toMatchObject({ id: a.id, key: moved.key });
+    expect(services.artifacts.get(a.key!.toLowerCase(), 1).content).toBe("one");
     expect(services.artifacts.list({ projectId: project.id })).toEqual([]);
     expect(events.map((e) => [e.type, e.projectId])).toEqual([["artifact.deleted", project.id], ["artifact.created", other.id]]);
     // Its old item stays behind; an item of another project is refused; in its own project the item alone changes.
@@ -88,6 +90,12 @@ describe("artifacts", () => {
     expect(services.artifacts.move({ id: moved.id, projectId: other.id, itemId: null }).item).toBeNull();
     // Back home it takes a new number there too: numbers are not used again.
     expect(services.artifacts.move({ id: moved.id, projectId: project.id }).key).toBe(`${project.key}-A2`);
+    // Every key it had still opens it, and none names a later artifact.
+    for (const key of [a.key!, moved.key!]) expect(services.artifacts.get(key).id).toBe(a.id);
+    expect(services.artifacts.create({ projectId: project.id, title: "Next", content: "n" }).key).toBe(`${project.key}-A3`);
+    // Deleted, its old keys go with it.
+    services.artifacts.remove(a.id);
+    expect(codeOf(() => services.artifacts.get(a.key!))).toBe("not_found");
   });
 
   it("move between items of their project, outlive a deleted item, and go with their project", () => {

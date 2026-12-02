@@ -98,7 +98,13 @@ export function resolveArtifactId(store: Store, ref: string): string {
   const keyed = ARTIFACT_KEY.exec(ref.trim());
   const row = keyed
     ? (store.db
-        .prepare("SELECT a.id FROM artifacts a JOIN project_keys k ON k.project_id = a.project_id WHERE k.key = ? AND a.number = ?")
+        .prepare(
+          // Its key now, or one it had before it moved to another project.
+          `SELECT a.id FROM artifacts a JOIN project_keys k ON k.project_id = a.project_id WHERE k.key = ?1 AND a.number = ?2
+           UNION ALL
+           SELECT o.artifact_id FROM artifact_old_keys o JOIN project_keys k ON k.project_id = o.project_id WHERE k.key = ?1 AND o.number = ?2
+           LIMIT 1`,
+        )
         .get(keyed[1]!.toUpperCase(), Number(keyed[2])) as { id: string } | undefined)
     : undefined;
   if (!row) throw notFound("artifact", ref);

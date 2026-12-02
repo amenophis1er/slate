@@ -90,7 +90,7 @@ export function MoveArtifact({ artifact, className, onMoved }: { artifact: Artif
               ))}
             </select>
           </label>
-          {projectId !== artifact.projectId && <p className={styles.hint}>It takes that project's next key; the old key will no longer open it.</p>}
+          {projectId !== artifact.projectId && <p className={styles.hint}>It takes that project's next key; the old one still opens it.</p>}
           {error && (
             <p className={styles.error} role="alert">
               {error}

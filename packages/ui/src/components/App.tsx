@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { ApiError, type Board as BoardData, type Item } from "../api";
+import { ApiError, type Board as BoardData, type Item, api } from "../api";
 import { useExit } from "../flip";
 import { useKeys } from "../keys";
 import { useLiveEvents } from "../live";
@@ -108,12 +108,27 @@ export function App() {
     if (view !== "artifacts" || !artifacts.data) return;
     if (artifacts.data.length === 0 && !personal) go({ view: "overview" }, { replace: true });
     else if (url.artifact) {
-      const open = artifacts.data.find((a) => names(a, url.artifact!));
-      if (!open) go({ artifact: null }, { replace: true });
+      const ref = url.artifact;
+      const open = artifacts.data.find((a) => names(a, ref));
+      if (!open) {
+        // A key it had before it moved to another project opens it there; anything else closes to the list.
+        let stale = false;
+        api.artifact(ref).then(
+          (moved) => {
+            if (!stale) go(moved.projectId !== project.data?.id ? { project: moved.projectId, artifact: moved.key ?? moved.id } : { artifact: null }, { replace: true });
+          },
+          () => {
+            if (!stale) go({ artifact: null }, { replace: true });
+          },
+        );
+        return () => {
+          stale = true;
+        };
+      }
       // The address names it by its key, whatever the link used.
       else if (open.key && url.artifact !== open.key) go({ artifact: open.key }, { replace: true });
     }
-  }, [view, artifacts.data, url.artifact, personal, go]);
+  }, [view, artifacts.data, url.artifact, personal, project.data?.id, go]);
 
   useEffect(() => {
     if (url.item) setSelectedId(url.item);
