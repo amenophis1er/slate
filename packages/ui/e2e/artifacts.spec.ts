@@ -966,6 +966,17 @@ test("an HTML frame opens as a working page; Edit picks its elements and changes
   await frame.locator("button").click();
   await expect(frame.locator("button")).toHaveText("Clicked");
   await expect(panel).toBeHidden();
+  // The page at a phone's width and a tablet's, then its own again: the page stays as it was (no reload).
+  const sizes = page.getByRole("group", { name: "Screen size" });
+  const shown = page.getByTestId("html-page");
+  await sizes.getByRole("button", { name: "Phone" }).click();
+  await expect(sizes.getByRole("button", { name: "Phone" })).toHaveAttribute("aria-pressed", "true");
+  await expect(shown).toHaveCSS("width", "390px");
+  await expect(frame.locator("button")).toHaveText("Clicked");
+  await sizes.getByRole("button", { name: "Tablet" }).click();
+  await expect(shown).toHaveCSS("width", "820px");
+  await sizes.getByRole("button", { name: "Desktop" }).click();
+  await expect(shown).toHaveCSS("width", "1280px");
   // Edit shows the panel and makes clicks pick elements.
   await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
   await expect(panel.getByText("double-click any text")).toBeVisible();
