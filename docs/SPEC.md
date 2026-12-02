@@ -1198,7 +1198,13 @@ an absolute base, since pages are no longer all at the root.
   full width and working, its links, menus and forms answering clicks, with no panel; Edit
   (over the page) shows Properties and makes clicks pick elements; there is no layers
   list for a page, which is picked on itself. Text a page's script builds is not in its
-  source and is edited as text. `get_focus` gives the
+  source and is edited as text. When the project allows the CDNs, the Font field also
+  offers a set of Google Fonts; picking one sets it with a fallback and adds its
+  stylesheet link to the page's head (once), and the page reloads with it; when they are
+  off, the field says so. An HTML frame's bar has Open (the page full size in a tab of its
+  own, at `/pages/<artifact>/<frame>[?revision=n][&iteration=k]`, served under a
+  sandboxing policy like a site's, so its origin is nobody's), Copy code and Download page;
+  a design's own Download is named Board page. `get_focus` gives the
   selected element as it does a shape (its kind is its tag). The layers list shows the front-most shape first. Dragging a row onto another of
   the same parent puts it in front of or behind that one; Arrange (bring to front,
   forward, backward, send to back; ⌘] and ⌘[, with ⇧ to the front or back) does the

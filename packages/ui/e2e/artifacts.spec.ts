@@ -690,9 +690,20 @@ test("a design is a board of frames: one opens on its own, steps through its ite
   await expect(page.locator('[data-frame="seal"]')).toHaveAttribute("data-chosen", "true");
   await expect(page.locator('[data-frame="seal-variant"]')).toBeVisible();
   await expect.poll(async () => (await mcp<{ focus: unknown }>("get_focus", {})).focus).toBeNull();
-  // An HTML frame downloads as HTML.
+  // An HTML frame downloads as a page, opens in a tab of its own (sandboxed there too), and copies as code.
   await cards.filter({ hasText: "Hero" }).click();
-  await expect(page.getByRole("button", { name: "HTML", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download page" })).toBeVisible();
+  const open = page.getByRole("link", { name: "Open" });
+  await expect(open).toHaveAttribute("href", new RegExp(`^/pages/${made.key}/hero$`));
+  const [tab] = await Promise.all([page.context().waitForEvent("page"), open.click()]);
+  await tab.waitForLoadState();
+  expect(tab.url()).toBe(`${base}/pages/${made.key}/hero`);
+  await tab.close();
+  const served = await fetch(`${base}/pages/${made.key}/hero`);
+  expect(served.headers.get("content-security-policy")).toContain("sandbox allow-scripts");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "Copy code" }).click();
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/artifacts$/);
@@ -883,7 +894,7 @@ test("a design downloads as one page of its frames, to open without slate", asyn
   const made = await mcp<{ key: string }>("create_artifact", { project_id: projectId, kind: "design", title: "Kit marks", content: JSON.stringify({ frames: [{ name: "Seal", content: svg }] }) });
   await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.key}`);
   const doc = page.getByRole("article", { name: "Kit marks" });
-  const [download] = await Promise.all([page.waitForEvent("download"), doc.getByRole("link", { name: "Download" }).click()]);
+  const [download] = await Promise.all([page.waitForEvent("download"), doc.getByRole("link", { name: "Board page" }).click()]);
   expect(download.suggestedFilename()).toBe("kit-marks.html");
   // Opened as a file, it shows the frame.
   const file = path.join(test.info().outputDir, "kit-marks.html");
@@ -1021,6 +1032,39 @@ test("an HTML frame opens as a working page; Edit picks its elements and changes
   await frame.locator("button").click();
   await expect(frame.locator("button")).toHaveText("Clicked");
   expect((await read()).content).toContain(">Read story</button>");
+});
+
+test("a page's font may be a Google Font when its project allows the CDNs: picking one adds it to the page", async ({ page }) => {
+  const made = await mcp<{ id: string; key: string }>("create_artifact", {
+    project_id: projectId,
+    kind: "design",
+    title: "Fonts page",
+    content: JSON.stringify({ frames: [{ name: "Page", kind: "html", content: `<h1 class="title">Ridge</h1>`, width: 640, height: 400 }] }),
+  });
+  const read = async () => JSON.parse((await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content).frames[0].content as string;
+  const open = async () => {
+    await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.key}`);
+    await page.locator('[data-frame="page"]').click();
+    await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
+    await page.frameLocator('[data-testid="html-page"]').locator("h1").click();
+  };
+  // Off: the field says why there are none.
+  await open();
+  const props = page.getByRole("region", { name: "Properties" });
+  await expect(page.getByText("Google Fonts are off for this project")).toBeVisible();
+  // On: picking one sets it and links its stylesheet in the page.
+  await mcp("update_project", { project_id: projectId, artifact_cdns: true });
+  try {
+    await open();
+    await expect(page.getByText("Google Fonts are off for this project")).toBeHidden();
+    await expect(page.locator('#slate-html-fonts option[value="\'Bebas Neue\', Impact, sans-serif"]')).toHaveCount(1);
+    await props.getByLabel("Font", { exact: true }).fill("'Bebas Neue', Impact, sans-serif");
+    await expect.poll(read).toContain('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&amp;display=swap">');
+    expect(await read()).toContain(`style="font-family: &quot;Bebas Neue&quot;, Impact, sans-serif;"`);
+    await expect(page.getByText(/Set the font of h1.title “Ridge” to Bebas Neue/)).toBeVisible();
+  } finally {
+    await mcp("update_project", { project_id: projectId, artifact_cdns: false });
+  }
 });
 
 test("a text in an SVG frame is edited in place: its words by double-click, its font in Properties", async ({ page }) => {

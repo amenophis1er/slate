@@ -4,7 +4,7 @@ import { createMcpServer } from "@slate/mcp";
 import { Hono } from "hono";
 import { createApi, handleError } from "./api.js";
 import { eventStream } from "./events.js";
-import { serveSite } from "./sites.js";
+import { servePage, serveSite } from "./sites.js";
 import { DEFAULT_UI_DIR, serveUi } from "./static.js";
 import type { UpdateChecker } from "./update-check.js";
 
@@ -56,6 +56,7 @@ export function createApp({ services, port, version, startedAt = Date.now(), uiD
   app.get("/events", (c) => eventStream(c, services));
   app.get("/sites/:ref", (c) => c.redirect(`/sites/${c.req.param("ref")}/`, 301));
   app.get("/sites/:ref/*", (c) => serveSite(c, services));
+  app.get("/pages/:ref/:frame", (c) => servePage(c, services));
 
   // Stateless streamable HTTP: a fresh MCP server per request over the shared services.
   // No server-initiated messages exist in stateless mode, so there is no GET stream and no session to DELETE.

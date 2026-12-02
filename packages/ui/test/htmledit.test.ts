@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { STAMP, at, duplicate, editablePage, htmlLayers, isWholeDocument, parseHtml, pathOf, placeNear, reorder, rgbToHex, serializeHtml, setInlineHtml, setHidden, setStyle, setText, styleOf, textOf } from "../src/htmledit";
+import { GOOGLE_FONTS, STAMP, addGoogleFont, at, googleFontOf, googleFontValue, duplicate, editablePage, htmlLayers, isWholeDocument, parseHtml, pathOf, placeNear, reorder, rgbToHex, serializeHtml, setInlineHtml, setHidden, setStyle, setText, styleOf, textOf } from "../src/htmledit";
 
 const CARD = `<div class="card"><h2 id="title">Top story</h2><p>Body <b>bold</b></p><button>Read</button></div><style>.card{padding:8px}</style><script>document.title="x"</script>`;
 
@@ -72,6 +72,22 @@ describe("an HTML frame's elements", () => {
     const h1 = at(doc, "/0")!;
     setInlineHtml(h1, `Lift <b onclick="x()">harder</b>.<br><span data-slate-k="/0/1" contenteditable="true">Any time.</span><div>block</div><script>bad()</script><a href="javascript:x()">link</a>`);
     expect(h1.innerHTML).toBe(`Lift <b>harder</b>.<br><span>Any time.</span>blockbad()<a>link</a>`);
+  });
+
+  it("load a Google Font the page asks for, once", () => {
+    const bebas = googleFontOf(`"Bebas Neue", Impact`)!;
+    expect(bebas.family).toBe("Bebas Neue");
+    expect(googleFontOf("Georgia, serif")).toBeNull();
+    expect(googleFontValue(GOOGLE_FONTS.find((f) => f.family === "Inter")!)).toBe("'Inter', sans-serif");
+    const doc = parseHtml(`<h1>Hi</h1>`);
+    addGoogleFont(doc, bebas);
+    addGoogleFont(doc, bebas);
+    addGoogleFont(doc, googleFontOf("Inter")!);
+    expect([...doc.head.querySelectorAll("link")].map((l) => l.getAttribute("href"))).toEqual([
+      "https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap",
+      "https://fonts.googleapis.com/css2?family=Inter:wght@300..900&display=swap",
+    ]);
+    expect(serializeHtml(doc, false)).toMatch(/^<link rel="stylesheet" href="https:\/\/fonts.googleapis.com\/css2\?family=Bebas\+Neue&amp;display=swap"><link /);
   });
 
   it("read colours for a colour field", () => {

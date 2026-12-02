@@ -1,4 +1,4 @@
-import { type Services, parseSite, siteFile } from "@slate/core";
+import { type Services, parseDesign, parseSite, siteFile } from "@slate/core";
 import type { Context } from "hono";
 
 const CDNS = ["https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "https://unpkg.com"];
@@ -59,6 +59,58 @@ export function serveSite(c: Context, services: Services): Response {
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
       "Cross-Origin-Resource-Policy": "cross-origin",
+    },
+  });
+}
+
+/**
+ * A design's HTML frame as a page of its own, at /pages/<artifact>/<frame> (`?revision=n` for an earlier revision,
+ * `&iteration=k` for an earlier iteration of the frame), to open in a tab: under the same kind of policy as a site, so
+ * it is in an origin that is nobody's, and loads nothing from the network but what its project allows.
+ */
+export function servePage(c: Context, services: Services): Response {
+  const revision = c.req.query("revision");
+  let artifact;
+  try {
+    artifact = services.artifacts.get(decodeURIComponent(c.req.param("ref") ?? ""), revision ? Number(revision) : undefined);
+  } catch {
+    return c.text("No such design.", 404);
+  }
+  if (artifact.kind !== "design") return c.text("This artifact is not a design.", 404);
+  const ref = decodeURIComponent(c.req.param("frame") ?? "");
+  const frame = parseDesign(artifact.content).frames.find((f) => f.id === ref || f.name === ref);
+  if (!frame || frame.kind !== "html") return c.text("No such page in this design.", 404);
+  const iteration = Number(c.req.query("iteration"));
+  const content = Number.isInteger(iteration) && iteration >= 1 && iteration <= frame.iterations.length ? frame.iterations[iteration - 1]!.content : frame.content;
+  let cdns = false;
+  try {
+    cdns = services.projects.get(artifact.projectId).artifactCdns;
+  } catch {
+    cdns = false;
+  }
+  const cdn = cdns ? ` ${CDNS.join(" ")}` : "";
+  const csp = [
+    "sandbox allow-scripts allow-downloads",
+    "default-src 'none'",
+    `script-src 'unsafe-inline'${cdn}`,
+    `style-src 'unsafe-inline'${cdn}${cdns ? " https://fonts.googleapis.com" : ""}`,
+    `img-src data: blob:${cdn}`,
+    `font-src data:${cdn}${cdns ? " https://fonts.gstatic.com" : ""}`,
+    "media-src data: blob:",
+    "connect-src 'none'",
+    "form-action 'none'",
+    "base-uri 'none'",
+  ].join("; ");
+  const page = /^\s*(?:<!--[\s\S]*?-->\s*)*<(?:!doctype|html[\s>])/i.test(content)
+    ? content
+    : `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${frame.name.replace(/[<&]/g, "")}</title></head><body>${content}</body></html>`;
+  return new Response(page, {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Content-Security-Policy": csp,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
     },
   });
 }

@@ -33,7 +33,7 @@ const ICON: Record<ArtifactSummary["kind"], LucideIcon> = { markdown: FileText, 
 /** What Copy copies, by kind. */
 /** What Download gives, to send to someone without slate. A site has its own, as a zip. */
 const DOWNLOAD: Record<string, string> = {
-  design: "One HTML page with every frame, to open in any browser",
+  design: "The whole board as one page, every frame as a tile, to show to someone",
   sheet: "One HTML page with the table",
   html: "The page as an HTML file",
   markdown: "The document as a Markdown file",
@@ -508,7 +508,7 @@ function ArtifactPage({
                   download
                   title={DOWNLOAD[latest.kind]}
                 >
-                  <Download size={14} strokeWidth={1.5} aria-hidden="true" /> <span>Download</span>
+                  <Download size={14} strokeWidth={1.5} aria-hidden="true" /> <span>{latest.kind === "design" ? "Board page" : "Download"}</span>
                 </a>
               )}
               {latest.kind === "design" && design && design.frames.length > 0 && (
@@ -614,6 +614,10 @@ function ArtifactPage({
           readOnly={viewing !== null}
           focus={opened}
           fonts={(svg) => api.inlineFonts(summary.id, svg)}
+          pageUrl={(f, iteration) => {
+            const query = [viewing === null ? "" : `revision=${viewing}`, iteration === null ? "" : `iteration=${iteration}`].filter(Boolean).join("&");
+            return `/pages/${encodeURIComponent(summary.key ?? summary.id)}/${encodeURIComponent(f.id)}${query ? `?${query}` : ""}`;
+          }}
           now={now ? { frame: now, revision: latest.revision, revisionShown: shown.revision } : undefined}
           onFocus={onFrame}
           onOps={sendDesignOps}
