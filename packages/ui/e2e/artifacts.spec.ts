@@ -1149,6 +1149,36 @@ test("a project may let its pages and designs load from public CDNs; off, they l
   void made;
 });
 
+test("a web page works like a page frame: screen sizes, a tab of its own, and its text edited in place as revisions", async ({ page }) => {
+  const html = `<style>.cols{display:flex}@media (max-width:600px){.cols{display:block}}</style><h1>Welcome <em>in</em></h1><div class="cols"><p>One</p><p>Two</p></div>`;
+  const made = await mcp<{ id: string; key: string }>("create_artifact", { project_id: projectId, kind: "html", title: "Welcome page", content: html });
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.key}`);
+  const shown = page.getByTestId("html-page");
+  const frame = page.frameLocator('[data-testid="html-page"]');
+  await expect(frame.locator("h1")).toHaveText("Welcome in");
+  // A phone's width: its own media queries apply; pressed again, it fills the space again.
+  const sizes = page.getByRole("group", { name: "Screen size" });
+  await sizes.getByRole("button", { name: "Phone" }).click();
+  await expect(shown).toHaveCSS("width", "390px");
+  await expect(frame.locator(".cols")).toHaveCSS("display", "block");
+  await sizes.getByRole("button", { name: "Phone" }).click();
+  await expect(frame.locator(".cols")).toHaveCSS("display", "flex");
+  // Open in a tab: served on its own, sandboxed.
+  const doc = page.getByRole("article", { name: "Welcome page" });
+  await expect(doc.getByRole("link", { name: "Open in a tab" })).toHaveAttribute("href", `/pages/${made.key}`);
+  const served = await fetch(`${base}/pages/${made.key}`);
+  expect(served.headers.get("content-security-policy")).toContain("sandbox allow-scripts");
+  expect(await served.text()).toContain("<h1>Welcome <em>in</em></h1>");
+  // Edit: a double-click edits the line whole, and it is saved as the user's revision.
+  await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
+  await frame.locator("h1 em").dblclick();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Hello there");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await api<{ content: string; revision: number; author: string }>("GET", `/artifacts/${made.id}`)).content).toContain("<h1>Hello there</h1>");
+  expect(await api<{ revision: number; author: string }>("GET", `/artifacts/${made.id}`)).toMatchObject({ revision: 2, author: "user" });
+});
+
 test("a site of several files runs from its own path, sandboxed: its module script, styles, image and pages, but not slate's API", async ({ page }) => {
   const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
   const files = {
@@ -1178,6 +1208,14 @@ test("a site of several files runs from its own path, sandboxed: its module scri
   await site.getByRole("link", { name: "About" }).click();
   await expect(site.getByRole("heading", { name: "About us" })).toBeVisible();
   await page.getByRole("button", { name: "Files" }).click();
+  await page.getByRole("list", { name: "Files" }).getByRole("button", { name: "index.html" }).click();
+  await expect(site.getByRole("heading", { name: "Home" })).toBeVisible();
+  // At a phone's width, the site is not reloaded: it stays on the page it was on.
+  await site.getByRole("link", { name: "About" }).click();
+  await page.getByRole("group", { name: "Screen size" }).getByRole("button", { name: "Phone" }).click();
+  await expect(page.locator('iframe[title="Shop"]')).toHaveCSS("width", "390px");
+  await expect(site.getByRole("heading", { name: "About us" })).toBeVisible();
+  await page.getByRole("group", { name: "Screen size" }).getByRole("button", { name: "Phone" }).click();
   await page.getByRole("list", { name: "Files" }).getByRole("button", { name: "index.html" }).click();
   await expect(site.getByRole("heading", { name: "Home" })).toBeVisible();
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "site.png") });

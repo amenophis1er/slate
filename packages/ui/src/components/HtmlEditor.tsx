@@ -1,5 +1,6 @@
-import { ChevronDown, ChevronUp, Copy, Monitor, MousePointer2, Pointer, Smartphone, Tablet, Trash2 } from "lucide-react";
-import { type ForwardedRef, forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronUp, Copy, MousePointer2, Pointer, Trash2 } from "lucide-react";
+import { SCREENS, type Screen, ScreenSwitch, useFit } from "./ScreenSwitch";
+import { type ForwardedRef, forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { FRAME_SANDBOX, frameDocument } from "../html";
 import {
   GOOGLE_FONTS,
@@ -31,6 +32,10 @@ import styles from "./SvgEditor.module.css";
 
 interface Props {
   content: string;
+  /** A page of no set size (a web page): it fills the space, until a screen is picked. */
+  fill?: boolean;
+  /** Shown, not changed: no Edit (an earlier revision). */
+  readOnly?: boolean;
   width: number;
   height: number;
   title: string;
@@ -38,13 +43,6 @@ interface Props {
   onSelect: (selection: Selection | null) => void;
   onSave: (content: string, note: string, quiet?: boolean) => void;
 }
-
-type Screen = "desktop" | "tablet" | "phone";
-const SCREENS: Record<Screen, { width: number; height: number; label: string; icon: typeof Monitor }> = {
-  desktop: { width: 1280, height: 900, label: "Desktop", icon: Monitor },
-  tablet: { width: 820, height: 1180, label: "Tablet", icon: Tablet },
-  phone: { width: 390, height: 844, label: "Phone", icon: Smartphone },
-};
 
 const ORDERED: Record<Order, string> = { first: "Moved {} to the top", earlier: "Moved {} up", later: "Moved {} down", last: "Moved {} to the bottom" };
 /** The editor's arrange keys (⌘[ ⌘]) in a page's terms: forward is later in the page, lower down. */
@@ -56,14 +54,18 @@ const ORDER_OF = { front: "last", forward: "later", backward: "earlier", back: "
  * sandboxed frame as it does everywhere. It opens in Preview, working as it will (links, menus, forms); Edit shows
  * Layers and Properties and makes clicks pick elements.
  */
-export const HtmlEditor = forwardRef(function HtmlEditor({ content, width: frameWidth, height: frameHeight, title, selected, onSelect, onSave }: Props, ref: ForwardedRef<SvgEditorHandle>) {
-  /** The screen the page is shown on: the frame's own size, or a desktop, tablet or phone (the page is not reloaded). */
+export const HtmlEditor = forwardRef(function HtmlEditor({ content, fill = false, readOnly = false, width: frameWidth, height: frameHeight, title, selected, onSelect, onSave }: Props, ref: ForwardedRef<SvgEditorHandle>) {
+  /** The screen the page is shown on: its own size (or the whole space), or a desktop, tablet or phone (not reloaded). */
   const [screen, setScreen] = useState<Screen | null>(null);
-  const { width, height } = screen ? SCREENS[screen] : { width: frameWidth, height: frameHeight };
-  const shownScreen = screen ?? (Object.keys(SCREENS) as Screen[]).find((k) => SCREENS[k].width === frameWidth) ?? null;
   const stage = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
-  const [scale, setScale] = useState(0);
+  // Room above for the toolbar, so it never covers the page.
+  const own = screen ? SCREENS[screen] : fill ? null : { width: frameWidth, height: frameHeight };
+  const fitted = useFit(stage, own?.width ?? 0, own?.height ?? 0, fill && !screen ? 0 : 32, fill && !screen ? 56 : 72);
+  const width = own?.width ?? fitted.box.width;
+  const height = own?.height ?? fitted.box.height;
+  const scale = own ? fitted.scale : fitted.box.width > 0 ? 1 : 0;
+  const shownScreen = screen ?? (fill ? null : ((Object.keys(SCREENS) as Screen[]).find((k) => SCREENS[k].width === frameWidth) ?? null));
   /** Edit: clicks pick elements, and Layers shows. Preview, the default: the page works as it will, full width. */
   const [edit, setEdit] = useState(false);
   const [looks, setLooks] = useState<{ path: string; values: Record<string, string> } | null>(null);
@@ -85,16 +87,6 @@ export const HtmlEditor = forwardRef(function HtmlEditor({ content, width: frame
   const version = useRef(0);
   const page = useMemo(() => frameDocument(editablePage(running, ++version.current), cdns), [running, cdns]);
 
-  useLayoutEffect(() => {
-    const el = stage.current;
-    if (!el) return;
-    // Room above for the toolbar, so it never covers the page.
-    const fit = () => setScale(Math.min((el.clientWidth - 32) / width, (el.clientHeight - 72) / height, 1));
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [width, height]);
 
   const send = (message: Record<string, unknown>) => frame.current?.contentWindow?.postMessage({ slate: 1, ...message }, "*");
 
@@ -190,16 +182,8 @@ export const HtmlEditor = forwardRef(function HtmlEditor({ content, width: frame
     <div className={styles.editor} data-panel={edit || undefined} style={edit ? undefined : { gridTemplateColumns: "minmax(0, 1fr)" }}>
       <div ref={stage} className={styles.stage} style={{ paddingTop: 48, paddingBottom: 8 }}>
         <div className={styles.toolbar}>
-        <div className={styles.modes} role="group" aria-label="Screen size">
-          {(Object.keys(SCREENS) as Screen[]).map((k) => {
-            const { label, icon: Icon, width: w } = SCREENS[k];
-            return (
-              <button key={k} type="button" className={`btn ${styles.small}`} aria-pressed={shownScreen === k} aria-label={label} title={`${label}, ${w} px wide`} onClick={() => setScreen(k)}>
-                <Icon size={14} strokeWidth={1.5} aria-hidden="true" />
-              </button>
-            );
-          })}
-        </div>
+        <ScreenSwitch value={shownScreen} onChange={setScreen} clearable={fill} />
+        {!readOnly && (
         <div className={styles.modes} role="group" aria-label="The page">
           <button
             type="button"
@@ -217,6 +201,7 @@ export const HtmlEditor = forwardRef(function HtmlEditor({ content, width: frame
             <MousePointer2 size={13} strokeWidth={1.5} aria-hidden="true" /> Edit
           </button>
         </div>
+        )}
         </div>
         {scale > 0 && (
           <div className={styles.drawing} style={{ width: width * scale, height: height * scale, background: "#fff", boxShadow: "0 0 0 1px var(--border)" }}>

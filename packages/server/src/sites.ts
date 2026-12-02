@@ -64,7 +64,7 @@ export function serveSite(c: Context, services: Services): Response {
 }
 
 /**
- * A design's HTML frame as a page of its own, at /pages/<artifact>/<frame> (`?revision=n` for an earlier revision,
+ * A web page, at /pages/<artifact>, or a design's HTML frame, at /pages/<artifact>/<frame>, as a page of its own (`?revision=n` for an earlier revision,
  * `&iteration=k` for an earlier iteration of the frame), to open in a tab: under the same kind of policy as a site, so
  * it is in an origin that is nobody's, and loads nothing from the network but what its project allows.
  */
@@ -74,14 +74,23 @@ export function servePage(c: Context, services: Services): Response {
   try {
     artifact = services.artifacts.get(decodeURIComponent(c.req.param("ref") ?? ""), revision ? Number(revision) : undefined);
   } catch {
-    return c.text("No such design.", 404);
+    return c.text("No such page.", 404);
   }
-  if (artifact.kind !== "design") return c.text("This artifact is not a design.", 404);
-  const ref = decodeURIComponent(c.req.param("frame") ?? "");
-  const frame = parseDesign(artifact.content).frames.find((f) => f.id === ref || f.name === ref);
-  if (!frame || frame.kind !== "html") return c.text("No such page in this design.", 404);
-  const iteration = Number(c.req.query("iteration"));
-  const content = Number.isInteger(iteration) && iteration >= 1 && iteration <= frame.iterations.length ? frame.iterations[iteration - 1]!.content : frame.content;
+  const ref = c.req.param("frame") === undefined ? null : decodeURIComponent(c.req.param("frame")!);
+  let content: string;
+  let name = artifact.title;
+  if (ref === null) {
+    // A web page, as it is.
+    if (artifact.kind !== "html") return c.text("This artifact is not a web page.", 404);
+    content = artifact.content;
+  } else {
+    if (artifact.kind !== "design") return c.text("This artifact is not a design.", 404);
+    const frame = parseDesign(artifact.content).frames.find((f) => f.id === ref || f.name === ref);
+    if (!frame || frame.kind !== "html") return c.text("No such page in this design.", 404);
+    const iteration = Number(c.req.query("iteration"));
+    content = Number.isInteger(iteration) && iteration >= 1 && iteration <= frame.iterations.length ? frame.iterations[iteration - 1]!.content : frame.content;
+    name = frame.name;
+  }
   let cdns = false;
   try {
     cdns = services.projects.get(artifact.projectId).artifactCdns;
@@ -103,7 +112,7 @@ export function servePage(c: Context, services: Services): Response {
   ].join("; ");
   const page = /^\s*(?:<!--[\s\S]*?-->\s*)*<(?:!doctype|html[\s>])/i.test(content)
     ? content
-    : `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${frame.name.replace(/[<&]/g, "")}</title></head><body>${content}</body></html>`;
+    : `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${name.replace(/[<&]/g, "")}</title></head><body>${content}</body></html>`;
   return new Response(page, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
