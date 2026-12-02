@@ -5,6 +5,7 @@ import { downloadHtml, downloadPng, downloadSvg, framePage, sectionsOf } from ".
 import { FRAME_SANDBOX, frameDocument } from "../html";
 import { useFrameNetwork } from "./FrameNetwork";
 import styles from "./DesignBoard.module.css";
+import { HtmlEditor } from "./HtmlEditor";
 import { type Selection, SvgEditor, type SvgEditorHandle } from "./SvgEditor";
 
 /** Thumbnail heights, from far to close. */
@@ -180,9 +181,9 @@ function FocusView({
     latest.current = frame.content;
   }, [frame.content]);
 
-  /** The selected shape (its path), in an SVG frame's current iteration, which is edited in place. */
+  /** The selected shape or element (its path), in the frame's current iteration, which is edited in place. */
   const [selected, setSelected] = useState<string | null>(null);
-  const editable = frame.kind === "svg" && at === null && !readOnly;
+  const editable = at === null && !readOnly;
   const editor = useRef<SvgEditorHandle>(null);
   const select = (s: Selection | null) => {
     setSelected(s?.path ?? null);
@@ -418,7 +419,9 @@ function FocusView({
             <figcaption>Current, iteration {total}</figcaption>
           </figure>
         )}
-        {editable ? (
+        {editable && frame.kind === "html" ? (
+          <HtmlEditor ref={editor} content={frame.content} width={frame.width} height={frame.height} title={frame.name} selected={selected} onSelect={select} onSave={save} />
+        ) : editable ? (
           <SvgEditor
             ref={editor}
             content={frame.content}

@@ -250,3 +250,11 @@
   width: 100%;
   grid-column: 2 / -1;
 }
+.modes {
+  display: flex;
+  gap: 2px;
+}
+.modes button[aria-pressed="true"] {
+  background: var(--bg-hover);
+  color: var(--fg);
+}

@@ -938,6 +938,62 @@ test("an artifact moves from the personal space into a project, onto one of its 
   await expect(page.getByRole("article", { name: "Kit notes" })).toBeVisible();
 });
 
+test("an HTML frame's elements are picked and changed in place: words, colours, order; Try it lets clicks through", async ({ page }) => {
+  const html = `<main style="font-family:system-ui;padding:24px"><h1 id="headline">Top stories</h1><p class="lede">Three for today</p><button onclick="this.textContent='Clicked'">Read story</button></main>`;
+  const made = await mcp<{ id: string; key: string }>("create_artifact", {
+    project_id: projectId,
+    kind: "design",
+    title: "Prototype",
+    content: JSON.stringify({ frames: [{ name: "Stack", kind: "html", content: html, width: 640, height: 400 }] }),
+  });
+  const read = async () => JSON.parse((await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content).frames[0] as { content: string; iterations: unknown[] };
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.key}`);
+  await page.locator('[data-frame="stack"]').click();
+  const frame = page.frameLocator('[data-testid="html-page"]');
+  const layers = page.getByRole("complementary", { name: "Layers" });
+  await expect(layers.getByRole("button", { name: "h1 headline" })).toBeVisible();
+
+  // A click on the page selects the element under it, and agents see it.
+  await frame.locator("p.lede").click();
+  const props = page.getByRole("region", { name: "Properties" });
+  await expect(props.getByRole("button", { name: "p.lede “Three for today”" })).toBeVisible();
+  await expect.poll(async () => (await api<{ focus: { selection: { path: string; kind: string } | null } | null }>("GET", "/focus")).focus?.selection).toMatchObject({ path: "/0/1", kind: "p" });
+  // Its colour, from the page, then set here.
+  await props.getByLabel("Text colour").fill("#c0392b");
+  await expect.poll(async () => (await read()).content).toContain('<p class="lede" style="color: rgb(192, 57, 43);">');
+  await expect(frame.locator("p.lede")).toHaveCSS("color", "rgb(192, 57, 43)");
+  await props.getByLabel("Padding").fill("4px 8px");
+  await expect.poll(async () => (await read()).content).toContain("padding: 4px 8px");
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "html-frame-edit.png") });
+
+  // A double-click edits the words in place; Enter saves them as an iteration.
+  await frame.locator("h1").dblclick();
+  await page.keyboard.type("Today's news");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await read()).content).toContain(`<h1 id="headline">Today's news</h1>`);
+  await expect(page.getByText(/Changed the text of headline to “Today's news”/)).toBeVisible();
+
+  // Order: the button moves up, above the lede; Delete removes the selection; ⌘Z brings it back.
+  await frame.locator("button").click();
+  await props.getByRole("button", { name: "Move up" }).click();
+  await expect.poll(async () => (await read()).content).toMatch(/<\/h1><button[^>]*>Read story<\/button><p/);
+  await expect(frame.locator("main > :nth-child(2)")).toHaveText("Read story");
+  await frame.locator("p.lede").click();
+  await expect(props.getByRole("button", { name: "p.lede “Three for today”" })).toBeVisible();
+  await page.keyboard.press("Delete");
+  await expect.poll(async () => (await read()).content).not.toContain("lede");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await read()).content).toContain("lede");
+
+  // Selecting, clicks do not reach the page; trying it, they do.
+  await frame.locator("button").click();
+  await expect(frame.locator("button")).toHaveText("Read story");
+  await layers.getByRole("button", { name: "Try it" }).click();
+  await frame.locator("button").click();
+  await expect(frame.locator("button")).toHaveText("Clicked");
+  expect((await read()).content).toContain(">Read story</button>");
+});
+
 test("a text in an SVG frame is edited in place: its words by double-click, its font in Properties", async ({ page }) => {
   const logo = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360" font-family="Georgia, serif"><rect width="480" height="360" fill="#F5EBDD"/><text data-name="Wordmark" x="240" y="200" text-anchor="middle" font-size="48">LEVAIN</text><text data-name="Tagline" x="240" y="250" text-anchor="middle" font-size="14"><tspan>baked at dawn</tspan></text></svg>`;
   const made = await mcp<{ id: string; key: string }>("create_artifact", { project_id: projectId, kind: "design", title: "Type", content: JSON.stringify({ frames: [{ name: "Logo", content: logo }] }) });
