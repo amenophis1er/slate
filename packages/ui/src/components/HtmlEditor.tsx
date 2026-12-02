@@ -44,13 +44,15 @@ const ORDER_OF = { front: "last", forward: "later", backward: "earlier", back: "
 /**
  * An HTML frame with its elements to pick and change: a click on the page (or in the layers list) selects an element,
  * a double-click edits its words in place, and Properties sets its colours, type and spacing. The page runs in its
- * sandboxed frame as it does everywhere; "Try it" lets clicks through to it, to use it as a prototype.
+ * sandboxed frame as it does everywhere. It opens in Preview, working as it will (links, menus, forms); Edit shows
+ * Layers and Properties and makes clicks pick elements.
  */
 export const HtmlEditor = forwardRef(function HtmlEditor({ content, width, height, title, selected, onSelect, onSave }: Props, ref: ForwardedRef<SvgEditorHandle>) {
   const stage = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const [scale, setScale] = useState(0);
-  const [edit, setEdit] = useState(true);
+  /** Edit: clicks pick elements, and Layers shows. Preview, the default: the page works as it will, full width. */
+  const [edit, setEdit] = useState(false);
   const [looks, setLooks] = useState<{ path: string; values: Record<string, string> } | null>(null);
   const cdns = useFrameNetwork();
   const doc = useMemo(() => parseHtml(content), [content]);
@@ -187,8 +189,25 @@ export const HtmlEditor = forwardRef(function HtmlEditor({ content, width, heigh
 
   const el = selected ? at(doc, selected) : null;
   return (
-    <div className={styles.editor}>
+    <div className={styles.editor} data-panel={edit || undefined} style={edit ? undefined : { gridTemplateColumns: "minmax(0, 1fr)" }}>
       <div ref={stage} className={styles.stage}>
+        <div className={`${styles.modes} ${styles.modeSwitch}`} role="group" aria-label="The page">
+          <button
+            type="button"
+            className={`btn ${styles.small}`}
+            aria-pressed={!edit}
+            title="Use the page as it will work: its links, menus and forms"
+            onClick={() => {
+              setEdit(false);
+              select(null);
+            }}
+          >
+            <Pointer size={13} strokeWidth={1.5} aria-hidden="true" /> Preview
+          </button>
+          <button type="button" className={`btn ${styles.small}`} aria-pressed={edit} title="Click elements to change them; double-click words to edit them" onClick={() => setEdit(true)}>
+            <MousePointer2 size={13} strokeWidth={1.5} aria-hidden="true" /> Edit
+          </button>
+        </div>
         {scale > 0 && (
           <div className={styles.drawing} style={{ width: width * scale, height: height * scale, background: "#fff", boxShadow: "0 0 0 1px var(--border)" }}>
             <iframe
@@ -198,33 +217,17 @@ export const HtmlEditor = forwardRef(function HtmlEditor({ content, width, heigh
               referrerPolicy="no-referrer"
               srcDoc={page}
               data-testid="html-page"
-              data-mode={edit ? "select" : "try"}
+              data-mode={edit ? "edit" : "preview"}
               style={{ width, height, border: 0, display: "block", transform: `scale(${scale})`, transformOrigin: "0 0" }}
             />
           </div>
         )}
       </div>
+      {edit && (
       <aside className={styles.panel} aria-label="Layers">
         <div className={styles.row}>
           <h3>Layers</h3>
           <span className={styles.grow} />
-          <div className={styles.modes} role="group" aria-label="Clicks on the page">
-            <button type="button" className={`btn ${styles.small}`} aria-pressed={edit} title="Clicks select elements; double-click edits words" onClick={() => setEdit(true)}>
-              <MousePointer2 size={13} strokeWidth={1.5} aria-hidden="true" /> Select
-            </button>
-            <button
-              type="button"
-              className={`btn ${styles.small}`}
-              aria-pressed={!edit}
-              title="Clicks go to the page, to use it as a prototype"
-              onClick={() => {
-                setEdit(false);
-                select(null);
-              }}
-            >
-              <Pointer size={13} strokeWidth={1.5} aria-hidden="true" /> Try it
-            </button>
-          </div>
         </div>
         <ul className={styles.layers}>
           {list.map((l) => (
@@ -330,13 +333,10 @@ export const HtmlEditor = forwardRef(function HtmlEditor({ content, width, heigh
           />
         )}
         {!selected && (
-          <p className={styles.hint}>
-            {edit
-              ? "Click an element on the page, or a layer, to change it; double-click words to edit them in place. Drag a layer to move it in the page; double-click it to rename it."
-              : "The page works as it will: click through it. Select to change it again."}
-          </p>
+          <p className={styles.hint}>Click an element on the page, or a layer, to change it; double-click words to edit them in place. Drag a layer to move it in the page; double-click it to rename it.</p>
         )}
       </aside>
+      )}
     </div>
   );
 });

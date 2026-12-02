@@ -1193,8 +1193,9 @@ an absolute base, since pages are no longer all at the root.
   or removes it (Delete). A change is made on the source, never the running page, and
   saved in the shape it came (a fragment stays one) as the frame's next iteration; words
   and styles show at once without reloading the page, anything else reloads it, and a
-  message from a page about to be replaced is ignored. Select / Try it switches whether
-  clicks pick elements or reach the page, to use it as a prototype. `get_focus` gives the
+  message from a page about to be replaced is ignored. An HTML frame opens in Preview: the page
+  full width and working, its links, menus and forms answering clicks, with no Layers; Edit
+  (beside it, over the page) shows Layers and Properties and makes clicks pick elements. `get_focus` gives the
   selected element as it does a shape (its kind is its tag). The layers list shows the front-most shape first. Dragging a row onto another of
   the same parent puts it in front of or behind that one; Arrange (bring to front,
   forward, backward, send to back; ⌘] and ⌘[, with ⇧ to the front or back) does the

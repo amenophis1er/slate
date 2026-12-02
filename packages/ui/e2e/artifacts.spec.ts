@@ -938,7 +938,7 @@ test("an artifact moves from the personal space into a project, onto one of its 
   await expect(page.getByRole("article", { name: "Kit notes" })).toBeVisible();
 });
 
-test("an HTML frame's elements are picked and changed in place: words, colours, order; Try it lets clicks through", async ({ page }) => {
+test("an HTML frame opens as a working page; Edit picks its elements and changes them in place: words, colours, order", async ({ page }) => {
   const html = `<main style="font-family:system-ui;padding:24px"><h1 id="headline">Top stories</h1><p class="lede">Three for today</p><button onclick="this.textContent='Clicked'">Read story</button></main>`;
   const made = await mcp<{ id: string; key: string }>("create_artifact", {
     project_id: projectId,
@@ -951,6 +951,12 @@ test("an HTML frame's elements are picked and changed in place: words, colours, 
   await page.locator('[data-frame="stack"]').click();
   const frame = page.frameLocator('[data-testid="html-page"]');
   const layers = page.getByRole("complementary", { name: "Layers" });
+  // It opens as a working page, full width: a click reaches it, and there is no Layers.
+  await frame.locator("button").click();
+  await expect(frame.locator("button")).toHaveText("Clicked");
+  await expect(layers).toBeHidden();
+  // Edit shows Layers and makes clicks pick elements.
+  await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
   await expect(layers.getByRole("button", { name: "h1 headline" })).toBeVisible();
 
   // A click on the page selects the element under it, and agents see it.
@@ -988,7 +994,8 @@ test("an HTML frame's elements are picked and changed in place: words, colours, 
   // Selecting, clicks do not reach the page; trying it, they do.
   await frame.locator("button").click();
   await expect(frame.locator("button")).toHaveText("Read story");
-  await layers.getByRole("button", { name: "Try it" }).click();
+  await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Preview" }).click();
+  await expect(layers).toBeHidden();
   await frame.locator("button").click();
   await expect(frame.locator("button")).toHaveText("Clicked");
   expect((await read()).content).toContain(">Read story</button>");
