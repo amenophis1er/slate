@@ -1054,7 +1054,7 @@ Every page has an address that reads: the project by its key, an open item by it
 | An architecture view | `/SLT/architecture/system` (the touch map: `/SLT/architecture/_touched?milestone=M1&component=…`) |
 | A memory in Notes | `/SLT/notes/work-autonomously` (the file name without `.md`) |
 | The artifacts, one artifact | `/SLT/artifacts`, `/SLT/artifacts/SLT-A1` |
-| A project's settings | `/SLT/settings` |
+| A project's settings, one tab | `/SLT/settings`, `/SLT/settings/agents` (`workspace`, `agents`, `shortcuts`, `about`) |
 | An item open over any of these | `?item=SLT-42` |
 | Workspace view, Settings without a project | `/workspace`, `/settings` |
 
@@ -1258,9 +1258,21 @@ an absolute base, since pages are no longer all at the root.
   view refetches the board, and a card whose column changed animates into place.
   On reconnect it refetches everything visible.
 - **Keyboard**: `n` new item, `/` search, `j`/`k` navigate, `e` edit, `1..9`
-  move to the nth column, `b` add blocker.
-- **Settings**: statuses (with remap dialog when a key in use is removed),
-  milestones order, workspace management, service status (version, uptime, update available).
+  move to the nth column, `b` add blocker; `?` anywhere opens the Shortcuts tab, which lists them all.
+- **Settings**, in tabs (the tab is in the address):
+  - **Project** (with a project open): its statuses (or the workspace's, until overridden; a remap
+    dialog when a key in use is removed), milestones order, the project's own settings.
+  - **Workspace**: the workspace's statuses, and workspace management.
+  - **Agents**, also the header's Help button: whether Claude Code on this machine has the slate
+    plugin and whether slate was added as a user-scope MCP server (read from
+    `~/.claude/plugins/installed_plugins.json` and `~/.claude.json`), with the commands for what is
+    missing (and to remove a server added by hand when the plugin brings its own); config for other
+    MCP clients; the slash commands (the plugin's `/slate:work` and `/slate:arch`, and the MCP
+    prompts); and every MCP tool, grouped, with a filter and which only read or delete. Tools and
+    prompts come from `GET /api/agents`, recorded from the MCP server's own registrations, so the
+    list cannot drift from what agents get.
+  - **Shortcuts**: every keyboard shortcut, by where it works.
+  - **About**: service status (version, uptime, update available, pid, schema).
 
 No login.
 

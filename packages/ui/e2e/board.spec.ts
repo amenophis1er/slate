@@ -285,6 +285,45 @@ test("pages have readable addresses: the project and an open item by their keys,
   await api("PATCH", `/projects/${projectId}`, { key });
 });
 
+test("settings are in tabs; Help opens what agents can do, and ? the shortcuts", async ({ page }) => {
+  const key = (await api<{ key: string }>("GET", `/projects/${projectId}`)).key;
+  await page.goto(`${base}/${key}/board`);
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page).toHaveURL(`${base}/${key}/settings`);
+  const tabs = page.getByRole("tablist", { name: "Settings" }).getByRole("tab");
+  await expect(tabs).toHaveText(["Project app", "Workspace e2e", "Agents", "Shortcuts", "About"]);
+  await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { name: "Milestones" })).toBeVisible();
+  await page.getByRole("tab", { name: "About" }).click();
+  await expect(page).toHaveURL(`${base}/${key}/settings/about`);
+  await expect(page.getByRole("heading", { name: "Service" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Milestones" })).toHaveCount(0);
+
+  // Help: how Claude Code reaches slate, the slash commands, and every MCP tool, from the server itself.
+  await page.getByRole("button", { name: "Help" }).click();
+  await expect(page).toHaveURL(`${base}/${key}/settings/agents`);
+  await expect(page.getByRole("heading", { name: "Claude Code" })).toBeVisible();
+  const commands = page.getByRole("region", { name: "Slash commands" });
+  await expect(commands).toContainText("/slate:work");
+  await expect(commands).toContainText("plan_phase");
+  const tools = page.getByRole("region", { name: "MCP tools" });
+  await expect(tools).toContainText("get_board");
+  await expect(tools.getByRole("heading", { name: "Artifacts" })).toBeVisible();
+  await tools.getByRole("searchbox", { name: "Filter tools" }).fill("delete");
+  await expect(tools.getByText("deletes", { exact: true })).toHaveCount(4);
+  await expect(tools).not.toContainText("get_board");
+
+  // ? anywhere opens the shortcuts; the address keeps the tab across a reload.
+  await page.goto(`${base}/${key}/board`);
+  await page.keyboard.press("?");
+  await expect(page).toHaveURL(`${base}/${key}/settings/shortcuts`);
+  await page.reload();
+  await expect(page.getByRole("tab", { name: "Shortcuts" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("region", { name: "Board" })).toContainText("Move the card to that column");
+  await page.goto(`${base}/settings/agents`);
+  await expect(page.getByRole("tab", { name: "Agents" })).toHaveAttribute("aria-selected", "true");
+});
+
 test("the drawer lists commits that mention an item and attaches one as a ref", async ({ page }) => {
   const repo = path.join(home, "ws", "gitapp");
   mkdirSync(repo, { recursive: true });

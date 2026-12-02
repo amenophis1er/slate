@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -137,5 +137,32 @@ describe("mcp endpoint", () => {
       expect(res.headers.get("allow")).toBe("POST");
     }
     store.close();
+  });
+});
+
+describe("/api/agents", () => {
+  const services = createServices(Store.open({ memory: true }));
+  type Agents = { tools: { name: string }[]; prompts: { name: string; args: string[] }[]; claude: { plugin: boolean; mcp: boolean } };
+  const get = async (home: string) => (await (await createApp({ services, port: 4848, version: "1.0.0", home }).request("/api/agents", { headers: { host: "127.0.0.1:4848" } })).json()) as Agents;
+
+  it("lists the MCP server's tools and prompts, marking which only read and which delete", async () => {
+    const body = await get(tempDir());
+    expect(body.tools.length).toBeGreaterThan(30);
+    expect(body.tools).toContainEqual(expect.objectContaining({ name: "get_board", readOnly: true, destructive: false }));
+    expect(body.tools).toContainEqual(expect.objectContaining({ name: "delete_item", destructive: true }));
+    expect(body.prompts.map((p) => p.name)).toEqual(["plan_phase", "status_report"]);
+    expect(body.prompts[0]!.args).toEqual(["project_id", "milestone"]);
+  });
+
+  it("says whether Claude Code has the plugin, or slate added by hand, from its own files", async () => {
+    const home = tempDir();
+    expect((await get(home)).claude).toEqual({ plugin: false, mcp: false });
+    writeFileSync(path.join(home, ".claude.json"), JSON.stringify({ mcpServers: { slate: { command: "slate", args: ["mcp"] } } }));
+    expect((await get(home)).claude).toEqual({ plugin: false, mcp: true });
+    mkdirSync(path.join(home, ".claude", "plugins"), { recursive: true });
+    writeFileSync(path.join(home, ".claude", "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { "slate@slate": [{}] } }));
+    expect((await get(home)).claude).toEqual({ plugin: true, mcp: true });
+    writeFileSync(path.join(home, ".claude.json"), "not json");
+    expect((await get(home)).claude).toEqual({ plugin: true, mcp: false });
   });
 });

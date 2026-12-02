@@ -29,3 +29,4 @@ export function createMcpServer(services: Services, options: McpServerOptions = 
 
 export { toSnake } from "./format.js";
 export { renderFrame } from "./render.js";
+export { catalog, type PromptEntry, type ToolEntry } from "./catalog.js";

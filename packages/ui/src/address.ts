@@ -33,6 +33,8 @@ export interface UrlState {
   frame: string | null;
   /** A project key in the address whose project is not known yet; the app asks the server and renders once it is. */
   pending: string | null;
+  /** The Settings tab on show (`agents`), only with the Settings view; null for its first tab. */
+  tab: string | null;
 }
 
 /** Which key is which id, as far as the page has learned. */
@@ -56,10 +58,13 @@ const decode = (s: string) => {
 export function fromAddress(pathname: string, search: string, names: Names): UrlState {
   const params = new URLSearchParams(search);
   const parts = pathname.split("/").filter(Boolean).map(decode);
-  const state: UrlState = { view: "overview", project: null, item: null, arch: null, milestone: null, component: null, memory: null, artifact: null, frame: null, pending: null };
+  const state: UrlState = { view: "overview", project: null, item: null, arch: null, milestone: null, component: null, memory: null, artifact: null, frame: null, pending: null, tab: null };
   let detail: string | null = null;
 
-  if (parts.length > 0 && ROOT_VIEWS.has(parts[0]!)) state.view = parts[0] as View;
+  if (parts.length > 0 && ROOT_VIEWS.has(parts[0]!)) {
+    state.view = parts[0] as View;
+    detail = parts[1] ?? null;
+  }
   else if (parts.length > 0 && PROJECT_KEY.test(parts[0]!)) {
     const key = parts[0]!.toUpperCase();
     state.project = names.projectId(key);
@@ -79,6 +84,7 @@ export function fromAddress(pathname: string, search: string, names: Names): Url
     state.memory = name === null ? null : name.includes(".") ? name : `${name}.md`;
   }
   if (state.view === "artifacts") state.artifact = detail ?? params.get("artifact");
+  if (state.view === "settings") state.tab = detail;
   if (!state.artifact) state.frame = null;
   if (state.view === "architecture" && state.arch === TOUCH_VIEW) {
     state.milestone = params.get("milestone");
@@ -101,6 +107,7 @@ export function toAddress(state: UrlState, names: Names): string {
     if (state.view === "notes" && state.memory) path += `/${segment(state.memory.replace(/\.md$/, ""))}`;
     if (state.view === "artifacts" && state.artifact) path += `/${segment(state.artifact)}`;
     if (state.view === "artifacts" && state.artifact && state.frame) path += `/${segment(state.frame)}`;
+    if (state.view === "settings" && state.tab) path += `/${segment(state.tab)}`;
   } else if (state.project) {
     // A project whose key is not known (yet): the older form names it by id.
     params.set("project", state.project);
@@ -108,7 +115,7 @@ export function toAddress(state: UrlState, names: Names): string {
     if (state.view === "architecture" && state.arch) params.set("arch", state.arch);
     if (state.view === "notes" && state.memory) params.set("memory", state.memory);
     if (state.view === "artifacts" && state.artifact) params.set("artifact", state.artifact);
-  } else if (ROOT_VIEWS.has(state.view)) path = `/${state.view}`;
+  } else if (ROOT_VIEWS.has(state.view)) path = `/${state.view}${state.view === "settings" && state.tab ? `/${segment(state.tab)}` : ""}`;
 
   if (state.view === "architecture" && state.arch === TOUCH_VIEW) {
     if (state.milestone !== null) params.set("milestone", state.milestone);

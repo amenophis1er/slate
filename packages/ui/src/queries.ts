@@ -35,6 +35,7 @@ export const keys = {
   search: (workspaceId: string, q: string) => ["items", workspaceId, q] as const,
   workspaceStatuses: (id: string) => ["statuses", id] as const,
   health: ["health"] as const,
+  agents: ["agents"] as const,
 };
 
 export const useOverview = () => useQuery({ queryKey: keys.overview, queryFn: api.overview });
