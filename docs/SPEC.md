@@ -1204,7 +1204,9 @@ an absolute base, since pages are no longer all at the root.
   off, the field says so. An HTML frame's bar has Open (the page full size in a tab of its
   own, at `/pages/<artifact>/<frame>[?revision=n][&iteration=k]`, served under a
   sandboxing policy like a site's, so its origin is nobody's), Copy code and Download page;
-  a design's own Download is named Board page. `get_focus` gives the
+  a design's own Download is named Board page. Beside Preview and Edit, Desktop, Tablet
+  and Phone show the page at 1280, 820 and 390 px wide (scaled to fit, not reloaded),
+  starting at the frame's own size. `get_focus` gives the
   selected element as it does a shape (its kind is its tag). The layers list shows the front-most shape first. Dragging a row onto another of
   the same parent puts it in front of or behind that one; Arrange (bring to front,
   forward, backward, send to back; ⌘] and ⌘[, with ⇧ to the front or back) does the
