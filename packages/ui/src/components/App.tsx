@@ -25,6 +25,7 @@ import { Overview } from "./Overview";
 import { ProjectStrip } from "./ProjectStrip";
 import { Roadmap } from "./Roadmap";
 import { Settings } from "./Settings";
+import { ErrorBoundary, Loading, Trouble } from "./Trouble";
 import { Sidebar } from "./Sidebar";
 import { WorkspaceView } from "./WorkspaceView";
 
@@ -321,6 +322,7 @@ export function App() {
             <ProjectStrip board={board.data} onMilestone={showMilestone} />
           )}
           <div className={`${styles.view} ${immersive ? styles.flush : ""}`}>
+            <ErrorBoundary resetKey={`${location.pathname}${location.search}`}>
             {firstRun && <FirstRun onCreated={selectWorkspace} />}
             {home && overview.data && <Home overview={overview.data} onPersonal={(id, artifact) => go({ project: id, view: "artifacts", artifact: artifact ?? null, item: null })} onProject={(id) => go({ project: id, item: null, view: "overview" })} onWorkspace={openWorkspace} />}
             {!firstRun && view === "overview" && url.project && board.data && (
@@ -353,6 +355,7 @@ export function App() {
               />
             )}
             {!firstRun && view === "notes" && url.project && <Notes projectId={url.project} open={url.memory} onOpen={(memory) => go({ memory })} />}
+            {!firstRun && view === "artifacts" && url.project && !artifacts.data && (artifacts.error ? <Trouble title="The artifacts did not load" detail={artifacts.error.message} onRetry={() => void artifacts.refetch()} /> : <Loading what={url.artifact ? "the artifact" : "the artifacts"} />)}
             {!firstRun && view === "artifacts" && url.project && artifacts.data && (
               <Artifacts projectId={url.project} personal={personal} cdns={project.data?.artifactCdns === true} artifacts={artifacts.data} open={url.artifact} covered={!!url.item} frame={url.frame} onFrame={(frame) => go({ frame })} onOpen={(artifact) => go({ artifact, frame: null })} onItem={(id) => openItem(id)} />
             )}
@@ -379,6 +382,7 @@ export function App() {
                 onTab={(tab) => go({ tab }, { replace: true })}
               />
             )}
+            </ErrorBoundary>
           </div>
           {!firstRun && view === "board" && url.project && board.data && <BoardKeys columns={board.data.columns.length} />}
           {drawerId && workspaceId && (

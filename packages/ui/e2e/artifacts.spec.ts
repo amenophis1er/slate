@@ -247,6 +247,20 @@ test("an artifact an agent makes appears as a tab, opens on its own page and fol
   expect(await api<unknown[]>("GET", `/projects/${projectId}/artifacts`)).toEqual([]);
 });
 
+test("an open artifact whose list fails to load says so and recovers, instead of a blank page", async ({ page }) => {
+  const made = await mcp<{ key: string }>("create_artifact", { project_id: projectId, title: "Never blank", content: "Still here.\n" });
+  const key = (await (await fetch(`${base}/api/projects/${projectId}`)).json()).key as string;
+  let fail = true;
+  await page.route(`**/api/projects/${projectId}/artifacts`, (route) => (fail ? route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "unavailable", message: "The server is restarting" } }) }) : route.continue()));
+  await page.goto(`${base}/${key}/artifacts/${made.key}`);
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("The artifacts did not load");
+  await expect(alert).toContainText("The server is restarting");
+  fail = false;
+  await alert.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Still here.")).toBeVisible();
+});
+
 test("an artifact's history shows what each revision changed, restores one, and the user's edit is a revision too", async ({ page }) => {
   const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, title: "Notes", content: "# Notes\n\nalpha\nbeta\ngamma\n" });
   await mcp("update_artifact", { artifact_id: made.id, edits: [{ old: "beta", new: "BETA" }], note: "Shout the second" });
