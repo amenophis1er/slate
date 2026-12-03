@@ -14,6 +14,7 @@ import { readDesign } from "../design";
 import { readSheet, toTsv, withOps } from "../sheet";
 import { useTheme } from "../theme";
 import styles from "./Artifacts.module.css";
+import { Loading } from "./Trouble";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { KitDownload } from "./KitDownload";
 import { MoveArtifact } from "./MoveArtifact";
@@ -121,7 +122,8 @@ export function Artifacts({ projectId, personal, cdns, artifacts, open, covered,
       </FrameNetwork.Provider>
     );
   // The address names an artifact that is not there (deleted, or a stale link): the app is on its way back to the list.
-  if (open) return null;
+  // Named but not in the list: the app is finding where it went (moved, or gone), so say so meanwhile.
+  if (open) return <Loading what="the artifact" />;
   return (
     <div className={styles.index}>
       <header className={styles.header}>

@@ -1,0 +1,33 @@
+.trouble {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 640px;
+  margin: var(--space-8) auto;
+  padding: var(--space-6);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+}
+.title {
+  font: var(--type-heading);
+}
+.detail {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--fg-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 200px;
+  overflow: auto;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.loading {
+  margin: var(--space-8) auto;
+  text-align: center;
+}
