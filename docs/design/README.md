@@ -55,7 +55,8 @@ attention unless it is blocked, high priority, or about to be deleted.
   "You are here".
 - Borders are `hairline` in `border`. Hover and focus on a card move the border to `border-strong`
   rather than adding a shadow.
-- `shadow-drag` appears only while a card is lifted; `shadow-popover` only on floating menus.
+- `shadow-drag` appears only while a card is lifted; `shadow-popover` only on floating menus; `shadow-paper`
+  only under a document's sheet, which has square corners (2px) like paper.
 
 ## Overview
 
