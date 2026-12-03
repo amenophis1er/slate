@@ -7,24 +7,25 @@
 }
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 860px);
+  grid-template-columns: minmax(0, 980px);
   justify-content: center;
   gap: var(--space-6);
 }
 .paper {
   min-width: 0;
   min-height: 240px;
-  padding: var(--space-8) 56px 56px;
+  padding: var(--space-8) 64px 64px;
   border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: 2px;
   background: var(--bg-elevated);
+  box-shadow: var(--shadow-paper);
 }
 .outline {
   display: none;
 }
-@media (min-width: 1240px) {
+@media (min-width: 1360px) {
   .layout[data-outline] {
-    grid-template-columns: minmax(0, 860px) 220px;
+    grid-template-columns: minmax(0, 980px) 220px;
   }
   .outline {
     display: block;

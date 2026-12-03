@@ -271,8 +271,9 @@
   margin: 0 auto;
   padding: var(--space-6);
   border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: 2px;
   background: var(--bg-elevated);
+  box-shadow: var(--shadow-paper);
 }
 
 /* A sheet has the stage, with room around it. */
