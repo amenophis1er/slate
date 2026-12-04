@@ -184,7 +184,7 @@ export function createRefService(ctx: Ctx) {
   }
 
   function forItem(itemId: string): Ref[] {
-    return (db.prepare("SELECT * FROM refs WHERE item_id = ? ORDER BY created_at, id").all(itemId) as never[]).map((row) => withArtifact(toRef(row)));
+    return (db.prepare("SELECT * FROM refs WHERE item_id = ? ORDER BY created_at, rowid").all(itemId) as never[]).map((row) => withArtifact(toRef(row)));
   }
 
   /**
