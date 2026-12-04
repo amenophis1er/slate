@@ -214,7 +214,7 @@ test("an artifact an agent makes appears as a tab, opens on its own page and fol
     .toMatchObject({ author: "user", revision: 3, content: expect.stringContaining("- [x] Returns policy reviewed") });
 
   // Its item opens from the page, and lists it back.
-  await doc.getByRole("button", { name: /Plan the launch/ }).click();
+  await doc.getByRole("button", { name: itemKey, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/artifacts/${made.key}\\?item=${itemKey}$`));
   const field = page.getByRole("region", { name: "Artifacts" });
   await expect(field.getByRole("button")).toHaveText(/Launch plan/);
@@ -240,8 +240,9 @@ test("an artifact an agent makes appears as a tab, opens on its own page and fol
   await mcp("delete_artifact", { artifact_id: made.key, confirm: true });
   await expect(page.getByRole("list", { name: "Artifacts" }).getByRole("button")).toHaveCount(1);
   await page.getByRole("list", { name: "Artifacts" }).getByRole("button").click();
-  await page.getByRole("button", { name: "Delete" }).click();
-  await page.getByRole("button", { name: "Yes" }).click();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page.getByRole("menuitem", { name: "Yes" }).click();
   await expect(page.getByRole("tab", { name: "Artifacts" })).toHaveCount(0);
   await expect(page).not.toHaveURL(/\/artifacts/);
   expect(await api<unknown[]>("GET", `/projects/${projectId}/artifacts`)).toEqual([]);
@@ -295,7 +296,7 @@ test("an artifact's history shows what each revision changed, restores one, and 
   await expect(kept).toHaveCount(3);
   await expect(kept.first()).toContainText("by you: Restored revision 1");
   await expect(doc).not.toContainText("This is revision 1");
-  await expect(doc.getByTitle("Show the history")).toHaveText(/revision 3$/i);
+  await expect(doc.getByTitle("Show or hide the history")).toHaveText(/revision 3$/i);
   // Esc steps back once: out of the history, and the artifact stays open.
   await page.keyboard.press("Escape");
   await expect(history).toHaveCount(0);
@@ -321,11 +322,11 @@ test("an artifact's history shows what each revision changed, restores one, and 
   const saved = page.getByRole("article", { name: "Field notes" });
   await expect(saved.getByRole("heading", { name: "Field notes" })).toHaveCount(1);
   await expect(saved).toContainText("delta");
-  await expect(saved.getByTitle("Show the history")).toHaveText(/revision 5$/i);
+  await expect(saved.getByTitle("Show or hide the history")).toHaveText(/revision 5$/i);
   await expect(saved).toContainText("by you");
   expect(await api("GET", `/artifacts/${made.id}`)).toMatchObject({ title: "Field notes", revision: 5, author: "user", content: "# Field notes\n\nalpha\nbeta\ngamma\ndelta\n" });
   if (SHOTS) {
-    await saved.getByRole("button", { name: "History" }).click();
+    await saved.getByTitle("Show or hide the history").click();
     await saved.getByRole("radio", { name: "Changes" }).click();
     await expect(saved).toContainText("against revision 4");
     await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
@@ -428,7 +429,7 @@ test("a sheet artifact is a grid an agent and the user both write in", async ({ 
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "sheet-edited-light.png") });
 
   // Its history is the same as a document's: an earlier revision is shown read-only, and Changes lists the rows.
-  await doc.getByRole("button", { name: "History" }).click();
+  await doc.getByTitle("Show or hide the history").click();
   await doc.getByRole("complementary", { name: "History" }).getByRole("listitem").last().getByRole("button").click();
   await expect(doc).toContainText("This is revision 1.");
   await expect(grid).toHaveAttribute("aria-readonly", "true");
@@ -527,7 +528,7 @@ test("a web page artifact runs in a frame that cannot reach slate, the network o
   // A rewrite replaces the page; its source is edited as text and compared like any other.
   await mcp("update_artifact", { artifact_id: made.id, edits: [{ old: "<h1>Launch dashboard</h1>", new: "<h1>Launch dashboard, week 2</h1>" }] });
   await expect(inside.getByRole("heading", { name: "Launch dashboard, week 2" })).toBeVisible();
-  await doc.getByRole("button", { name: "History" }).click();
+  await doc.getByTitle("Show or hide the history").click();
   await doc.getByRole("radio", { name: "Changes" }).click();
   await expect(doc.getByRole("group", { name: "Changed lines" }).locator('[data-kind="add"]')).toContainText("week 2");
   await expect(doc.locator("iframe")).toHaveCount(0);
@@ -597,7 +598,7 @@ test("a canvas artifact is a drawing an agent starts and the user goes on with",
   expect(await stored()).toMatchObject({ revision: 4, author: "agent" });
 
   // An earlier revision is looked at, not drawn on.
-  await doc.getByRole("button", { name: "History" }).click();
+  await doc.getByTitle("Show or hide the history").click();
   await doc.getByRole("complementary", { name: "History" }).getByRole("listitem").last().getByRole("button").click();
   await expect(doc).toContainText("This is revision 1.");
   await expect(doc.locator(".excalidraw")).toHaveClass(/excalidraw--view-mode/);
@@ -862,7 +863,7 @@ test("a design's history draws what a revision changed, frame by frame, before a
     ],
   });
   await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.key}`);
-  await page.getByRole("button", { name: "History" }).click();
+  await page.getByTitle("Show or hide the history").click();
   await page.getByRole("radio", { name: "Changes" }).click();
   await expect(page.getByText("4 frames changed, against revision 1.")).toBeVisible();
   await expect(page.getByRole("list", { name: "Board changes" })).toContainText("Section “Round 2” added");
@@ -908,7 +909,7 @@ test("a design downloads as one page of its frames, to open without slate", asyn
   const made = await mcp<{ key: string }>("create_artifact", { project_id: projectId, kind: "design", title: "Kit marks", content: JSON.stringify({ frames: [{ name: "Seal", content: svg }] }) });
   await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.key}`);
   const doc = page.getByRole("article", { name: "Kit marks" });
-  const [download] = await Promise.all([page.waitForEvent("download"), doc.getByRole("link", { name: "Board page" }).click()]);
+  const [download] = await Promise.all([page.waitForEvent("download"), doc.getByRole("button", { name: "More actions" }).click().then(() => doc.getByRole("menuitem", { name: "Board page" }).click())]);
   expect(download.suggestedFilename()).toBe("kit-marks.html");
   // Opened as a file, it shows the frame.
   const file = path.join(test.info().outputDir, "kit-marks.html");
@@ -942,7 +943,9 @@ test("an artifact moves from the personal space into a project, onto one of its 
   const made = await mcp<{ id: string; key: string; project_id: string }>("create_artifact", { personal: true, title: "Kit notes", content: "# Kit" });
   await page.goto(`${base}/?project=${made.project_id}&view=artifacts&artifact=${made.key}`);
   const doc = page.getByRole("article", { name: "Kit notes" });
-  await doc.getByRole("button", { name: "Move" }).click();
+  await doc.getByRole("button", { name: "More actions" }).click();
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "artifact-menu.png"), clip: { x: 0, y: 0, width: page.viewportSize()!.width, height: 360 } });
+  await doc.getByRole("menuitem", { name: "Move…" }).click();
   const dialog = page.getByRole("dialog", { name: "Move the artifact" });
   const key = (await api<{ key: string }>("GET", `/projects/${projectId}`)).key;
   await dialog.getByLabel("Project").selectOption(projectId);
@@ -953,7 +956,7 @@ test("an artifact moves from the personal space into a project, onto one of its 
   // Now in the project, under its key, on the item.
   const moved = page.getByRole("article", { name: "Kit notes" });
   await expect(page).toHaveURL(new RegExp(`/${key}/artifacts/${key}-A\\d+$`));
-  await expect(moved.getByRole("button", { name: /Brand kit/ })).toBeVisible();
+  await expect(moved.getByRole("button", { name: item.key, exact: true })).toHaveAttribute("title", `Attached to: ${item.key} Brand kit`);
   const listed = await api<{ key: string; item: { key: string } | null }[]>("GET", `/projects/${projectId}/artifacts`);
   expect(listed.find((a) => a.key.startsWith(`${key}-A`) && a.item?.key === item.key)).toBeTruthy();
   const newUrl = page.url();
@@ -988,7 +991,10 @@ test("a card links to artifacts: by an artifact ref from any card, by its key in
   await drawer.getByRole("link", { name: design.key }).click();
   await expect(page).toHaveURL(new RegExp(`/${key}/artifacts/${design.key}$`));
   const doc = page.getByRole("article", { name: "Shop design" });
-  await expect(doc.getByText("Linked from")).toBeVisible();
+  // Its cards: the one it is attached to, then the one that links to it.
+  await expect(doc.getByRole("button", { name: itemKey, exact: true })).toHaveAttribute("title", /^Attached to/);
+  await expect(doc.getByRole("button", { name: copy.key, exact: true })).toHaveAttribute("title", `Links to it: ${copy.key} Write the shop copy`);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "artifact-cards.png"), clip: { x: 0, y: 0, width: page.viewportSize()!.width, height: 120 } });
   await doc.getByRole("button", { name: copy.key, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`item=${copy.key}`));
   await expect(drawer.getByText("Write the shop copy").first()).toBeVisible();

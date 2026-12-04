@@ -1,4 +1,4 @@
-import { AppWindow, ArrowLeft, Check, Copy, Download, ExternalLink, FileText, Globe, History as HistoryIcon, LayoutGrid, type LucideIcon, Pencil, Shapes, Table2, X } from "lucide-react";
+import { AppWindow, ArrowLeft, Check, Copy, Download, ExternalLink, FileText, FolderInput, Globe, History as HistoryIcon, LayoutGrid, type LucideIcon, Package, Pencil, Shapes, Table2, Trash2, X } from "lucide-react";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { Suspense, lazy, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, type DesignOp, type Ref, type Sheet, type SheetOp, api } from "../api";
@@ -15,7 +15,7 @@ import { readSheet, toTsv, withOps } from "../sheet";
 import { useTheme } from "../theme";
 import styles from "./Artifacts.module.css";
 import { Loading } from "./Trouble";
-import { ConfirmDelete } from "./ConfirmDelete";
+import { type Action, ActionMenu } from "./ActionMenu";
 import { KitDownload } from "./KitDownload";
 import { MoveArtifact } from "./MoveArtifact";
 import { navigate } from "../url";
@@ -486,6 +486,38 @@ function ArtifactPage({
   }, [previewed]);
 
   const editLabel = latest.kind === "markdown" ? "Edit" : latest.kind === "html" ? "Edit source" : "Edit as text";
+  const edit = () => {
+    if (!artifact) return;
+    closeHistory();
+    setDraft({ base: artifact.revision, title: artifact.title, content: artifact.content });
+  };
+  const [moving, setMoving] = useState(false);
+  const atRevision = viewing === null ? "" : `?revision=${viewing}`;
+  const pageHref = `/pages/${encodeURIComponent(summary.key ?? summary.id)}${atRevision}`;
+  const kitHref = `/api/artifacts/${encodeURIComponent(summary.id)}/kit${atRevision}`;
+  const hasKit = latest.kind === "design" && !!design && design.frames.length > 0;
+  /** The one action the bar shows for this kind; the rest are under ⋯. */
+  const primary: "edit" | "open" | "copy" | "kit" | null =
+    latest.kind === "markdown" || latest.kind === "canvas" ? "edit" : latest.kind === "html" ? "open" : latest.kind === "sheet" ? "copy" : latest.kind === "design" ? (hasKit ? "kit" : "edit") : null;
+  const more: Action[] = [
+    { label: history ? "Hide history" : "History", icon: HistoryIcon, onSelect: () => (history ? closeHistory() : setHistory(true)) },
+    ...(primary !== "edit"
+      ? [{ label: editLabel, icon: Pencil, onSelect: edit, disabled: !artifact || viewing !== null, title: viewing !== null ? "Go back to the current revision to edit" : undefined }]
+      : []),
+    ...(latest.kind === "html" && primary !== "open" ? [{ label: "Open in a tab", icon: ExternalLink, href: pageHref, external: true }] : []),
+    ...(primary !== "copy" ? [{ label: copied ? "Copied" : COPY[latest.kind], icon: copied ? Check : Copy, onSelect: copy, disabled: !doc, stay: true }] : []),
+    ...(latest.kind !== "site"
+      ? [{ label: latest.kind === "design" ? "Board page" : "Download", icon: Download, href: `/api/artifacts/${encodeURIComponent(summary.id)}/download${atRevision}`, download: true, title: DOWNLOAD[latest.kind] }]
+      : []),
+    ...(hasKit && primary !== "kit" ? [{ label: "Kit", icon: Package, href: `${kitHref}${atRevision ? "&" : "?"}frames=all`, download: true }] : []),
+    { label: "Move…", icon: FolderInput, onSelect: () => setMoving(true), title: "Move it to another project, or attach it to an item" },
+    { label: "Delete", icon: Trash2, danger: true, onSelect: () => void api.deleteArtifact(summary.id).then(onBack, failed) },
+  ];
+  /** The cards it belongs to: the one it is attached to, then the ones that link to it. */
+  const cards = [
+    ...(latest.item ? [{ id: latest.item.id, key: latest.item.key, title: latest.item.title, attached: true }] : []),
+    ...(artifact?.referencedBy ?? []).map((i) => ({ id: i.id, key: i.key, title: i.title, attached: false })),
+  ];
   /** Text that renders is edited beside its result. */
   const split = draft !== null && (latest.kind === "markdown" || latest.kind === "html");
 
@@ -504,23 +536,26 @@ function ArtifactPage({
           <p className={styles.facts}>
             <ItemKey value={latest.key} />
             <span>{KIND[shown.kind]}</span>
-            <button type="button" className={styles.revision} data-fresh={(fresh && viewing === null) || undefined} aria-live="polite" title="Show the history" onClick={() => setHistory(true)}>
+            <button
+              type="button"
+              className={styles.revision}
+              data-fresh={(fresh && viewing === null) || undefined}
+              aria-live="polite"
+              aria-pressed={history}
+              title="Show or hide the history"
+              onClick={() => (history ? closeHistory() : setHistory(true))}
+            >
               {fresh && viewing === null ? `Updated to revision ${shown.revision}` : `Revision ${shown.revision}`}
             </button>
-            <span title={new Date(shown.updatedAt).toLocaleString()}>
+            <span className={styles.by} title={new Date(shown.updatedAt).toLocaleString()}>
               by {by(shown)}, {since(shown.updatedAt)}
             </span>
-            {latest.item && (
-              <button type="button" className={styles.item} onClick={() => onItem(latest.item!.id)} title="Open the item">
-                {latest.item.key && <span className="mono-sm">{latest.item.key}</span>} {latest.item.title}
-              </button>
-            )}
-            {(artifact?.referencedBy ?? []).length > 0 && (
-              <span className={styles.linkedFrom}>
-                Linked from
-                {artifact!.referencedBy.map((i) => (
-                  <button key={i.id} type="button" className={styles.item} onClick={() => onItem(i.id)} title={`Open ${i.key ?? "the item"}: ${i.title}`}>
-                    {i.key ? <span className="mono-sm">{i.key}</span> : i.title}
+            {cards.length > 0 && (
+              <span className={styles.cards}>
+                <span>{cards.length === 1 ? "Card" : "Cards"}</span>
+                {cards.map((c) => (
+                  <button key={c.id} type="button" className={styles.card} onClick={() => onItem(c.id)} title={`${c.attached ? "Attached to" : "Links to it"}: ${c.key ? `${c.key} ` : ""}${c.title}`}>
+                    {c.key ?? c.title}
                   </button>
                 ))}
               </span>
@@ -546,63 +581,47 @@ function ArtifactPage({
             </>
           ) : (
             <>
-              <button type="button" className={`btn ${styles.action}`} aria-pressed={history} onClick={() => (history ? closeHistory() : setHistory(true))}>
-                <HistoryIcon size={14} strokeWidth={1.5} aria-hidden="true" /> <span>History</span>
-              </button>
-              <button
-                type="button"
-                className={`btn ${styles.action}`}
-                disabled={!artifact || viewing !== null}
-                title={viewing !== null ? "Go back to the current revision to edit" : undefined}
-                onClick={() => {
-                  if (!artifact) return;
-                  closeHistory();
-                  setDraft({ base: artifact.revision, title: artifact.title, content: artifact.content });
-                }}
-              >
-                <Pencil size={14} strokeWidth={1.5} aria-hidden="true" /> <span>{editLabel}</span>
-              </button>
-              <button type="button" className={`btn ${styles.action}`} onClick={copy} disabled={!doc}>
-                {copied ? <Check size={14} strokeWidth={1.5} aria-hidden="true" /> : <Copy size={14} strokeWidth={1.5} aria-hidden="true" />} <span>{copied ? "Copied" : COPY[latest.kind]}</span>
-              </button>
-              {latest.kind === "html" && (
-                <a
+              {primary === "edit" && (
+                <button
+                  type="button"
                   className={`btn ${styles.action}`}
-                  href={`/pages/${encodeURIComponent(summary.key ?? summary.id)}${viewing === null ? "" : `?revision=${viewing}`}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title="Open the page full size in a tab of its own"
+                  disabled={!artifact || viewing !== null}
+                  title={viewing !== null ? "Go back to the current revision to edit" : undefined}
+                  onClick={edit}
                 >
+                  <Pencil size={14} strokeWidth={1.5} aria-hidden="true" /> <span>{editLabel}</span>
+                </button>
+              )}
+              {primary === "open" && (
+                <a className={`btn ${styles.action}`} href={pageHref} target="_blank" rel="noopener noreferrer" title="Open the page full size in a tab of its own">
                   <ExternalLink size={14} strokeWidth={1.5} aria-hidden="true" /> <span>Open in a tab</span>
                 </a>
               )}
-              {latest.kind !== "site" && (
-                <a
-                  className={`btn ${styles.action}`}
-                  href={`/api/artifacts/${encodeURIComponent(summary.id)}/download${viewing === null ? "" : `?revision=${viewing}`}`}
-                  download
-                  title={DOWNLOAD[latest.kind]}
-                >
-                  <Download size={14} strokeWidth={1.5} aria-hidden="true" /> <span>{latest.kind === "design" ? "Board page" : "Download"}</span>
-                </a>
+              {primary === "copy" && (
+                <button type="button" className={`btn ${styles.action}`} onClick={copy} disabled={!doc}>
+                  {copied ? <Check size={14} strokeWidth={1.5} aria-hidden="true" /> : <Copy size={14} strokeWidth={1.5} aria-hidden="true" />} <span>{copied ? "Copied" : COPY[latest.kind]}</span>
+                </button>
               )}
-              {latest.kind === "design" && design && design.frames.length > 0 && (
-                <KitDownload
-                  className={`btn ${styles.action}`}
-                  href={`/api/artifacts/${encodeURIComponent(summary.id)}/kit${viewing === null ? "" : `?revision=${viewing}`}`}
-                  total={design.frames.length}
-                  chosen={design.frames.filter((f) => f.chosen).length}
-                />
+              {primary === "kit" && design && (
+                <KitDownload className={`btn ${styles.action}`} href={kitHref} total={design.frames.length} chosen={design.frames.filter((f) => f.chosen).length} />
               )}
-              <MoveArtifact
-                artifact={latest}
-                className={`btn ${styles.action}`}
-                onMoved={(moved) => {
-                  void qc.invalidateQueries();
-                  if (moved.projectId !== latest.projectId) navigate({ project: moved.projectId, view: "artifacts", artifact: moved.id, item: null, frame: null });
-                }}
+              <ActionMenu
+                className={`btn ${styles.action} ${styles.more}`}
+                label="More actions"
+                actions={more}
+                panel={
+                  moving ? (
+                    <MoveArtifact
+                      artifact={latest}
+                      onClose={() => setMoving(false)}
+                      onMoved={(moved) => {
+                        void qc.invalidateQueries();
+                        if (moved.projectId !== latest.projectId) navigate({ project: moved.projectId, view: "artifacts", artifact: moved.id, item: null, frame: null });
+                      }}
+                    />
+                  ) : null
+                }
               />
-              <ConfirmDelete label="Delete" onConfirm={() => void api.deleteArtifact(summary.id).then(onBack, failed)} />
             </>
           )}
         </div>
