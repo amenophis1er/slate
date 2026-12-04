@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>slate, a roadmap board for coding agents</title>
+    <meta name="description" content="slate is a local roadmap board you and your coding agents share. One server on your machine: a web UI, a REST API and an MCP server over the same SQLite database." />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f4f6f9" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#11151b" media="(prefers-color-scheme: dark)" />
+    <meta property="og:title" content="slate, a roadmap board for coding agents" />
+    <meta property="og:description" content="You and Claude Code read and move the same cards, live, on your machine." />
+    <meta property="og:url" content="https://slate.amenophis.dev/" />
+    <meta property="og:image" content="https://slate.amenophis.dev/icon-512.png" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="favicon.ico" sizes="32x32" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preload" href="fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="site.css" />
+    <script>
+      document.documentElement.classList.add("js");
+      try {
+        const t = localStorage.getItem("slate-site-theme");
+        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+      } catch {}
+    </script>
+    <script src="site.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="nav">
+      <div class="wrap nav-row">
+        <a class="brand" href="#top" aria-label="slate, home">
+          <svg class="mark" width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="8" fill="#2453c9" />
+            <path class="mark-path" d="M9 23 23 9" stroke="#fff" stroke-width="2.5" stroke-linecap="round" pathLength="1" />
+            <circle class="mark-dot d1" cx="9" cy="23" r="3.25" fill="#fff" />
+            <circle class="mark-dot d2" cx="16" cy="16" r="3.25" fill="#fff" />
+            <circle class="mark-dot d3" cx="23" cy="9" r="3.25" fill="#2453c9" stroke="#ee8420" stroke-width="2.5" />
+          </svg>
+          <span>slate</span>
+        </a>
+        <nav class="links" aria-label="Sections">
+          <a href="#how">How it works</a>
+          <a href="#artifacts">Artifacts</a>
+          <a href="#tools">Tools</a>
+          <a href="#install">Install</a>
+        </nav>
+        <div class="nav-end">
+          <button type="button" class="icon-btn theme" aria-label="Switch theme" title="Switch theme">
+            <svg class="sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
+            <svg class="moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" /></svg>
+          </button>
+          <a class="btn ghost" href="https://github.com/{{REPO}}">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" /></svg>
+            <span>GitHub</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero" id="top">
+        <div class="wrap">
+          <p class="eyebrow reveal" style="--i: 0">
+            <span class="pill"><span class="live-dot" aria-hidden="true"></span>v{{VERSION}} · open source · runs on your machine</span>
+          </p>
+          <h1 class="reveal" style="--i: 1">
+            The roadmap board<br />
+            <span class="nowrap">your <span class="ink">coding agents</span></span> work from.
+          </h1>
+          <p class="lede reveal" style="--i: 2">
+            <strong>slate</strong> is one small server on your machine: a web board, a REST API and an MCP server over the same SQLite file.
+            You and Claude Code read and move the same cards, and you watch them move as the work happens.
+          </p>
+          <div class="cta reveal" style="--i: 3">
+            <div class="copy-line big">
+              <span class="prompt" aria-hidden="true">$</span>
+              <code>{{INSTALL}}</code>
+              <button type="button" class="copy" data-copy="{{INSTALL}}" aria-label="Copy the install command">
+                <svg class="i-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
+                <svg class="i-done" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tick" d="m5 12.5 4.5 4.5L19 7.5" pathLength="1" /></svg>
+              </button>
+            </div>
+            <a class="btn primary" href="#install">Set it up <span class="arrow" aria-hidden="true">→</span></a>
+          </div>
+        </div>
+
+        <div class="wrap wide">
+          <figure class="stage reveal" style="--i: 4" aria-label="An agent takes SLT-42 from the backlog, works it, commits, and moves it to To test.">
+            <div class="window">
+              <div class="window-bar">
+                <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="address">127.0.0.1:4848/SLT/board</span>
+                <span class="live"><span class="live-dot" aria-hidden="true"></span>Live</span>
+              </div>
+              <div class="demo">
+                <div class="board" aria-hidden="true">
+                  <div class="col" data-col="backlog">
+                    <div class="col-head"><span class="kind left"></span>Backlog <span class="n">3</span></div>
+                    <div class="cards">
+                      <div class="card" data-key="SLT-42">
+                        <div class="card-title">Import board files from the repository</div>
+                        <div class="card-meta"><span class="key">SLT-42</span><span class="claim">Claude</span><span class="sha"></span></div>
+                      </div>
+                      <div class="card">
+                        <div class="card-title">Roadmap view groups by milestone</div>
+                        <div class="card-meta"><span class="key">SLT-44</span><span class="ms">v1</span></div>
+                      </div>
+                      <div class="card">
+                        <div class="card-title">Dark theme for exported pages</div>
+                        <div class="card-meta"><span class="key">SLT-47</span></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="col" data-col="doing">
+                    <div class="col-head"><span class="kind doing"></span>In motion <span class="n">1</span></div>
+                    <div class="cards">
+                      <div class="card">
+                        <div class="card-title">Keyboard shortcuts in the drawer</div>
+                        <div class="card-meta"><span class="key">SLT-40</span><span class="claim on you">You</span></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="col" data-col="review">
+                    <div class="col-head"><span class="kind check"></span>To test <span class="n">1</span></div>
+                    <div class="cards">
+                      <div class="card">
+                        <div class="card-title">Commit discovery across repositories</div>
+                        <div class="card-meta"><span class="key">SLT-37</span><span class="sha on">a41c09e</span></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="col" data-col="done">
+                    <div class="col-head"><span class="kind done"></span>Done <span class="n">2</span></div>
+                    <div class="cards">
+                      <div class="card done">
+                        <div class="card-title">Readable item keys</div>
+                        <div class="card-meta"><span class="key">SLT-31</span></div>
+                      </div>
+                      <div class="card done">
+                        <div class="card-title">Claims for parallel agents</div>
+                        <div class="card-meta"><span class="key">SLT-33</span></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="term" aria-hidden="true">
+                  <div class="term-head"><span class="spark">✻</span> Claude Code <span class="dim">~/code/slate</span></div>
+                  <ol class="term-lines"></ol>
+                </div>
+              </div>
+            </div>
+            <figcaption>The board updates as the agent calls the tools. Nothing here is a video; it is the same board, drawn small.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="section" id="how">
+        <div class="wrap">
+          <p class="kicker reveal">How it works</p>
+          <h2 class="reveal">One board. Two kinds of hands on it.</h2>
+          <div class="steps">
+            <article class="step reveal" style="--i: 0">
+              <span class="step-n">1</span>
+              <h3>Plan where you can see it</h3>
+              <p>Workspaces group your repositories, projects hold ordered items in your own columns. Every item has a key like <code>SLT-42</code>, accepted everywhere an id is.</p>
+            </article>
+            <article class="step reveal" style="--i: 1">
+              <span class="step-n">2</span>
+              <h3>Agents take the next item</h3>
+              <p><code>get_next</code> picks the first unblocked item, <code>claim_item</code> keeps a second agent off it, and <code>/slate:work</code> carries it from branch to commit.</p>
+            </article>
+            <article class="step reveal" style="--i: 2">
+              <span class="step-n">3</span>
+              <h3>Commits close the loop</h3>
+              <p>A <code>slate: SLT-42</code> line in a commit ties it to the card, from any repository in the workspace. <code>slate shipped</code> finishes what a release carried.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section split" id="board">
+        <div class="wrap grid-2">
+          <div class="copy-col">
+            <p class="kicker reveal">The board</p>
+            <h2 class="reveal">Commits find their cards.</h2>
+            <p class="reveal">The server reads the git history of every project in the workspace, in-process, and lists the commits that name an item in its drawer. Finish an item with the commit that did it, and the items it blocked are free.</p>
+            <ul class="ticks reveal">
+              <li>Board, roadmap by milestone, and a workspace overview, all live</li>
+              <li>Optional git-driven moves: first commit starts it, the default branch sends it to review</li>
+              <li>The board as a markdown checklist you can edit and import back</li>
+            </ul>
+          </div>
+          <div class="visual reveal">
+            <div class="gitlog" aria-label="A git log where each commit names its item">
+              <div class="commit"><span class="sha-c">3f9c2a1</span><span class="msg">feat: import board files from the repository</span><span class="trailer">slate: SLT-42</span></div>
+              <div class="commit"><span class="sha-c">a41c09e</span><span class="msg">feat: commits from sibling repositories</span><span class="trailer">slate: SLT-37</span></div>
+              <div class="commit"><span class="sha-c">7be0d54</span><span class="msg">fix: keep refs in the order given</span><span class="trailer">slate: SLT-71</span></div>
+              <div class="commit muted"><span class="sha-c">c4117ba</span><span class="msg">chore: bump dependencies</span><span class="trailer none">slate: none</span></div>
+              <svg class="wire" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M50 0 V100" pathLength="1" /></svg>
+              <div class="drawer-mini">
+                <div class="dm-key">SLT-42 <span class="chip check">To test</span></div>
+                <div class="dm-title">Import board files from the repository</div>
+                <div class="dm-label">Commits</div>
+                <div class="dm-commit"><span class="sha-c">3f9c2a1</span> import board files from the repository</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section split" id="artifacts">
+        <div class="wrap grid-2 flip">
+          <div class="copy-col">
+            <p class="kicker reveal">Artifacts</p>
+            <h2 class="reveal">Plans you can read, not scroll past.</h2>
+            <p class="reveal">Ask for a plan, a comparison, a diagram or three logo ideas, and the agent writes it into the project as an artifact with a key like <code>SLT-A3</code>. It opens on a page of its own and changes there as the agent rewrites it. You can edit it too; every revision is kept.</p>
+            <p class="reveal">Cards link to artifacts, artifacts list the cards that point at them, and web pages run sandboxed, with no network.</p>
+          </div>
+          <div class="visual reveal">
+            <div class="art" data-kind="doc">
+              <div class="art-tabs" role="tablist" aria-label="Artifact kinds">
+                <button type="button" role="tab" data-kind="doc" aria-selected="true">Document</button>
+                <button type="button" role="tab" data-kind="sheet" aria-selected="false">Sheet</button>
+                <button type="button" role="tab" data-kind="canvas" aria-selected="false">Canvas</button>
+                <button type="button" role="tab" data-kind="design" aria-selected="false">Design</button>
+              </div>
+              <div class="art-bar"><span class="key">SLT-A3</span><span class="art-name">Importer plan</span><span class="rev">Revision <b>3</b></span></div>
+              <div class="art-body">
+                <div class="pane doc" data-kind="doc">
+                  <div class="paper">
+                    <div class="ph h">Import board files</div>
+                    <div class="ph l" style="--w: 92%"></div>
+                    <div class="ph l" style="--w: 84%"></div>
+                    <div class="ph l" style="--w: 60%"></div>
+                    <div class="ph h2">Steps</div>
+                    <div class="ph li" style="--w: 70%"></div>
+                    <div class="ph li" style="--w: 78%"></div>
+                    <div class="ph li new" style="--w: 64%"></div>
+                  </div>
+                </div>
+                <div class="pane sheet" data-kind="sheet">
+                  <table>
+                    <thead><tr><th>Option</th><th>Speed</th><th>Risk</th></tr></thead>
+                    <tbody>
+                      <tr><td>Parse in place</td><td class="num">1.2 s</td><td>Low</td></tr>
+                      <tr><td>Stream rows</td><td class="num">0.4 s</td><td>Medium</td></tr>
+                      <tr class="new"><td>Diff, then apply</td><td class="num">0.6 s</td><td>Low</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div class="pane canvas" data-kind="canvas">
+                  <svg viewBox="0 0 320 160" aria-hidden="true">
+                    <g class="sk">
+                      <rect x="14" y="58" width="76" height="40" rx="8" /><text x="52" y="82">file</text>
+                      <rect x="122" y="58" width="76" height="40" rx="8" /><text x="160" y="82">parse</text>
+                      <rect x="230" y="20" width="76" height="40" rx="8" /><text x="268" y="44">create</text>
+                      <rect x="230" y="96" width="76" height="40" rx="8" /><text x="268" y="120">update</text>
+                      <path class="edge" d="M90 78 H122" pathLength="1" />
+                      <path class="edge" d="M198 72 C214 72 214 40 230 40" pathLength="1" />
+                      <path class="edge" d="M198 84 C214 84 214 116 230 116" pathLength="1" />
+                    </g>
+                  </svg>
+                </div>
+                <div class="pane design" data-kind="design">
+                  <div class="frames">
+                    <div class="frame"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2453c9" /><path d="M9 23 23 9" stroke="#fff" stroke-width="2.5" stroke-linecap="round" /><circle cx="9" cy="23" r="3.25" fill="#fff" /><circle cx="16" cy="16" r="3.25" fill="#fff" /><circle cx="23" cy="9" r="3.25" fill="#2453c9" stroke="#ee8420" stroke-width="2.5" /></svg><span>Path</span></div>
+                    <div class="frame"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#18202b" /><rect x="8" y="9" width="16" height="3" rx="1.5" fill="#fff" /><rect x="8" y="15" width="11" height="3" rx="1.5" fill="#fff" /><rect x="8" y="21" width="7" height="3" rx="1.5" fill="#ee8420" /></svg><span>Stack</span></div>
+                    <div class="frame"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="16" fill="#e6edfc" /><path d="M10 16h12" stroke="#2453c9" stroke-width="3" stroke-linecap="round" /><circle cx="22" cy="16" r="4" fill="#ee8420" /></svg><span>Track</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section split" id="architecture">
+        <div class="wrap grid-2">
+          <div class="copy-col">
+            <p class="kicker reveal">Architecture</p>
+            <h2 class="reveal">A map of the code that keeps itself current.</h2>
+            <p class="reveal"><code>slate arch</code> reads a TypeScript or JavaScript repository with the compiler and draws its packages, modules and entry points from facts, each with its <code>file:line</code>. The project's Architecture tab redraws as the checked-out commit changes, and shades the parts an item's commits touched.</p>
+            <p class="reveal"><code>slate arch check</code> exits 1 when the views are stale, so it works as a CI step.</p>
+          </div>
+          <div class="visual reveal">
+            <svg class="arch" viewBox="0 0 360 240" role="img" aria-label="Packages: cli and the plugin call server and mcp, which call core; ui talks to server.">
+              <g class="edges">
+                <path d="M70 48 C70 90 180 70 180 112" pathLength="1" />
+                <path d="M180 48 V112" pathLength="1" />
+                <path d="M290 48 C290 90 180 70 180 112" pathLength="1" />
+                <path d="M180 148 C180 175 110 170 110 196" pathLength="1" />
+                <path d="M180 148 C180 175 250 170 250 196" pathLength="1" />
+              </g>
+              <g class="nodes">
+                <g class="node" style="--i: 0"><rect x="30" y="20" width="80" height="28" rx="8" /><text x="70" y="38">cli</text></g>
+                <g class="node" style="--i: 1"><rect x="140" y="20" width="80" height="28" rx="8" /><text x="180" y="38">ui</text></g>
+                <g class="node" style="--i: 2"><rect x="250" y="20" width="80" height="28" rx="8" /><text x="290" y="38">plugin</text></g>
+                <g class="node touched" style="--i: 3"><rect x="130" y="112" width="100" height="36" rx="8" /><text x="180" y="134">server</text></g>
+                <g class="node touched" style="--i: 4"><rect x="70" y="196" width="80" height="28" rx="8" /><text x="110" y="214">mcp</text></g>
+                <g class="node" style="--i: 5"><rect x="210" y="196" width="80" height="28" rx="8" /><text x="250" y="214">core</text></g>
+              </g>
+            </svg>
+            <p class="legend"><span class="sw"></span>Touched by SLT-42</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="tools">
+        <div class="wrap">
+          <p class="kicker reveal">For agents</p>
+          <h2 class="reveal"><span class="countup" data-to="{{TOOL_COUNT}}">{{TOOL_COUNT}}</span> MCP tools, and the rules that come with them.</h2>
+          <p class="sub reveal">This list is read from the server's own registrations when the page is built. Hover or focus a tool to read what agents are told.</p>
+          <div class="tools">
+        {{TOOLS}}
+          </div>
+          <div class="inspector reveal" aria-live="polite">
+            <code class="ins-name">get_next</code>
+            <span class="ins-kind">Reads only</span>
+            <p class="ins-desc">{{FIRST_TOOL}}</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="more">
+        <div class="wrap">
+          <p class="kicker reveal">And the rest</p>
+          <h2 class="reveal">Small things that add up.</h2>
+          <div class="facts">
+            <div class="fact reveal" style="--i: 0"><h3>Local only</h3><p>Binds to 127.0.0.1. One SQLite file in <code>~/.slate</code>. No account.</p></div>
+            <div class="fact reveal" style="--i: 1"><h3>Branch per item</h3><p><code>slate start SLT-42</code> makes the branch, claims the item and moves it.</p></div>
+            <div class="fact reveal" style="--i: 2"><h3>Notes</h3><p>Claude Code's memories of the project, each flagged when the code no longer matches.</p></div>
+            <div class="fact reveal" style="--i: 3"><h3>TODOs to backlog</h3><p><code>slate scan todos --add</code> turns comments into items.</p></div>
+            <div class="fact reveal" style="--i: 4"><h3>A service, no sudo</h3><p>launchd or systemd, starts at login, upgrades in one command.</p></div>
+            <div class="fact reveal" style="--i: 5"><h3>Personal space</h3><p>Artifacts that belong to no repository live in <code>ME-A1</code>, from any folder.</p></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section install" id="install">
+        <div class="wrap narrow">
+          <p class="kicker reveal">Install</p>
+          <h2 class="reveal">Two minutes, three commands.</h2>
+          <p class="sub reveal">Node 22.13 or newer, on macOS or Linux.</p>
+          <ol class="install-steps">
+            <li class="reveal" style="--i: 0">
+              <span class="step-label">Install and run it as a service</span>
+              <div class="copy-line">
+                <span class="prompt" aria-hidden="true">$</span><code>{{INSTALL}} &amp;&amp; {{SERVICE}}</code>
+                <button type="button" class="copy" data-copy="{{INSTALL}} &amp;&amp; {{SERVICE}}" aria-label="Copy the install commands">
+                  <svg class="i-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
+                  <svg class="i-done" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tick" d="m5 12.5 4.5 4.5L19 7.5" pathLength="1" /></svg>
+                </button>
+              </div>
+            </li>
+            <li class="reveal" style="--i: 1">
+              <span class="step-label">In Claude Code, add the plugin</span>
+              <div class="copy-line">
+                <span class="prompt" aria-hidden="true">&gt;</span><code>{{MARKET}}</code>
+                <button type="button" class="copy" data-copy="{{MARKET}}" aria-label="Copy the marketplace command">
+                  <svg class="i-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
+                  <svg class="i-done" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tick" d="m5 12.5 4.5 4.5L19 7.5" pathLength="1" /></svg>
+                </button>
+              </div>
+              <div class="copy-line">
+                <span class="prompt" aria-hidden="true">&gt;</span><code>{{PLUGIN}}</code>
+                <button type="button" class="copy" data-copy="{{PLUGIN}}" aria-label="Copy the plugin command">
+                  <svg class="i-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
+                  <svg class="i-done" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tick" d="m5 12.5 4.5 4.5L19 7.5" pathLength="1" /></svg>
+                </button>
+              </div>
+            </li>
+            <li class="reveal" style="--i: 2">
+              <span class="step-label">Open the board, add a workspace, and ask for the next item</span>
+              <div class="open-row">
+                <code class="url">http://127.0.0.1:4848</code>
+                <span class="then">then</span>
+                <code class="say">/slate:work</code>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <div class="wrap foot-row">
+        <span class="brand small">
+          <svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2453c9" /><path d="M9 23 23 9" stroke="#fff" stroke-width="2.5" stroke-linecap="round" /><circle cx="9" cy="23" r="3.25" fill="#fff" /><circle cx="16" cy="16" r="3.25" fill="#fff" /><circle cx="23" cy="9" r="3.25" fill="#2453c9" stroke="#ee8420" stroke-width="2.5" /></svg>
+          slate {{VERSION}}
+        </span>
+        <nav aria-label="Elsewhere">
+          <a href="https://github.com/{{REPO}}">GitHub</a>
+          <a href="https://www.npmjs.com/package/{{NPM}}">npm</a>
+          <a href="https://github.com/{{REPO}}/blob/main/LICENSE">MIT license</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

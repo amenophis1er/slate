@@ -172,6 +172,18 @@ importers:
         specifier: ^8.3.1
         version: 8.3.1(@types/node@26.6.3)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)
 
+  site:
+    dependencies:
+      '@fontsource-variable/atkinson-hyperlegible-mono':
+        specifier: 5.3.0
+        version: 5.3.0
+      '@fontsource-variable/atkinson-hyperlegible-next':
+        specifier: 5.3.0
+        version: 5.3.0
+      '@slate/mcp':
+        specifier: workspace:*
+        version: link:../packages/mcp
+
 packages:
 
   '@antfu/install-pkg@2.1.0':
