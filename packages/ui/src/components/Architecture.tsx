@@ -10,7 +10,7 @@ import { stamp } from "../time";
 import { TOUCH_VIEW, type TouchScope, scopeFrom } from "../touch";
 import styles from "./Architecture.module.css";
 import { Diagram } from "./Diagram";
-import { Markdown } from "./Markdown";
+import { Markdown, keyLink } from "./Markdown";
 import { TouchMap, defaultScope } from "./TouchMap";
 
 type PathLink = Extract<DocLink, { kind: "path" }>;
@@ -89,6 +89,8 @@ export function Architecture({ projectId, root, views, name, onName, board, comm
   const components = useMemo<Components>(
     () => ({
       a: ({ node: _, href, children, ...props }) => {
+        const key = keyLink(href, children);
+        if (key) return key;
         const external = href ? resolveDocLink(href, names).kind === "external" : false;
         return (
           <a

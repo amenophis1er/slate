@@ -7,7 +7,7 @@ import remarkGfm from "remark-gfm";
 import { type OutlineEntry, firstLine, looksLikeMermaid, outlineOf, remarkCallouts, slug } from "../doc";
 import styles from "./ArtifactDoc.module.css";
 import { Diagram } from "./Diagram";
-import { PROSE, remarkHtmlAsText } from "./Markdown";
+import { PROSE, keyLink, remarkHtmlAsText, remarkKeys } from "./Markdown";
 
 /** What the default sanitizing allows, plus a callout's mark on its quote. Highlighting runs after it, on clean text. */
 const SCHEMA = { ...defaultSchema, attributes: { ...defaultSchema.attributes, blockquote: [...(defaultSchema.attributes?.blockquote ?? []), "dataCallout"] } };
@@ -78,6 +78,8 @@ export default function ArtifactDoc({ content, title, onToggleTask }: Props) {
   const components = useMemo<Components>(
     () => ({
       a: ({ node: _, href, children, ...props }) => {
+        const key = keyLink(href, children);
+        if (key) return key;
         // A link to a heading scrolls to it; anything else opens beside slate.
         if (href?.startsWith("#")) {
           return (
@@ -184,7 +186,7 @@ export default function ArtifactDoc({ content, title, onToggleTask }: Props) {
       <div className={styles.layout} data-outline={outline.length >= 3 || undefined}>
         <div className={styles.paper} ref={paper}>
           <div className={`${PROSE} ${styles.doc}`}>
-            <ReactMarkdown remarkPlugins={[remarkGfm, remarkHtmlAsText, remarkCallouts]} rehypePlugins={[[rehypeSanitize, SCHEMA], [rehypeHighlight, { plainText: ["mermaid"] }]]} components={components}>
+            <ReactMarkdown remarkPlugins={[remarkGfm, remarkHtmlAsText, remarkCallouts, remarkKeys]} rehypePlugins={[[rehypeSanitize, SCHEMA], [rehypeHighlight, { plainText: ["mermaid"] }]]} components={components}>
               {content}
             </ReactMarkdown>
           </div>

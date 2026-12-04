@@ -238,10 +238,23 @@ export function createArtifactService(ctx: Ctx) {
     });
   }
 
+  /** The cards with an artifact ref to it, other than the one it is attached to. */
+  function referencedBy(current: Row): Artifact["referencedBy"] {
+    const rows = db
+      .prepare(
+        `SELECT i.id, i.number, i.project_id, i.title, i.status, p.key AS project_key, MIN(r.created_at) AS since, MIN(r.rowid) AS seq
+         FROM refs r JOIN items i ON i.id = r.item_id JOIN projects p ON p.id = i.project_id
+         WHERE r.type = 'artifact' AND r.target = ? AND i.id IS NOT ?
+         GROUP BY i.id ORDER BY since, seq`,
+      )
+      .all(current.id, current.item_id) as { id: string; number: number | null; project_id: string; title: string; status: string; project_key: string | null }[];
+    return rows.map((r) => ({ id: r.id, key: itemKey(r.project_key, r.number), projectId: r.project_id, title: r.title, status: r.status }));
+  }
+
   /** The artifact as it is, or as it was at `revision` (its title and content then; the rest as now). */
   function get(id: string, revision?: number): Artifact {
     const current = row(id);
-    const artifact = { ...summary(current), content: current.content };
+    const artifact: Artifact = { ...summary(current), content: current.content, referencedBy: referencedBy(current) };
     if (revision === undefined || revision === current.revision) return artifact;
     const old = db.prepare("SELECT title, content, author, created_at FROM artifact_revisions WHERE artifact_id = ? AND revision = ?").get(current.id, revision) as
       | { title: string; content: string; author: string; created_at: string }

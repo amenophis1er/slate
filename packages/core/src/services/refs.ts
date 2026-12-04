@@ -2,10 +2,11 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { SlateError, invalid } from "../errors.js";
 import { locateRepo, resolveCommit } from "../git.js";
+import { artifactKey, resolveArtifactId } from "../keys.js";
 import { expandHome, isInside, normalizePath } from "../paths.js";
 import { idSchema, refAddSchema } from "../schemas.js";
 import type { RefAddInput, RefType } from "../schemas.js";
-import type { ProjectCommit, Ref, RefContent } from "../types.js";
+import type { ArtifactKind, ProjectCommit, Ref, RefArtifact, RefContent } from "../types.js";
 import { type Ctx, parse } from "./context.js";
 import { type ProjectRow, itemRow, projectRow, refRow, toRef } from "./rows.js";
 
@@ -91,6 +92,9 @@ function normalizeTarget(type: RefType, target: string, root: string): string {
     case "commit":
       if (!/^[0-9a-f]{4,64}$/i.test(target)) throw invalid(`not a commit sha: ${target}`);
       return target.toLowerCase();
+    case "artifact":
+      // Resolved to the artifact's id by the service, which has the store.
+      return target;
     case "pr": {
       const n = /^#?(\d+)$/.exec(target);
       if (n) return n[1]!;
@@ -122,10 +126,18 @@ export function createRefService(ctx: Ctx) {
 
   /** `createdAt` orders refs added in one go (refs list in creation order); it defaults to now. */
   function add(input: RefAddInput, createdAt?: string): Ref {
-    const { itemId: ref, type, target, label } = parse(refAddSchema, input);
+    const { itemId: ref, type, label, ...rest } = parse(refAddSchema, input);
+    let target = rest.target;
     return store.tx(() => {
       const { item, project } = owner(ref);
       const itemId = item.id;
+      if (type === "artifact") {
+        const artifactId = artifactTarget(target, project.key);
+        // Pointing to it again is pointing to it once.
+        const same = db.prepare("SELECT id FROM refs WHERE item_id = ? AND type = 'artifact' AND target = ?").get(itemId, artifactId) as { id: string } | undefined;
+        if (same) return withArtifact(toRef(refRow(store, same.id)));
+        target = artifactId;
+      }
       const id = ctx.newId();
       db.prepare("INSERT INTO refs (id, item_id, type, target, label, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(
         id,
@@ -136,7 +148,7 @@ export function createRefService(ctx: Ctx) {
         createdAt ?? ctx.now(),
       );
       ctx.emit("ref.added", { workspaceId: project.workspace_id, projectId: project.id, id });
-      return toRef(refRow(store, id));
+      return withArtifact(toRef(refRow(store, id)));
     });
   }
 
@@ -150,8 +162,29 @@ export function createRefService(ctx: Ctx) {
     });
   }
 
+  /**
+   * The artifact id an artifact ref's target names: its id or key (`SLT-A3`), or `A3` for one of the item's own
+   * project (`projectKey`).
+   */
+  function artifactTarget(target: string, projectKey: string | null): string {
+    const bare = /^[Aa](\d{1,9})$/.exec(target.trim());
+    return resolveArtifactId(store, bare && projectKey ? `${projectKey}-A${bare[1]}` : target.trim());
+  }
+
+  /** An artifact ref with the artifact it points to (null once deleted); any other ref as it is. */
+  function withArtifact(ref: Ref): Ref {
+    if (ref.type !== "artifact") return ref;
+    const row = db
+      .prepare("SELECT a.id, a.project_id, a.kind, a.title, a.number, p.key AS project_key FROM artifacts a JOIN projects p ON p.id = a.project_id WHERE a.id = ?")
+      .get(ref.target) as { id: string; project_id: string; kind: string; title: string; number: number | null; project_key: string | null } | undefined;
+    const artifact: RefArtifact | null = row
+      ? { id: row.id, key: artifactKey(row.project_key, row.number), projectId: row.project_id, kind: row.kind as ArtifactKind, title: row.title }
+      : null;
+    return { ...ref, artifact };
+  }
+
   function forItem(itemId: string): Ref[] {
-    return (db.prepare("SELECT * FROM refs WHERE item_id = ? ORDER BY created_at, id").all(itemId) as never[]).map(toRef);
+    return (db.prepare("SELECT * FROM refs WHERE item_id = ? ORDER BY created_at, id").all(itemId) as never[]).map((row) => withArtifact(toRef(row)));
   }
 
   /**

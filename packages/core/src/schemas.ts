@@ -14,7 +14,7 @@ export const statusKeySchema = z
   .string()
   .regex(/^[a-z][a-z0-9_-]*$/, "status keys are lowercase letters, digits, '_' or '-', starting with a letter")
   .max(64);
-export const refTypeSchema = z.enum(["file", "url", "commit", "pr"]);
+export const refTypeSchema = z.enum(["file", "url", "commit", "pr", "artifact"]);
 export const linkKindSchema = z.enum(["blocks", "relates"]);
 export const prioritySchema = z.int().min(0).max(3);
 export const tagsSchema = z.array(z.string().trim().min(1).max(64)).max(50);

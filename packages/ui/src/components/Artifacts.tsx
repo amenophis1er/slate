@@ -1,7 +1,7 @@
 import { AppWindow, ArrowLeft, Check, Copy, Download, ExternalLink, FileText, Globe, History as HistoryIcon, LayoutGrid, type LucideIcon, Pencil, Shapes, Table2, X } from "lucide-react";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { Suspense, lazy, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, type DesignOp, type Sheet, type SheetOp, api } from "../api";
+import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, type DesignOp, type Ref, type Sheet, type SheetOp, api } from "../api";
 import { diffCounts, diffLines, foldDiff } from "../diff";
 import { DesignChanges } from "./DesignChanges";
 import { FrameNetwork } from "./FrameNetwork";
@@ -515,6 +515,16 @@ function ArtifactPage({
                 {latest.item.key && <span className="mono-sm">{latest.item.key}</span>} {latest.item.title}
               </button>
             )}
+            {(artifact?.referencedBy ?? []).length > 0 && (
+              <span className={styles.linkedFrom}>
+                Linked from
+                {artifact!.referencedBy.map((i) => (
+                  <button key={i.id} type="button" className={styles.item} onClick={() => onItem(i.id)} title={`Open ${i.key ?? "the item"}: ${i.title}`}>
+                    {i.key ? <span className="mono-sm">{i.key}</span> : i.title}
+                  </button>
+                ))}
+              </span>
+            )}
           </p>
         </div>
         <div className={styles.actions}>
@@ -878,24 +888,68 @@ function TextChanges({ doc, before }: { doc: Artifact; before: Artifact | "first
   );
 }
 
-/** The item panel's Artifacts field: the artifacts attached to the item; nothing when there are none. */
-export function ArtifactList({ projectId, itemId, onOpen }: { projectId: string; itemId: string; onOpen: (id: string) => void }) {
-  const artifacts = useItemArtifacts(projectId, itemId).data;
-  if (!artifacts || artifacts.length === 0) return null;
+/**
+ * The item panel's Artifacts field: the artifacts attached to the item, then the ones it points to with an artifact ref
+ * (which may be in another project, and can be unlinked here); nothing when there are none.
+ */
+export function ArtifactList({
+  projectId,
+  itemId,
+  refs,
+  onOpen,
+  onUnlink,
+}: {
+  projectId: string;
+  itemId: string;
+  refs: Ref[];
+  onOpen: (projectId: string, artifact: string) => void;
+  onUnlink: (ref: Ref) => void;
+}) {
+  const artifacts = useItemArtifacts(projectId, itemId).data ?? [];
+  const attached = new Set(artifacts.map((a) => a.id));
+  const linked = refs.filter((r) => r.type === "artifact" && !attached.has(r.target));
+  if (artifacts.length === 0 && linked.length === 0) return null;
   return (
     <section className={styles.field} aria-label="Artifacts">
       <div className="label">Artifacts</div>
       <ul className={styles.fieldList}>
-        {artifacts.map((a) => (
-          <li key={a.id}>
-            <button type="button" className={styles.fieldRow} onClick={() => onOpen(a.key ?? a.id)} title={`Revision ${a.revision}, by ${by(a)}`}>
-              <FileText size={14} strokeWidth={1.5} className={styles.icon} aria-hidden="true" />
-              {a.key && <span className={`mono-sm ${styles.fieldMeta}`}>{a.key}</span>}
-              <span className={styles.fieldName}>{a.title}</span>
-              <span className={styles.fieldMeta}>{since(a.updatedAt)}</span>
-            </button>
-          </li>
-        ))}
+        {artifacts.map((a) => {
+          const Icon = ICON[a.kind];
+          return (
+            <li key={a.id}>
+              <button type="button" className={styles.fieldRow} onClick={() => onOpen(a.projectId, a.key ?? a.id)} title={`Revision ${a.revision}, by ${by(a)}`}>
+                <Icon size={14} strokeWidth={1.5} className={styles.icon} aria-hidden="true" />
+                {a.key && <span className={`mono-sm ${styles.fieldMeta}`}>{a.key}</span>}
+                <span className={styles.fieldName}>{a.title}</span>
+                <span className={styles.fieldMeta}>{since(a.updatedAt)}</span>
+              </button>
+            </li>
+          );
+        })}
+        {linked.map((ref) => {
+          const a = ref.artifact;
+          const Icon = a ? ICON[a.kind] : FileText;
+          return (
+            <li key={ref.id} className={styles.linked}>
+              {a ? (
+                <button type="button" className={styles.fieldRow} onClick={() => onOpen(a.projectId, a.key ?? a.id)} title={`${KIND[a.kind]}, linked to this item${ref.label ? `: ${ref.label}` : ""}`}>
+                  <Icon size={14} strokeWidth={1.5} className={styles.icon} aria-hidden="true" />
+                  {a.key && <span className={`mono-sm ${styles.fieldMeta}`}>{a.key}</span>}
+                  <span className={styles.fieldName}>{a.title}</span>
+                  <span className={styles.fieldMeta}>{ref.label ?? "linked"}</span>
+                </button>
+              ) : (
+                <span className={`${styles.fieldRow} ${styles.gone}`} title="The artifact this linked to was deleted">
+                  <Icon size={14} strokeWidth={1.5} className={styles.icon} aria-hidden="true" />
+                  <span className={styles.fieldName}>A deleted artifact</span>
+                </span>
+              )}
+              <button type="button" className={styles.unlink} aria-label={`Unlink ${a?.key ?? "the deleted artifact"}`} title="Unlink" onClick={() => onUnlink(ref)}>
+                <X size={14} strokeWidth={1.5} />
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

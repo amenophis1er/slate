@@ -5,7 +5,7 @@ import type { Memory } from "../api";
 import { useMemories } from "../queries";
 import { stamp } from "../time";
 import { hrefOf } from "../url";
-import { Markdown } from "./Markdown";
+import { Markdown, keyLink } from "./Markdown";
 import styles from "./Notes.module.css";
 
 const KIND: Record<Memory["stale"][number]["kind"], string> = { path: "path", identifier: "name", flag: "flag" };
@@ -114,7 +114,7 @@ function MemorySheet({ memory: m, dir, all, onOpen, onClose }: { memory: Memory;
   const components = useMemo<Components>(
     () => ({
       a: ({ node: _, href, children, ...props }) => {
-        if (!href?.startsWith(LINK)) return <a {...props} href={href} target="_blank" rel="noreferrer">{children}</a>;
+        if (!href?.startsWith(LINK)) return keyLink(href, children) ?? <a {...props} href={href} target="_blank" rel="noreferrer">{children}</a>;
         const name = decodeURIComponent(href.slice(LINK.length));
         const target = all.find((x) => x.name === name || x.file === `${name}.md`);
         // A memory that is not written yet (Claude Code links them ahead of time) stays plain text.

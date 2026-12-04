@@ -13,7 +13,8 @@ function heading(level: number, text: string): string {
 }
 
 function refLine(ref: Ref): string {
-  return `- ${ref.type}: \`${ref.target}\`${ref.label ? ` (${ref.label})` : ""} [ref \`${ref.id}\`]`;
+  const target = ref.artifact ? `${ref.artifact.key ?? ref.artifact.id} ${ref.artifact.title}` : ref.target;
+  return `- ${ref.type}: \`${target}\`${ref.label ? ` (${ref.label})` : ""} [ref \`${ref.id}\`]`;
 }
 
 function linked(items: LinkedItem[]): string {

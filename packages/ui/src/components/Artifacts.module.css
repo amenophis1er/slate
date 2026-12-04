@@ -200,6 +200,13 @@
   color: var(--fg);
   text-decoration: underline;
 }
+/* The cards that link to the artifact, by key. */
+.linkedFrom {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+}
 .actions {
   flex: none;
   display: flex;
@@ -543,6 +550,38 @@
 }
 .fieldRow:hover {
   background: var(--bg-hover);
+}
+/* A linked artifact: unlinked with the button that shows over the row's end on hover. */
+.linked {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.gone {
+  color: var(--fg-subtle);
+}
+.gone:hover {
+  background: none;
+}
+.unlink {
+  position: absolute;
+  right: calc(-1 * var(--space-2) + 2px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-hover);
+  color: var(--fg-subtle);
+  opacity: 0;
+}
+.linked:hover .unlink,
+.unlink:focus-visible {
+  opacity: 1;
+}
+.unlink:hover {
+  color: var(--fg);
 }
 .icon {
   flex: none;
