@@ -47,6 +47,13 @@ describe("refs", () => {
     expect(services.items.get(first.id).refs[0]).toMatchObject({ type: "artifact", target: design.id, artifact: null });
   });
 
+  it("keep the order they were given in, even when added in the same moment", () => {
+    const { services, project } = setup();
+    const targets = Array.from({ length: 12 }, (_, i) => `https://example.com/${i}`);
+    const item = services.items.create({ projectId: project.id, title: "x", refs: targets.map((target) => ({ type: "url", target })) });
+    expect(services.items.get(item.id).refs.map((r) => r.target)).toEqual(targets);
+  });
+
   it("rejects malformed targets", () => {
     const { add, services } = setup();
     const item = add("x");
