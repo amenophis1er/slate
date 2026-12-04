@@ -3,13 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>slate, a roadmap board for coding agents</title>
-    <meta name="description" content="slate is a local roadmap board you and your coding agents share. One server on your machine: a web UI, a REST API and an MCP server over the same SQLite database." />
+    <title>slate, a roadmap board for you and your coding agents</title>
+    <meta name="description" content="slate is a local roadmap board you and your coding agents share: plans, progress, thinking and what the project knows, in one place on your machine." />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#f4f6f9" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#11151b" media="(prefers-color-scheme: dark)" />
-    <meta property="og:title" content="slate, a roadmap board for coding agents" />
-    <meta property="og:description" content="You and Claude Code read and move the same cards, live, on your machine." />
+    <meta property="og:title" content="slate, a roadmap board for you and your coding agents" />
+    <meta property="og:description" content="Plans, progress, thinking and knowledge, shared between you and your agents, live, on your machine." />
     <meta property="og:url" content="https://slate.amenophis.dev/" />
     <meta property="og:image" content="https://slate.amenophis.dev/icon-512.png" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
@@ -44,7 +44,7 @@
         </a>
         <nav class="links" aria-label="Sections">
           <a href="#how">How it works</a>
-          <a href="#artifacts">Artifacts</a>
+          <a href="#artifacts">Thinking</a>
           <a href="#tools">Tools</a>
           <a href="#install">Install</a>
         </nav>
@@ -68,12 +68,11 @@
             <span class="pill"><span class="live-dot" aria-hidden="true"></span>v{{VERSION}} · open source · runs on your machine</span>
           </p>
           <h1 class="reveal" style="--i: 1">
-            The roadmap board<br />
-            <span class="nowrap">your <span class="ink">coding agents</span></span> work from.
+            Where you and your <span class="ink">agents</span> work things out.
           </h1>
           <p class="lede reveal" style="--i: 2">
-            <strong>slate</strong> is one small server on your machine: a web board, a REST API and an MCP server over the same SQLite file.
-            You and Claude Code read and move the same cards, and you watch them move as the work happens.
+            <strong>slate</strong> is a roadmap board you share with your coding agents: the plan, where it stands, the thinking behind it and what the project knows.
+            You set the order, sketch and decide. Agents pick up the work and report back. Both of you see every change as it happens, on your machine.
           </p>
           <div class="cta reveal" style="--i: 3">
             <div class="copy-line big">
@@ -89,7 +88,7 @@
         </div>
 
         <div class="wrap wide">
-          <figure class="stage reveal" style="--i: 4" aria-label="An agent takes SLT-42 from the backlog, works it, commits, and moves it to To test.">
+          <figure class="stage reveal" style="--i: 4" aria-label="You move SLT-42 to the top of the backlog. The agent takes it, works it, commits, and moves it to To test. You check it and move it to Done.">
             <div class="window">
               <div class="window-bar">
                 <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -98,16 +97,20 @@
               </div>
               <div class="demo">
                 <div class="board" aria-hidden="true">
+                  <div class="hand" aria-hidden="true">
+                    <svg width="18" height="20" viewBox="0 0 18 20"><path d="M2 1.5 15.5 11l-6.2 1.1L6 18.2Z" fill="var(--fg)" stroke="var(--bg-elevated)" stroke-width="1.5" stroke-linejoin="round" /></svg>
+                    <span>You</span>
+                  </div>
                   <div class="col" data-col="backlog">
                     <div class="col-head"><span class="kind left"></span>Backlog <span class="n">3</span></div>
                     <div class="cards">
-                      <div class="card" data-key="SLT-42">
-                        <div class="card-title">Import board files from the repository</div>
-                        <div class="card-meta"><span class="key">SLT-42</span><span class="claim">Claude</span><span class="sha"></span></div>
-                      </div>
                       <div class="card">
                         <div class="card-title">Roadmap view groups by milestone</div>
                         <div class="card-meta"><span class="key">SLT-44</span><span class="ms">v1</span></div>
+                      </div>
+                      <div class="card" data-key="SLT-42">
+                        <div class="card-title">Import board files from the repository</div>
+                        <div class="card-meta"><span class="key">SLT-42</span><span class="claim">Claude</span><span class="sha"></span></div>
                       </div>
                       <div class="card">
                         <div class="card-title">Dark theme for exported pages</div>
@@ -153,7 +156,7 @@
                 </div>
               </div>
             </div>
-            <figcaption>The board updates as the agent calls the tools. Nothing here is a video; it is the same board, drawn small.</figcaption>
+            <figcaption>You set the order, the agent takes the top item and reports back, you check it. Nothing here is a video: it is the board, drawn small.</figcaption>
           </figure>
         </div>
       </section>
@@ -162,21 +165,22 @@
         <div class="wrap">
           <p class="kicker reveal">How it works</p>
           <h2 class="reveal">One board. Two kinds of hands on it.</h2>
+          <p class="sub reveal">Agents are fast and forgetful; you hold the intent. slate is where the two meet: what to do, in what order, why, and whether it is done.</p>
           <div class="steps">
             <article class="step reveal" style="--i: 0">
               <span class="step-n">1</span>
-              <h3>Plan where you can see it</h3>
-              <p>Workspaces group your repositories, projects hold ordered items in your own columns. Every item has a key like <code>SLT-42</code>, accepted everywhere an id is.</p>
+              <h3>You plan, by hand or in words</h3>
+              <p>Point slate at the folder that holds your repositories. Drag cards into order, or tell your agent: “add this project to slate and break down the importer”.</p>
             </article>
             <article class="step reveal" style="--i: 1">
               <span class="step-n">2</span>
-              <h3>Agents take the next item</h3>
-              <p><code>get_next</code> picks the first unblocked item, <code>claim_item</code> keeps a second agent off it, and <code>/slate:work</code> carries it from branch to commit.</p>
+              <h3>Agents pick up and report back</h3>
+              <p>An agent takes the first unblocked item, claims it so another agent leaves it alone, and moves the card as it goes. You watch it happen instead of asking.</p>
             </article>
             <article class="step reveal" style="--i: 2">
               <span class="step-n">3</span>
-              <h3>Commits close the loop</h3>
-              <p>A <code>slate: SLT-42</code> line in a commit ties it to the card, from any repository in the workspace. <code>slate shipped</code> finishes what a release carried.</p>
+              <h3>You check, and decide</h3>
+              <p>Work lands in To test with the commit that did it. You look, and move it on or send it back. <code>slate shipped</code> finishes what a release carried.</p>
             </article>
           </div>
         </div>
@@ -185,9 +189,9 @@
       <section class="section split" id="board">
         <div class="wrap grid-2">
           <div class="copy-col">
-            <p class="kicker reveal">The board</p>
-            <h2 class="reveal">Commits find their cards.</h2>
-            <p class="reveal">The server reads the git history of every project in the workspace, in-process, and lists the commits that name an item in its drawer. Finish an item with the commit that did it, and the items it blocked are free.</p>
+            <p class="kicker reveal">Progress</p>
+            <h2 class="reveal">Where things stand, without asking.</h2>
+            <p class="reveal">Commits that name an item show up in its drawer, from every repository in the folder, so a planning board sees work shipped in a sibling. Finish an item with the commit that did it, and what it blocked is free.</p>
             <ul class="ticks reveal">
               <li>Board, roadmap by milestone, and a workspace overview, all live</li>
               <li>Optional git-driven moves: first commit starts it, the default branch sends it to review</li>
@@ -215,10 +219,10 @@
       <section class="section split" id="artifacts">
         <div class="wrap grid-2 flip">
           <div class="copy-col">
-            <p class="kicker reveal">Artifacts</p>
-            <h2 class="reveal">Plans you can read, not scroll past.</h2>
-            <p class="reveal">Ask for a plan, a comparison, a diagram or three logo ideas, and the agent writes it into the project as an artifact with a key like <code>SLT-A3</code>. It opens on a page of its own and changes there as the agent rewrites it. You can edit it too; every revision is kept.</p>
-            <p class="reveal">Cards link to artifacts, artifacts list the cards that point at them, and web pages run sandboxed, with no network.</p>
+            <p class="kicker reveal">Thinking</p>
+            <h2 class="reveal">Think it through together, on paper.</h2>
+            <p class="reveal">Plans, comparisons, experiments, diagrams, logo ideas: whoever starts one, the other can pick it up. An agent writes it into the project as an artifact like <code>SLT-A3</code>; you read it on a page of its own, edit it, and watch it change as the agent rewrites it. Every revision is kept.</p>
+            <p class="reveal">Cards link to the thinking behind them, and thinking that belongs to no repository has a personal space.</p>
           </div>
           <div class="visual reveal">
             <div class="art" data-kind="doc">
@@ -281,10 +285,10 @@
       <section class="section split" id="architecture">
         <div class="wrap grid-2">
           <div class="copy-col">
-            <p class="kicker reveal">Architecture</p>
-            <h2 class="reveal">A map of the code that keeps itself current.</h2>
-            <p class="reveal"><code>slate arch</code> reads a TypeScript or JavaScript repository with the compiler and draws its packages, modules and entry points from facts, each with its <code>file:line</code>. The project's Architecture tab redraws as the checked-out commit changes, and shades the parts an item's commits touched.</p>
-            <p class="reveal"><code>slate arch check</code> exits 1 when the views are stale, so it works as a CI step.</p>
+            <p class="kicker reveal">Knowledge</p>
+            <h2 class="reveal">What the project knows, in plain sight.</h2>
+            <p class="reveal">A map of the code drawn from facts, with each part's <code>file:line</code>, redrawn as the code changes and shaded where an item's commits landed. You see the shape of the work; agents read the same map before they touch it.</p>
+            <p class="reveal">The Notes tab shows what Claude has remembered about the project, so you can read it, and flags each note the code no longer matches.</p>
           </div>
           <div class="visual reveal">
             <svg class="arch" viewBox="0 0 360 240" role="img" aria-label="Packages: cli and the plugin call server and mcp, which call core; ui talks to server.">
@@ -332,7 +336,7 @@
           <div class="facts">
             <div class="fact reveal" style="--i: 0"><h3>Local only</h3><p>Binds to 127.0.0.1. One SQLite file in <code>~/.slate</code>. No account.</p></div>
             <div class="fact reveal" style="--i: 1"><h3>Branch per item</h3><p><code>slate start SLT-42</code> makes the branch, claims the item and moves it.</p></div>
-            <div class="fact reveal" style="--i: 2"><h3>Notes</h3><p>Claude Code's memories of the project, each flagged when the code no longer matches.</p></div>
+            <div class="fact reveal" style="--i: 2"><h3>Keyboard first</h3><p>Shortcuts for everything you do often, a command palette, and a drawer that never leaves the board.</p></div>
             <div class="fact reveal" style="--i: 3"><h3>TODOs to backlog</h3><p><code>slate scan todos --add</code> turns comments into items.</p></div>
             <div class="fact reveal" style="--i: 4"><h3>A service, no sudo</h3><p>launchd or systemd, starts at login, upgrades in one command.</p></div>
             <div class="fact reveal" style="--i: 5"><h3>Personal space</h3><p>Artifacts that belong to no repository live in <code>ME-A1</code>, from any folder.</p></div>
@@ -343,8 +347,8 @@
       <section class="section install" id="install">
         <div class="wrap narrow">
           <p class="kicker reveal">Install</p>
-          <h2 class="reveal">Two minutes, three commands.</h2>
-          <p class="sub reveal">Node 22.13 or newer, on macOS or Linux.</p>
+          <h2 class="reveal">Two minutes, then just talk.</h2>
+          <p class="sub reveal">Node 22.13 or newer, on macOS or Linux. Any MCP client works: <code>slate mcp</code> is a stdio server.</p>
           <ol class="install-steps">
             <li class="reveal" style="--i: 0">
               <span class="step-label">Install and run it as a service</span>
@@ -357,7 +361,7 @@
               </div>
             </li>
             <li class="reveal" style="--i: 1">
-              <span class="step-label">In Claude Code, add the plugin</span>
+              <span class="step-label">Connect Claude Code with the plugin</span>
               <div class="copy-line">
                 <span class="prompt" aria-hidden="true">&gt;</span><code>{{MARKET}}</code>
                 <button type="button" class="copy" data-copy="{{MARKET}}" aria-label="Copy the marketplace command">
@@ -374,11 +378,10 @@
               </div>
             </li>
             <li class="reveal" style="--i: 2">
-              <span class="step-label">Open the board, add a workspace, and ask for the next item</span>
-              <div class="open-row">
-                <code class="url">http://127.0.0.1:4848</code>
-                <span class="then">then</span>
-                <code class="say">/slate:work</code>
+              <span class="step-label">Then just ask, in your project</span>
+              <div class="say-row">
+                <p class="bubble">Add the folder with my repos to slate, and break down what's next for this one.</p>
+                <p class="note">Or open <code>http://127.0.0.1:4848</code> and do it by hand. <code>/slate:work</code> takes the next item.</p>
               </div>
             </li>
           </ol>

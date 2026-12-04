@@ -187,10 +187,11 @@ if (art) {
   }
 }
 
-/* Hero: an agent takes SLT-42 from the backlog to review, and the board follows */
+/* Hero: you put SLT-42 first, an agent takes it to review, you check it and move it to done. The board follows. */
 const stage = $(".stage");
 if (stage) {
   const board = $(".board", stage);
+  const hand = $(".hand", stage);
   const lines = $(".term-lines", stage);
   const card = $('[data-key="SLT-42"]', board);
   const claim = $(".claim", card);
@@ -218,7 +219,7 @@ if (stage) {
     return li;
   };
   // FLIP: every card is measured, the one moved lifts and travels, the others close the gap.
-  const move = (to, where = "start", lift = true) => {
+  const move = (to, where = "start", lift = true, ms = 820) => {
     const all = $$(".card", board);
     const before = new Map(all.map((c) => [c, c.getBoundingClientRect()]));
     const dest = $(".cards", col(to));
@@ -241,7 +242,7 @@ if (stage) {
               { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 14}px) scale(1.04) rotate(-1.2deg)`, offset: 0.45 },
               { transform: "none" },
             ],
-            { duration: 820, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" },
+            { duration: ms, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" },
           )
           .finished.then(() => card.classList.remove("lifted"));
       } else {
@@ -249,6 +250,27 @@ if (stage) {
       }
     }
   };
+  // Your hand: it points at the card, picks it up, and carries it with the same easing as the card.
+  // Layout offsets, not client rects: a card in flight still reports where it came from.
+  const point = (el, ms) => {
+    hand.style.transition = `transform ${ms}ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 250ms ease-out`;
+    hand.style.transform = `translate(${el.offsetLeft + Math.min(56, el.offsetWidth * 0.4)}px, ${el.offsetTop + el.offsetHeight * 0.55}px)`;
+  };
+  const drag = async (to, where, wait) => {
+    point(card, 650);
+    hand.classList.add("on");
+    await wait(800);
+    hand.classList.add("press");
+    card.classList.add("lifted");
+    await wait(220);
+    move(to, where, true, 760);
+    point(card, 760);
+    await wait(820);
+    hand.classList.remove("press");
+    await wait(450);
+    hand.classList.remove("on");
+  };
+  const doneShown = () => getComputedStyle(col("done")).display !== "none";
   const target = async (name, ms = 700) => {
     col(name).classList.add("target");
     await sleep(ms);
@@ -287,6 +309,10 @@ if (stage) {
     (async () => {
       for (;;) {
         await wait(900);
+        // You put SLT-42 first.
+        await drag("backlog", "start", wait);
+        await wait(400);
+
         const you = line("you", "");
         await type($(".t", you), "/slate:work", wait);
         await wait(500);
@@ -329,15 +355,26 @@ if (stage) {
         move("review", "start");
         await wait(900);
         line("ok", "SLT-42 is in To test. Over to you.");
-        await wait(4200);
+        await wait(2200);
 
-        // Back to the start, quietly.
+        // You check it, and it is done. On a phone, Done is off screen, so the card is marked done where it is.
+        if (doneShown()) {
+          await drag("done", "start", wait);
+          claim.classList.remove("on");
+        }
+        card.classList.add("done");
+        await wait(3200);
+
+        // Back to the start, quietly: SLT-42 second in the backlog again.
         for (const li of lines.children) li.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: "forwards" });
         await wait(320);
         lines.replaceChildren();
         claim.classList.remove("on");
         sha.classList.remove("on");
-        move("backlog", "start", false);
+        card.classList.remove("done");
+        $(".cards", col("backlog")).firstElementChild.after(card);
+        counts();
+        card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400 });
       }
     })();
   }
