@@ -48,7 +48,8 @@ code {
   font-variant-numeric: tabular-nums;
 }
 p code,
-.ticks li code {
+.ticks li code,
+.sub code {
   padding: 1px 5px;
   border-radius: var(--radius-xs);
   background: var(--bg-subtle);
@@ -529,6 +530,7 @@ h1.in .ink::after {
   min-height: 380px;
 }
 .board {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-3);
@@ -669,6 +671,35 @@ h1.in .ink::after {
     transform: scale(0.6);
     opacity: 0;
   }
+}
+.hand {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(120px, 260px);
+}
+.hand.on {
+  opacity: 1;
+}
+.hand svg {
+  transition: transform 160ms var(--ease);
+}
+.hand.press svg {
+  transform: scale(0.85);
+}
+.hand span {
+  margin-top: 14px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--accent-fg);
+  font: 600 11px/16px var(--font-sans);
 }
 .card.active {
   border-color: var(--accent);
@@ -1488,6 +1519,27 @@ h3 {
   background: var(--accent-subtle);
   color: var(--accent);
   font: var(--type-mono-sm);
+}
+.say-row {
+  display: grid;
+  gap: var(--space-3);
+}
+.section .bubble {
+  justify-self: start;
+  max-width: 560px;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg) var(--radius-lg) var(--radius-lg) var(--radius-xs);
+  background: var(--accent);
+  color: var(--accent-fg);
+  font: var(--type-body);
+}
+.reveal.in .bubble {
+  animation: chip 500ms var(--ease-spring) 300ms both;
+}
+.say-row .note {
+  margin: 0;
+  font: var(--type-caption);
 }
 .open-row {
   display: flex;
