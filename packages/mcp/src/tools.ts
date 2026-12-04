@@ -50,7 +50,7 @@ const placementShape = {
   before: idSchema.optional().describe("Place directly before this item, which must already be in the destination column."),
 };
 const refShape = z.object({
-  type: refTypeSchema.describe("file (path relative to the project root, optionally with lines: path#L40 or path#L40-80), url, commit (sha) or pr (number or URL)."),
+  type: refTypeSchema.describe("file (path relative to the project root, optionally with lines: path#L40 or path#L40-80), url, commit (sha), pr (number or URL) or artifact (its key, SLT-A3, or A3 in the item's own project)."),
   target: z.string().min(1),
   label: z.string().optional(),
 });
@@ -62,7 +62,7 @@ const addItemShape = {
   priority: prioritySchema.optional().describe("0 none, 1 low, 2 medium, 3 high. Display only; does not affect get_next."),
   tags: tagsSchema.optional(),
   ...placementShape,
-  refs: z.array(refShape).optional().describe("Links to specs, plans, URLs, commits or PRs, attached atomically."),
+  refs: z.array(refShape).optional().describe("Links to specs, plans, URLs, commits, PRs or artifacts (SLT-A3), attached atomically."),
   blocked_by: z.array(idSchema).optional().describe("Ids of existing items that block this one."),
 };
 
@@ -445,7 +445,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "attach_ref",
-    "Attach a reference to an item: file (path relative to the project root, must stay inside it; add #L40 or #L40-80 to point at lines), url, commit sha, or pr number/URL. Use it to link the spec or implementation plan.",
+    "Attach a reference to an item: file (path relative to the project root, must stay inside it; add #L40 or #L40-80 to point at lines), url, commit sha, pr number/URL, or artifact (its key, SLT-A3, or A3 in the item's own project). Use it to link the spec, the design or the implementation plan. An artifact can be pointed to from any number of cards, unlike the one item it is attached to; get_item returns it with its key, kind and title, and read_artifact reads it.",
     { item_id: itemId, type: refTypeSchema, target: z.string().min(1), label: z.string().optional() },
     WRITE,
     (a) => services.refs.add({ itemId: a.item_id, type: a.type, target: a.target, label: a.label }),

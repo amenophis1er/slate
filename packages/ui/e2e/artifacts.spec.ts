@@ -963,6 +963,50 @@ test("an artifact moves from the personal space into a project, onto one of its 
   await expect(page.getByRole("article", { name: "Kit notes" })).toBeVisible();
 });
 
+test("a card links to artifacts: by an artifact ref from any card, by its key in the text, and the artifact lists them back", async ({ page }) => {
+  const key = (await api<{ key: string }>("GET", `/projects/${projectId}`)).key;
+  const design = await mcp<{ id: string; key: string }>("create_artifact", { project_id: projectId, item_id: itemId, title: "Shop design", content: "# Shop design" });
+  // An agent files a card pointing to it, and names it, and another card, in the text.
+  const copy = await mcp<{ key: string; refs: { type: string; artifact: { key: string; title: string } }[] }>("add_item", {
+    project_id: projectId,
+    title: "Write the shop copy",
+    details: `Follow ${design.key}; it comes from ${itemKey}. UTF-8 stays text.`,
+    refs: [{ type: "artifact", target: design.key }],
+  });
+  expect(copy.refs[0]).toMatchObject({ type: "artifact", artifact: { key: design.key, title: "Shop design" } });
+
+  await page.goto(`${base}/${key}/board?item=${copy.key}`);
+  const drawer = page.getByRole("complementary", { name: "Item" });
+  const artifacts = drawer.getByRole("region", { name: "Artifacts" });
+  await expect(artifacts.getByRole("button", { name: /Shop design/ })).toBeVisible();
+  // Not also listed with the file and commit refs.
+  await expect(drawer.getByText("Refs", { exact: true })).toHaveCount(0);
+  await expect(drawer.getByRole("link", { name: "UTF-8" })).toHaveCount(0);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "artifact-linked-card.png") });
+
+  // The key in the text opens the artifact, which lists the cards that link to it besides its own item.
+  await drawer.getByRole("link", { name: design.key }).click();
+  await expect(page).toHaveURL(new RegExp(`/${key}/artifacts/${design.key}$`));
+  const doc = page.getByRole("article", { name: "Shop design" });
+  await expect(doc.getByText("Linked from")).toBeVisible();
+  await doc.getByRole("button", { name: copy.key, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`item=${copy.key}`));
+  await expect(drawer.getByText("Write the shop copy").first()).toBeVisible();
+  // An item key in the text opens that item.
+  await drawer.getByRole("link", { name: itemKey }).click();
+  await expect(page).toHaveURL(new RegExp(`item=${itemKey}`));
+
+  // The user links it from a third card by its short key, and unlinks it.
+  const third = await api<{ id: string; key: string }>("POST", "/items", { projectId, title: "Pick the photos" });
+  await page.goto(`${base}/${key}/board?item=${third.key}`);
+  await drawer.getByRole("button", { name: "+ artifact" }).click();
+  await drawer.getByLabel("Target").fill(design.key.slice(design.key.indexOf("-") + 1));
+  await drawer.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(artifacts.getByRole("button", { name: /Shop design/ })).toBeVisible();
+  await artifacts.getByRole("button", { name: `Unlink ${design.key}` }).click();
+  await expect(drawer.getByRole("region", { name: "Artifacts" })).toHaveCount(0);
+});
+
 test("an HTML frame opens as a working page; Edit picks its elements and changes them in place: words, colours, order", async ({ page }) => {
   const html = `<main style="font-family:system-ui;padding:24px"><h1 id="headline">Top stories</h1><p class="lede">Three for today</p><button onclick="this.textContent='Clicked'">Read story</button><h2 class="mixed">Lift heavier.<br><span style="color:#ff5a1f">Any hour.</span></h2></main>`;
   const made = await mcp<{ id: string; key: string }>("create_artifact", {

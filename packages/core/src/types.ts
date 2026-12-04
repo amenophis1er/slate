@@ -109,6 +109,20 @@ export interface Ref {
    * when no repository of the workspace has the sha.
    */
   commit?: ProjectCommit | null;
+  /**
+   * Artifact refs only: the artifact the ref points to (its target is the artifact's id), or null when it has been
+   * deleted.
+   */
+  artifact?: RefArtifact | null;
+}
+
+/** The artifact an artifact ref points to, as a card shows it. */
+export interface RefArtifact {
+  id: string;
+  key: string | null;
+  projectId: string;
+  kind: ArtifactKind;
+  title: string;
 }
 
 /** A commit and the project whose repository it was read from. */
@@ -314,6 +328,8 @@ export interface ArtifactSummary {
 
 export interface Artifact extends ArtifactSummary {
   content: string;
+  /** The cards that point to it with an artifact ref (besides `item`, the one it is attached to), oldest ref first. */
+  referencedBy: { id: string; key: string | null; projectId: string; title: string; status: string }[];
 }
 
 /** One kept revision of an artifact, without its content. */

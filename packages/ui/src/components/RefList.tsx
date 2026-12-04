@@ -1,17 +1,18 @@
-import { ExternalLink, FileText, GitCommitHorizontal, GitPullRequest, X } from "lucide-react";
+import { ExternalLink, FileText, GitCommitHorizontal, GitPullRequest, Paperclip, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ApiError, type Ref, type RefType } from "../api";
 import { fileTarget, rangeLabel } from "../refs";
 import { CommitLine } from "./CommitList";
 import styles from "./RefList.module.css";
 
-const ICONS = { file: FileText, url: ExternalLink, commit: GitCommitHorizontal, pr: GitPullRequest };
-const TYPES: RefType[] = ["file", "url", "commit", "pr"];
+const ICONS = { file: FileText, url: ExternalLink, commit: GitCommitHorizontal, pr: GitPullRequest, artifact: Paperclip };
+const TYPES: RefType[] = ["file", "url", "commit", "pr", "artifact"];
 const PLACEHOLDER: Record<RefType, string> = {
   file: "docs/plan.md or src/a.ts#L40-80",
   url: "https://…",
   commit: "sha",
   pr: "123 or URL",
+  artifact: "SLT-A3, or A3 in this project",
 };
 
 interface Props {
@@ -23,6 +24,8 @@ interface Props {
   onRemove: (ref: Ref) => void;
   /** Bumped to open the add form; with no refs the section shows only while adding. */
   request: number;
+  /** The type the form opens with when `request` is bumped. */
+  requestType?: RefType;
 }
 
 function externalUrl(ref: Ref): string | null {
@@ -48,14 +51,18 @@ function RefTarget({ value }: { value: Ref }) {
   );
 }
 
-export function RefList({ refs, projectId, onOpenFile, onAdd, onRemove, request }: Props) {
+export function RefList({ refs, projectId, onOpenFile, onAdd, onRemove, request, requestType = "file" }: Props) {
   const [adding, setAdding] = useState(false);
   const [type, setType] = useState<RefType>("file");
   const [target, setTarget] = useState("");
   const [label, setLabel] = useState("");
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    if (request > 0) setAdding(true);
+    if (request > 0) {
+      setAdding(true);
+      setType(requestType);
+    }
+    // Only a new request opens the form.
   }, [request]);
 
   const submit = async () => {

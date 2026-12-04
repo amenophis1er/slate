@@ -73,7 +73,7 @@ export function formatNext(project: Project, next: NextResult, milestone?: strin
   const meta = [item.milestone && `milestone ${item.milestone}`, item.priority && `priority ${item.priority}`, item.tags.length && `tags ${item.tags.join(", ")}`].filter(Boolean);
   if (meta.length) lines.push(`  ${meta.join(" · ")}`);
   if (item.details) lines.push("", ...item.details.split("\n").map((l) => `  ${l}`), "");
-  for (const ref of item.refs) lines.push(`  ref      ${ref.type} ${ref.target}${ref.label ? ` (${ref.label})` : ""}`);
+  for (const ref of item.refs) lines.push(`  ref      ${ref.type} ${ref.artifact ? `${ref.artifact.key ?? ref.artifact.id} ${ref.artifact.title}` : ref.target}${ref.label ? ` (${ref.label})` : ""}`);
   for (const b of item.links.blockedBy) lines.push(`  blocker  ${b.key ?? b.id} ${b.title} [${b.status}]`);
   return lines;
 }

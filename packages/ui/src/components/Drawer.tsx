@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Check, Flag, RotateCcw, Undo2, X } from "lucide-react";
 import { useState } from "react";
-import { ApiError, type ItemDetail, type ItemPatch, type Project, type Ref, type Status, type StatusKind, api } from "../api";
+import { ApiError, type ItemDetail, type ItemPatch, type Project, type Ref, type RefType, type Status, type StatusKind, api } from "../api";
 import { keys, useItem, useItemCommits, useMoveItem, useProject, useUpdateItem } from "../queries";
 import { stamp } from "../time";
 import { CommitList } from "./CommitList";
@@ -92,7 +92,7 @@ function DrawerBody({
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<Ref | null>(null);
   const [generation, setGeneration] = useState(0);
-  const [refRequest, setRefRequest] = useState(0);
+  const [refRequest, setRefRequest] = useState<{ n: number; type: RefType }>({ n: 0, type: "file" });
   const [linkRequest, setLinkRequest] = useState<{ section: LinkSection; n: number } | null>(null);
 
   const fail = (err: unknown) => {
@@ -222,7 +222,7 @@ function DrawerBody({
         <TagsField tags={item.tags} onChange={(tags) => save({ tags })} />
         <MarkdownField value={item.details ?? ""} revision={item.revision} onSave={(details, base) => save({ details: details || null }, base)} />
         <RefList
-          refs={item.refs}
+          refs={item.refs.filter((r) => r.type !== "artifact")}
           projectId={item.projectId}
           onOpenFile={setViewing}
           onAdd={async (ref) => {
@@ -230,9 +230,16 @@ function DrawerBody({
             refresh();
           }}
           onRemove={(ref) => api.removeRef(item.id, ref.id).then(refresh, fail)}
-          request={refRequest}
+          request={refRequest.n}
+          requestType={refRequest.type}
         />
-        <ArtifactList projectId={item.projectId} itemId={item.id} onOpen={(id) => onArtifact(item.projectId, id)} />
+        <ArtifactList
+          projectId={item.projectId}
+          itemId={item.id}
+          refs={item.refs}
+          onOpen={onArtifact}
+          onUnlink={(ref) => api.removeRef(item.id, ref.id).then(refresh, fail)}
+        />
         <CommitList
           commits={commits}
           projectId={item.projectId}
@@ -251,9 +258,10 @@ function DrawerBody({
           onRemove={removeLink}
         />
         <AddRow
-          refs={item.refs.length === 0}
+          refs={item.refs.every((r) => r.type === "artifact")}
+          artifacts={!item.refs.some((r) => r.type === "artifact")}
           links={item.links}
-          onRef={() => setRefRequest((n) => n + 1)}
+          onRef={(type) => setRefRequest((r) => ({ n: r.n + 1, type }))}
           onLink={(section) => setLinkRequest((r) => ({ section, n: (r?.n ?? 0) + 1 }))}
         />
       </div>
@@ -337,23 +345,31 @@ const ADD: { section: LinkSection; label: string }[] = [
 /** One line of "+ ref + blocker …" for the kinds of reference the item has none of yet, instead of an empty section each. */
 function AddRow({
   refs,
+  artifacts,
   links,
   onRef,
   onLink,
 }: {
   refs: boolean;
+  /** No artifact is linked yet: offer to link one. */
+  artifacts: boolean;
   links: ItemDetail["links"];
-  onRef: () => void;
+  onRef: (type: RefType) => void;
   onLink: (section: LinkSection) => void;
 }) {
   const sections = ADD.filter(({ section }) => links[section].length === 0);
-  if (!refs && sections.length === 0) return null;
+  if (!refs && !artifacts && sections.length === 0) return null;
   return (
     <div className={styles.addRow}>
       <span className="label">Add</span>
       {refs && (
-        <button type="button" className="add" onClick={onRef}>
+        <button type="button" className="add" onClick={() => onRef("file")}>
           + ref
+        </button>
+      )}
+      {artifacts && (
+        <button type="button" className="add" onClick={() => onRef("artifact")}>
+          + artifact
         </button>
       )}
       {sections.map(({ section, label }) => (

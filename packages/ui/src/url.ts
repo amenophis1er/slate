@@ -76,6 +76,20 @@ function subscribe(onChange: () => void) {
   };
 }
 
+/**
+ * Where an item key (`SLT-42`) or an artifact key (`SLT-A3`) written in text leads: the item open over the current
+ * view, or the artifact in its project's Artifacts. Null when the key's project is not one the page knows, so text
+ * that only looks like a key (`UTF-8`) stays text.
+ */
+export function keyTarget(key: string): Partial<UrlState> | null {
+  const m = /^([A-Za-z]{2,5})-(A?)(\d{1,9})$/.exec(key);
+  if (!m) return null;
+  const project = names.projectId(m[1]!);
+  if (!project) return null;
+  const upper = key.toUpperCase();
+  return m[2] ? { project, view: "artifacts", artifact: upper, frame: null, item: null } : { item: upper };
+}
+
 /** The address of the current page with `patch` applied, for a link. */
 export function hrefOf(patch: Partial<UrlState>): string {
   return toAddress({ ...snapshot(), ...patch }, names);

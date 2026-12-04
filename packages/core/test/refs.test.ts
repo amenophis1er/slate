@@ -19,6 +19,34 @@ describe("refs", () => {
     expect(services.items.get(item.id).refs).toHaveLength(7);
   });
 
+  it("point to artifacts by key, from any number of cards, and say what the artifact is", () => {
+    const { add, services, project } = setup();
+    const first = add("Build the page");
+    const second = add("Write the copy");
+    const home = add("Design the page");
+    const design = services.artifacts.create({ projectId: project.id, itemId: home.id, title: "Page design", content: "# Design" });
+    const ref = services.refs.add({ itemId: first.id, type: "artifact", target: design.key!.toLowerCase(), label: "the design" });
+    // Stored by id, so a move (a new key) does not break it; shown with its key, kind and title.
+    expect(ref).toMatchObject({ type: "artifact", target: design.id, label: "the design" });
+    expect(ref.artifact).toEqual({ id: design.id, key: design.key, projectId: project.id, kind: "markdown", title: "Page design" });
+    // A3 alone names one of the item's own project; pointing to it twice is pointing to it once.
+    const bare = services.refs.add({ itemId: second.id, type: "artifact", target: `A${design.key!.split("-A")[1]}` });
+    expect(bare.target).toBe(design.id);
+    expect(services.refs.add({ itemId: second.id, type: "artifact", target: design.id }).id).toBe(bare.id);
+    expect(services.items.get(second.id).refs).toHaveLength(1);
+    // The artifact knows the cards that point to it, besides the one it is attached to (even when that one points too).
+    services.refs.add({ itemId: home.id, type: "artifact", target: design.id });
+    expect(services.artifacts.get(design.id).referencedBy.map((i) => [i.key, i.title])).toEqual([
+      [first.key, "Build the page"],
+      [second.key, "Write the copy"],
+    ]);
+    expect(codeOf(() => services.refs.add({ itemId: first.id, type: "artifact", target: "ZZ-A9" }))).toBe("not_found");
+    expect(codeOf(() => services.refs.add({ itemId: first.id, type: "artifact", target: first.key! }))).toBe("not_found");
+    // A deleted artifact leaves the ref, which says it is gone.
+    services.artifacts.remove(design.id);
+    expect(services.items.get(first.id).refs[0]).toMatchObject({ type: "artifact", target: design.id, artifact: null });
+  });
+
   it("rejects malformed targets", () => {
     const { add, services } = setup();
     const item = add("x");

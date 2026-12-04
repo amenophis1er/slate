@@ -46,7 +46,7 @@ The board answers four questions for every project on the machine:
 Workspace  (root directory + name, e.g. "personal" -> ~/Projects/personal)
   └── Project  (repo path, inherits workspace statuses, may override; ordered milestones)
         └── Item  (feature / task card: status, sort key, milestone, details, refs, links)
-              ├── Ref   (typed link out: file, url, commit, pr)
+              ├── Ref   (typed link out: file, url, commit, pr, artifact)
               └── Link  (typed link to another item: blocks, relates)
 ```
 
@@ -133,8 +133,8 @@ CREATE TABLE items (
 CREATE TABLE refs (
   id          TEXT PRIMARY KEY,
   item_id     TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
-  type        TEXT NOT NULL CHECK (type IN ('file','url','commit','pr')),
-  target      TEXT NOT NULL,                -- file: path relative to project root, optionally #L40 or #L40-80; url: URL; commit: sha; pr: number or URL
+  type        TEXT NOT NULL CHECK (type IN ('file','url','commit','pr','artifact')),
+  target      TEXT NOT NULL,                -- file: path relative to project root, optionally #L40 or #L40-80; url: URL; commit: sha; pr: number or URL; artifact: the artifact's id
   label       TEXT,
   created_at  TEXT NOT NULL
 );
@@ -992,6 +992,14 @@ an old key. An artifact moved to another project keeps its old keys too (`artifa
 become SLT-A7, still opens it, and a page address with the old key goes to the new one. Numbers are never used
 again, so an old key names no other artifact. The page's address carries it (`/SLT/artifacts/SLT-A3`).
 
+**Cards point to artifacts.** An artifact is attached to at most one item (`item_id`, its home), but any number of
+cards may point to it with an `artifact` ref: `attach_ref`, `add_item`'s and `add_items`' `refs`, and `POST
+/items/:id/refs` take `{ type: "artifact", target }` with its key (`SLT-A3`), id, or `A3` for one of the item's own
+project, and store its id, so a move does not break it. Pointing to the same artifact again returns the ref there
+is. An item's refs carry `artifact: { id, key, projectId, kind, title }`, or null once it is deleted (the ref
+stays, shown as a deleted artifact, until removed). An artifact read (`GET /artifacts/:id`, `read_artifact`) carries
+`referencedBy`: the cards pointing to it other than its home item, oldest ref first (`refs_artifact` indexes them).
+
 An artifact is a document worth its own page (a plan, a report, research), shown in
 the Artifacts view and refetched there on every write. `edits` replaces exact pieces
 of the current content, in order: each `old` must occur once, and nothing is written
@@ -1111,7 +1119,11 @@ an absolute base, since pages are no longer all at the root.
   returns to the list; Esc closes the history first, and leaving with an edit unsaved
   asks. `artifact.*` events refetch the list and the open artifact, so a
   write shows as it lands and the bar says "Updated to revision N" for a moment. An
-  item's panel lists its artifacts.
+  item's panel lists its artifacts: the ones attached to it, then the ones it links to (with Unlink; "+ artifact"
+  in its Add row opens the ref form on the artifact type), apart from its other refs. An artifact's bar says which
+  cards link to it ("Linked from", by key). In any rendered markdown (card details, documents, notes, architecture
+  views), an item key (`SLT-42`) or artifact key (`SLT-A3`) of a project the page knows is a link: an item opens
+  over the current view, an artifact in its project's Artifacts.
   A **document** (markdown) is rendered for reading: GFM, with heading levels a document
   needs and ids as GitHub makes them (so `#open-questions` links land); an outline of
   its headings beside it on a wide window, which follows the reading and scrolls to a
