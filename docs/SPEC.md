@@ -1113,15 +1113,18 @@ an absolute base, since pages are no longer all at the root.
   personal space. A card per artifact
   across the width (kind, key, title, item, revision and who wrote it). An open artifact
   (`/SLT/artifacts/SLT-A3`) takes the whole window: slate's header and sidebar give way to
-  the artifact's own bar (Back, its title, key, kind, revision, author, item; History,
-  Edit, Copy, Delete) and the artifact fills the rest: a document as a sheet of paper in
+  the artifact's own bar and the artifact fills the rest. The bar is one row: Back, the title, and one line of facts
+  (key, kind, the revision, which opens the history, who wrote it and when, and its Cards by key: the item it is
+  attached to, then those that link to it, each titled on hover); then one action for its kind (a document's or a
+  canvas's Edit, a web page's Open in a tab, a sheet's Copy table, a design's Kit) and ⋯, a menu of the rest
+  (History, Edit as text, Copy, Download or Board page, Kit, Move…, and Delete apart in red, which asks first;
+  arrow keys move in it). While editing, the bar has only Cancel and Save: a document as a sheet of paper in
   the middle, a sheet's grid, a web page's frame or a canvas edge to edge. Back or Esc
   returns to the list; Esc closes the history first, and leaving with an edit unsaved
   asks. `artifact.*` events refetch the list and the open artifact, so a
   write shows as it lands and the bar says "Updated to revision N" for a moment. An
   item's panel lists its artifacts: the ones attached to it, then the ones it links to (with Unlink; "+ artifact"
-  in its Add row opens the ref form on the artifact type), apart from its other refs. An artifact's bar says which
-  cards link to it ("Linked from", by key). In any rendered markdown (card details, documents, notes, architecture
+  in its Add row opens the ref form on the artifact type), apart from its other refs. An artifact's bar lists them among its Cards. In any rendered markdown (card details, documents, notes, architecture
   views), an item key (`SLT-42`) or artifact key (`SLT-A3`) of a project the page knows is a link: an item opens
   over the current view, an artifact in its project's Artifacts.
   A **document** (markdown) is rendered for reading: GFM, with heading levels a document

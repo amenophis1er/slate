@@ -1,0 +1,75 @@
+.wrap {
+  position: relative;
+  display: inline-flex;
+}
+.menu {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  z-index: 30;
+  min-width: 220px;
+  padding: var(--space-1);
+  display: grid;
+  gap: 1px;
+  background: var(--bg-elevated);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-popover);
+}
+.entry {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 30px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  font: var(--type-body);
+  color: var(--fg);
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.entry svg {
+  flex: none;
+  color: var(--fg-muted);
+}
+.entry:hover,
+.entry:focus-visible {
+  background: var(--bg-hover);
+  outline: none;
+}
+.entry[aria-disabled="true"] {
+  color: var(--fg-subtle);
+  cursor: default;
+}
+.entry[aria-disabled="true"]:hover {
+  background: transparent;
+}
+.danger,
+.danger svg {
+  color: var(--danger);
+}
+.rule {
+  height: var(--hairline);
+  margin: var(--space-1) var(--space-2);
+  background: var(--border);
+}
+.confirm {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 30px;
+  padding: 0 var(--space-1) 0 var(--space-2);
+  font: var(--type-body);
+  color: var(--danger);
+}
+.confirm > span {
+  flex: 1;
+}
+.small {
+  height: 24px;
+  padding: 0 var(--space-2);
+}

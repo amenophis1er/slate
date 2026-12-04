@@ -145,13 +145,16 @@
   height: 32px;
   font: var(--type-body-medium);
 }
+/* One line: what does not fit is cut, the cards first. */
 .facts {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 0 var(--space-3);
   margin: 0;
   min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
   font: var(--type-caption);
   color: var(--fg-subtle);
 }
@@ -168,9 +171,16 @@
     background-color 600ms ease-out,
     color 600ms ease-out;
 }
-.revision:hover {
+.revision:hover,
+.revision[aria-pressed="true"] {
   color: var(--fg);
   text-decoration: underline;
+}
+.facts > * {
+  flex: none;
+}
+.facts > .cards {
+  flex: 0 1 auto;
 }
 .revision[data-fresh] {
   background: var(--accent-subtle);
@@ -182,30 +192,25 @@
     transition: none;
   }
 }
-.item {
-  display: inline-block;
-  max-width: 36ch;
+/* The cards it belongs to, by key: the one it is attached to first. */
+.cards {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow: hidden;
+}
+.card {
   padding: 0;
   border: 0;
   background: transparent;
-  font: var(--type-caption);
+  font: var(--type-mono-sm);
   color: var(--fg-muted);
-  text-align: left;
   cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.item:hover {
+.card:hover {
   color: var(--fg);
   text-decoration: underline;
-}
-/* The cards that link to the artifact, by key. */
-.linkedFrom {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-2);
 }
 .actions {
   flex: none;
@@ -230,6 +235,12 @@
 }
 .action:global(.btn-primary) {
   color: var(--accent-fg);
+}
+/* The ⋯ button: square, like an icon button. */
+.more {
+  width: 30px;
+  padding: 0;
+  justify-content: center;
 }
 
 .notice {
