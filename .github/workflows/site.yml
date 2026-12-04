@@ -1,0 +1,37 @@
+# Builds the landing page (site/) and deploys it to Cloudflare Pages, project "slate-site", served at
+# slate.amenophis.dev. Runs on main when the page or what it is built from changes. Without the CLOUDFLARE_API_TOKEN
+# secret it only builds.
+name: site
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - packages/mcp/src/**
+      - packages/cli/package.json
+      - packages/ui/src/styles/tokens.css
+      - .github/workflows/site.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: site
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @slate/site... build
+      - if: env.CLOUDFLARE_API_TOKEN != ''
+        run: npx --yes wrangler@4 pages deploy site/dist --project-name slate-site --branch main --commit-dirty=true
