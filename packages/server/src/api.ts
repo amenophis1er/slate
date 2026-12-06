@@ -1,11 +1,10 @@
-import { type ErrorCode, type LinkKind, SlateError, type Services, isSlateError, parseSite, siteFile } from "@slate/core";
+import { type ErrorCode, type LinkKind, SlateError, type Services, isSlateError } from "@slate/core";
+import { artifactFile, artifactFileName, zip } from "@slate/mcp";
 import { type Context, type ErrorHandler, Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { eventStream } from "./events.js";
-import { exportArtifact } from "./export.js";
 import { inlineFonts } from "./fonts.js";
 import { designKit } from "./kit.js";
-import { zip } from "./zip.js";
 
 const STATUS: Partial<Record<ErrorCode, ContentfulStatusCode>> = {
   not_found: 404,
@@ -290,17 +289,8 @@ export function createApi(services: Services): Hono {
   // a web page, a document or a canvas as they are. /zip is the address sites had first.
   const download = (c: Context) => {
     const revision = c.req.query("revision");
-    const artifact = services.artifacts.get(c.req.param("id")!, revision ? Number(revision) : undefined);
-    const name = artifact.title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || (artifact.key ?? "artifact").toLowerCase();
-    const headers = (type: string, ext: string) => ({ "Content-Type": type, "Content-Disposition": `attachment; filename="${name}.${ext}"`, "Cache-Control": "no-store" });
-    const file = exportArtifact(artifact);
-    if (file) return new Response(file.body, { headers: headers(file.type, file.ext) });
-    const site = parseSite(artifact.content);
-    const files = Object.keys(site.files)
-      .sort()
-      .map((path) => ({ path, body: siteFile(site, path)!.body }))
-      .map((f) => ({ path: f.path, body: typeof f.body === "string" ? new TextEncoder().encode(f.body) : f.body }));
-    return new Response(zip(files, new Date(artifact.updatedAt)), { headers: headers("application/zip", "zip") });
+    const file = artifactFile(services.artifacts.get(c.req.param("id")!, revision ? Number(revision) : undefined));
+    return new Response(file.body, { headers: { "Content-Type": file.type, "Content-Disposition": `attachment; filename="${file.name}.${file.ext}"`, "Cache-Control": "no-store" } });
   };
   api.get("/artifacts/:id/download", download);
   api.get("/artifacts/:id/zip", (c) => {
@@ -315,9 +305,8 @@ export function createApi(services: Services): Hono {
     if (artifact.kind !== "design") throw new SlateError("invalid_argument", `${artifact.key ?? artifact.id} is a ${artifact.kind}; only a design downloads as a kit`);
     const cdns = services.projects.get(artifact.projectId).artifactCdns;
     const files = await designKit(artifact, { cdns, chosen: c.req.query("frames") === "chosen" || c.req.query("chosen") === "1" });
-    const name = artifact.title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || (artifact.key ?? "design").toLowerCase();
     return new Response(zip(files, new Date(artifact.updatedAt)), {
-      headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${name}-kit.zip"`, "Cache-Control": "no-store" },
+      headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${artifactFileName(artifact)}-kit.zip"`, "Cache-Control": "no-store" },
     });
   });
   api.post("/artifacts/:id/move", async (c) => c.json(services.artifacts.move({ ...(await body(c.req)), id: c.req.param("id") })));

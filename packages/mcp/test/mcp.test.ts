@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -73,7 +73,7 @@ describe("mcp surface", () => {
         "list_projects", "create_project", "update_project", "delete_project", "resolve_context",
         "get_board", "export_board", "import_board", "scan_todos", "add_item", "add_items", "get_item", "get_item_commits", "get_touched_components", "update_item", "move_item", "delete_item",
         "get_next", "claim_item", "release_item", "get_overview", "attach_ref", "remove_ref", "read_ref", "link_items", "unlink_items", "search_items", "set_statuses",
-        "create_artifact", "update_artifact", "read_artifact", "list_artifacts", "move_artifact", "delete_artifact", "get_focus",
+        "create_artifact", "update_artifact", "read_artifact", "export_artifact", "list_artifacts", "move_artifact", "delete_artifact", "get_focus",
       ].sort(),
     );
     for (const t of tools) {
@@ -530,6 +530,42 @@ describe("mcp git commits", () => {
     expect((await callError("delete_artifact", { artifact_id: made.id })).code).toBe("schema");
     expect(await call("delete_artifact", { artifact_id: made.id, confirm: true })).toEqual({ ok: true });
     expect((await callError("read_artifact", { artifact_id: made.id })).code).toBe("not_found");
+  });
+
+  it("export_artifact writes the file Download gives, without the content in its reply, and keeps a file that exists", async () => {
+    const { project, repo } = await seed();
+    const doc = await call("create_artifact", { project_id: project.id, title: "Launch plan", content: "# Launch\n\nfirst\n" });
+    await call("update_artifact", { artifact_id: doc.key, content: "# Launch\n\nsecond\n" });
+
+    // A relative path resolves against cwd, folders are made, and the reply says where, not what.
+    const out = await call("export_artifact", { artifact_id: doc.key, path: "out/plan.md", cwd: repo });
+    expect(out).toEqual({ path: path.join(repo, "out/plan.md"), key: doc.key, kind: "markdown", revision: 2, format: "md", bytes: 17 });
+    expect(readFileSync(out.path, "utf8")).toBe("# Launch\n\nsecond\n");
+
+    // An existing file stays unless overwrite; an earlier revision exports too.
+    expect((await callError("export_artifact", { artifact_id: doc.key, path: out.path, revision: 1 })).code).toBe("conflict");
+    expect(readFileSync(out.path, "utf8")).toBe("# Launch\n\nsecond\n");
+    await call("export_artifact", { artifact_id: doc.key, path: out.path, revision: 1, overwrite: true });
+    expect(readFileSync(out.path, "utf8")).toBe("# Launch\n\nfirst\n");
+
+    // A folder gets <title>.<ext>; a path without an extension gets the artifact's.
+    expect((await call("export_artifact", { artifact_id: doc.key, path: `${repo}/notes/` })).path).toBe(path.join(repo, "notes/launch-plan.md"));
+    // An existing folder without the slash is a folder too: the same file, so it is kept.
+    expect((await callError("export_artifact", { artifact_id: doc.key, path: path.join(repo, "notes") })).data).toEqual({ path: path.join(repo, "notes/launch-plan.md") });
+    expect((await call("export_artifact", { artifact_id: doc.key, path: "bare", cwd: repo })).path).toBe(path.join(repo, "bare.md"));
+
+    // Each kind as Download gives it.
+    const sheet = await call("create_artifact", { project_id: project.id, kind: "sheet", title: "Prices", content: JSON.stringify({ columns: ["Name"], rows: [["Tea"]] }) });
+    const sheetOut = await call("export_artifact", { artifact_id: sheet.key, path: repo });
+    expect(sheetOut).toMatchObject({ path: path.join(repo, "prices.html"), format: "html" });
+    expect(readFileSync(sheetOut.path, "utf8")).toContain("<td class=\"text\">Tea</td>");
+    const canvas = await call("create_artifact", { project_id: project.id, kind: "canvas", title: "Flow", content: JSON.stringify({ elements: [] }) });
+    expect((await call("export_artifact", { artifact_id: canvas.key, path: repo })).format).toBe("excalidraw");
+    const site = await call("create_artifact", { project_id: project.id, kind: "site", title: "App", content: JSON.stringify({ files: { "index.html": "<h1>x</h1>" } }) });
+    const zipped = await call("export_artifact", { artifact_id: site.key, path: repo });
+    expect(zipped).toMatchObject({ path: path.join(repo, "app.zip"), format: "zip" });
+    expect(readFileSync(zipped.path).subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+    expect(existsSync(path.join(repo, "index.html"))).toBe(false);
   });
 
   it("an artifact moves from the personal space into a project, with its revisions, onto an item there", async () => {

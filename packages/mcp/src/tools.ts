@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
   type Artifact,
@@ -30,6 +30,7 @@ import {
   titleSchema,
 } from "@slate/core";
 import { z } from "zod";
+import { artifactFile } from "./export.js";
 import { Pictured, callerPath, fail, ok, withLinks } from "./format.js";
 import { MAX_SHEET_FRAMES, renderFrames, touchedFrames } from "./render.js";
 
@@ -676,6 +677,32 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
         return v;
       };
       return out instanceof Pictured ? new Pictured(only(out.value as never), out.image) : only(out as never);
+    },
+  );
+
+  tool(
+    "export_artifact",
+    "Save an artifact to a file on this machine, the file the user's Download button gives: a document as Markdown (.md), a web page as .html, a sheet or a design as a page of its own (.html), a canvas as an Excalidraw file (.excalidraw), a site's files as a .zip. slate writes the file itself, so the content does not pass through you: use it when the user asks to save, export or download an artifact, rather than read_artifact and writing the content out. path is the file to write, or a folder (an existing one, or ending in /) to write <title>.<ext> into; without an extension the artifact's is added. A relative path resolves against cwd; missing folders are made. It refuses to replace a file that exists unless overwrite is true. revision exports an earlier revision. Returns the path written, the format and the size in bytes.",
+    {
+      artifact_id: artifactId,
+      path: z.string().min(1).describe("The file to write, or a folder to write <title>.<ext> into."),
+      revision: z.int().min(1).optional(),
+      overwrite: z.boolean().optional().describe("Replace the file if it exists. Default false."),
+    },
+    WRITE,
+    (a) => {
+      const artifact = services.artifacts.get(a.artifact_id, a.revision);
+      const file = artifactFile(artifact);
+      const asked = path.resolve(expandHome(callerPath(a.path, a.cwd)));
+      const folder = /[\\/]$/.test(a.path) || (existsSync(asked) && statSync(asked).isDirectory());
+      const target = folder ? path.join(asked, `${file.name}.${file.ext}`) : path.extname(asked) ? asked : `${asked}.${file.ext}`;
+      if (existsSync(target) && !a.overwrite) {
+        throw new SlateError("conflict", `${target} exists; pass overwrite: true to replace it, or another path`, { path: target });
+      }
+      mkdirSync(path.dirname(target), { recursive: true });
+      const body = typeof file.body === "string" ? Buffer.from(file.body, "utf8") : file.body;
+      writeFileSync(target, body);
+      return { path: target, key: artifact.key, kind: artifact.kind, revision: artifact.revision, format: file.ext, bytes: body.byteLength };
     },
   );
 

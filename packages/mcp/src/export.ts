@@ -1,4 +1,5 @@
-import { type Artifact, type DesignFrame, parseDesign, parseSheet, sectionsOf } from "@slate/core";
+import { type Artifact, type DesignFrame, parseDesign, parseSheet, parseSite, sectionsOf, siteFile } from "@slate/core";
+import { zip } from "./zip.js";
 
 /**
  * An artifact as one file to send to someone who has no slate: a design as a page of its frames, a sheet as a page
@@ -128,4 +129,29 @@ export function exportArtifact(artifact: Artifact): Exported | null {
     default:
       return null;
   }
+}
+
+/** The file name an artifact downloads under, without its extension: its title in lowercase words, else its key. */
+export function artifactFileName(artifact: Artifact): string {
+  return artifact.title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || (artifact.key ?? "artifact").toLowerCase();
+}
+
+export interface ArtifactFile {
+  name: string;
+  ext: string;
+  type: string;
+  body: string | Uint8Array;
+}
+
+/** The artifact as the one file Download gives, and export_artifact writes: exportArtifact's file, or a site's files as a zip. */
+export function artifactFile(artifact: Artifact): ArtifactFile {
+  const name = artifactFileName(artifact);
+  const file = exportArtifact(artifact);
+  if (file) return { name, ...file };
+  const site = parseSite(artifact.content);
+  const files = Object.keys(site.files)
+    .sort()
+    .map((path) => ({ path, body: siteFile(site, path)!.body }))
+    .map((f) => ({ path: f.path, body: typeof f.body === "string" ? new TextEncoder().encode(f.body) : f.body }));
+  return { name, ext: "zip", type: "application/zip", body: zip(files, new Date(artifact.updatedAt)) };
 }
