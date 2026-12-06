@@ -551,10 +551,10 @@ function ArtifactPage({
               by {by(shown)}, {since(shown.updatedAt)}
             </span>
             {cards.length > 0 && (
-              <span className={styles.cards}>
+              <span className={styles.onCards}>
                 <span>{cards.length === 1 ? "Card" : "Cards"}</span>
                 {cards.map((c) => (
-                  <button key={c.id} type="button" className={styles.card} onClick={() => onItem(c.id)} title={`${c.attached ? "Attached to" : "Links to it"}: ${c.key ? `${c.key} ` : ""}${c.title}`}>
+                  <button key={c.id} type="button" className={styles.onCard} onClick={() => onItem(c.id)} title={`${c.attached ? "Attached to" : "Links to it"}: ${c.key ? `${c.key} ` : ""}${c.title}`}>
                     {c.key ?? c.title}
                   </button>
                 ))}
