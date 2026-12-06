@@ -138,6 +138,8 @@ test("an artifact an agent makes appears as a tab, opens on its own page and fol
   await expect(rows.nth(1)).toContainText("Launch plan");
   await expect(rows.nth(1)).toContainText(`${itemKey} Plan the launch`);
   await expect(rows.nth(1)).toContainText("Revision 1, by an agent");
+  // A grid of cards, not one squeezed row: the artifact bar's class names once overrode the index's.
+  expect(await page.getByRole("list", { name: "Artifacts" }).evaluate((el) => getComputedStyle(el).display)).toBe("grid");
   if (SHOTS) {
     mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({ path: path.join(SHOTS, "artifacts-list-light.png") });

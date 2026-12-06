@@ -179,7 +179,7 @@
 .facts > * {
   flex: none;
 }
-.facts > .cards {
+.facts > .onCards {
   flex: 0 1 auto;
 }
 .revision[data-fresh] {
@@ -193,14 +193,14 @@
   }
 }
 /* The cards it belongs to, by key: the one it is attached to first. */
-.cards {
+.onCards {
   display: inline-flex;
   align-items: baseline;
   gap: var(--space-2);
   min-width: 0;
   overflow: hidden;
 }
-.card {
+.onCard {
   padding: 0;
   border: 0;
   background: transparent;
@@ -208,7 +208,7 @@
   color: var(--fg-muted);
   cursor: pointer;
 }
-.card:hover {
+.onCard:hover {
   color: var(--fg);
   text-decoration: underline;
 }
