@@ -1,6 +1,5 @@
 import { type Artifact, parseDesign, sectionsOf } from "@slate/core";
-import { renderFrame } from "@slate/mcp";
-import { exportArtifact } from "./export.js";
+import { exportArtifact, renderFrame } from "@slate/mcp";
 import { inlineFonts } from "./fonts.js";
 
 /**
