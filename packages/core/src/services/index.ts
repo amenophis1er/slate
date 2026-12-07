@@ -9,7 +9,6 @@ import { createRoadmapFileService } from "./roadmap-file.js";
 import { createImportService } from "./import.js";
 import { createItemService } from "./items.js";
 import { createLinkService } from "./links.js";
-import { createMemoryService } from "./memories.js";
 import { createOverviewService } from "./overview.js";
 import { createPersonalService } from "./personal.js";
 import { createProjectService } from "./projects.js";
@@ -36,11 +35,10 @@ export function createServices(store: Store, options: ServiceOptions = {}) {
   const roadmapFile = createRoadmapFileService(ctx, exporter);
   const architecture = createArchitectureService(ctx, events);
   const touch = createTouchService(ctx, items);
-  const memories = createMemoryService(ctx);
   const archAuto = createArchAutoService(ctx);
   const artifacts = createArtifactService(ctx);
   const personal = createPersonalService(ctx, projects, options.personalRoot);
-  return { store, events, workspaces, projects, statuses, items, refs, links, export: exporter, import: importer, overview, todos, roadmapFile, architecture, archAuto, touch, memories, artifacts, personal };
+  return { store, events, workspaces, projects, statuses, items, refs, links, export: exporter, import: importer, overview, todos, roadmapFile, architecture, archAuto, touch, artifacts, personal };
 }
 
 export type Services = ReturnType<typeof createServices>;

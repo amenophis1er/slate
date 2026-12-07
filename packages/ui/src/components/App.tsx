@@ -5,7 +5,7 @@ import { useExit } from "../flip";
 import { useKeys } from "../keys";
 import { useLiveEvents } from "../live";
 import type { Command } from "../commands";
-import { useArchitecture, useArchitectureStatus, useArtifacts, useBoard, useMemories, useBoards, useItem, useMoveItem, useOverview, useProject, useProjectCommits, useProjects, useWorkspaces } from "../queries";
+import { useArchitecture, useArchitectureStatus, useArtifacts, useBoard, useBoards, useItem, useMoveItem, useOverview, useProject, useProjectCommits, useProjects, useWorkspaces } from "../queries";
 import { load, save } from "../storage";
 import { useTheme } from "../theme";
 import { TOUCH_VIEW, type TouchScope, commitStamp, scopeParam } from "../touch";
@@ -13,7 +13,6 @@ import { type View, learn, useUrlState } from "../url";
 import styles from "./App.module.css";
 import { Artifacts, NEW_KINDS, names, newArtifact } from "./Artifacts";
 import { Architecture, ArchitectureEmpty } from "./Architecture";
-import { Notes } from "./Notes";
 import { Board, BoardKeys } from "./Board";
 import { CommitIndex } from "./Commits";
 import { CommandPalette } from "./CommandPalette";
@@ -67,8 +66,6 @@ export function App() {
   const archStatus = useArchitectureStatus(url.project);
   // The tab shows when the project has views, or could: a TypeScript or JavaScript project gets them generated.
   const archTab = views.length > 0 || archStatus.data?.supported === true;
-  const memories = useMemories(url.project);
-  const notesTab = (memories.data?.memories.length ?? 0) > 0;
   const artifacts = useArtifacts(url.project);
   const artifactsTab = personal || (artifacts.data?.length ?? 0) > 0;
   /** An open artifact takes the whole window: no header, no sidebar, only its own bar and a way back. */
@@ -96,11 +93,6 @@ export function App() {
   useEffect(() => {
     if (view === "architecture" && architecture.data?.length === 0 && archStatus.data && !archStatus.data.supported) go({ view: "overview" }, { replace: true });
   }, [view, architecture.data, archStatus.data, go]);
-
-  // Likewise the Notes tab, while there are none.
-  useEffect(() => {
-    if (view === "notes" && memories.data && memories.data.memories.length === 0) go({ view: "overview" }, { replace: true });
-  }, [view, memories.data, go]);
 
   // And the Artifacts tab; an artifact that is gone (deleted while open, or a stale link) closes to the list.
   useEffect(() => {
@@ -269,9 +261,8 @@ export function App() {
         });
       });
     }
-    for (const [id, label] of [["overview", "Overview"], ["board", "Board"], ["roadmap", "Roadmap"], ["architecture", "Architecture"], ["notes", "Notes"], ["artifacts", "Artifacts"], ["workspace", "Workspace"]] as [View, string][]) {
+    for (const [id, label] of [["overview", "Overview"], ["board", "Board"], ["roadmap", "Roadmap"], ["architecture", "Architecture"], ["artifacts", "Artifacts"], ["workspace", "Workspace"]] as [View, string][]) {
       if (id === "architecture" && !archTab) continue;
-      if (id === "notes" && !notesTab) continue;
       if (id === "artifacts" && !artifactsTab) continue;
       if (id !== view && (url.project || id === "workspace")) list.push({ id: `view:${id}`, label: `Switch to ${label} view`, run: () => go({ view: id }) });
     }
@@ -304,7 +295,6 @@ export function App() {
         projects={projectList}
         solo={solo}
         architecture={!home && archTab}
-        notes={!home && notesTab}
         artifacts={!home && artifactsTab}
         personal={personal}
         view={view}
@@ -354,7 +344,6 @@ export function App() {
                 onScope={(scope) => go({ milestone: scopeParam(scope), component: null }, { replace: true })}
               />
             )}
-            {!firstRun && view === "notes" && url.project && <Notes projectId={url.project} open={url.memory} onOpen={(memory) => go({ memory })} />}
             {!firstRun && view === "artifacts" && url.project && !artifacts.data && (artifacts.error ? <Trouble title="The artifacts did not load" detail={artifacts.error.message} onRetry={() => void artifacts.refetch()} /> : <Loading what={url.artifact ? "the artifact" : "the artifacts"} />)}
             {!firstRun && view === "artifacts" && url.project && artifacts.data && (
               <Artifacts projectId={url.project} personal={personal} cdns={project.data?.artifactCdns === true} artifacts={artifacts.data} open={url.artifact} covered={!!url.item} frame={url.frame} onFrame={(frame) => go({ frame })} onOpen={(artifact) => go({ artifact, frame: null })} onItem={(id) => openItem(id)} />

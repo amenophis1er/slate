@@ -795,7 +795,6 @@ GET    /projects/:id/export.md        board file
 GET    /projects/:id/architecture     [{ name, title, file, mtime, size }] of docs/architecture/*.md (or slate's cached copy); starts the directory's watch, and asks for a cached copy when there are no views anywhere
 GET    /projects/:id/architecture/:name   that view's markdown; only a .md file directly in docs/architecture (no traversal, no symlink out), max 256 KB
 GET    /projects/:id/architecture-status   { components, source, supported, running, run }: components.json against facts.json, where the views come from, the cached copy's last run
-GET    /projects/:id/memories          Claude Code's memories of the project (read-only): { dir, exists, index, memories: [{ file, name, description, type, body, mtime, stale }], checked }
 GET    /projects/:id/artifacts         ?itemId -> the project's artifacts (or one item's), most recently changed first, without content
 POST   /projects/:id/artifacts         { title, content, kind?, itemId?, note?, author? } -> artifact (201)
 GET    /artifacts/:id                  ?revision -> the artifact with its content, now or at a kept revision
@@ -1061,7 +1060,6 @@ Every page has an address that reads: the project by its key, an open item by it
 | A project's overview | `/SLT` |
 | Its board, roadmap | `/SLT/board`, `/SLT/roadmap` |
 | An architecture view | `/SLT/architecture/system` (the touch map: `/SLT/architecture/_touched?milestone=M1&component=…`) |
-| A memory in Notes | `/SLT/notes/work-autonomously` (the file name without `.md`) |
 | The artifacts, one artifact | `/SLT/artifacts`, `/SLT/artifacts/SLT-A1` |
 | A project's settings, one tab | `/SLT/settings`, `/SLT/settings/agents` (`workspace`, `agents`, `shortcuts`, `about`) |
 | An item open over any of these | `?item=SLT-42` |
@@ -1250,18 +1248,6 @@ an absolute base, since pages are no longer all at the root.
   ⇧⌘Z / Ctrl+Y redoes them (also buttons beside the iterations); each writes the
   earlier content back as a new iteration ("Undid: Changed the fill of coal"), and a
   change from elsewhere ends both. HTML entities in a frame's name or note are decoded.
-- **Notes view**: shown for a project Claude Code keeps memories of. They are read
-  where Claude Code keeps them, `~/.claude/projects/<slug>/memory/*.md` (or under
-  `CLAUDE_CONFIG_DIR`; the slug is the project path with every character other than a
-  letter or digit made `-`), and never copied or written: each file's frontmatter gives
-  `name`, `description` and `metadata.type`, the rest is its body, shown on demand.
-  Each memory's backticked mentions are checked against the code: a path the repository
-  does not have (relative to the root, or a file name no source in facts.json has), and,
-  when the project has a facts.json (its views, in the repository or slate's cache), a
-  camelCase, snake_case or `name()` identifier or a `--flag` that none of the sources
-  facts.json lists contains. Such a memory is listed first, with what it names that the
-  code no longer has. Plain words, commands with spaces and paths outside the repository
-  are not checked. Read again when the window regains focus.
 - **Workspace view**: all `active` and `review` items across the workspace's
   projects, blocked items flagged.
 - **Item drawer**: title, details (markdown editor with preview, rendered HTML
