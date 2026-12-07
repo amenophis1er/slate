@@ -10,7 +10,6 @@ export const keys = {
   project: (id: string) => ["project", id] as const,
   board: (projectId: string) => ["board", projectId] as const,
   architecture: (projectId: string) => ["architecture", projectId] as const,
-  memories: (projectId: string) => ["memories", projectId] as const,
   artifacts: (projectId: string) => ["artifacts", projectId] as const,
   /** Under the list's key, so an artifact event of the project refetches it too. */
   itemArtifacts: (projectId: string, itemId: string) => ["artifacts", projectId, "\u0000item", itemId] as const,
@@ -55,9 +54,6 @@ export const useBoard = (projectId: string | null) =>
 export const useArchitecture = (projectId: string | null) =>
   useQuery({ queryKey: keys.architecture(projectId ?? ""), queryFn: () => api.architecture(projectId!), enabled: !!projectId });
 
-/** Claude Code's memories of the project; the files change outside slate, so they are read again on focus. */
-export const useMemories = (projectId: string | null) =>
-  useQuery({ queryKey: keys.memories(projectId ?? ""), queryFn: () => api.memories(projectId!), enabled: !!projectId, refetchOnWindowFocus: "always" });
 
 /** The project's artifacts, without their content; artifact events refetch them. */
 export const useArtifacts = (projectId: string | null) =>

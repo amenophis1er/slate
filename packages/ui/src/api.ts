@@ -15,7 +15,6 @@ import type {
   Link,
   MilestoneTouch,
   LinkKind,
-  ProjectMemories,
   Overview,
   Placement,
   ProjectCommits,
@@ -45,8 +44,6 @@ export type {
   ArtifactKind,
   ArtifactRevision,
   ArtifactSummary,
-  Memory,
-  ProjectMemories,
   ArchitectureStatus,
   ArchitectureView,
   Board,
@@ -185,8 +182,6 @@ export const api = {
   /** Whether components.json follows facts.json. */
   architectureStatus: (id: string) => request<ArchitectureStatus>("GET", `/projects/${id}/architecture-status`),
   /** The view's markdown. */
-  /** Claude Code's memories of the project (read-only), each with what it names that the code no longer has. */
-  memories: (id: string) => request<ProjectMemories>("GET", `/projects/${id}/memories`),
   /** Says which frame of a design is open on its own (null: none), for agents asked about "this one". */
   /** The SVG with its Google Fonts inlined, when the artifact's project loads from CDNs. */
   inlineFonts: (id: string, svg: string) => request<{ svg: string }>("POST", `/artifacts/${id}/fonts`, { svg }).then((r) => r.svg),

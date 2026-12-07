@@ -55,8 +55,6 @@ for the plugin, including how to show the current item in the status line.
   them too, and every revision is kept. Artifacts that belong to no repository go in your personal space (`ME-A1`),
   from any folder. Drawings use Excalidraw; web pages run in a sandboxed frame with no network
   access.
-- A Notes tab with Claude Code's memories of the project, read where Claude keeps them, each flagged when it names a
-  file, function or flag the code no longer has.
 - Board files: the board as a markdown checklist you can edit and import back, optionally kept in your repository.
 - TODO and FIXME comments turned into backlog items (`slate scan todos --add`).
 - An architecture map of a TypeScript or JavaScript repository (`slate arch`, `/slate:arch`), shown in the
