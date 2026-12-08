@@ -14,7 +14,7 @@ import {
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { type Board as BoardData, type BoardColumn, api } from "../api";
+import { type Board as BoardData, api } from "../api";
 import { placementAt } from "../board";
 import { useFlip } from "../flip";
 import { useKeys } from "../keys";
@@ -47,7 +47,6 @@ const collision: CollisionDetection = (args) => {
 };
 
 export function Board({ board, selectedId, createPending = false, onCreateStarted, onSelect, onOpen }: Props) {
-  const [doneOpen, setDoneOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
@@ -61,8 +60,7 @@ export function Board({ board, selectedId, createPending = false, onCreateStarte
   useFlip(root, board);
 
   const projectId = board.project.id;
-  const collapsed = (col: BoardColumn) => col.kind === "done" && !doneOpen;
-  const cards = board.columns.filter((c) => !collapsed(c)).flatMap((c) => c.items);
+  const cards = board.columns.flatMap((c) => c.items);
   const defaultColumn = board.columns.find((c) => c.isDefault) ?? board.columns[0];
   const active = activeId ? board.columns.flatMap((c) => c.items).find((i) => i.id === activeId) : undefined;
   const empty = board.columns.every((c) => c.count === 0);
@@ -101,7 +99,6 @@ export function Board({ board, selectedId, createPending = false, onCreateStarte
     const column = board.columns.find((c) => c.key === key);
     const rect = e.active.rect.current.translated;
     if (!column || !rect) return null;
-    if (collapsed(column)) return { column: column.key, index: column.items.length };
     const y = rect.top + rect.height / 2;
     const others = [...(root.current?.querySelectorAll<HTMLElement>(`[data-column="${column.key}"] [data-card-id]`) ?? [])].filter(
       (el) => el.dataset.cardId !== e.active.id,
@@ -123,8 +120,7 @@ export function Board({ board, selectedId, createPending = false, onCreateStarte
     setActiveId(null);
     setDrop(null);
     if (!landing) return;
-    const column = board.columns.find((c) => c.key === landing.column)!;
-    moveTo(String(e.active.id), landing.column, collapsed(column) ? "bottom" : landing.index);
+    moveTo(String(e.active.id), landing.column, landing.index);
   }
 
   useKeys((e) => {
@@ -166,8 +162,6 @@ export function Board({ board, selectedId, createPending = false, onCreateStarte
               <Column
                 key={column.key}
                 column={column}
-                collapsed={collapsed(column)}
-                {...(column.kind === "done" ? { onToggle: () => setDoneOpen(!doneOpen) } : {})}
                 activeId={activeId}
                 dropIndex={drop?.column === column.key ? drop.index : null}
                 selectedId={selectedId}

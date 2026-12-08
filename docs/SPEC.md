@@ -1088,7 +1088,8 @@ an absolute base, since pages are no longer all at the root.
 - **Workspace switcher** in the header. Remembers last choice.
 - **Project list** sidebar per workspace, with counts of active and blocked items.
 - **Board view** (default): one column per status, drag and drop between and
-  within columns. Done column collapsed by default. Card shows title, milestone
+  within columns. Every column runs the full height of the view and scrolls its own
+  cards, its header fixed. Card shows title, milestone
   chip, priority, tags, ref count, and a blocked marker with blocker titles on hover.
 - **Roadmap view**: items grouped by milestone in the project's milestone order,
   then by status kind (done, review, active, backlog), then column position,

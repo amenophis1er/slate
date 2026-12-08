@@ -116,6 +116,36 @@ test("board renders the workflow columns", async ({ page }) => {
   await expect(page.locator('[data-column="backlog"] [data-card-id]')).toHaveCount(2);
 });
 
+test("each column runs the full height and scrolls its own cards, the header fixed; Done is open like the rest", async ({ page }) => {
+  const dir = path.join(home, "work", "long");
+  mkdirSync(dir, { recursive: true });
+  const work = (await api<{ id: string; name: string }[]>("GET", "/workspaces")).find((w) => w.name === "work")!;
+  const long = await api<{ id: string }>("POST", "/projects", { workspaceId: work.id, name: "long", path: dir });
+  for (let i = 1; i <= 30; i++) await api("POST", "/items", { projectId: long.id, title: `Shipped ${i}`, status: "done" });
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.goto(`${base}/?project=${long.id}&view=board`);
+  const done = page.locator('[data-column="done"]');
+  await expect(done.locator("[data-card-id]")).toHaveCount(30);
+  const view = await page.evaluate(() => {
+    const column = (k: string) => document.querySelector<HTMLElement>(`[data-column="${k}"]`)!.getBoundingClientRect();
+    const scroller = document.querySelector<HTMLElement>('[data-column="done"] [data-card-id]')!.parentElement!;
+    const main = document.querySelector("main")!.getBoundingClientRect();
+    return { backlog: column("backlog").height, done: column("done").height, bottom: column("done").bottom, main: main.bottom, scrolls: scroller.scrollHeight > scroller.clientHeight };
+  });
+  // Empty or full, every column is as tall as the view, and none runs past it.
+  expect(Math.abs(view.backlog - view.done)).toBeLessThan(2);
+  expect(view.bottom).toBeLessThanOrEqual(view.main);
+  expect(view.scrolls).toBe(true);
+  // Scrolling the cards keeps the header where it was.
+  const header = done.locator("header");
+  const before = (await header.boundingBox())!.y;
+  await done.locator("[data-card-id]").nth(5).hover();
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => done.locator("[data-card-id]").first().evaluate((el) => el.parentElement!.scrollTop)).toBeGreaterThan(0);
+  expect((await header.boundingBox())!.y).toBe(before);
+  await expect(page.getByRole("button", { name: /Collapse|Expand/ })).toHaveCount(0);
+});
+
 test("a card with a long milestone and ten tags stays inside its column", async ({ page }) => {
   const card = page.locator(`[data-card-id="${ids.wide}"]`);
   const { width, inner, metaLines, titleLines } = await card.evaluate((el: HTMLElement) => {
