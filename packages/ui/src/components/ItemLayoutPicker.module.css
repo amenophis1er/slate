@@ -14,6 +14,12 @@
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-popover);
 }
+/* Bridges the gap above the panel, so the pointer can cross it without closing it. */
+.panel::before {
+  content: "";
+  position: absolute;
+  inset: -8px 0 100% 0;
+}
 .option {
   display: grid;
   justify-items: center;

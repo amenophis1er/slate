@@ -76,6 +76,12 @@ test("an open item switches between sidebar, modal and full screen, and minimise
     await sheet.getByRole("button", { name: "Switch layout" }).click();
     await page.getByRole("radio", { name }).click();
   };
+  // Hovering the button shows the layouts; moving away hides them.
+  await sheet.getByRole("button", { name: "Switch layout" }).hover();
+  await expect(page.getByRole("radio", { name: "Modal" })).toBeVisible();
+  await page.mouse.move(10, 400);
+  await expect(page.getByRole("radio", { name: "Modal" })).toHaveCount(0);
+
   await pick("Modal");
   await expect(page.getByRole("radio", { name: "Modal" })).toHaveCount(0);
   expect((await box()).width).toBeGreaterThan(900);
