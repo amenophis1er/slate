@@ -11,6 +11,7 @@ const GROUPS: { label: string; keys: [string[], string][] }[] = [
       [["g", "h"], "Go home"],
       [["?"], "These shortcuts"],
       [["Esc"], "Close the open item, or let go of the selection"],
+      [["m"], "Minimise the open item to the tray at the bottom"],
     ],
   },
   {

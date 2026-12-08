@@ -20,6 +20,8 @@ import { Drawer } from "./Drawer";
 import { FirstRun } from "./FirstRun";
 import { Header } from "./Header";
 import { Home } from "./Home";
+import { ItemTray } from "./ItemTray";
+import { useItemLayout, useTray } from "../itemLayout";
 import { Overview } from "./Overview";
 import { ProjectStrip } from "./ProjectStrip";
 import { Roadmap } from "./Roadmap";
@@ -38,6 +40,12 @@ export function App() {
   const [storedWorkspace, setStoredWorkspace] = useState(() => load("workspace"));
   const [selectedId, setSelectedId] = useState<string | null>(url.item);
   const [blockerRequest, setBlockerRequest] = useState(0);
+  const [itemLayout, setItemLayout] = useItemLayout();
+  const tray = useTray();
+  // An item opened again, from its chip or anywhere else, leaves the tray.
+  useEffect(() => {
+    if (url.item) tray.remove(url.item);
+  }, [url.item, tray.remove]);
   const [palette, setPalette] = useState(false);
   const [createPending, setCreatePending] = useState(false);
   /** The milestone a ribbon click asked the roadmap to show; `at` re-triggers a repeat click. */
@@ -180,6 +188,10 @@ export function App() {
       go({ view: "settings", tab: "shortcuts", item: null });
       return;
     }
+    if (e.key === "m" && url.item && view !== "settings") {
+      minimise(url.item);
+      return;
+    }
     if (e.key !== "Escape") return false;
     if (url.item) go({ item: null });
     else if (immersive) return false;
@@ -209,6 +221,11 @@ export function App() {
     setSelectedId(id);
     if (options?.blocker) setBlockerRequest((n) => n + 1);
     go({ item: url.item === id && !options?.blocker ? null : id });
+  };
+  /** Parks the open item in the tray and closes it. */
+  const minimise = (id: string) => {
+    tray.park(id);
+    go({ item: null });
   };
   const openFound = (item: Item) => {
     setSelectedId(item.id);
@@ -385,10 +402,21 @@ export function App() {
               onComponent={views.length > 0 ? showComponent : undefined}
               onArtifact={(projectId, artifact) => go({ project: projectId, view: "artifacts", artifact, item: null })}
               onClose={() => go({ item: null })}
+              layout={itemLayout}
+              onLayout={setItemLayout}
+              onMinimise={() => minimise(drawerId)}
             />
           )}
         </main>
       </CommitIndex.Provider>
+      <ItemTray
+        ids={tray.ids.filter((id) => id !== url.item)}
+        onOpen={(id, projectId) => {
+          setSelectedId(id);
+          go({ project: projectId, item: id, view: view === "settings" || view === "workspace" ? "board" : view, artifact: null, frame: null });
+        }}
+        onRemove={tray.remove}
+      />
       {palette && (
         <CommandPalette
           commands={commands}

@@ -11,6 +11,68 @@
   background: var(--bg-elevated);
   border-left: var(--hairline) solid var(--border);
   animation: slide-in 200ms ease-out;
+  container: item / inline-size;
+}
+/* Modal: a large panel in the middle of the window, over a dimmed page. */
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: var(--space-6);
+  background: rgb(0 0 0 / 0.32);
+  animation: fade-in 160ms ease-out;
+}
+.scrimLeaving {
+  animation: fade-out 200ms ease-out forwards;
+  pointer-events: none;
+}
+.drawer.modal {
+  position: relative;
+  inset: auto;
+  width: min(1120px, 100%);
+  height: min(880px, 100%);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-paper);
+  overflow: hidden;
+  animation: rise-in 200ms ease-out;
+}
+.drawer.modal.leaving {
+  animation: rise-out 200ms ease-out forwards;
+}
+/* Full screen: the item in place of the view, under the header. */
+.drawer.full {
+  left: 0;
+  width: auto;
+  border-left: 0;
+  animation: fade-in 160ms ease-out;
+}
+.drawer.full.leaving {
+  animation: fade-out 200ms ease-out forwards;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+}
+@keyframes rise-out {
+  to {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
 }
 @keyframes slide-in {
   from {
@@ -58,9 +120,70 @@
   gap: var(--space-4);
   align-content: start;
 }
-.itemKey {
-  justify-self: start;
-  margin-bottom: calc(-1 * var(--space-3));
+.head {
+  flex: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px var(--space-3) 0 var(--space-5);
+}
+/* One column, in the sidebar's order: the two halves only group the fields when there is room for two columns. */
+.main,
+.side {
+  display: contents;
+}
+.top {
+  order: 1;
+}
+.actions {
+  order: 2;
+}
+.fields {
+  order: 3;
+}
+.tags {
+  order: 4;
+}
+.details {
+  order: 5;
+}
+.side > * {
+  order: 6;
+}
+.side > .fields {
+  order: 3;
+}
+.side > .tags {
+  order: 4;
+}
+@container item (min-width: 760px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+    gap: var(--space-6);
+    padding: var(--space-5) var(--space-6) var(--space-6);
+  }
+  .main,
+  .side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+    align-content: start;
+    min-width: 0;
+  }
+  .full .body {
+    width: 100%;
+    max-width: 1280px;
+    margin-inline: auto;
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+  .side {
+    padding-left: var(--space-6);
+    border-left: var(--hairline) solid var(--border);
+  }
+  .details :global(textarea) {
+    min-height: 360px;
+  }
 }
 .top {
   display: flex;
@@ -131,8 +254,61 @@
   flex: 1;
 }
 
+/* A phone has room for one layout: the item takes the view. */
 @media (max-width: 640px) {
-  .drawer {
+  .drawer,
+  .drawer.modal {
+    position: absolute;
+    inset: 0;
     width: 100%;
+    height: auto;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .scrim {
+    display: contents;
+  }
+  .picker {
+    display: none;
+  }
+}
+
+/* The sidebar's left edge, a handle to resize it. */
+.resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  z-index: 2;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: transparent;
+  transition: background 120ms ease-out;
+}
+.resizer:hover::after,
+.resizer:focus-visible::after,
+:global(body[data-resizing]) .resizer::after {
+  background: var(--accent);
+}
+.resizer:focus-visible {
+  outline: none;
+}
+:global(body[data-resizing]) {
+  cursor: col-resize;
+  user-select: none;
+}
+@media (max-width: 640px) {
+  .resizer {
+    display: none;
   }
 }

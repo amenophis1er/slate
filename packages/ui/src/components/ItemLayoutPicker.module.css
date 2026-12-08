@@ -1,0 +1,79 @@
+.wrap {
+  position: relative;
+}
+.panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  background: var(--bg-elevated);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-popover);
+}
+/* Bridges the gap above the panel, so the pointer can cross it without closing it. */
+.panel::before {
+  content: "";
+  position: absolute;
+  inset: -8px 0 100% 0;
+}
+.option {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: var(--space-2);
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-muted);
+  font: var(--type-caption);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.option:hover {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+.option[aria-checked="true"] {
+  border-color: var(--accent);
+  background: var(--accent-subtle);
+  color: var(--accent);
+}
+/* A small window, and where the item sits in it. */
+.picture {
+  position: relative;
+  width: 64px;
+  height: 42px;
+  border: var(--hairline) solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--bg);
+  overflow: hidden;
+}
+.page {
+  position: absolute;
+  inset: 0;
+}
+.sheet {
+  position: absolute;
+  background: var(--bg-elevated);
+  border: var(--hairline) solid var(--border-strong);
+}
+.picture[data-layout="sidebar"] .sheet {
+  top: -1px;
+  right: -1px;
+  bottom: -1px;
+  width: 38%;
+}
+.picture[data-layout="modal"] .page {
+  background: color-mix(in srgb, var(--fg) 14%, transparent);
+}
+.picture[data-layout="modal"] .sheet {
+  inset: 6px 9px;
+  border-radius: 3px;
+}
+.picture[data-layout="full"] .sheet {
+  inset: -1px;
+}

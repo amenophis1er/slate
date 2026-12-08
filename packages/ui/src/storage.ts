@@ -1,5 +1,7 @@
-/** localStorage holds only the last workspace and the theme override; it may be unavailable. */
-export function load(key: "workspace" | "theme"): string | null {
+/** localStorage holds the last workspace, the theme override, how an item opens and the items parked in the tray; it may be unavailable. */
+export type StoredKey = "workspace" | "theme" | "itemLayout" | "tray" | "drawerWidth";
+
+export function load(key: StoredKey): string | null {
   try {
     return localStorage.getItem(`slate.${key}`);
   } catch {
@@ -7,7 +9,7 @@ export function load(key: "workspace" | "theme"): string | null {
   }
 }
 
-export function save(key: "workspace" | "theme", value: string | null): void {
+export function save(key: StoredKey, value: string | null): void {
   try {
     if (value === null) localStorage.removeItem(`slate.${key}`);
     else localStorage.setItem(`slate.${key}`, value);

@@ -1088,7 +1088,8 @@ an absolute base, since pages are no longer all at the root.
 - **Workspace switcher** in the header. Remembers last choice.
 - **Project list** sidebar per workspace, with counts of active and blocked items.
 - **Board view** (default): one column per status, drag and drop between and
-  within columns. Done column collapsed by default. Card shows title, milestone
+  within columns. Every column runs the full height of the view and scrolls its own
+  cards, its header fixed. Card shows title, milestone
   chip, priority, tags, ref count, and a blocked marker with blocker titles on hover.
 - **Roadmap view**: items grouped by milestone in the project's milestone order,
   then by status kind (done, review, active, backlog), then column position,
@@ -1250,6 +1251,20 @@ an absolute base, since pages are no longer all at the root.
   change from elsewhere ends both. HTML entities in a frame's name or note are decoded.
 - **Workspace view**: all `active` and `review` items across the workspace's
   projects, blocked items flagged.
+- **Item layouts**: an open item shows as a sidebar beside the page (the default), a modal
+  panel over a dimmed page (a click on the scrim closes it) or full screen in place of the
+  view, picked from the layout button in its bar and remembered in this browser
+  (`slate.itemLayout`). Wide enough (760px and up) it lays out in two columns: title,
+  actions and details on the left; status, milestone, priority, tags, refs, artifacts,
+  commits, components and links on the right. A phone always shows it full screen.
+  The sidebar's left edge resizes it: drag it, or focus it and use the arrow keys
+  (Shift for bigger steps), from 360px to the window less 240px; a double click goes back
+  to the default. The width is remembered in this browser (`slate.drawerWidth`).
+- **Tray**: minimise (or `m`) parks the open item as a chip in a bar along the bottom of
+  the window: its status, key and title, following the item live. A click opens it again
+  (in its project) and takes it out of the tray; × lets it go; an item deleted meanwhile
+  leaves by itself. At most 5, the oldest dropped first; kept in this browser
+  (`slate.tray`). Details save when the field loses focus, so nothing is left unsaved.
 - **Item drawer**: title, details (markdown editor with preview, rendered HTML
   sanitized), status, milestone, priority, tags, refs list, links list with
   "blocked by" and "blocks" sections and an item picker to add links. File refs

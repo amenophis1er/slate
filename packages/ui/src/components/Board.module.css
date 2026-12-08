@@ -1,10 +1,10 @@
+/* Columns run the full height of the view; each scrolls its own cards, so the headers stay put. */
 .board {
   display: flex;
   gap: var(--space-3);
-  align-items: flex-start;
-  min-height: 100%;
+  align-items: stretch;
+  height: 100%;
   width: max-content;
-  padding-bottom: var(--space-8);
 }
 .empty {
   padding: 0 var(--space-1);

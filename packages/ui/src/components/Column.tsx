@@ -1,6 +1,5 @@
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext } from "@dnd-kit/sortable";
-import { ChevronDown, ChevronRight } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import type { BoardColumn } from "../api";
 import { Card } from "./Card";
@@ -9,8 +8,6 @@ import { KindDot } from "./Progress";
 
 interface Props {
   column: BoardColumn;
-  collapsed: boolean;
-  onToggle?: () => void;
   activeId: string | null;
   /** Where the dragged card would land, as an index among this column's other cards. */
   dropIndex: number | null;
@@ -22,8 +19,8 @@ interface Props {
 // Cards stay put while dragging; the drop line shows where the card will land.
 const noShift = () => null;
 
-export function Column({ column, collapsed, onToggle, activeId, dropIndex, selectedId, onOpen, children }: Props) {
-  const { setNodeRef, isOver } = useDroppable({ id: `column:${column.key}`, data: { column: column.key } });
+export function Column({ column, activeId, dropIndex, selectedId, onOpen, children }: Props) {
+  const { setNodeRef } = useDroppable({ id: `column:${column.key}`, data: { column: column.key } });
   const label = (
     <>
       <KindDot kind={column.kind} />
@@ -32,19 +29,6 @@ export function Column({ column, collapsed, onToggle, activeId, dropIndex, selec
   );
   const count = <span className={styles.count}>{column.count}</span>;
 
-  if (collapsed) {
-    return (
-      <section ref={setNodeRef} data-column={column.key} className={`${styles.column} ${styles.collapsed}`}>
-        <button type="button" className={styles.header} onClick={onToggle} aria-expanded={false} aria-label={`Expand ${column.label}`}>
-          {label}
-          {count}
-          <ChevronRight size={14} strokeWidth={1.5} className={styles.chevron} />
-        </button>
-        {isOver && dropIndex !== null && <div className={styles.drop} />}
-      </section>
-    );
-  }
-
   let n = 0;
   const others = column.items.filter((i) => i.id !== activeId).length;
   return (
@@ -52,11 +36,6 @@ export function Column({ column, collapsed, onToggle, activeId, dropIndex, selec
       <header className={styles.header}>
         {label}
         {count}
-        {onToggle && (
-          <button type="button" className={`btn btn-ghost ${styles.toggle}`} onClick={onToggle} aria-label={`Collapse ${column.label}`}>
-            <ChevronDown size={14} strokeWidth={1.5} />
-          </button>
-        )}
       </header>
       {children}
       {column.items.length > 0 && (

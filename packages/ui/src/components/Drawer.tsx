@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Check, Flag, RotateCcw, Undo2, X } from "lucide-react";
-import { useState } from "react";
+import { ArrowRight, Check, Flag, Minus, RotateCcw, Undo2, X } from "lucide-react";
+import { type CSSProperties, type ReactNode, useState } from "react";
+import { type ItemLayout, useDrawerWidth } from "../itemLayout";
 import { ApiError, type ItemDetail, type ItemPatch, type Project, type Ref, type RefType, type Status, type StatusKind, api } from "../api";
 import { keys, useItem, useItemCommits, useMoveItem, useProject, useUpdateItem } from "../queries";
 import { stamp } from "../time";
@@ -8,12 +9,14 @@ import { CommitList } from "./CommitList";
 import { ComponentList } from "./ComponentList";
 import { ConfirmDelete } from "./ConfirmDelete";
 import styles from "./Drawer.module.css";
+import { DrawerResizer } from "./DrawerResizer";
 import { FileViewer } from "./FileViewer";
 import { InlineSelect } from "./InlineSelect";
 import { type LinkSection, LinkList } from "./LinkList";
 import { MarkdownField } from "./MarkdownField";
 import { PRIORITY_NAMES, PriorityGlyph } from "./PriorityGlyph";
 import { ItemKey } from "./ItemKey";
+import { ItemLayoutPicker } from "./ItemLayoutPicker";
 import { KindDot } from "./Progress";
 import { RefList } from "./RefList";
 import { TagsField } from "./TagsField";
@@ -33,41 +36,118 @@ interface Props {
   /** Opens one of the item's artifacts in the Artifacts tab. */
   onArtifact: (projectId: string, artifactId: string) => void;
   onClose: () => void;
+  /** Sidebar beside the page, a modal panel over it, or the whole view. */
+  layout: ItemLayout;
+  onLayout: (layout: ItemLayout) => void;
+  /** Parks the item in the tray at the bottom of the window. */
+  onMinimise: () => void;
 }
 
-export function Drawer({ itemId, workspaceId, projects, blockerRequest, leaving = false, onOpen, onComponent, onArtifact, onClose }: Props) {
+type Sized = { width: number | null; onWidth: (width: number | null) => void };
+/** A sidebar dragged to a width sets the --drawer-width token on itself. */
+const widthStyle = (sized: Sized | null) => (sized?.width ? ({ "--drawer-width": `${sized.width}px` } as CSSProperties) : undefined);
+
+/** The item's frame for its layout: a modal sits on a scrim that closes it when clicked. */
+function Frame({ layout, leaving, onClose, children }: { layout: ItemLayout; leaving: boolean; onClose: () => void; children: ReactNode }) {
+  if (layout !== "modal") return children;
+  return (
+    <div
+      className={`${styles.scrim} ${leaving ? styles.scrimLeaving : ""}`}
+      onPointerDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Key, layout, minimise and close: the bar along the top of the sheet. */
+function Head({
+  itemKey,
+  layout,
+  onLayout,
+  onMinimise,
+  onClose,
+}: {
+  itemKey: string | null;
+  layout: ItemLayout;
+  onLayout: (l: ItemLayout) => void;
+  onMinimise?: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <div className={styles.head}>
+      <ItemKey value={itemKey} />
+      <span className={styles.grow} />
+      <span className={styles.picker}>
+        <ItemLayoutPicker layout={layout} onLayout={onLayout} />
+      </span>
+      {onMinimise && (
+        <button type="button" className="btn btn-ghost" aria-label="Minimise" title="Minimise to the tray (m)" onClick={onMinimise}>
+          <Minus size={16} strokeWidth={1.5} />
+        </button>
+      )}
+      <button type="button" className="btn btn-ghost" aria-label="Close" title="Close (Esc)" onClick={onClose}>
+        <X size={16} strokeWidth={1.5} />
+      </button>
+    </div>
+  );
+}
+
+export function Drawer({
+  itemId,
+  workspaceId,
+  projects,
+  blockerRequest,
+  leaving = false,
+  onOpen,
+  onComponent,
+  onArtifact,
+  onClose,
+  layout,
+  onLayout,
+  onMinimise,
+}: Props) {
   const item = useItem(itemId);
-  const className = `${styles.drawer} ${leaving ? styles.leaving : ""}`;
+  const [width, setWidth] = useDrawerWidth();
+  const sized = layout === "sidebar" ? { width, onWidth: setWidth } : null;
+  const className = `${styles.drawer} ${styles[layout]} ${leaving ? styles.leaving : ""}`;
   if (leaving && !item.data) return null;
   if (item.error) {
     return (
-      <aside className={className} aria-label="Item">
-        <div className={styles.body}>
-          <div className={styles.top}>
+      <Frame layout={layout} leaving={leaving} onClose={onClose}>
+        <aside className={className} aria-label="Item" style={widthStyle(sized)}>
+          {sized && <DrawerResizer {...sized} />}
+          <Head itemKey={null} layout={layout} onLayout={onLayout} onClose={onClose} />
+          <div className={styles.body}>
             <p className="caption">{item.error instanceof ApiError && item.error.status === 404 ? "This item no longer exists." : item.error.message}</p>
-            <button type="button" className="btn btn-ghost" aria-label="Close" onClick={onClose}>
-              <X size={16} strokeWidth={1.5} />
-            </button>
           </div>
-        </div>
-      </aside>
+        </aside>
+      </Frame>
     );
   }
   if (!item.data) return null;
   return (
-    <DrawerBody
-      key={item.data.id}
-      item={item.data}
-      workspaceId={workspaceId}
-      projects={projects}
-      blockerRequest={blockerRequest}
-      className={className}
-      leaving={leaving}
-      onOpen={onOpen}
-      onComponent={onComponent}
-      onArtifact={onArtifact}
-      onClose={onClose}
-    />
+    <Frame layout={layout} leaving={leaving} onClose={onClose}>
+      <DrawerBody
+        key={item.data.id}
+        item={item.data}
+        workspaceId={workspaceId}
+        projects={projects}
+        blockerRequest={blockerRequest}
+        className={className}
+        leaving={leaving}
+        onOpen={onOpen}
+        onComponent={onComponent}
+        onArtifact={onArtifact}
+        onClose={onClose}
+        layout={layout}
+        onLayout={onLayout}
+        onMinimise={onMinimise}
+        sized={sized}
+      />
+    </Frame>
   );
 }
 
@@ -82,7 +162,11 @@ function DrawerBody({
   onComponent,
   onArtifact,
   onClose,
-}: Omit<Props, "itemId"> & { item: ItemDetail; className: string }) {
+  layout,
+  onLayout,
+  onMinimise,
+  sized,
+}: Omit<Props, "itemId"> & { item: ItemDetail; className: string; sized: Sized | null }) {
   const qc = useQueryClient();
   const project = useProject(item.projectId).data;
   const commits = useItemCommits(item.id).data;
@@ -92,15 +176,29 @@ function DrawerBody({
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<Ref | null>(null);
   const [generation, setGeneration] = useState(0);
-  const [refRequest, setRefRequest] = useState<{ n: number; type: RefType }>({ n: 0, type: "file" });
-  const [linkRequest, setLinkRequest] = useState<{ section: LinkSection; n: number } | null>(null);
+  const [refRequest, setRefRequest] = useState<{ n: number; type: RefType }>({
+    n: 0,
+    type: "file",
+  });
+  const [linkRequest, setLinkRequest] = useState<{
+    section: LinkSection;
+    n: number;
+  } | null>(null);
 
   const fail = (err: unknown) => {
     if (err instanceof ApiError && err.code === "conflict") setConflict(true);
     else setError(err instanceof Error ? err.message : String(err));
   };
   const save = (patch: ItemPatch, baseRevision = item.revision) =>
-    update.mutate({ id: item.id, projectId: item.projectId, ...patch, expectedRevision: baseRevision }, { onError: fail, onSuccess: () => setError(null) });
+    update.mutate(
+      {
+        id: item.id,
+        projectId: item.projectId,
+        ...patch,
+        expectedRevision: baseRevision,
+      },
+      { onError: fail, onSuccess: () => setError(null) },
+    );
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: keys.item(item.id) });
     void qc.invalidateQueries({ queryKey: keys.board(item.projectId) });
@@ -129,7 +227,8 @@ function DrawerBody({
   };
 
   return (
-    <aside className={className} aria-label="Item" aria-hidden={leaving || undefined}>
+    <aside className={className} aria-label="Item" aria-hidden={leaving || undefined} style={widthStyle(sized)}>
+      {sized && !leaving && <DrawerResizer {...sized} />}
       {conflict && (
         <div className={styles.bar} role="alert">
           Changed elsewhere. Reload to see the latest.
@@ -146,124 +245,157 @@ function DrawerBody({
           </button>
         </div>
       )}
+      <Head itemKey={item.key} layout={layout} onLayout={onLayout} onMinimise={onMinimise} onClose={onClose} />
       <div className={styles.body} key={generation}>
-        <ItemKey value={item.key} className={styles.itemKey} />
-        <div className={styles.top}>
-          <TitleField value={item.title} revision={item.revision} onSave={(title, base) => save({ title }, base)} />
-          <button type="button" className="btn btn-ghost" aria-label="Close" title="Close (Esc)" onClick={onClose}>
-            <X size={16} strokeWidth={1.5} />
-          </button>
+        {/* Two columns when the sheet is wide (modal, full screen): the writing on the left, the facts on the right.
+            In a sidebar both are one column, in the order the fields had before. */}
+        <div className={styles.main}>
+          <div className={styles.top}>
+            <TitleField value={item.title} revision={item.revision} onSave={(title, base) => save({ title }, base)} />
+          </div>
+
+          <Actions
+            statuses={statuses}
+            status={item.status}
+            onMove={(status) =>
+              move.mutate(
+                {
+                  id: item.id,
+                  projectId: item.projectId,
+                  status,
+                  expectedRevision: item.revision,
+                },
+                { onError: fail },
+              )
+            }
+          />
+
+          <div className={styles.details}>
+            <MarkdownField value={item.details ?? ""} revision={item.revision} onSave={(details, base) => save({ details: details || null }, base)} />
+          </div>
         </div>
+        <div className={styles.side}>
+          <dl className={styles.fields}>
+            <dt>Status</dt>
+            <dd>
+              <InlineSelect
+                field
+                label="Status"
+                value={item.status}
+                options={statuses.map((s) => ({
+                  value: s.key,
+                  label: s.label,
+                  content: (
+                    <>
+                      <KindDot kind={s.kind} />
+                      {s.label}
+                    </>
+                  ),
+                }))}
+                onChange={(status) =>
+                  move.mutate(
+                    {
+                      id: item.id,
+                      projectId: item.projectId,
+                      status,
+                      expectedRevision: item.revision,
+                    },
+                    { onError: fail },
+                  )
+                }
+              />
+            </dd>
+            <dt>Milestone</dt>
+            <dd>
+              <InlineSelect<string | null>
+                field
+                label="Milestone"
+                value={item.milestone}
+                options={[
+                  ...milestones.map((m) => ({
+                    value: m,
+                    label: m,
+                    content: <MilestoneOption name={m} />,
+                  })),
+                  {
+                    value: null,
+                    label: "No milestone",
+                    content: <span className={styles.none}>No milestone</span>,
+                  },
+                ]}
+                onChange={(milestone) => save({ milestone })}
+                onCreate={(milestone) => save({ milestone })}
+                createPlaceholder="Milestone"
+              />
+            </dd>
+            <dt>Priority</dt>
+            <dd>
+              <InlineSelect
+                field
+                label="Priority"
+                value={item.priority}
+                options={[3, 2, 1, 0].map((p) => ({
+                  value: p,
+                  label: PRIORITY_NAMES[p]!,
+                  content: (
+                    <>
+                      <PriorityGlyph priority={p} />
+                      {PRIORITY_NAMES[p]}
+                    </>
+                  ),
+                }))}
+                onChange={(priority) => save({ priority })}
+              />
+            </dd>
+          </dl>
 
-        <Actions
-          statuses={statuses}
-          status={item.status}
-          onMove={(status) => move.mutate({ id: item.id, projectId: item.projectId, status, expectedRevision: item.revision }, { onError: fail })}
-        />
-
-        <dl className={styles.fields}>
-          <dt>Status</dt>
-          <dd>
-            <InlineSelect
-              field
-              label="Status"
-              value={item.status}
-              options={statuses.map((s) => ({
-                value: s.key,
-                label: s.label,
-                content: (
-                  <>
-                    <KindDot kind={s.kind} />
-                    {s.label}
-                  </>
-                ),
-              }))}
-              onChange={(status) =>
-                move.mutate({ id: item.id, projectId: item.projectId, status, expectedRevision: item.revision }, { onError: fail })
-              }
-            />
-          </dd>
-          <dt>Milestone</dt>
-          <dd>
-            <InlineSelect<string | null>
-              field
-              label="Milestone"
-              value={item.milestone}
-              options={[
-                ...milestones.map((m) => ({ value: m, label: m, content: <MilestoneOption name={m} /> })),
-                { value: null, label: "No milestone", content: <span className={styles.none}>No milestone</span> },
-              ]}
-              onChange={(milestone) => save({ milestone })}
-              onCreate={(milestone) => save({ milestone })}
-              createPlaceholder="Milestone"
-            />
-          </dd>
-          <dt>Priority</dt>
-          <dd>
-            <InlineSelect
-              field
-              label="Priority"
-              value={item.priority}
-              options={[3, 2, 1, 0].map((p) => ({
-                value: p,
-                label: PRIORITY_NAMES[p]!,
-                content: (
-                  <>
-                    <PriorityGlyph priority={p} />
-                    {PRIORITY_NAMES[p]}
-                  </>
-                ),
-              }))}
-              onChange={(priority) => save({ priority })}
-            />
-          </dd>
-        </dl>
-
-        <TagsField tags={item.tags} onChange={(tags) => save({ tags })} />
-        <MarkdownField value={item.details ?? ""} revision={item.revision} onSave={(details, base) => save({ details: details || null }, base)} />
-        <RefList
-          refs={item.refs.filter((r) => r.type !== "artifact")}
-          projectId={item.projectId}
-          onOpenFile={setViewing}
-          onAdd={async (ref) => {
-            await api.addRef(item.id, ref);
-            refresh();
-          }}
-          onRemove={(ref) => api.removeRef(item.id, ref.id).then(refresh, fail)}
-          request={refRequest.n}
-          requestType={refRequest.type}
-        />
-        <ArtifactList
-          projectId={item.projectId}
-          itemId={item.id}
-          refs={item.refs}
-          onOpen={onArtifact}
-          onUnlink={(ref) => api.removeRef(item.id, ref.id).then(refresh, fail)}
-        />
-        <CommitList
-          commits={commits}
-          projectId={item.projectId}
-          onAttach={(c) => api.addRef(item.id, { type: "commit", target: c.sha }).then(refresh, fail)}
-        />
-        <ComponentList item={item} onOpen={onComponent ? (key) => onComponent(item.projectId, item.milestone, key) : undefined} />
-        <LinkList
-          item={item}
-          workspaceId={workspaceId}
-          statusLabel={statusLabel}
-          projectName={projectName}
-          blockerRequest={blockerRequest}
-          request={linkRequest}
-          onOpen={onOpen}
-          onAdd={addLink}
-          onRemove={removeLink}
-        />
-        <AddRow
-          refs={item.refs.every((r) => r.type === "artifact")}
-          artifacts={!item.refs.some((r) => r.type === "artifact")}
-          links={item.links}
-          onRef={(type) => setRefRequest((r) => ({ n: r.n + 1, type }))}
-          onLink={(section) => setLinkRequest((r) => ({ section, n: (r?.n ?? 0) + 1 }))}
-        />
+          <div className={styles.tags}>
+            <TagsField tags={item.tags} onChange={(tags) => save({ tags })} />
+          </div>
+          <RefList
+            refs={item.refs.filter((r) => r.type !== "artifact")}
+            projectId={item.projectId}
+            onOpenFile={setViewing}
+            onAdd={async (ref) => {
+              await api.addRef(item.id, ref);
+              refresh();
+            }}
+            onRemove={(ref) => api.removeRef(item.id, ref.id).then(refresh, fail)}
+            request={refRequest.n}
+            requestType={refRequest.type}
+          />
+          <ArtifactList
+            projectId={item.projectId}
+            itemId={item.id}
+            refs={item.refs}
+            onOpen={onArtifact}
+            onUnlink={(ref) => api.removeRef(item.id, ref.id).then(refresh, fail)}
+          />
+          <CommitList
+            commits={commits}
+            projectId={item.projectId}
+            onAttach={(c) => api.addRef(item.id, { type: "commit", target: c.sha }).then(refresh, fail)}
+          />
+          <ComponentList item={item} onOpen={onComponent ? (key) => onComponent(item.projectId, item.milestone, key) : undefined} />
+          <LinkList
+            item={item}
+            workspaceId={workspaceId}
+            statusLabel={statusLabel}
+            projectName={projectName}
+            blockerRequest={blockerRequest}
+            request={linkRequest}
+            onOpen={onOpen}
+            onAdd={addLink}
+            onRemove={removeLink}
+          />
+          <AddRow
+            refs={item.refs.every((r) => r.type === "artifact")}
+            artifacts={!item.refs.some((r) => r.type === "artifact")}
+            links={item.links}
+            onRef={(type) => setRefRequest((r) => ({ n: r.n + 1, type }))}
+            onLink={(section) => setLinkRequest((r) => ({ section, n: (r?.n ?? 0) + 1 }))}
+          />
+        </div>
       </div>
 
       <footer className={styles.footer}>
@@ -280,7 +412,9 @@ function DrawerBody({
             api.deleteItem(item.id).then(() => {
               onClose();
               qc.removeQueries({ queryKey: keys.item(item.id) });
-              void qc.invalidateQueries({ queryKey: keys.board(item.projectId) });
+              void qc.invalidateQueries({
+                queryKey: keys.board(item.projectId),
+              });
             }, fail)
           }
         />
