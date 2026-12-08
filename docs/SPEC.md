@@ -1256,6 +1256,9 @@ an absolute base, since pages are no longer all at the root.
   (`slate.itemLayout`). Wide enough (760px and up) it lays out in two columns: title,
   actions and details on the left; status, milestone, priority, tags, refs, artifacts,
   commits, components and links on the right. A phone always shows it full screen.
+  The sidebar's left edge resizes it: drag it, or focus it and use the arrow keys
+  (Shift for bigger steps), from 360px to the window less 240px; a double click goes back
+  to the default. The width is remembered in this browser (`slate.drawerWidth`).
 - **Tray**: minimise (or `m`) parks the open item as a chip in a bar along the bottom of
   the window: its status, key and title, following the item live. A click opens it again
   (in its project) and takes it out of the tray; × lets it go; an item deleted meanwhile

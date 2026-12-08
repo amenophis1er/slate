@@ -31,6 +31,7 @@ async function api<T = Record<string, unknown>>(method: string, route: string, b
 test.beforeAll(async () => {
   home = realpathSync(mkdtempSync(path.join(tmpdir(), "slate-e2e-layout-")));
   mkdirSync(path.join(home, "ws", "app"), { recursive: true });
+  mkdirSync(path.join(home, "ws2", "wide"), { recursive: true });
   const port = await freePort();
   base = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, [BIN, "start", "--port", String(port)], { env: { ...process.env, SLATE_HOME: path.join(home, "data") }, stdio: "ignore" });
@@ -134,4 +135,42 @@ test("an open item switches between sidebar, modal and full screen, and minimise
   await page.mouse.click(10, 400);
   await expect(sheet).toHaveCount(0);
   await page.evaluate(() => localStorage.removeItem("slate.itemLayout"));
+});
+
+test("the sidebar's left edge resizes it, and the width is remembered", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const ws = await api<{ id: string }>("POST", "/workspaces", { name: "e2e-resize", rootPath: path.join(home, "ws2") });
+  const project = await api<{ id: string; key: string }>("POST", "/projects", { workspaceId: ws.id, name: "wide", path: path.join(home, "ws2", "wide") });
+  const item = await api<{ id: string; key: string }>("POST", "/items", { projectId: project.id, title: "Resize me", status: "planned" });
+
+  await page.goto(`${base}/${project.key}/board?item=${item.key}`);
+  const sheet = page.getByRole("complementary", { name: "Item" });
+  await expect(sheet).toContainText("Resize me");
+  // Once it has slid in.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  const width = async () => (await sheet.boundingBox())!.width;
+  const start = await width();
+  const edge = sheet.getByRole("separator", { name: "Resize item" });
+  const at = (await edge.boundingBox())!;
+  const y = at.y + at.height / 2;
+  await page.mouse.move(at.x + at.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(at.x - 300, y, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(width).toBeGreaterThan(start + 280);
+  const dragged = await width();
+  await page.reload();
+  await expect(sheet).toContainText("Resize me");
+  expect(Math.abs((await width()) - dragged)).toBeLessThan(2);
+
+  // Arrow keys nudge it; a double click goes back to the default width.
+  await edge.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(width).toBeLessThan(dragged - 10);
+  // No narrower than its least.
+  for (let i = 0; i < 6; i++) await page.keyboard.press("Shift+ArrowRight");
+  expect(await width()).toBeGreaterThanOrEqual(359);
+  await edge.dblclick();
+  await expect.poll(width).toBe(start);
+  expect(await page.evaluate(() => localStorage.getItem("slate.drawerWidth"))).toBeNull();
 });

@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Check, Flag, Minus, RotateCcw, Undo2, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import type { ItemLayout } from "../itemLayout";
+import { type CSSProperties, type ReactNode, useState } from "react";
+import { type ItemLayout, useDrawerWidth } from "../itemLayout";
 import { ApiError, type ItemDetail, type ItemPatch, type Project, type Ref, type RefType, type Status, type StatusKind, api } from "../api";
 import { keys, useItem, useItemCommits, useMoveItem, useProject, useUpdateItem } from "../queries";
 import { stamp } from "../time";
@@ -9,6 +9,7 @@ import { CommitList } from "./CommitList";
 import { ComponentList } from "./ComponentList";
 import { ConfirmDelete } from "./ConfirmDelete";
 import styles from "./Drawer.module.css";
+import { DrawerResizer } from "./DrawerResizer";
 import { FileViewer } from "./FileViewer";
 import { InlineSelect } from "./InlineSelect";
 import { type LinkSection, LinkList } from "./LinkList";
@@ -41,6 +42,10 @@ interface Props {
   /** Parks the item in the tray at the bottom of the window. */
   onMinimise: () => void;
 }
+
+type Sized = { width: number | null; onWidth: (width: number | null) => void };
+/** A sidebar dragged to a width sets the --drawer-width token on itself. */
+const widthStyle = (sized: Sized | null) => (sized?.width ? ({ "--drawer-width": `${sized.width}px` } as CSSProperties) : undefined);
 
 /** The item's frame for its layout: a modal sits on a scrim that closes it when clicked. */
 function Frame({ layout, leaving, onClose, children }: { layout: ItemLayout; leaving: boolean; onClose: () => void; children: ReactNode }) {
@@ -105,12 +110,15 @@ export function Drawer({
   onMinimise,
 }: Props) {
   const item = useItem(itemId);
+  const [width, setWidth] = useDrawerWidth();
+  const sized = layout === "sidebar" ? { width, onWidth: setWidth } : null;
   const className = `${styles.drawer} ${styles[layout]} ${leaving ? styles.leaving : ""}`;
   if (leaving && !item.data) return null;
   if (item.error) {
     return (
       <Frame layout={layout} leaving={leaving} onClose={onClose}>
-        <aside className={className} aria-label="Item">
+        <aside className={className} aria-label="Item" style={widthStyle(sized)}>
+          {sized && <DrawerResizer {...sized} />}
           <Head itemKey={null} layout={layout} onLayout={onLayout} onClose={onClose} />
           <div className={styles.body}>
             <p className="caption">{item.error instanceof ApiError && item.error.status === 404 ? "This item no longer exists." : item.error.message}</p>
@@ -137,6 +145,7 @@ export function Drawer({
         layout={layout}
         onLayout={onLayout}
         onMinimise={onMinimise}
+        sized={sized}
       />
     </Frame>
   );
@@ -156,7 +165,8 @@ function DrawerBody({
   layout,
   onLayout,
   onMinimise,
-}: Omit<Props, "itemId"> & { item: ItemDetail; className: string }) {
+  sized,
+}: Omit<Props, "itemId"> & { item: ItemDetail; className: string; sized: Sized | null }) {
   const qc = useQueryClient();
   const project = useProject(item.projectId).data;
   const commits = useItemCommits(item.id).data;
@@ -217,7 +227,8 @@ function DrawerBody({
   };
 
   return (
-    <aside className={className} aria-label="Item" aria-hidden={leaving || undefined}>
+    <aside className={className} aria-label="Item" aria-hidden={leaving || undefined} style={widthStyle(sized)}>
+      {sized && !leaving && <DrawerResizer {...sized} />}
       {conflict && (
         <div className={styles.bar} role="alert">
           Changed elsewhere. Reload to see the latest.

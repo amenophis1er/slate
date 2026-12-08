@@ -20,6 +20,25 @@ export function useItemLayout(): [ItemLayout, (layout: ItemLayout) => void] {
   return [layout, choose];
 }
 
+/** The sidebar's width in pixels, from narrowest to widest; null is the default (the --drawer-width token). */
+export const DRAWER_MIN = 360;
+export const drawerMax = () => Math.max(DRAWER_MIN, window.innerWidth - 240);
+const readWidth = (): number | null => {
+  const n = Number(load("drawerWidth"));
+  return Number.isFinite(n) && n >= DRAWER_MIN ? n : null;
+};
+
+/** The width the sidebar was dragged to, remembered in this browser; null resets it. */
+export function useDrawerWidth(): [number | null, (width: number | null) => void] {
+  const [width, setWidth] = useState(readWidth);
+  const choose = useCallback((next: number | null) => {
+    const w = next === null ? null : Math.round(Math.min(drawerMax(), Math.max(DRAWER_MIN, next)));
+    setWidth(w);
+    save("drawerWidth", w === null ? null : String(w));
+  }, []);
+  return [width, choose];
+}
+
 /** At most this many items wait in the tray; parking one more lets the oldest go. */
 export const TRAY_MAX = 5;
 
