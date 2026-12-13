@@ -50,7 +50,7 @@ describe("doctor", () => {
 
     const checks = await doctor(ctx({ home }));
     expect(levels(checks)).toMatchObject({ db: "ok", schema: "ok" });
-    expect(checks.filter((c) => c.name === "project")).toEqual([{ level: "warn", name: "project", detail: `gone: ${path.join(root, "gone")} does not exist` }]);
+    expect(checks.filter((c) => c.name === "project")).toEqual([{ level: "warn", name: "project", detail: `gone: ${path.join(root, "gone")} does not exist; if it moved, run \`slate project path GN\` in its new folder` }]);
 
     expect(levels(await doctor(ctx({ home, expectedSchema: LATEST + 1 }))).schema).toBe("warn");
     const tooNew = await doctor(ctx({ home, expectedSchema: 0 }));
@@ -82,9 +82,9 @@ describe("doctor", () => {
     const server = await start({ home, port, version: "test" });
     if (server.status !== "started") throw new Error("expected start");
     cleanups.push(() => server.close());
-    const checks = await doctor(ctx({ home, projects: async () => [{ name: "p", path: "/definitely/missing" }] }));
+    const checks = await doctor(ctx({ home, projects: async () => [{ name: "p", key: "PX", path: "/definitely/missing" }] }));
     expect(levels(checks)).toEqual({ lock: "ok", port: "ok", db: "ok", schema: "ok", service: "ok" });
-    expect(checks.find((c) => c.name === "project")!.detail).toBe("p: /definitely/missing does not exist");
+    expect(checks.find((c) => c.name === "project")!.detail).toBe("p: /definitely/missing does not exist; if it moved, run `slate project path PX` in its new folder");
     expect(formatCheck(checks[0]!)).toBe(`ok    lock      held by pid ${process.pid} on port ${port}`);
   });
 

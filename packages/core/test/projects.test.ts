@@ -28,6 +28,31 @@ describe("projects", () => {
     expect(services.projects.create({ name: "app", path: mkdirs(root, "y", "app") }).name).toBe("app-3");
   });
 
+  it("moves to the folder its repository moved to, and refuses a folder that cannot be its home", () => {
+    const { services, project, root, events } = setup();
+    const item = services.items.create({ projectId: project.id, title: "kept", refs: [{ type: "file", target: "src/a.ts" }] });
+    const moved = gitRepo(mkdirs(root, "org", "app"));
+    events.length = 0;
+    const after = services.projects.update({ id: project.id, path: moved });
+    expect(after.path).toBe(moved);
+    expect(events.map((e) => e.type)).toEqual(["project.updated"]);
+    expect(services.projects.resolve(moved).project?.id).toBe(project.id);
+    expect(services.items.get(item.id).refs[0]!.target).toBe("src/a.ts");
+
+    expect(errorOf(() => services.projects.update({ id: project.id, path: path.join(root, "nowhere") })).message).toMatch(/does not exist/);
+    expect(codeOf(() => services.projects.update({ id: project.id, path: tempDir() }))).toBe("containment");
+    expect(errorOf(() => services.projects.update({ id: project.id, path: mkdirs(moved, "src") })).message).toMatch(/inside the git repository .*; give the repository's top folder/);
+    const lib = services.projects.create({ name: "lib", path: mkdirs(root, "lib") });
+    expect(codeOf(() => services.projects.update({ id: project.id, path: lib.path }))).toBe("conflict");
+    // A plain folder (no git) is accepted, as at creation.
+    expect(services.projects.update({ id: project.id, path: mkdirs(root, "plain") }).path).toBe(path.join(root, "plain"));
+  });
+
+  it("refuses a field it does not know instead of dropping it", () => {
+    const { services, project } = setup();
+    expect(codeOf(() => services.projects.update({ id: project.id, folder: "/x" } as never))).toBe("invalid_argument");
+  });
+
   it("enforces containment", () => {
     const { services, workspace } = setup();
     const outside = tempDir();

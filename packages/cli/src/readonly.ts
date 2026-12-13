@@ -32,11 +32,14 @@ export function readSchemaVersion(home: string): number | null {
 
 export interface ProjectPath {
   name: string;
+  /** null before a key was given, or in a database older than keys. */
+  key: string | null;
   path: string;
 }
 
 export function activeProjectPaths(db: DatabaseSync): ProjectPath[] {
-  return db.prepare("SELECT name, path FROM projects WHERE archived = 0 ORDER BY name").all() as unknown as ProjectPath[];
+  const keys = (db.prepare("SELECT name FROM pragma_table_info('projects')").all() as { name: string }[]).some((c) => c.name === "key");
+  return db.prepare(`SELECT name, ${keys ? "key" : "NULL AS key"}, path FROM projects WHERE archived = 0 ORDER BY name`).all() as unknown as ProjectPath[];
 }
 
 /**

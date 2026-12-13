@@ -199,10 +199,16 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "update_project",
-    "Rename a project, change its key or description, turn git-driven moves, the roadmap file or self-updating architecture views on or off, reorder or replace its milestone list, or archive/unarchive it. Removing a milestone that items still use fails with milestone_in_use unless remap maps it to another milestone (or null for unscheduled).",
+    "Rename a project, point it at the folder its repository moved to (path), change its key or description, turn git-driven moves, the roadmap file or self-updating architecture views on or off, reorder or replace its milestone list, or archive/unarchive it. Removing a milestone that items still use fails with milestone_in_use unless remap maps it to another milestone (or null for unscheduled).",
     {
       project_id: projectId,
       name: z.string().min(1).optional(),
+      path: z
+        .string()
+        .optional()
+        .describe(
+          "The folder the project's repository moved to (absolute, ~ or relative to cwd). It must exist, be inside the project's workspace, be the top of its git repository if in one, and be no other project's path. Pass project_id: the old folder is gone, so cwd no longer finds the project.",
+        ),
       description: z.string().nullable().optional(),
       milestones: z.array(milestoneSchema).optional().describe("Full ordered milestone list for the roadmap view."),
       remap: z.record(z.string(), milestoneSchema.nullable()).optional().describe("{ removedMilestone: newMilestone | null }"),
@@ -233,7 +239,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     WRITE,
     (a) => {
       const { id } = project(a);
-      let result = services.projects.update({ id, name: a.name, key: a.key, description: a.description, milestones: a.milestones, remap: a.remap, gitTransitions: a.git_transitions, artifactCdns: a.artifact_cdns, roadmapFile: a.roadmap_file, archAuto: a.arch_auto });
+      let result = services.projects.update({ id, name: a.name, path: a.path === undefined ? undefined : path.resolve(expandHome(callerPath(a.path, a.cwd))), key: a.key, description: a.description, milestones: a.milestones, remap: a.remap, gitTransitions: a.git_transitions, artifactCdns: a.artifact_cdns, roadmapFile: a.roadmap_file, archAuto: a.arch_auto });
       if (a.archived !== undefined) result = services.projects.archive({ id, archived: a.archived });
       return result;
     },

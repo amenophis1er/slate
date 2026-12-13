@@ -727,7 +727,7 @@ one and add no behavior. The table doubles as the operation matrix.
 | `projects.list` | workspaceId?, includeArchived? | | |
 | `projects.get` | id | includes effective statuses and milestones | |
 | `projects.create` | workspaceId?, name, path, description? | workspaceId inferred from path when omitted; containment check; idempotent on path | project.created |
-| `projects.update` | id, name?, description?, milestones?, remap? | milestone removal rules (section 3) | project.updated |
+| `projects.update` | id, name?, path?, description?, milestones?, remap? | milestone removal rules (section 3); a new path (the repository moved) must exist, be inside the project's workspace, be the top of its git repository if in one, and be no other project's (not the personal space's); unknown fields are refused | project.updated |
 | `projects.archive` | id, archived | | project.updated |
 | `projects.remove` | id | cascades items | project.deleted |
 | `projects.resolve` | cwd | section 3 resolution | |
@@ -785,7 +785,7 @@ GET    /workspaces/:id/export.md
 GET    /projects?workspaceId=&includeArchived=
 POST   /projects                      { workspaceId?, name, path, description? }
 GET    /projects/:id
-PATCH  /projects/:id                  { name?, key?, description?, milestones?, remap?, archived?, gitTransitions?, roadmapFile?, archAuto? }
+PATCH  /projects/:id                  { name?, key?, path?, description?, milestones?, remap?, archived?, gitTransitions?, roadmapFile?, archAuto? }
 DELETE /projects/:id
 GET    /projects/:id/board?includeDone=
 GET    /projects/:id/statuses
@@ -870,7 +870,7 @@ tools again rather than keep the old ones until it restarts.
 | `get_overview` | — | same payload as `GET /overview`: workspaces, projects, counts by kind, blocked, next item |
 | `list_projects` | workspace_id?, include_archived? | projects |
 | `create_project` | name, path, workspace_id?, description? | project |
-| `update_project` | project_id, name?, description?, milestones?, remap?, archived? | project |
+| `update_project` | project_id, name?, path?, description?, milestones?, remap?, archived? | project |
 | `delete_project` | project_id, confirm: true | ok |
 | `resolve_context` | cwd? | { workspace, project } |
 | `get_board` | project_id?, cwd?, include_done? | columns in order, each with ordered items (id, title, milestone, priority, tags, ref count, blocked, blocked_by: open blockers as {id, title}) |
@@ -1312,6 +1312,7 @@ slate service start|stop|restart|status
 slate upgrade [--check]      update the package, migrate the database, restart (section 8, Upgrade)
 
 slate mcp                    stdio MCP server (client of the running server; starts it if needed)
+slate project path <project> [<folder>]   the project's repository moved: point it at <folder> (default: here); doctor suggests it for a missing path
 slate ws add <name> <path>   create workspace
 slate ws scan <name> [--register]   discover repos; --register creates projects for them
 slate add "title" [--status planned] [--milestone v1] [--blocked-by <id>]   add item to project resolved from cwd

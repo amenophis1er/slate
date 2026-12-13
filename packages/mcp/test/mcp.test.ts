@@ -169,6 +169,10 @@ describe("mcp tools", () => {
     const { ws, project, repo } = await seed();
     expect(project).toMatchObject({ name: "app", path: repo, workspace_id: ws.id, inherits_statuses: true });
     expect((await call("create_project", { name: "dup", path: repo })).id).toBe(project.id);
+    // The repository moved: point the project at its new folder, given relative to cwd.
+    mkdirSync(path.join(root, "org", "app", ".git"), { recursive: true });
+    expect((await call("update_project", { project_id: project.id, cwd: root, path: "org/app" })).path).toBe(path.join(root, "org", "app"));
+    expect((await call("update_project", { project_id: project.id, path: repo })).path).toBe(repo);
     const updated = await call("update_project", { cwd: repo, description: "the app", milestones: ["v1", "v2"], archived: true });
     expect(updated).toMatchObject({ id: project.id, description: "the app", milestones: ["v1", "v2"], archived: true });
     expect(await call("list_projects", { workspace_id: ws.id })).toEqual([]);
