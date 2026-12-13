@@ -24,6 +24,17 @@ async function contextProject(port: number, cwd: string): Promise<Project> {
   return ctx.project;
 }
 
+/** Points a project (by key, name or id) at the folder its repository moved to. */
+export async function projectPath(port: number, key: string, dir: string): Promise<string[]> {
+  const list = await api<Project[]>(port, "GET", "/projects?includeArchived=true");
+  const byKey = list.find((p) => p.key?.toLowerCase() === key.toLowerCase());
+  const project = byKey ?? byNameOrId(list, key, "project");
+  const to = path.resolve(dir);
+  if (project.path === to) return [`${project.name} is already at ${to}`];
+  const moved = await api<Project>(port, "PATCH", `/projects/${q(project.id)}`, { path: to });
+  return [`${moved.name} (${moved.key}) moved: ${project.path} → ${moved.path}`];
+}
+
 export async function wsAdd(port: number, name: string, dir: string): Promise<string[]> {
   const ws = await api<Workspace>(port, "POST", "/workspaces", { name, rootPath: path.resolve(dir) });
   return [`created workspace ${ws.name} (${ws.id}) at ${ws.rootPath}`, `next: slate ws scan ${JSON.stringify(ws.name)} --register`];

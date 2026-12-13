@@ -162,6 +162,14 @@ describe("projects", () => {
     expect(detail).toMatchObject({ name: "alpha", inheritsStatuses: true });
     expect(detail.statuses).toHaveLength(5);
 
+    // A moved repository: the path changes; a field PATCH does not know is refused, not dropped.
+    const moved = path.join(path.dirname(a.path), "moved", "alpha");
+    mkdirSync(path.join(moved, ".git"), { recursive: true });
+    expect((await api.call("PATCH", `/api/projects/${a.id}`, { path: moved })).data.path).toBe(realpathSync(moved));
+    const unknown = await api.call("PATCH", `/api/projects/${a.id}`, { folder: "/x" });
+    expect(unknown.status).toBe(400);
+    expect(unknown.data.error.code).toBe("invalid_argument");
+
     const updated = await api.call("PATCH", `/api/projects/${a.id}`, { description: "first", milestones: ["v1", "v2"], archived: true });
     expect(updated.data).toMatchObject({ description: "first", milestones: ["v1", "v2"], archived: true });
     expect((await api.call("GET", `/api/projects?workspaceId=${ws.id}`)).data).toHaveLength(1);

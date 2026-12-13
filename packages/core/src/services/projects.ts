@@ -54,6 +54,12 @@ export function worktreeMainRepo(dir: string): string | null {
   return null;
 }
 
+/** The top folder of the git repository (or worktree) holding `dir`, or null outside one. */
+function gitTop(dir: string): string | null {
+  for (const candidate of ancestors(dir)) if (existsSync(path.join(candidate, ".git"))) return normalizePath(candidate);
+  return null;
+}
+
 export function createProjectService(ctx: Ctx) {
   const { store } = ctx;
   const db = store.db;
@@ -116,6 +122,25 @@ export function createProjectService(ctx: Ctx) {
     });
   }
 
+  /**
+   * The new home of a project whose repository moved: an existing folder in the project's workspace, the top of
+   * its git repository if it is in one, and no other project's. Refs, the roadmap file and artifacts are stored
+   * relative to the project, so they follow it.
+   */
+  function movedPath(row: ProjectRow, to: string): string {
+    if (row.personal === 1) throw invalid("the personal space's folder is slate's own and cannot be moved");
+    requireDirectory(to);
+    const ws = workspaceRow(store, row.workspace_id);
+    if (!isInside(to, ws.root_path)) {
+      throw new SlateError("containment", `${to} is not inside workspace '${ws.name}' (${ws.root_path})`, { workspaceId: ws.id, path: to });
+    }
+    const top = gitTop(to);
+    if (top && top !== to) throw invalid(`${to} is inside the git repository ${top}; give the repository's top folder`, { path: to, repository: top });
+    const other = db.prepare("SELECT id, name FROM projects WHERE path = ? AND id != ?").get(to, row.id) as { id: string; name: string } | undefined;
+    if (other) throw new SlateError("conflict", `${to} is already project '${other.name}'`, { path: to, projectId: other.id });
+    return to;
+  }
+
   function update(input: ProjectUpdateInput): ProjectDetail {
     const parsed = parse(projectUpdateSchema, input);
     return store.tx(() => {
@@ -128,6 +153,10 @@ export function createProjectService(ctx: Ctx) {
         }
         sets.push("name = ?");
         params.push(parsed.name);
+      }
+      if (parsed.path !== undefined && normalizePath(parsed.path) !== row.path) {
+        sets.push("path = ?");
+        params.push(movedPath(row, normalizePath(parsed.path)));
       }
       if (parsed.key !== undefined && parsed.key !== row.key) {
         setProjectKey(store, row.id, parsed.key);

@@ -50,9 +50,12 @@ export const projectCreateSchema = z.object({
   path: pathSchema,
   description: z.string().max(10_000).nullable().optional(),
 });
-export const projectUpdateSchema = z.object({
+export const projectUpdateSchema = z
+  .object({
   id: idSchema,
   name: nameSchema.optional(),
+  /** Where the repository is now, when it moved: an existing folder inside the project's workspace. */
+  path: pathSchema.optional(),
   key: projectKeySchema.optional(),
   gitTransitions: z.boolean().optional(),
   artifactCdns: z.boolean().optional(),
@@ -63,7 +66,9 @@ export const projectUpdateSchema = z.object({
   description: z.string().max(10_000).nullable().optional(),
   milestones: z.array(milestoneSchema).optional(),
   remap: z.record(z.string(), milestoneSchema.nullable()).optional(),
-});
+  })
+  // A field it does not know is refused, not dropped: a caller asking for a change must learn it did not happen.
+  .strict();
 export const projectArchiveSchema = z.object({ id: idSchema, archived: z.boolean() });
 export const resolveSchema = z.object({ cwd: pathSchema });
 

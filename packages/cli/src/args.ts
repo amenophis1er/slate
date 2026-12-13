@@ -18,6 +18,8 @@ export type Command =
   | { name: "doctor"; port?: string }
   | { name: "mcp"; port?: string }
   | { name: "ws-add"; workspace: string; path: string; port?: string }
+  /** `slate project path <project> [<folder>]`: the project's repository moved to `folder` (default: here). */
+  | { name: "project-path"; project: string; dir: string; port?: string }
   | { name: "ws-scan"; workspace: string; register: boolean; port?: string }
   | { name: "scan-todos"; add: boolean; port?: string }
   | { name: "add"; title: string; status?: string; milestone?: string; blockedBy: string[]; port?: string }
@@ -192,6 +194,13 @@ export function parseCommand(argv: string[]): Command {
     case "upgrade": {
       const { values } = parse(rest, { check: { type: "boolean" } }, 0, "slate upgrade [--check]");
       return { name: "upgrade", check: values.check === true };
+    }
+    case "project": {
+      const [sub, ...more] = rest;
+      const usage = "slate project path <project> [<folder>]";
+      if (sub !== "path") throw new UsageError(`usage: ${usage}`);
+      const { values, positionals } = parse(more, { ...port }, [1, 2], usage);
+      return { name: "project-path", project: positionals[0]!, dir: positionals[1] ?? ".", ...withPort(values) };
     }
     case "ws": {
       const [sub, ...more] = rest;

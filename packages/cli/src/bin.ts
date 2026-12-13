@@ -13,6 +13,8 @@ Usage:
   slate upgrade [--check]            back up, install the latest version, migrate, restart
   slate doctor                       check database, schema, lock, service unit, port, project paths
   slate mcp                          stdio MCP server for Claude Code; starts the server if needed
+  slate project path <project> [<folder>]
+                                     the project's repository moved: point it at <folder> (default: here)
   slate ws add <name> <path>         create a workspace
   slate ws scan <name> [--register]  find git repositories; --register adds them as projects
   slate add "title" [--status <key>] [--milestone <name>] [--blocked-by <id>]...
@@ -167,7 +169,7 @@ async function execute(cmd: Command): Promise<number> {
         bin: BIN,
         expectedSchema: loadMigrations().at(-1)?.version ?? 0,
         health,
-        projects: async (p) => (await api<{ name: string; path: string }[]>(p, "GET", "/projects")).map(({ name, path }) => ({ name, path })),
+        projects: async (p) => (await api<{ name: string; key: string | null; path: string }[]>(p, "GET", "/projects")).map(({ name, key, path }) => ({ name, key, path })),
         roadmaps: async (p) => {
           const kept = (await api<{ id: string; name: string; roadmapFile: string | null }[]>(p, "GET", "/projects")).filter((x) => x.roadmapFile);
           return Promise.all(kept.map(async (x) => ({ name: x.name, ...(await api<{ state: string; file: string }>(p, "GET", `/projects/${x.id}/roadmap-file`)) })));
@@ -197,6 +199,8 @@ async function execute(cmd: Command): Promise<number> {
     if (!(await health(port))) throw new Error(`no slate server on port ${port} (SLATE_NO_START is set)`);
   } else await ensureServer(port);
   switch (cmd.name) {
+    case "project-path":
+      return print(await client.projectPath(port, cmd.project, cmd.dir));
     case "ws-add":
       return print(await client.wsAdd(port, cmd.workspace, cmd.path));
     case "ws-scan":
