@@ -153,6 +153,9 @@ describe("mcp tools", () => {
     mkdirSync(path.join(root, "b", ".git"), { recursive: true });
     expect(await call("list_workspaces")).toEqual([expect.objectContaining({ id: ws.id, project_count: 0 })]);
     expect((await call("update_workspace", { workspace_id: ws.id, name: "home" })).name).toBe("home");
+    const elsewhere = tempDir();
+    expect((await call("update_workspace", { workspace_id: ws.id, root_path: elsewhere })).root_path).toBe(elsewhere);
+    expect((await call("update_workspace", { workspace_id: ws.id, root_path: root })).root_path).toBe(root);
     const candidates = await call("scan_workspace", { workspace_id: ws.id });
     expect(candidates.map((c: Json) => [c.name, c.registered])).toEqual([["a", false], ["b", false]]);
     expect(await call("list_projects")).toEqual([]);

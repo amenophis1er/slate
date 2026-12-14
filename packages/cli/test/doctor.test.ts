@@ -82,9 +82,15 @@ describe("doctor", () => {
     const server = await start({ home, port, version: "test" });
     if (server.status !== "started") throw new Error("expected start");
     cleanups.push(() => server.close());
-    const checks = await doctor(ctx({ home, projects: async () => [{ name: "p", key: "PX", path: "/definitely/missing" }] }));
+    const checks = await doctor(ctx({ home, projects: async () => [
+      { name: "p", key: "PX", path: "/definitely/missing" },
+      { name: "q", key: "QX", path: "/gone/q", workspace: { name: "old", rootPath: "/gone" } },
+    ] }));
     expect(levels(checks)).toEqual({ lock: "ok", port: "ok", db: "ok", schema: "ok", service: "ok" });
     expect(checks.find((c) => c.name === "project")!.detail).toBe("p: /definitely/missing does not exist; if it moved, run `slate project path PX` in its new folder");
+    expect(checks.filter((c) => c.name === "project")[1]!.detail).toBe(
+      'q: /gone/q does not exist; its workspace\'s folder /gone is gone too; if it moved, run `slate ws path "old"` in its new folder',
+    );
     expect(formatCheck(checks[0]!)).toBe(`ok    lock      held by pid ${process.pid} on port ${port}`);
   });
 

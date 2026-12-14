@@ -117,6 +117,7 @@ describe("workspaces", () => {
 
     const renamed = await api.call("PATCH", `/api/workspaces/${ws.id}`, { name: "home" });
     expect(renamed.data.name).toBe("home");
+    expect((await api.call("PATCH", `/api/workspaces/${ws.id}`, { root: "/x" })).status).toBe(400);
 
     repo(root, "gamma");
     const scan = await api.call("POST", `/api/workspaces/${ws.id}/scan`);

@@ -63,6 +63,8 @@ describe("parseCommand", () => {
     expect(parseCommand(["project", "path", "CR"])).toEqual({ name: "project-path", project: "CR", dir: "." });
     expect(parseCommand(["project", "path", "CR", "../new"])).toEqual({ name: "project-path", project: "CR", dir: "../new" });
     expect(() => parseCommand(["project", "path"])).toThrow(/usage: slate project path <project> \[<folder>\]/);
+    expect(parseCommand(["ws", "path", "crm"])).toEqual({ name: "ws-path", workspace: "crm", dir: "." });
+    expect(parseCommand(["ws", "path", "crm", "~/x"])).toEqual({ name: "ws-path", workspace: "crm", dir: "~/x" });
     expect(parseCommand(["ws", "add", "home", "~/code"])).toEqual({ name: "ws-add", workspace: "home", path: "~/code" });
     expect(parseCommand(["ws", "scan", "home", "--register"])).toEqual({ name: "ws-scan", workspace: "home", register: true });
     expect(() => parseCommand(["ws", "add", "home"])).toThrow(/usage: slate ws add <name> <path>/);

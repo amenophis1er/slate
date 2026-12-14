@@ -128,7 +128,13 @@ export async function doctor(ctx: DoctorContext): Promise<Check[]> {
   }
   if (projects) {
     const missing = projects.filter((p) => !existsSync(p.path));
-    for (const p of missing) add("warn", "project", `${p.name}: ${p.path} does not exist; if it moved, run \`slate project path ${p.key ?? JSON.stringify(p.name)}\` in its new folder`);
+    for (const p of missing) {
+      const fix =
+        p.workspace && !existsSync(p.workspace.rootPath)
+          ? `its workspace's folder ${p.workspace.rootPath} is gone too; if it moved, run \`slate ws path ${JSON.stringify(p.workspace.name)}\` in its new folder`
+          : `if it moved, run \`slate project path ${p.key ?? JSON.stringify(p.name)}\` in its new folder`;
+      add("warn", "project", `${p.name}: ${p.path} does not exist; ${fix}`);
+    }
     if (missing.length === 0) add("ok", "projects", `${projects.length} project path${projects.length === 1 ? "" : "s"} exist`);
     const present = projects.filter((p) => existsSync(p.path));
     const hooked = (await Promise.all(present.map((p) => hookInstalled(p.path).catch(() => null)))).filter((h) => h !== null);

@@ -16,6 +16,8 @@ Usage:
   slate project path <project> [<folder>]
                                      the project's repository moved: point it at <folder> (default: here)
   slate ws add <name> <path>         create a workspace
+  slate ws path <workspace> [<folder>]
+                                     the workspace's folder moved: point it at <folder> (default: here); its projects follow
   slate ws scan <name> [--register]  find git repositories; --register adds them as projects
   slate add "title" [--status <key>] [--milestone <name>] [--blocked-by <id>]...
   slate start <item>                 branch slate/<key>-<title> for an item (key, number or id), checked
@@ -169,7 +171,13 @@ async function execute(cmd: Command): Promise<number> {
         bin: BIN,
         expectedSchema: loadMigrations().at(-1)?.version ?? 0,
         health,
-        projects: async (p) => (await api<{ name: string; key: string | null; path: string }[]>(p, "GET", "/projects")).map(({ name, key, path }) => ({ name, key, path })),
+        projects: async (p) => {
+          const spaces = new Map((await api<{ id: string; name: string; rootPath: string }[]>(p, "GET", "/workspaces")).map((w) => [w.id, w]));
+          return (await api<{ name: string; key: string | null; path: string; workspaceId: string }[]>(p, "GET", "/projects")).map(({ name, key, path, workspaceId }) => {
+            const ws = spaces.get(workspaceId);
+            return { name, key, path, ...(ws ? { workspace: { name: ws.name, rootPath: ws.rootPath } } : {}) };
+          });
+        },
         roadmaps: async (p) => {
           const kept = (await api<{ id: string; name: string; roadmapFile: string | null }[]>(p, "GET", "/projects")).filter((x) => x.roadmapFile);
           return Promise.all(kept.map(async (x) => ({ name: x.name, ...(await api<{ state: string; file: string }>(p, "GET", `/projects/${x.id}/roadmap-file`)) })));
@@ -201,6 +209,8 @@ async function execute(cmd: Command): Promise<number> {
   switch (cmd.name) {
     case "project-path":
       return print(await client.projectPath(port, cmd.project, cmd.dir));
+    case "ws-path":
+      return print(await client.wsPath(port, cmd.workspace, cmd.dir));
     case "ws-add":
       return print(await client.wsAdd(port, cmd.workspace, cmd.path));
     case "ws-scan":

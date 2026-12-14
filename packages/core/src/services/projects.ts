@@ -132,7 +132,9 @@ export function createProjectService(ctx: Ctx) {
     requireDirectory(to);
     const ws = workspaceRow(store, row.workspace_id);
     if (!isInside(to, ws.root_path)) {
-      throw new SlateError("containment", `${to} is not inside workspace '${ws.name}' (${ws.root_path})`, { workspaceId: ws.id, path: to });
+      // The workspace's own folder is gone too: it is the workspace that moved.
+      const hint = existsSync(ws.root_path) ? "" : `; the workspace's folder is gone too: move the workspace (slate ws path ${JSON.stringify(ws.name)} <folder>)`;
+      throw new SlateError("containment", `${to} is not inside workspace '${ws.name}' (${ws.root_path})${hint}`, { workspaceId: ws.id, path: to });
     }
     const top = gitTop(to);
     if (top && top !== to) throw invalid(`${to} is inside the git repository ${top}; give the repository's top folder`, { path: to, repository: top });
