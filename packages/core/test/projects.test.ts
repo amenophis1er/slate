@@ -1,5 +1,5 @@
 import path from "node:path";
-import { symlinkSync } from "node:fs";
+import { rmSync, symlinkSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { codeOf, errorOf, gitRepo, mkdirs, setup, tempDir, write } from "./helpers.js";
 
@@ -46,6 +46,15 @@ describe("projects", () => {
     expect(codeOf(() => services.projects.update({ id: project.id, path: lib.path }))).toBe("conflict");
     // A plain folder (no git) is accepted, as at creation.
     expect(services.projects.update({ id: project.id, path: mkdirs(root, "plain") }).path).toBe(path.join(root, "plain"));
+  });
+
+  it("says to move the workspace when the project's move leaves a workspace whose folder is gone", () => {
+    const { services } = setup();
+    const old = tempDir();
+    const ws = services.workspaces.create({ name: "crm", rootPath: old });
+    const p = services.projects.create({ name: "crm", path: old, workspaceId: ws.id });
+    rmSync(old, { recursive: true });
+    expect(errorOf(() => services.projects.update({ id: p.id, path: tempDir() })).message).toMatch(/move the workspace \(slate ws path "crm" <folder>\)/);
   });
 
   it("refuses a field it does not know instead of dropping it", () => {

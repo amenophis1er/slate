@@ -46,6 +46,32 @@ describe("workspaces", () => {
     expect(project.workspaceId).toBe(workspace.id);
   });
 
+  it("moves to the folder it moved to, and its projects with it", () => {
+    const { services, workspace, project, root, events } = setup();
+    const nested = services.projects.create({ name: "lib", path: gitRepo(mkdirs(root, "libs", "lib")) });
+    const to = tempDir();
+    gitRepo(mkdirs(to, "app"));
+    events.length = 0;
+    expect(services.workspaces.update({ id: workspace.id, rootPath: to }).rootPath).toBe(to);
+    expect(services.projects.get(project.id).path).toBe(path.join(to, "app"));
+    expect(services.projects.get(nested.id).path).toBe(path.join(to, "libs", "lib"));
+    expect(events.map((e) => e.type).sort()).toEqual(["project.updated", "project.updated", "workspace.updated"]);
+    expect(services.projects.resolve(path.join(to, "app")).project?.id).toBe(project.id);
+
+    // A project at the root itself (a repository that is its own workspace) follows too.
+    const solo = tempDir();
+    const ws2 = services.workspaces.create({ name: "solo", rootPath: solo });
+    const p2 = services.projects.create({ name: "solo", path: solo, workspaceId: ws2.id });
+    const soloNew = tempDir();
+    services.workspaces.update({ id: ws2.id, rootPath: soloNew });
+    expect(services.projects.get(p2.id).path).toBe(soloNew);
+
+    expect(codeOf(() => services.workspaces.update({ id: workspace.id, rootPath: path.join(to, "missing") }))).toBe("invalid_argument");
+    expect(codeOf(() => services.workspaces.update({ id: workspace.id, rootPath: soloNew }))).toBe("invalid_argument");
+    expect(codeOf(() => services.workspaces.update({ id: workspace.id, rootPath: mkdirs(soloNew, "inner") }))).toBe("containment");
+    expect(codeOf(() => services.workspaces.update({ id: workspace.id, root: "/x" } as never))).toBe("invalid_argument");
+  });
+
   it("updates the name and rejects clashes", () => {
     const { services, workspace, events } = setup();
     const other = services.workspaces.create({ name: "work", rootPath: tempDir() });

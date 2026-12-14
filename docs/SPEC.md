@@ -721,7 +721,7 @@ one and add no behavior. The table doubles as the operation matrix.
 | `workspaces.list` | — | with project counts | |
 | `workspaces.get` | id | | |
 | `workspaces.create` | name, rootPath | normalizes path, creates default statuses | workspace.created |
-| `workspaces.update` | id, name? | | workspace.updated |
+| `workspaces.update` | id, name?, rootPath? | a new root (the folder moved) must exist and overlap no other workspace; its projects move with it, keeping their place inside; not the personal space; unknown fields are refused | workspace.updated, project.updated per project |
 | `workspaces.remove` | id | cascades projects, items, statuses | workspace.deleted |
 | `workspaces.scan` | id | read-only discovery (section 3) | |
 | `projects.list` | workspaceId?, includeArchived? | | |
@@ -775,7 +775,7 @@ GET    /overview                      { workspaces: [{ ...workspace, projects: [
 GET    /workspaces                    list
 POST   /workspaces                    { name, rootPath }
 GET    /workspaces/:id
-PATCH  /workspaces/:id                { name? }
+PATCH  /workspaces/:id                { name?, rootPath? }
 DELETE /workspaces/:id
 POST   /workspaces/:id/scan           read-only discovery, returns candidates
 GET    /workspaces/:id/statuses
@@ -864,7 +864,7 @@ tools again rather than keep the old ones until it restarts.
 |------|-------|---------|
 | `list_workspaces` | — | workspaces with project counts |
 | `create_workspace` | name, root_path | workspace |
-| `update_workspace` | workspace_id, name | workspace |
+| `update_workspace` | workspace_id, name?, root_path? | workspace |
 | `delete_workspace` | workspace_id, confirm: true | ok |
 | `scan_workspace` | workspace_id | candidates with `registered` flag; no side effects |
 | `get_overview` | — | same payload as `GET /overview`: workspaces, projects, counts by kind, blocked, next item |
@@ -1315,6 +1315,7 @@ slate mcp                    stdio MCP server (client of the running server; sta
 slate project path <project> [<folder>]   the project's repository moved: point it at <folder> (default: here); doctor suggests it for a missing path
 slate ws add <name> <path>   create workspace
 slate ws scan <name> [--register]   discover repos; --register creates projects for them
+slate ws path <workspace> [<folder>]   the workspace's folder moved: point it at <folder> (default: here); its projects follow
 slate add "title" [--status planned] [--milestone v1] [--blocked-by <id>]   add item to project resolved from cwd
 slate next [--milestone <name>|none]   print next item with refs and blockers; none: items without a milestone
 slate scan todos [--add]     TODO/FIXME comments in the project resolved from cwd (git-ignored files skipped); --add makes backlog items of the untracked ones

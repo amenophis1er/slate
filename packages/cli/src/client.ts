@@ -35,6 +35,16 @@ export async function projectPath(port: number, key: string, dir: string): Promi
   return [`${moved.name} (${moved.key}) moved: ${project.path} → ${moved.path}`];
 }
 
+/** Points a workspace (by name or id) at the folder it moved to; its projects follow. */
+export async function wsPath(port: number, key: string, dir: string): Promise<string[]> {
+  const ws = byNameOrId(await api<WorkspaceWithCounts[]>(port, "GET", "/workspaces"), key, "workspace");
+  const to = path.resolve(dir);
+  if (ws.rootPath === to) return [`${ws.name} is already at ${to}`];
+  const moved = await api<Workspace>(port, "PATCH", `/workspaces/${q(ws.id)}`, { rootPath: to });
+  const projects = await api<Project[]>(port, "GET", `/projects?workspaceId=${q(ws.id)}&includeArchived=true`);
+  return [`${moved.name} moved: ${ws.rootPath} → ${moved.rootPath}`, ...projects.map((p) => `  ${p.key ?? p.name}  ${p.path}`)];
+}
+
 export async function wsAdd(port: number, name: string, dir: string): Promise<string[]> {
   const ws = await api<Workspace>(port, "POST", "/workspaces", { name, rootPath: path.resolve(dir) });
   return [`created workspace ${ws.name} (${ws.id}) at ${ws.rootPath}`, `next: slate ws scan ${JSON.stringify(ws.name)} --register`];

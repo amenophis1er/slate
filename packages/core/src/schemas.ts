@@ -30,7 +30,14 @@ export const placementSchema = z.object({
 });
 
 export const workspaceCreateSchema = z.object({ name: nameSchema, rootPath: pathSchema });
-export const workspaceUpdateSchema = z.object({ id: idSchema, name: nameSchema.optional() });
+export const workspaceUpdateSchema = z
+  .object({
+    id: idSchema,
+    name: nameSchema.optional(),
+    /** Where the workspace's folder is now, when it moved: its projects move with it, at the same place inside. */
+    rootPath: pathSchema.optional(),
+  })
+  .strict();
 
 export const projectListSchema = z.object({
   workspaceId: idSchema.optional(),

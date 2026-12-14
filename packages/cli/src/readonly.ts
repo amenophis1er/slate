@@ -35,11 +35,18 @@ export interface ProjectPath {
   /** null before a key was given, or in a database older than keys. */
   key: string | null;
   path: string;
+  /** The project's workspace: when its folder is gone too, it is the workspace that moved. */
+  workspace?: { name: string; rootPath: string };
 }
 
 export function activeProjectPaths(db: DatabaseSync): ProjectPath[] {
   const keys = (db.prepare("SELECT name FROM pragma_table_info('projects')").all() as { name: string }[]).some((c) => c.name === "key");
-  return db.prepare(`SELECT name, ${keys ? "key" : "NULL AS key"}, path FROM projects WHERE archived = 0 ORDER BY name`).all() as unknown as ProjectPath[];
+  const rows = db
+    .prepare(
+      `SELECT p.name, ${keys ? "p.key" : "NULL AS key"} AS key, p.path, w.name AS ws, w.root_path AS root FROM projects p JOIN workspaces w ON w.id = p.workspace_id WHERE p.archived = 0 ORDER BY p.name`,
+    )
+    .all() as unknown as { name: string; key: string | null; path: string; ws: string; root: string }[];
+  return rows.map((r) => ({ name: r.name, key: r.key, path: r.path, workspace: { name: r.ws, rootPath: r.root } }));
 }
 
 /**

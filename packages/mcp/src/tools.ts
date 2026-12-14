@@ -150,8 +150,24 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     (a) => services.workspaces.create({ name: a.name, rootPath: callerPath(a.root_path, a.cwd) }),
   );
 
-  tool("update_workspace", "Rename a workspace. The root directory cannot be changed; create a new workspace for a different root.", { workspace_id: idSchema, name: z.string().min(1) }, WRITE, (a) =>
-    services.workspaces.update({ id: a.workspace_id, name: a.name }),
+  tool(
+    "update_workspace",
+    "Rename a workspace, or point it at the folder it moved to (root_path): its projects move with it, keeping their place inside it.",
+    {
+      workspace_id: idSchema,
+      name: z.string().min(1).optional(),
+      root_path: z
+        .string()
+        .optional()
+        .describe("The folder the workspace moved to (absolute, ~ or relative to cwd). It must exist and not overlap another workspace."),
+    },
+    WRITE,
+    (a) =>
+      services.workspaces.update({
+        id: a.workspace_id,
+        name: a.name,
+        rootPath: a.root_path === undefined ? undefined : path.resolve(expandHome(callerPath(a.root_path, a.cwd))),
+      }),
   );
 
   tool(

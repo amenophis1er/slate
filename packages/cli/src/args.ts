@@ -20,6 +20,8 @@ export type Command =
   | { name: "ws-add"; workspace: string; path: string; port?: string }
   /** `slate project path <project> [<folder>]`: the project's repository moved to `folder` (default: here). */
   | { name: "project-path"; project: string; dir: string; port?: string }
+  /** `slate ws path <workspace> [<folder>]`: the workspace's folder moved to `folder` (default: here). */
+  | { name: "ws-path"; workspace: string; dir: string; port?: string }
   | { name: "ws-scan"; workspace: string; register: boolean; port?: string }
   | { name: "scan-todos"; add: boolean; port?: string }
   | { name: "add"; title: string; status?: string; milestone?: string; blockedBy: string[]; port?: string }
@@ -212,7 +214,11 @@ export function parseCommand(argv: string[]): Command {
         const { values, positionals } = parse(more, { register: { type: "boolean" }, ...port }, 1, "slate ws scan <name> [--register]");
         return { name: "ws-scan", workspace: positionals[0]!, register: values.register === true, ...withPort(values) };
       }
-      throw new UsageError("usage: slate ws add <name> <path> | slate ws scan <name> [--register]");
+      if (sub === "path") {
+        const { values, positionals } = parse(more, { ...port }, [1, 2], "slate ws path <workspace> [<folder>]");
+        return { name: "ws-path", workspace: positionals[0]!, dir: positionals[1] ?? ".", ...withPort(values) };
+      }
+      throw new UsageError("usage: slate ws add <name> <path> | slate ws scan <name> [--register] | slate ws path <workspace> [<folder>]");
     }
     case "scan": {
       const [sub, ...more] = rest;

@@ -46,23 +46,27 @@ export function createWorkspaceService(ctx: Ctx) {
     return rows.map((r) => ({ ...toWorkspace(r), projectCount: r.project_count }));
   }
 
+  /** A root no other workspace uses or overlaps (the personal space aside: a workspace of the user's may contain it). */
+  function requireFreeRoot(root: string, exceptId?: string): void {
+    const all = db.prepare("SELECT * FROM workspaces WHERE id IS NOT ?").all(exceptId ?? null) as unknown as WorkspaceRow[];
+    for (const other of all) {
+      if (other.personal === 1) continue;
+      if (other.root_path === root) throw invalid(`a workspace already uses ${root}`, { workspaceId: other.id });
+      if (isInside(root, other.root_path) || isInside(other.root_path, root)) {
+        throw new SlateError("containment", `workspaces may not nest: ${root} overlaps workspace '${other.name}' (${other.root_path})`, {
+          workspaceId: other.id,
+        });
+      }
+    }
+  }
+
   function create(input: WorkspaceCreateInput): Workspace {
     const { name, rootPath } = parse(workspaceCreateSchema, input);
     const root = normalizePath(rootPath);
     requireDirectory(root);
     return store.tx(() => {
-      const all = db.prepare("SELECT * FROM workspaces").all() as unknown as WorkspaceRow[];
-      for (const other of all) {
-        if (other.name === name) throw invalid(`workspace '${name}' already exists`, { workspaceId: other.id });
-        // The personal space lives in slate's own folder; a workspace of the user's may contain it (their home, say).
-        if (other.personal === 1) continue;
-        if (other.root_path === root) throw invalid(`a workspace already uses ${root}`, { workspaceId: other.id });
-        if (isInside(root, other.root_path) || isInside(other.root_path, root)) {
-          throw new SlateError("containment", `workspaces may not nest: ${root} overlaps workspace '${other.name}' (${other.root_path})`, {
-            workspaceId: other.id,
-          });
-        }
-      }
+      if (db.prepare("SELECT id FROM workspaces WHERE name = ?").get(name)) throw invalid(`workspace '${name}' already exists`);
+      requireFreeRoot(root);
       const id = ctx.newId();
       const now = ctx.now();
       db.prepare("INSERT INTO workspaces (id, name, root_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(id, name, root, now, now);
@@ -76,9 +80,30 @@ export function createWorkspaceService(ctx: Ctx) {
   }
 
   function update(input: WorkspaceUpdateInput): Workspace {
-    const { id, name } = parse(workspaceUpdateSchema, input);
+    const { id, name, rootPath } = parse(workspaceUpdateSchema, input);
     return store.tx(() => {
       const row = workspaceRow(store, id);
+      const root = rootPath === undefined ? null : normalizePath(rootPath);
+      if (root !== null && root !== row.root_path) {
+        if (row.personal === 1) throw invalid("the personal space's folder is slate's own and cannot be moved");
+        requireDirectory(root);
+        requireFreeRoot(root, row.id);
+        // Its projects keep their place inside it: <old root>/a/b becomes <new root>/a/b.
+        const projects = db.prepare("SELECT id, path FROM projects WHERE workspace_id = ?").all(id) as { id: string; path: string }[];
+        const now = ctx.now();
+        const move = db.prepare("UPDATE projects SET path = ?, updated_at = ? WHERE id = ?");
+        const moved = projects.map((p) => ({ id: p.id, path: path.join(root, path.relative(row.root_path, p.path)) }));
+        for (const p of moved) {
+          const other = db.prepare("SELECT name FROM projects WHERE path = ? AND workspace_id != ?").get(p.path, id) as { name: string } | undefined;
+          if (other) throw new SlateError("conflict", `${p.path} is already project '${other.name}'`, { path: p.path });
+        }
+        // Two passes, so a project moving onto another's old path never collides with the unique index midway.
+        for (const p of moved) move.run(`${p.path}\0moving`, now, p.id);
+        for (const p of moved) move.run(p.path, now, p.id);
+        db.prepare("UPDATE workspaces SET root_path = ?, updated_at = ? WHERE id = ?").run(root, now, id);
+        ctx.emit("workspace.updated", { workspaceId: id, id });
+        for (const p of moved) ctx.emit("project.updated", { workspaceId: id, projectId: p.id, id: p.id });
+      }
       if (name !== undefined && name !== row.name) {
         const clash = db.prepare("SELECT id FROM workspaces WHERE name = ?").get(name);
         if (clash) throw invalid(`workspace '${name}' already exists`);
