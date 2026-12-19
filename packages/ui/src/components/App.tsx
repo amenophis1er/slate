@@ -351,7 +351,16 @@ export function App() {
       )}
       {!firstRun && view === "roadmap" && url.project && board.data && (
         <Page>
-          <Roadmap board={board.data} selectedId={url.item} target={milestoneTarget} onOpen={(id) => openItem(id)} />
+          <Roadmap
+            board={board.data}
+            selectedId={url.item}
+            target={milestoneTarget}
+            onOpen={(id) => openItem(id)}
+            onBoard={(m) => {
+              setMilestoneFilter({ project: url.project, value: m });
+              go({ view: "board", item: null });
+            }}
+          />
         </Page>
       )}
       {!firstRun && view === "architecture" && url.project && architecture.data?.length === 0 && <Page><ArchitectureEmpty projectId={url.project} /></Page>}
