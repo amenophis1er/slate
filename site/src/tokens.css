@@ -1,0 +1,125 @@
+/* The site's own tokens: Slate's pre-Strata palette, frozen here so the site keeps its look. */
+:root {
+  --bg: #f4f6f9;
+  --bg-subtle: #eaeef3;
+  --bg-elevated: #ffffff;
+  --bg-hover: #eef2f7;
+  --border: #dce2ea;
+  --border-strong: #bfc8d4;
+  --fg: #18202b;
+  --fg-muted: #445063;
+  --fg-subtle: #5b6576;
+  --accent: #2453c9;
+  --accent-fg: #ffffff;
+  --accent-subtle: #e6edfc;
+  --danger: #b42318;
+  --warning: #b42318;
+  --success: #2453c9;
+  --done: #2453c9;
+  --done-soft: #e6edfc;
+  --doing: #b54708;
+  --doing-fill: #ee8420;
+  --check-fill: #f7c08a;
+  --doing-soft: #fff1e3;
+  --left: #d5dce5;
+  --blocked-soft: #fdecea;
+  --shadow-drag: 0 2px 8px rgba(0,0,0,0.12);
+  --shadow-popover: 0 4px 16px rgba(0,0,0,0.10);
+  --shadow-paper: 0 1px 3px rgba(0,0,0,0.08), 0 12px 32px -8px rgba(0,0,0,0.16);
+  --font-sans: "Atkinson Hyperlegible Next Variable", "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Atkinson Hyperlegible Mono Variable", "Atkinson Hyperlegible Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --type-title: 700 28px/34px var(--font-sans);
+  --tracking-title: -0.015em;
+  --type-display: 700 20px/28px var(--font-sans);
+  --tracking-display: -0.01em;
+  --type-heading: 600 17px/24px var(--font-sans);
+  --tracking-heading: -0.005em;
+  --type-body: 400 15px/22px var(--font-sans);
+  --type-body-medium: 600 15px/22px var(--font-sans);
+  --type-caption: 400 13px/18px var(--font-sans);
+  --type-label: 600 13px/18px var(--font-sans);
+  --type-mono: 400 13px/18px var(--font-mono);
+  --type-mono-medium: 500 13px/18px var(--font-mono);
+  --type-mono-sm: 400 12px/16px var(--font-mono);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+  --header-height: 64px;
+  --sidebar-width: 232px;
+  --column-width: 272px;
+  --drawer-width: 440px;
+  --hairline: 1px;
+  --focus-ring: 2px;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11151b;
+    --bg-subtle: #161b22;
+    --bg-elevated: #1d242d;
+    --bg-hover: #252d38;
+    --border: #2d3642;
+    --border-strong: #3e4957;
+    --fg: #eef1f5;
+    --fg-muted: #bac3cf;
+    --fg-subtle: #9aa4b1;
+    --accent: #82a6ff;
+    --accent-fg: #11151b;
+    --accent-subtle: #1f2d4f;
+    --danger: #ff8e80;
+    --warning: #ff8e80;
+    --success: #82a6ff;
+    --done: #82a6ff;
+    --done-soft: #1f2d4f;
+    --doing: #ffb46b;
+    --doing-fill: #f08f33;
+    --check-fill: #f2c497;
+    --doing-soft: #3a2716;
+    --left: #333d4a;
+    --blocked-soft: #3e1f1c;
+    --shadow-drag: 0 2px 8px rgba(0,0,0,0.5);
+    --shadow-popover: 0 4px 16px rgba(0,0,0,0.55);
+    --shadow-paper: 0 1px 3px rgba(0,0,0,0.4), 0 12px 32px -8px rgba(0,0,0,0.5);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #11151b;
+  --bg-subtle: #161b22;
+  --bg-elevated: #1d242d;
+  --bg-hover: #252d38;
+  --border: #2d3642;
+  --border-strong: #3e4957;
+  --fg: #eef1f5;
+  --fg-muted: #bac3cf;
+  --fg-subtle: #9aa4b1;
+  --accent: #82a6ff;
+  --accent-fg: #11151b;
+  --accent-subtle: #1f2d4f;
+  --danger: #ff8e80;
+  --warning: #ff8e80;
+  --success: #82a6ff;
+  --done: #82a6ff;
+  --done-soft: #1f2d4f;
+  --doing: #ffb46b;
+  --doing-fill: #f08f33;
+  --check-fill: #f2c497;
+  --doing-soft: #3a2716;
+  --left: #333d4a;
+  --blocked-soft: #3e1f1c;
+  --shadow-drag: 0 2px 8px rgba(0,0,0,0.5);
+  --shadow-popover: 0 4px 16px rgba(0,0,0,0.55);
+  --shadow-paper: 0 1px 3px rgba(0,0,0,0.4), 0 12px 32px -8px rgba(0,0,0,0.5);
+  color-scheme: dark;
+}

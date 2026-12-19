@@ -1,25 +1,42 @@
-.firstRun {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  max-width: 560px;
+/* The directory has its own padding (st-directory): the page around it adds none. */
+:global(.slate-page):has(> :global(.st-directory)) {
+  padding: 0;
+}
+.steps {
+  list-style: none;
+  margin: 22px 0 0;
+  padding: 0;
+  max-width: 720px;
+  border-top: 1px solid var(--st-line);
 }
 .step {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
-  padding: var(--space-6) 0;
-  border-top: var(--hairline) solid var(--border);
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 16px;
+  padding: 24px 0;
+  border-bottom: 1px solid var(--st-line);
 }
-.step:first-child {
-  padding-top: 0;
-  border-top: 0;
-}
-.heading {
-  font: var(--type-heading);
-  letter-spacing: var(--tracking-heading);
+.number {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--st-selection);
+  color: var(--st-accent);
+  font: var(--st-meta) var(--st-mono);
+  font-weight: 600;
 }
 .body {
-  font: var(--type-body);
-  color: var(--fg-muted);
-  margin-bottom: var(--space-1);
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.body h2 {
+  margin: 0;
+  font-size: var(--st-heading);
+  letter-spacing: -0.25px;
+}
+.body p {
+  margin: 0 0 6px;
 }

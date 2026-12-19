@@ -1,64 +1,61 @@
 import { describe, expect, it } from "vitest";
 import type { OverviewProject, OverviewWorkspace } from "../src/api";
-import { byRecent, needsYou, needsYouLine, since, summarize, summaryLine } from "../src/home";
+import { byRecent, directory, directoryLine, findsProject, inTab, nextLine, order, since } from "../src/home";
 
 const project = (name: string, counts: Partial<OverviewProject["counts"]>, extra: Partial<OverviewProject> = {}): OverviewProject =>
   ({ id: name, name, archived: false, blocked: 0, next: null, lastActivity: "2026-01-01T00:00:00.000Z", counts: { backlog: 0, active: 0, review: 0, done: 0, ...counts }, ...extra }) as OverviewProject;
 
 const workspace = (projects: OverviewProject[]): OverviewWorkspace => ({ id: "w", name: "work", rootPath: "/w", projects }) as OverviewWorkspace;
 
-describe("home summary", () => {
-  it("rolls up visible projects and counts archived ones separately", () => {
-    const s = summarize(
+describe("home directory", () => {
+  it("lists visible projects with their counts and counts archived ones separately", () => {
+    const d = directory([
       workspace([
         project("a", { backlog: 3, active: 2, review: 1, done: 6 }, { blocked: 2 }),
         project("b", { active: 5 }, { blocked: 1 }),
         project("old", { active: 9 }, { archived: true, blocked: 4 }),
       ]),
-    );
-    expect(s.lines.map((l) => [l.project.name, l.inMotion, l.toTest, l.blocked, l.done, l.total])).toEqual([
+    ]);
+    expect(d.lines.map((l) => [l.project.name, l.inMotion, l.toTest, l.blocked, l.done, l.total])).toEqual([
       ["a", 2, 1, 2, 6, 12],
       ["b", 5, 0, 1, 0, 5],
     ]);
-    expect(s.empty).toEqual([]);
-    expect(s.archived).toBe(1);
-    expect(summaryLine(s)).toBe("2 projects · 7 in motion · 3 blocked");
+    expect(d.archived).toBe(1);
+    expect(directoryLine(d)).toBe("2 projects · 1 item to check · 3 blocked");
   });
 
-  it("says project in the singular and handles empty workspaces", () => {
-    expect(summaryLine(summarize(workspace([project("a", {})])))).toBe("1 project · 0 in motion · 0 blocked");
-    expect(summarize(workspace([]))).toMatchObject({ lines: [], empty: [], archived: 0, inMotion: 0, blocked: 0 });
+  it("narrows to one workspace, says across only for several, and finds bare workspaces", () => {
+    const all = [workspace([project("a", { review: 2 })]), { ...workspace([project("b", {})]), id: "w2", name: "other" }, { ...workspace([]), id: "w3", name: "bare" }];
+    expect(directoryLine(directory(all))).toBe("2 projects across 3 workspaces · 2 items to check · 0 blocked");
+    expect(directory(all, "w2").lines.map((l) => l.project.name)).toEqual(["b"]);
+    expect(directory(all, "gone").workspaces).toHaveLength(3);
+    expect(directory(all).bare.map((w) => w.name)).toEqual(["bare"]);
   });
 
-  it("folds projects with no items and puts the busiest first", () => {
-    const s = summarize(workspace([project("quiet", { done: 4 }), project("none", {}), project("busy", { review: 1 })]));
-    expect(s.lines.map((l) => l.project.name)).toEqual(["busy", "quiet"]);
-    expect(s.empty.map((l) => l.project.name)).toEqual(["none"]);
-    expect(summaryLine(s)).toBe("3 projects · 0 in motion · 0 blocked");
+  it("sorts the tabs' projects by what waits on you, and finds them by name, key or workspace", () => {
+    const d = directory([workspace([project("calm", { active: 3 }), project("a", { review: 1 }), project("b", { review: 4 }, { blocked: 2 }), project("over", { done: 2 }, { key: "OVR" })])]);
+    expect(d.lines.filter(inTab["Needs you"]).sort(order["Most waiting"]).map((l) => l.project.name)).toEqual(["b", "a"]);
+    expect(d.lines.filter(inTab["In motion"]).map((l) => l.project.name)).toEqual(["calm"]);
+    expect(d.lines.filter(inTab.Completed).map((l) => l.project.name)).toEqual(["over"]);
+    expect(d.lines.filter((l) => findsProject(l, "ovr")).map((l) => l.project.name)).toEqual(["over"]);
+    expect(d.lines.filter((l) => findsProject(l, "work calm")).map((l) => l.project.name)).toEqual(["calm"]);
   });
 
-  it("lists what needs you across workspaces, most waiting first", () => {
-    const overview = {
-      workspaces: [
-        workspace([project("a", { review: 1 }), project("calm", { active: 3 })]),
-        { ...workspace([project("b", { review: 4 }, { blocked: 2 })]), id: "w2" },
-      ],
-    };
-    const lines = needsYou(overview);
-    expect(lines.map((l) => l.project.name)).toEqual(["b", "a"]);
-    expect(needsYouLine(lines)).toBe("5 items ready for you to check and 2 blocked, in 2 projects.");
-    expect(needsYouLine([])).toBe("Nothing is waiting for you to check, and nothing is blocked.");
-    expect(needsYouLine(needsYou({ workspaces: [workspace([project("x", { backlog: 1 }, { blocked: 1 })])] }))).toBe("1 item blocked, in 1 project.");
+  it("says what is next, or why nothing is", () => {
+    const [next, none, done, waiting] = directory([
+      workspace([project("n", { backlog: 1 }, { next: { id: "x", title: "Ship it" } }), project("e", {}), project("d", { done: 2 }), project("w", { backlog: 1 }, { blocked: 1 })]),
+    ]).lines.map(nextLine);
+    expect([next, none, done, waiting]).toEqual(["Ship it", "No items yet", "All items complete", "Waiting on dependencies"]);
   });
 
   it("orders cards by the latest change", () => {
-    const s = summarize(
+    const d = directory([
       workspace([
         project("old", { done: 1 }, { lastActivity: "2026-01-01T00:00:00.000Z" }),
         project("new", { done: 1 }, { lastActivity: "2026-03-01T00:00:00.000Z" }),
       ]),
-    );
-    expect([...s.lines].sort(byRecent).map((l) => l.project.name)).toEqual(["new", "old"]);
+    ]);
+    expect([...d.lines].sort(byRecent).map((l) => l.project.name)).toEqual(["new", "old"]);
   });
 
   it("says how long ago in words", () => {

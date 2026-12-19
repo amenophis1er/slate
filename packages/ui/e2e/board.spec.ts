@@ -116,7 +116,7 @@ test("board renders the workflow columns", async ({ page }) => {
   await expect(page.locator('[data-column="backlog"] [data-card-id]')).toHaveCount(2);
 });
 
-test("each column runs the full height and scrolls its own cards, the header fixed; Done is open like the rest", async ({ page }) => {
+test("each Kanban lane runs the full height and scrolls its own cards, the header fixed; Done is open like the rest", async ({ page }) => {
   const dir = path.join(home, "work", "long");
   mkdirSync(dir, { recursive: true });
   const work = (await api<{ id: string; name: string }[]>("GET", "/workspaces")).find((w) => w.name === "work")!;
@@ -137,33 +137,33 @@ test("each column runs the full height and scrolls its own cards, the header fix
   expect(view.bottom).toBeLessThanOrEqual(view.main);
   expect(view.scrolls).toBe(true);
   // Scrolling the cards keeps the header where it was.
-  const header = done.locator("header");
+  const header = done.locator(".st-lane-header");
   const before = (await header.boundingBox())!.y;
   await done.locator("[data-card-id]").nth(5).hover();
   await page.mouse.wheel(0, 600);
   await expect.poll(() => done.locator("[data-card-id]").first().evaluate((el) => el.parentElement!.scrollTop)).toBeGreaterThan(0);
   expect((await header.boundingBox())!.y).toBe(before);
-  await expect(page.getByRole("button", { name: /Collapse|Expand/ })).toHaveCount(0);
+  await expect(page.locator("[data-column]").getByRole("button", { name: /Collapse|Expand/ })).toHaveCount(0);
 });
 
-test("a card with a long milestone and ten tags stays inside its column", async ({ page }) => {
+test("a card with a long milestone and ten tags stays inside its lane", async ({ page }) => {
   const card = page.locator(`[data-card-id="${ids.wide}"]`);
-  const { width, inner, metaLines, titleLines } = await card.evaluate((el: HTMLElement) => {
-    const column = el.closest<HTMLElement>("[data-column]")!;
-    const cs = getComputedStyle(column);
-    const meta = el.querySelector<HTMLElement>("[class*=meta]")!;
-    const title = el.querySelector<HTMLElement>("[class*=title]")!;
-    const line = (e: HTMLElement) => parseFloat(getComputedStyle(e).lineHeight);
+  await expect(card).toContainText("prod +9");
+  await expect(card).toContainText("Production push");
+  const { width, inner, overflow, metaLines } = await card.evaluate((el: HTMLElement) => {
+    const lane = el.closest<HTMLElement>("[data-column]")!;
+    const cs = getComputedStyle(lane);
+    const meta = el.querySelector<HTMLElement>(".st-item-meta")!;
     return {
       width: el.offsetWidth,
-      inner: column.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
-      metaLines: Math.round(meta.clientHeight / line(meta.querySelector<HTMLElement>("[class*=tags]")!)),
-      titleLines: Math.round(title.clientHeight / line(title)),
+      inner: lane.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+      overflow: el.scrollWidth - el.clientWidth,
+      metaLines: Math.round(meta.clientHeight / parseFloat(getComputedStyle(meta).lineHeight)),
     };
   });
   expect(width).toBeLessThanOrEqual(inner);
+  expect(overflow).toBeLessThanOrEqual(0);
   expect(metaLines).toBe(1);
-  expect(titleLines).toBe(2);
   await page.goto(`${base}/?project=${projectId}&view=roadmap`);
   await expect(page.getByRole("button", { name: /Failover route/ })).toBeVisible();
   for (const el of await page.locator("main > div").all()) {
@@ -176,7 +176,7 @@ test("the drawer never scrolls sideways with long single-line refs and links", a
   // Refs and link rows are one no-wrap line each; their min-content must not widen the body's grid track.
   for (const id of [ids.arrow, ids.wide]) {
     await page.locator(`[data-card-id="${id}"]`).click();
-    const body = page.locator("aside[aria-label=Item] [class*=body]");
+    const body = page.locator("aside[aria-label=Item] .st-item-scroll");
     await expect(body).toBeVisible();
     const { sw, cw } = await body.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
     expect(sw, `item ${id} overflows by ${sw - cw}px`).toBeLessThanOrEqual(cw);
@@ -198,6 +198,107 @@ test("dragging a card to another column persists", async ({ page }) => {
   await expect.poll(() => columnOf(page, ids.drag!)).toBe("planned");
 });
 
+/** A project of its own in the "work" workspace, so a test that moves items leaves the shared board alone. */
+async function ownProject(name: string, items: [string, string, Record<string, unknown>?][]): Promise<{ id: string; items: string[] }> {
+  const dir = path.join(home, "work", name);
+  mkdirSync(dir, { recursive: true });
+  const work = (await api<{ id: string; name: string }[]>("GET", "/workspaces")).find((w) => w.name === "work")!;
+  const id = (await api<{ id: string }>("POST", "/projects", { workspaceId: work.id, name, path: dir })).id;
+  const made: string[] = [];
+  for (const [title, status, extra] of items) made.push((await api<{ id: string }>("POST", "/items", { projectId: id, title, status, ...extra })).id);
+  return { id, items: made };
+}
+
+test("List groups rows by lane and drags between them; Table sorts and changes status", async ({ page }) => {
+  const own = await ownProject("views", [
+    ["Alpha", "backlog"],
+    ["Bravo", "backlog", { priority: 3 }],
+    ["Charlie", "planned"],
+  ]);
+  const [alpha, bravo, charlie] = own.items as [string, string, string];
+  await page.goto(`${base}/?project=${own.id}&view=board`);
+  const views = page.getByRole("group", { name: "Board view" });
+  await views.getByRole("button", { name: "List" }).click();
+  await expect(views.getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('[data-column="backlog"] [data-card-id]')).toHaveCount(2);
+  // Lanes stack in List: Planned is under Backlog.
+  const backlog = (await page.locator('[data-column="backlog"]').boundingBox())!;
+  const planned = (await page.locator('[data-column="planned"]').boundingBox())!;
+  expect(planned.y).toBeGreaterThan(backlog.y + backlog.height - 1);
+  // Drag Alpha below Charlie, into Planned.
+  const from = (await page.locator(`[data-card-id="${alpha}"]`).boundingBox())!;
+  const to = (await page.locator(`[data-card-id="${charlie}"]`).boundingBox())!;
+  await page.mouse.move(from.x + 200, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 210, from.y + from.height / 2 + 10, { steps: 5 });
+  await page.mouse.move(to.x + 200, to.y + to.height - 2, { steps: 15 });
+  await page.mouse.up();
+  await expect.poll(() => statusOf(alpha)).toBe("planned");
+  await expect.poll(() => page.locator('[data-column="planned"] [data-card-id]').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.cardId))).toEqual([charlie, alpha]);
+
+  await views.getByRole("button", { name: "Table" }).click();
+  const rows = page.locator("tbody tr");
+  await expect(rows).toHaveCount(3);
+  // Sorted by status first: Backlog (Bravo), then Planned (Charlie, Alpha by key).
+  await expect(rows.first()).toContainText("Bravo");
+  await page.getByRole("button", { name: /^Priority/ }).click();
+  await expect(page.locator("th", { hasText: "Priority" })).toHaveAttribute("aria-sort", "ascending");
+  await expect(rows.first()).toContainText("High");
+  await page.getByRole("combobox", { name: /Status for .*-2$/ }).selectOption({ label: "Done" });
+  await expect.poll(() => statusOf(bravo)).toBe("done");
+});
+
+test("the search, the Blocked toggle and the milestone narrow the board, with an empty state to clear them", async ({ page }) => {
+  const own = await ownProject("filters", [
+    ["Write the release notes", "backlog", { tags: ["docs"] }],
+    ["Ship the release", "planned"],
+  ]);
+  const [notes, ship] = own.items as [string, string];
+  await api("POST", `/items/${notes}/links`, { toId: ship, kind: "blocks" });
+  await page.goto(`${base}/?project=${own.id}&view=board`);
+  await expect(page.locator("[data-card-id]")).toHaveCount(2);
+  const blockedCard = page.locator(`[data-card-id="${ship}"]`);
+  await expect(blockedCard.locator(".st-blocker")).toContainText(/Waiting on [A-Z]+-1/);
+  await expect(page.locator(".st-board-toolbar").getByText("2 items")).toBeVisible();
+
+  await page.keyboard.press("/");
+  await expect(page.getByRole("searchbox", { name: "Find an item" })).toBeFocused();
+  await page.keyboard.type("docs");
+  await expect(page.locator("[data-card-id]")).toHaveCount(1);
+  await expect(page.locator(`[data-card-id="${notes}"]`)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-card-id]")).toHaveCount(2);
+
+  const toggle = page.getByRole("button", { name: "Blocked · 1" });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("[data-card-id]")).toHaveCount(1);
+  await expect(blockedCard).toBeVisible();
+
+  await page.getByRole("searchbox", { name: "Find an item" }).fill("nothing like this");
+  await expect(page.getByText("No matching items")).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.locator("[data-card-id]")).toHaveCount(2);
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+});
+
+test("j and k walk the cards, a number moves the selected one to that lane", async ({ page }) => {
+  const own = await ownProject("keys", [
+    ["First", "backlog"],
+    ["Second", "backlog"],
+  ]);
+  const [first, second] = own.items as [string, string];
+  await page.goto(`${base}/?project=${own.id}&view=board`);
+  await expect(page.locator("[data-card-id]")).toHaveCount(2);
+  await page.keyboard.press("j");
+  await expect(page.locator(`[data-card-id="${first}"]`)).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("j");
+  await expect(page.locator(`[data-card-id="${second}"]`)).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("3");
+  await expect.poll(() => statusOf(second)).toBe("in_motion");
+  await expect.poll(() => columnOf(page, second)).toBe("in_motion");
+});
+
 test("n creates an item at the top of the default column", async ({ page }) => {
   await page.keyboard.press("n");
   await page.keyboard.type("Typed with n");
@@ -210,12 +311,29 @@ test("n creates an item at the top of the default column", async ({ page }) => {
 
 test("Cmd/Ctrl+K opens the palette and switches the view", async ({ page }) => {
   await page.keyboard.press("ControlOrMeta+k");
-  const palette = page.getByRole("dialog", { name: "Command palette" });
+  const palette = page.getByRole("dialog", { name: "Search and commands" });
   await expect(palette).toBeVisible();
   await page.keyboard.type("roadmap");
   await page.keyboard.press("Enter");
   await expect(palette).toBeHidden();
   await expect(page).toHaveURL(/\/[A-Z]{2,5}\/roadmap$/);
+
+  // Items come from the server's search; Escape closes the palette.
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("Already planned");
+  const found = palette.getByRole("option", { name: /Already planned/ });
+  await expect(found).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(palette).toBeHidden();
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("Already planned");
+  await palette.getByRole("button", { name: "Items" }).click();
+  const results = palette.getByRole("listbox", { name: "Results" }).getByRole("option");
+  await expect(results.first()).toContainText("Already planned");
+  await expect(results.filter({ hasText: /^Switch to/ })).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(palette).toBeHidden();
+  await expect(page.getByRole("complementary", { name: "Item" })).toContainText("Already planned");
 });
 
 test("a move_item over MCP updates the open page", async ({ page }) => {
@@ -228,22 +346,34 @@ test("a move_item over MCP updates the open page", async ({ page }) => {
   await expect.poll(() => columnOf(page, ids.agent!), { timeout: 5000 }).toBe("in_motion");
 });
 
-test("Home shows what needs you, a card per project, and a card opens its overview", async ({ page }) => {
+test("Home lists every project with what needs you, narrows by tab and filter, and a line opens its overview", async ({ page }) => {
   await page.keyboard.press("g");
   await page.keyboard.press("h");
   await expect(page).toHaveURL(`${base}/`);
-  await expect(page.locator(`[data-needs-project="${projectId}"]`)).toContainText("1 to check");
-  await expect(page.locator(`[data-needs-project="${ids.lib}"]`)).toHaveCount(0);
-  const card = page.locator(`[data-project-id="${ids.lib}"]`);
-  await expect(card).toContainText("lib");
-  await expect(card).toContainText("work");
-  await expect(card).toContainText("Ship the lib");
-  await expect(card.getByText(/^\d+ doing now$/)).toHaveText("1 doing now");
+  await expect(page.getByRole("heading", { name: "All projects" })).toBeVisible();
+  const app = page.locator(`[data-project-id="${projectId}"]`);
+  const line = page.locator(`[data-project-id="${ids.lib}"]`);
+  await expect(app).toContainText("1 to check");
+  await expect(line).toContainText("lib");
+  await expect(line).toContainText("work");
+  await expect(line).toContainText("Ship the lib");
+  await expect(line.getByText(/^\d+ in motion$/)).toHaveText("1 in motion");
   await api("POST", "/items", { projectId: ids.lib, title: "Arrives live", status: "in_motion" });
-  await expect(card.getByText(/^\d+ doing now$/)).toHaveText("2 doing now");
-  await card.click();
+  await expect(line.getByText(/^\d+ in motion$/)).toHaveText("2 in motion");
+
+  // "Needs you" keeps the projects with something to check or blocked; the filter finds a project by name.
+  const filters = page.getByRole("group", { name: "Project filters" });
+  await filters.getByRole("button", { name: /^Needs you/ }).click();
+  await expect(app).toBeVisible();
+  await expect(line).toHaveCount(0);
+  await filters.getByRole("button", { name: /^All/ }).click();
+  await page.getByRole("searchbox", { name: "Find a project" }).fill("lib");
+  await expect(app).toHaveCount(0);
+  await expect(line).toBeVisible();
+
+  await line.click();
   await expect(page).toHaveURL(/\/[A-Z]{2,5}$/);
-  await expect(page.locator('section[aria-labelledby="doing-h"] li [class*=itemTitle]')).toHaveText(["Ship the lib", "Arrives live"]);
+  await expect(page.getByRole("region", { name: /^In motion/ }).getByRole("listitem")).toHaveText([/Ship the lib/, /Arrives live/]);
 });
 
 test("every tab follows through one stream, past the six a browser keeps open, and another takes over when it closes", async ({ context }) => {
@@ -257,7 +387,7 @@ test("every tab follows through one stream, past the six a browser keeps open, a
   for (let i = 0; i < 8; i++) {
     const tab = await context.newPage();
     await tab.goto(`${base}/?project=${project}&view=board`);
-    await expect(tab.getByText("No items. Press n.")).toBeVisible();
+    await expect(tab.getByText("No items yet")).toBeVisible();
     tabs.push(tab);
   }
   // None of the eight opened a stream: the test's first page, opened before them, holds the one there is.
@@ -285,13 +415,14 @@ test("pages have readable addresses: the project and an open item by their keys,
 
   // Opened cold, in any case of the keys, each address is its page; the bar shows it in its one form.
   await page.goto(`${base}/${key.toLowerCase()}/roadmap?item=${item.key.toLowerCase()}`);
-  await expect(page.getByRole("tab", { name: "Roadmap" })).toHaveAttribute("aria-selected", "true");
+  const nav = page.locator(".st-project-sidebar");
+  await expect(nav.getByRole("button", { name: "Roadmap", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("complementary", { name: "Item" })).toContainText("Already planned");
   await expect(page).toHaveURL(`${base}/${key}/roadmap?item=${item.key}`);
   await page.goto(`${base}/${key}`);
-  await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+  await expect(nav.getByRole("button", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
   await page.goto(`${base}/settings`);
-  await expect(page.getByRole("button", { name: "Settings" })).toHaveAttribute("aria-pressed", "true");
+  await expect(nav.getByRole("button", { name: "Settings", exact: true })).toHaveAttribute("aria-current", "page");
 
   // Back and Forward walk the pages.
   await page.goBack();
@@ -305,7 +436,7 @@ test("pages have readable addresses: the project and an open item by their keys,
   await expect(page.getByRole("complementary", { name: "Item" })).toContainText("Already planned");
   await page.goto(`${base}/ZZZ/board`);
   await expect(page).toHaveURL(`${base}/`);
-  await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "All projects" })).toBeVisible();
 
   // A project's old key still opens it after the key changes.
   await api("PATCH", `/projects/${projectId}`, { key: "NEW" });
@@ -315,24 +446,41 @@ test("pages have readable addresses: the project and an open item by their keys,
   await api("PATCH", `/projects/${projectId}`, { key });
 });
 
-test("settings are in tabs; Help opens what agents can do, and ? the shortcuts", async ({ page }) => {
+test("settings are in sections; Help opens what agents can do, and ? the shortcuts", async ({ page }) => {
   const key = (await api<{ key: string }>("GET", `/projects/${projectId}`)).key;
+  const section = (name: string) => page.getByRole("button", { name, exact: true });
   await page.goto(`${base}/${key}/board`);
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page).toHaveURL(`${base}/${key}/settings`);
-  const tabs = page.getByRole("tablist", { name: "Settings" }).getByRole("tab");
-  await expect(tabs).toHaveText(["Project app", "Workspace e2e", "Agents", "Shortcuts", "About"]);
-  await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+  for (const name of ["Project", "Workspace", "Appearance", "Agents & MCP", "Shortcuts", "About"]) await expect(section(name)).toBeVisible();
+  await expect(section("Project")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { name: "app", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Milestones" })).toBeVisible();
-  await page.getByRole("tab", { name: "About" }).click();
+  await section("About").click();
   await expect(page).toHaveURL(`${base}/${key}/settings/about`);
   await expect(page.getByRole("heading", { name: "Service" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Milestones" })).toHaveCount(0);
 
-  // Help: how Claude Code reaches slate, the slash commands, and every MCP tool, from the server itself.
-  await page.getByRole("button", { name: "Help" }).click();
+  // Appearance: light, dark or the device's, stored for this browser.
+  await section("Appearance").click();
+  await expect(page).toHaveURL(`${base}/${key}/settings/appearance`);
+  const choices = page.getByRole("group", { name: "Appearance" });
+  await choices.getByRole("button", { name: "Dark" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-strata", "dark");
+  await expect(choices.getByRole("button", { name: "Dark" })).toHaveAttribute("aria-pressed", "true");
+  await choices.getByRole("button", { name: "Light" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-strata", "light");
+  await choices.getByRole("button", { name: "System" }).click();
+  await expect(choices.getByRole("button", { name: "System" })).toHaveAttribute("aria-pressed", "true");
+
+  // Help (from the palette): how Claude Code reaches slate, the slash commands, and every MCP tool, from the server itself.
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("Help: connect an agent");
+  await page.keyboard.press("Enter");
   await expect(page).toHaveURL(`${base}/${key}/settings/agents`);
   await expect(page.getByRole("heading", { name: "Claude Code" })).toBeVisible();
+  await page.getByRole("group", { name: "Connection method" }).getByRole("button", { name: "CLI" }).click();
+  await expect(page.locator(".st-snippet")).toContainText("claude mcp add --scope user slate -- slate mcp");
   const commands = page.getByRole("region", { name: "Slash commands" });
   await expect(commands).toContainText("/slate:work");
   await expect(commands).toContainText("plan_phase");
@@ -340,18 +488,49 @@ test("settings are in tabs; Help opens what agents can do, and ? the shortcuts",
   await expect(tools).toContainText("get_board");
   await expect(tools.getByRole("heading", { name: "Artifacts" })).toBeVisible();
   await tools.getByRole("searchbox", { name: "Filter tools" }).fill("delete");
-  await expect(tools.getByText("deletes", { exact: true })).toHaveCount(4);
+  await expect(tools.locator("summary").getByText("Destructive", { exact: true })).toHaveCount(4);
   await expect(tools).not.toContainText("get_board");
+  await tools.getByRole("searchbox", { name: "Filter tools" }).fill("");
+  await tools.getByRole("combobox", { name: "Tool access filter" }).selectOption("read");
+  await expect(tools).toContainText("get_board");
+  await expect(tools.locator("summary").getByText("Can write", { exact: true })).toHaveCount(0);
 
-  // ? anywhere opens the shortcuts; the address keeps the tab across a reload.
+  // ? anywhere opens the shortcuts; the address keeps the section across a reload.
   await page.goto(`${base}/${key}/board`);
   await page.keyboard.press("?");
   await expect(page).toHaveURL(`${base}/${key}/settings/shortcuts`);
   await page.reload();
-  await expect(page.getByRole("tab", { name: "Shortcuts" })).toHaveAttribute("aria-selected", "true");
+  await expect(section("Shortcuts")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("region", { name: "Board" })).toContainText("Move the card to that column");
+  await page.getByRole("searchbox", { name: "Find a shortcut" }).fill("undo");
+  await expect(page.getByRole("region", { name: "Board" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Designs and pages" })).toContainText("Undo");
   await page.goto(`${base}/settings/agents`);
-  await expect(page.getByRole("tab", { name: "Agents" })).toHaveAttribute("aria-selected", "true");
+  await expect(section("Agents & MCP")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("project settings save details, refuse a folder outside the workspace, and switch statuses", async ({ page }) => {
+  const key = (await api<{ key: string }>("GET", `/projects/${projectId}`)).key;
+  await page.goto(`${base}/${key}/settings`);
+  const details = page.locator(".st-pref-group").filter({ has: page.getByRole("heading", { name: "Project details" }) });
+  await details.getByRole("textbox", { name: "Description" }).fill("Settings e2e");
+  await details.getByRole("button", { name: "Save project details" }).click();
+  await expect.poll(async () => (await api<{ description: string | null }>("GET", `/projects/${projectId}`)).description).toBe("Settings e2e");
+  await expect(details.getByRole("button", { name: "Save project details" })).toBeDisabled();
+
+  // A folder outside the workspace is refused, and says why.
+  await details.getByRole("textbox", { name: "Repository folder" }).fill("/");
+  await details.getByRole("button", { name: "Save project details" }).click();
+  await expect(details.getByRole("alert")).toBeVisible();
+  await details.getByRole("button", { name: "Cancel" }).click();
+
+  const project = await api<{ inheritsStatuses: boolean; statuses: { key: string; label: string }[] }>("GET", `/projects/${projectId}`);
+  if (project.inheritsStatuses) await page.getByRole("button", { name: "Override for this project" }).click();
+  await expect(page.getByRole("button", { name: "Save statuses" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Use the workspace statuses instead" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Kind" }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Use the workspace statuses instead" }).click();
+  await expect(page.getByRole("button", { name: "Override for this project" })).toBeVisible();
 });
 
 test("the drawer lists commits that mention an item and attaches one as a ref", async ({ page }) => {
@@ -375,13 +554,13 @@ test("the drawer lists commits that mention an item and attaches one as a ref", 
   await expect(commits.locator("[data-commit]").nth(1)).toContainText("fix(core): resolve abbreviated shas");
   await expect(commits.locator("[data-commit]").nth(0)).toContainText("discovered");
 
-  const body = drawer.locator("[class*=body]");
+  const body = drawer.locator(".st-item-scroll");
   const overflow = () => body.evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(await overflow()).toBeLessThanOrEqual(0);
 
   await commits.getByRole("button", { name: `Attach commit ${first.slice(0, 7)}` }).click();
   await expect(commits.locator("[data-commit]")).toHaveCount(1);
-  const refRow = drawer.locator("section", { has: page.locator(".label", { hasText: /^Refs$/ }) }).getByRole("button", { name: /resolve abbreviated shas/ });
+  const refRow = drawer.getByRole("region", { name: "References" }).getByRole("button", { name: /resolve abbreviated shas/ });
   await expect(refRow).toContainText(first.slice(0, 7));
   const refs = await api<{ refs: { type: string; target: string; commit: { subject: string } | null }[] }>("GET", `/items/${item}`);
   expect(refs.refs).toEqual([expect.objectContaining({ type: "commit", target: first, commit: expect.objectContaining({ subject: "fix(core): resolve abbreviated shas" }) })]);
@@ -401,7 +580,7 @@ test("the drawer lists commits from sibling repositories with their project name
   const row = drawer.getByRole("region", { name: "Commits" }).locator(`[data-commit="${sha}"]`);
   await expect(row).toContainText("feat(site): the landing page");
   await expect(row.locator("[data-commit-project]")).toHaveText("site");
-  expect(await drawer.locator("[class*=body]").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await drawer.locator(".st-item-scroll").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 // Each next-step test gets a project of its own, so their moves never touch the shared seed or each other.
@@ -444,7 +623,7 @@ const NO_ACTIVE: [string, StatusKind][] = [
 ];
 
 test.describe("Overview: Ready for you to check", () => {
-  const checkRow = (page: Page, title: string) => page.locator('section[aria-labelledby="check-h"] li', { hasText: title });
+  const checkRow = (page: Page, title: string) => page.getByRole("region", { name: /^Ready to check/ }).getByRole("listitem").filter({ hasText: title });
 
   test("Mark done moves the item to the top of the first done column", async ({ page }) => {
     const p = await freshProject(TWO_OF_EACH);
@@ -486,14 +665,13 @@ test("Up next lists the current milestone's not-started items, then the next mil
   await addItem(p, "M2 backlog", "backlog", "M2");
   await addItem(p, "Loose backlog", "backlog");
   await page.goto(`${base}/?project=${p}`);
-  const next = page.locator('section[aria-labelledby="next-h"]');
-  await expect(next.locator("#next-h")).toHaveText(/^Up next in M1\s*2$/);
-  await expect(next.locator("li [class*=itemTitle]")).toHaveText(["M1 backlog", "M1 planned"]);
-  await expect(next.locator("li")).toHaveText([/Backlog$/, /Planned$/]);
+  const next = page.getByRole("region", { name: /^Up next/ });
+  await expect(next.getByRole("heading")).toHaveText(/^Up next in M1\s*2$/);
+  await expect(next.getByRole("listitem")).toHaveText([/M1 backlog\s*Backlog$/, /M1 planned\s*Planned$/]);
   // Finishing M1 makes M2 current, live.
   for (const id of [...open, ...moving]) await api("POST", `/items/${id}/move`, { status: "done" });
-  await expect(next.locator("#next-h")).toHaveText(/^Up next in M2\s*1$/);
-  await expect(next.locator("li [class*=itemTitle]")).toHaveText(["M2 backlog"]);
+  await expect(next.getByRole("heading")).toHaveText(/^Up next in M2\s*1$/);
+  await expect(next.getByRole("listitem")).toHaveText([/M2 backlog\s*Backlog$/]);
 });
 
 test("Up next lists items without a milestone when the project has none", async ({ page }) => {
@@ -502,9 +680,43 @@ test("Up next lists items without a milestone when the project has none", async 
   await addItem(p, "Under way", "in_motion");
   await addItem(p, "Shipped", "done");
   await page.goto(`${base}/?project=${p}`);
-  const next = page.locator('section[aria-labelledby="next-h"]');
-  await expect(next.locator("#next-h")).toHaveText(/^Up next\s*1$/);
-  await expect(next.locator("li [class*=itemTitle]")).toHaveText(["Not started"]);
+  const next = page.getByRole("region", { name: /^Up next/ });
+  await expect(next.getByRole("heading")).toHaveText(/^Up next\s*1$/);
+  await expect(next.getByRole("listitem")).toHaveText([/Not started\s*Backlog$/]);
+});
+
+test("In motion's next action moves the item to the first review column", async ({ page }) => {
+  const p = await freshProject(TWO_OF_EACH);
+  const item = await addItem(p, "Wire the export", "polishing");
+  await page.goto(`${base}/?project=${p}`);
+  await page.getByRole("region", { name: /^In motion/ }).getByRole("listitem").filter({ hasText: "Wire the export" }).getByRole("button", { name: "Ready to check" }).click();
+  await expect.poll(() => statusOf(item)).toBe("check");
+  await expect(page.getByRole("region", { name: /^Ready to check/ }).getByRole("listitem")).toHaveText([/Wire the export/]);
+});
+
+test("the roadmap lists milestones in the project's order, the first unfinished one current, and folds each", async ({ page }) => {
+  const p = await freshProject(undefined, ["Alpha", "Beta", "Gamma"]);
+  await addItem(p, "Alpha shipped", "done", "Alpha");
+  await addItem(p, "Beta first", "backlog", "Beta");
+  await addItem(p, "Gamma first", "backlog", "Gamma");
+  await addItem(p, "Loose end", "backlog");
+  await page.goto(`${base}/?project=${p}&view=roadmap`);
+  const work = page.locator(".st-planning-work");
+  const toggles = work.getByRole("button", { expanded: true, name: /^(Alpha|Beta|Gamma|No milestone)/ });
+  await expect(toggles).toHaveText([/^Alpha/, /^Beta\s*Current/, /^Gamma/, /^No milestone/]);
+  // A finished milestone's items fold away until asked for.
+  await expect(work.getByRole("button", { name: "Alpha shipped" })).toHaveCount(0);
+  await work.getByRole("button", { name: "Show 1 completed" }).click();
+  await expect(work.getByRole("button", { name: "Alpha shipped" })).toBeVisible();
+  // A milestone's own toggle hides its items.
+  await work.getByRole("button", { name: /^Beta/, expanded: true }).click();
+  await expect(work.getByRole("button", { name: "Beta first" })).toHaveCount(0);
+  await expect(work.getByRole("button", { name: "Gamma first" })).toBeVisible();
+  // The overview's milestone list opens the roadmap at that milestone.
+  await page.goto(`${base}/?project=${p}`);
+  await page.locator(".st-plan-links").getByRole("button", { name: /^Gamma/ }).click();
+  await expect(page).toHaveURL(/\/roadmap$/);
+  await expect(page.locator(".st-planning-work").getByRole("button", { name: /^Gamma/, expanded: true })).toBeInViewport();
 });
 
 test.describe("Item panel next steps", () => {
@@ -560,7 +772,7 @@ test.describe("Item panel next steps", () => {
   });
 });
 
-test("the sidebar counts open items, with the ones in motion first", async ({ page }) => {
+test("the project switcher counts open items, with the ones in motion first", async ({ page }) => {
   const root = path.join(home, "side");
   mkdirSync(path.join(root, "quiet"), { recursive: true });
   mkdirSync(path.join(root, "busy"), { recursive: true });
@@ -571,11 +783,15 @@ test("the sidebar counts open items, with the ones in motion first", async ({ pa
   await api("POST", "/items", { projectId: quiet, title: "Two", status: "planned" });
   await api("POST", "/items", { projectId: quiet, title: "Finished", status: "done" });
   await page.goto(`${base}/?project=${quiet}&view=board`);
-  const row = page.getByRole("navigation", { name: "Projects" }).getByRole("button", { name: /^quiet/ });
-  await expect(row.getByTitle("2 open")).toHaveText("2");
-  await expect(page.getByRole("navigation", { name: "Projects" }).getByRole("button", { name: /^busy/ }).getByTitle("0 open")).toHaveText("0");
+  const choices = page.getByRole("group", { name: "project choices" });
+  const open = async () => {
+    if (!(await choices.isVisible())) await page.getByTitle("Switch project").click();
+  };
+  await open();
+  await expect(choices.getByRole("button", { name: /^quiet/ }).locator("code")).toHaveText("2");
+  await expect(choices.getByRole("button", { name: /^busy/ }).locator("code")).toHaveText("0");
   await api("POST", `/items/${first}/move`, { status: "in_motion" });
-  await expect(row.getByTitle("1 in motion, 2 open")).toHaveText("1·2");
+  await expect(choices.getByRole("button", { name: /^quiet/ }).locator("code")).toHaveText("1·2");
 });
 
 test("at phone width no view scrolls the page sideways or clips the view tabs", async ({ page }) => {
@@ -627,7 +843,7 @@ test("at phone width no view scrolls the page sideways or clips the view tabs", 
       const drawer = page.locator("aside[aria-label=Item]");
       const box = (await drawer.boundingBox())!;
       expect(box.x + box.width).toBeLessThanOrEqual(390);
-      expect(await drawer.locator("[class*=body]").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      expect(await drawer.locator(".st-item-scroll").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     }
   }
 });

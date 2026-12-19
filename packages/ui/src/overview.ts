@@ -63,3 +63,23 @@ export function itemsOfKind(board: Board, kind: StatusKind): { item: ItemSummary
 }
 
 export const firstColumn = (board: Board, kind: StatusKind) => board.columns.find((c) => c.kind === kind) ?? null;
+
+/** The planning pages' four buckets, in Strata's ProgressSummary order: done, active, review, then the rest. */
+export const PLAN_LABELS = ["Done", "In motion", "Ready to check", "Not started"];
+export const planCounts = (c: KindCounts) => [c.done, c.active, c.review, c.backlog];
+
+/**
+ * Strata's work-row stage (0 to 4) for a column: the first backlog column is 0, later backlog columns 1,
+ * then active 2, review 3 and done 4. It picks the row's icon and tone; the column's own label is shown.
+ */
+export function stageOf(board: Board, column: BoardColumn): 0 | 1 | 2 | 3 | 4 {
+  if (column.kind === "backlog") return column.key === firstColumn(board, "backlog")?.key ? 0 : 1;
+  return ({ active: 2, review: 3, done: 4 } as const)[column.kind];
+}
+
+export const itemsLeft = (n: number) => (n === 1 ? "1 item left" : `${n} items left`);
+
+/** Every item of the board by id, with its column. */
+export function itemIndex(board: Board): Map<string, { item: ItemSummary; column: BoardColumn }> {
+  return new Map(board.columns.flatMap((column) => column.items.map((item) => [item.id, { item, column }] as const)));
+}

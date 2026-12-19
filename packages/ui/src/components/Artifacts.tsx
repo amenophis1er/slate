@@ -1,6 +1,8 @@
-import { AppWindow, ArrowLeft, Check, Copy, Download, ExternalLink, FileText, FolderInput, Globe, History as HistoryIcon, LayoutGrid, type LucideIcon, Package, Pencil, Shapes, Table2, Trash2, X } from "lucide-react";
+import { AppWindow, ArrowLeft, Check, Copy, Download, ExternalLink, FileText, FolderInput, Globe, History as HistoryIcon, LayoutGrid, type LucideIcon, Package, Pencil, Plus, Search, Shapes, Table2, Trash2, X } from "lucide-react";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
-import { Suspense, lazy, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { Button, IconButton, Inspector, PageSurface, ResourceHeader } from "../vendor/strata";
+import { useDismiss } from "./Popover";
 import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, type DesignOp, type Ref, type Sheet, type SheetOp, api } from "../api";
 import { diffCounts, diffLines, foldDiff } from "../diff";
 import { DesignChanges } from "./DesignChanges";
@@ -12,7 +14,6 @@ import { useKeys } from "../keys";
 import { keys, useArtifact, useArtifactAt, useArtifactRevisions, useItemArtifacts } from "../queries";
 import { readDesign } from "../design";
 import { readSheet, toTsv, withOps } from "../sheet";
-import { useTheme } from "../theme";
 import styles from "./Artifacts.module.css";
 import { Loading } from "./Trouble";
 import { type Action, ActionMenu } from "./ActionMenu";
@@ -113,25 +114,39 @@ interface Props {
  * which follows every write as it lands.
  */
 export function Artifacts({ projectId, personal, cdns, artifacts, open, covered, frame, onFrame, onOpen, onItem }: Props) {
-  const qc = useQueryClient();
   const current = open ? artifacts.find((a) => names(a, open)) : undefined;
   if (current)
     return (
       <FrameNetwork.Provider value={cdns}>
-        <ArtifactPage key={current.id} summary={current} covered={covered} frame={frame} onFrame={onFrame} onBack={() => onOpen(null)} onItem={onItem} />
+        <ArtifactPage key={current.id} summary={current} personal={personal} covered={covered} frame={frame} onFrame={onFrame} onBack={() => onOpen(null)} onItem={onItem} />
       </FrameNetwork.Provider>
     );
   // The address names an artifact that is not there (deleted, or a stale link): the app is on its way back to the list.
   // Named but not in the list: the app is finding where it went (moved, or gone), so say so meanwhile.
   if (open) return <Loading what="the artifact" />;
+  return <ArtifactIndex projectId={projectId} personal={personal} cdns={cdns} artifacts={artifacts} onOpen={onOpen} />;
+}
+
+const ALL = "all";
+const files = (n: number) => (n === 1 ? "1 file" : `${n} files`);
+
+/** The list: a card per artifact, found by its title or key and narrowed by kind; New makes one of any kind. */
+function ArtifactIndex({ projectId, personal, cdns, artifacts, onOpen }: Pick<Props, "projectId" | "personal" | "cdns" | "artifacts" | "onOpen">) {
+  const qc = useQueryClient();
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState<ArtifactSummary["kind"] | typeof ALL>(ALL);
+  const words = query.trim().toLowerCase();
+  const shown = artifacts.filter((a) => (kind === ALL || a.kind === kind) && `${a.title} ${a.key ?? ""}`.toLowerCase().includes(words));
+  const kinds = (Object.keys(KIND) as ArtifactSummary["kind"][]).filter((k) => artifacts.some((a) => a.kind === k));
   return (
-    <div className={styles.index}>
-      <header className={styles.header}>
-        <div className={styles.headerTop}>
-          <h2>{personal ? "Your space" : "Artifacts"}</h2>
+    <PageSurface kind="resource">
+      <ResourceHeader title={personal ? "Your space" : "Artifacts"} detail={files(artifacts.length)}>
+        <div className="st-art-actions">
           <NewArtifact projectId={projectId} onCreated={(a) => onOpen(a.key ?? a.id)} />
         </div>
-        <p className="caption">
+      </ResourceHeader>
+      <div className={styles.intro}>
+        <p>
           {personal
             ? "Documents, sheets, drawings and pages that belong to no repository. Ask an agent anywhere to put one here, or start one."
             : "Documents, sheets, drawings and pages made in this project, by agents and by you. An open one updates as it is written."}
@@ -150,75 +165,136 @@ export function Artifacts({ projectId, personal, cdns, artifacts, open, covered,
             <span className={styles.cdnsHint}> (cdnjs, jsDelivr, unpkg and Google Fonts; nothing else, and they still cannot send data anywhere)</span>
           </span>
         </label>
-      </header>
-      {artifacts.length === 0 && (
-        <p className={styles.none}>
-          Nothing here yet. Start one above, or ask an agent: “make a sheet of … in my personal space”.
-        </p>
+      </div>
+      {artifacts.length === 0 ? (
+        <p className={styles.none}>Nothing here yet. Start one with New artifact, or ask an agent: “make a sheet of … in my personal space”.</p>
+      ) : (
+        <div className="st-art-filters">
+          <label>
+            <Search aria-hidden="true" />
+            <input type="search" placeholder="Find an artifact" aria-label="Find an artifact" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+          <select aria-label="Artifact type" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+            <option value={ALL}>All types</option>
+            {kinds.map((k) => (
+              <option key={k} value={k}>
+                {KIND[k]}
+              </option>
+            ))}
+          </select>
+        </div>
       )}
-      <ul className={styles.cards} aria-label="Artifacts">
-        {artifacts.map((a) => {
+      <ul className={`st-gallery ${styles.gallery}`} aria-label="Artifacts">
+        {shown.map((a) => {
           const Icon = ICON[a.kind];
           return (
             <li key={a.id}>
-              <button type="button" className={styles.card} data-artifact-id={a.id} onClick={() => onOpen(a.key ?? a.id)}>
-                <span className={styles.cardTop}>
-                  <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
-                  <span>{KIND[a.kind]}</span>
-                  {a.key && <span className={`mono-sm ${styles.key}`}>{a.key}</span>}
-                </span>
-                <span className={styles.name}>{a.title}</span>
-                <span className={styles.sub}>
-                  {a.item ? (
-                    <>
-                      {a.item.key && <span className="mono-sm">{a.item.key}</span>} {a.item.title}
-                    </>
-                  ) : (
-                    "Not on an item"
-                  )}
-                </span>
-                <span className={styles.meta}>
+              <button type="button" className={`st-file ${styles.card}`} data-artifact-id={a.id} onClick={() => onOpen(a.key ?? a.id)}>
+                <span className={`st-file-info ${styles.info}`}>
+                  <strong>{a.title}</strong>
                   <span>
-                    Revision {a.revision}, by {by(a)}
+                    <Icon aria-hidden="true" />
+                    {KIND[a.kind]}
+                    {a.key && <code>{a.key}</code>}
                   </span>
-                  <span title={new Date(a.updatedAt).toLocaleString()}>{since(a.updatedAt)}</span>
+                  <small className={styles.sub}>
+                    {a.item ? (
+                      <>
+                        {a.item.key && <code>{a.item.key}</code>} {a.item.title}
+                      </>
+                    ) : (
+                      "Not on an item"
+                    )}
+                  </small>
+                  <small className={styles.meta}>
+                    <span>
+                      Revision {a.revision}, by {by(a)}
+                    </span>
+                    <span title={new Date(a.updatedAt).toLocaleString()}>{since(a.updatedAt)}</span>
+                  </small>
                 </span>
               </button>
             </li>
           );
         })}
       </ul>
-    </div>
+      {artifacts.length > 0 && shown.length === 0 && (
+        <div className="st-no-results">
+          No matching artifacts
+          <button
+            type="button"
+            onClick={() => {
+              setQuery("");
+              setKind(ALL);
+            }}
+          >
+            Clear filters
+          </button>
+        </div>
+      )}
+    </PageSurface>
   );
 }
 
-/** New: one button per kind; the artifact made opens. */
+/** New artifact: a menu of the kinds; the one made opens. */
 function NewArtifact({ projectId, onCreated }: { projectId: string; onCreated: (a: Artifact) => void }) {
   const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(box, open, close);
+  useEffect(() => {
+    if (open) menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  }, [open]);
+  const onKey = (e: React.KeyboardEvent) => {
+    const list = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+    const at = list.indexOf(document.activeElement as HTMLElement);
+    const go = (i: number) => {
+      e.preventDefault();
+      list[(i + list.length) % list.length]?.focus();
+    };
+    if (e.key === "ArrowDown") go(at + 1);
+    else if (e.key === "ArrowUp") go(at - 1);
+    else if (e.key === "Home") go(0);
+    else if (e.key === "End") go(list.length - 1);
+    else if (e.key === "Tab") close();
+  };
+  const make = (kind: ArtifactSummary["kind"]) => {
+    setOpen(false);
+    setBusy(true);
+    setError(null);
+    newArtifact(qc, projectId, kind)
+      .then(onCreated, (err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+      .finally(() => setBusy(false));
+  };
   return (
-    <div className={styles.newRow} role="group" aria-label="New artifact">
-      <span className={styles.newLabel}>New</span>
-      {NEW_KINDS.map(({ kind, label }) => {
-        const Icon = ICON[kind];
-        return (
-          <button
-            key={kind}
-            type="button"
-            className={`btn ${styles.action}`}
-            disabled={busy}
-            onClick={() => {
-              setBusy(true);
-              setError(null);
-              newArtifact(qc, projectId, kind).then(onCreated, (err: unknown) => setError(err instanceof Error ? err.message : String(err))).finally(() => setBusy(false));
-            }}
-          >
-            <Icon size={14} strokeWidth={1.5} aria-hidden="true" /> {label}
-          </button>
-        );
-      })}
-      {error && <span className={styles.newError} role="alert">{error}</span>}
+    <div ref={box} className={styles.newWrap}>
+      {error && (
+        <span className={styles.newError} role="alert">
+          {error}
+        </span>
+      )}
+      <Button ref={button} tone="primary" aria-haspopup="menu" aria-expanded={open} disabled={busy} onClick={() => setOpen(!open)}>
+        <Plus aria-hidden="true" />
+        New artifact
+      </Button>
+      {open && (
+        <div ref={menu} className={styles.newMenu} role="menu" aria-label="New artifact" onKeyDown={onKey}>
+          {NEW_KINDS.map(({ kind, label }) => {
+            const Icon = ICON[kind];
+            return (
+              <button key={kind} type="button" role="menuitem" tabIndex={-1} onClick={() => make(kind)}>
+                <Icon aria-hidden="true" />
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -255,6 +331,7 @@ interface Draft {
 
 function ArtifactPage({
   summary,
+  personal,
   covered,
   frame,
   onFrame,
@@ -262,6 +339,7 @@ function ArtifactPage({
   onItem,
 }: {
   summary: ArtifactSummary;
+  personal: boolean;
   covered: boolean;
   frame: string | null;
   onFrame: (frame: string | null) => void;
@@ -280,7 +358,6 @@ function ArtifactPage({
   const [copied, setCopied] = useState(false);
   useEffect(() => setCopied(false), [artifact?.revision, viewing]);
   const qc = useQueryClient();
-  const theme = useTheme();
   /** A sheet with the user's edits the server has not answered yet, so a cell shows what was typed at once. */
   const [optimistic, setOptimistic] = useState<Sheet | null>(null);
   const unanswered = useRef(0);
@@ -500,7 +577,6 @@ function ArtifactPage({
   const primary: "edit" | "open" | "copy" | "kit" | null =
     latest.kind === "markdown" || latest.kind === "canvas" ? "edit" : latest.kind === "html" ? "open" : latest.kind === "sheet" ? "copy" : latest.kind === "design" ? (hasKit ? "kit" : "edit") : null;
   const more: Action[] = [
-    { label: history ? "Hide history" : "History", icon: HistoryIcon, onSelect: () => (history ? closeHistory() : setHistory(true)) },
     ...(primary !== "edit"
       ? [{ label: editLabel, icon: Pencil, onSelect: edit, disabled: !artifact || viewing !== null, title: viewing !== null ? "Go back to the current revision to edit" : undefined }]
       : []),
@@ -523,9 +599,10 @@ function ArtifactPage({
 
   return (
     <article className={styles.page} aria-label={latest.title} data-kind={latest.kind}>
-      <header className={styles.top}>
-        <button type="button" className="btn btn-ghost" aria-label="Back to artifacts" title="Back to artifacts (Esc)" onClick={back}>
-          <ArrowLeft size={16} strokeWidth={1.5} />
+      <div className={styles.top}>
+        <button type="button" className={`st-art-back ${styles.back}`} aria-label="Back to artifacts" title="Back to artifacts (Esc)" onClick={back}>
+          <ArrowLeft aria-hidden="true" />
+          <span>{personal ? "Your space" : "Artifacts"}</span>
         </button>
         <div className={styles.titles}>
           {draft ? (
@@ -562,51 +639,50 @@ function ArtifactPage({
             )}
           </p>
         </div>
-        <div className={styles.actions}>
+        <div className={`st-art-actions ${styles.actions}`}>
           {draft ? (
             <>
-              <button
-                type="button"
-                className={`btn ${styles.action}`}
+              <Button
                 onClick={() => {
                   setDraft(null);
                   setLeaving(false);
                 }}
               >
                 Cancel
-              </button>
-              <button type="button" className={`btn btn-primary ${styles.action}`} onClick={save} disabled={saving || !draft.title.trim() || (!dirty && !stale)}>
+              </Button>
+              <Button tone="primary" onClick={save} disabled={saving || !draft.title.trim() || (!dirty && !stale)}>
                 {stale ? `Save over revision ${artifact?.revision}` : "Save"}
-              </button>
+              </Button>
             </>
           ) : (
             <>
+              <Button className={styles.history} aria-pressed={history} onClick={() => (history ? closeHistory() : setHistory(true))}>
+                <HistoryIcon aria-hidden="true" />
+                <span>History</span>
+              </Button>
               {primary === "edit" && (
-                <button
-                  type="button"
-                  className={`btn ${styles.action}`}
-                  disabled={!artifact || viewing !== null}
-                  title={viewing !== null ? "Go back to the current revision to edit" : undefined}
-                  onClick={edit}
-                >
-                  <Pencil size={14} strokeWidth={1.5} aria-hidden="true" /> <span>{editLabel}</span>
-                </button>
+                <Button tone={latest.kind === "markdown" ? "primary" : "outline"} disabled={!artifact || viewing !== null} title={viewing !== null ? "Go back to the current revision to edit" : undefined} onClick={edit}>
+                  <Pencil aria-hidden="true" />
+                  <span>{editLabel}</span>
+                </Button>
               )}
               {primary === "open" && (
-                <a className={`btn ${styles.action}`} href={pageHref} target="_blank" rel="noopener noreferrer" title="Open the page full size in a tab of its own">
-                  <ExternalLink size={14} strokeWidth={1.5} aria-hidden="true" /> <span>Open in a tab</span>
+                <a className="st-button st-button-outline" data-tone="outline" href={pageHref} target="_blank" rel="noopener noreferrer" title="Open the page full size in a tab of its own">
+                  <ExternalLink aria-hidden="true" />
+                  <span>Open in a tab</span>
                 </a>
               )}
               {primary === "copy" && (
-                <button type="button" className={`btn ${styles.action}`} onClick={copy} disabled={!doc}>
-                  {copied ? <Check size={14} strokeWidth={1.5} aria-hidden="true" /> : <Copy size={14} strokeWidth={1.5} aria-hidden="true" />} <span>{copied ? "Copied" : COPY[latest.kind]}</span>
-                </button>
+                <Button onClick={copy} disabled={!doc}>
+                  {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                  <span>{copied ? "Copied" : COPY[latest.kind]}</span>
+                </Button>
               )}
               {primary === "kit" && design && (
-                <KitDownload className={`btn ${styles.action}`} href={kitHref} total={design.frames.length} chosen={design.frames.filter((f) => f.chosen).length} />
+                <KitDownload className="st-button st-button-outline" href={kitHref} total={design.frames.length} chosen={design.frames.filter((f) => f.chosen).length} />
               )}
               <ActionMenu
-                className={`btn ${styles.action} ${styles.more}`}
+                className={`st-button st-button-outline ${styles.more}`}
                 label="More actions"
                 actions={more}
                 panel={
@@ -625,7 +701,7 @@ function ArtifactPage({
             </>
           )}
         </div>
-      </header>
+      </div>
 
       {error && (
         <p className={styles.notice} role="alert">
@@ -670,6 +746,7 @@ function ArtifactPage({
       )}
 
       <div className={styles.stage}>
+        <div className={`slate-island ${styles.view}`}>
         {draft ? (
           <div className={styles.editing} data-split={split || undefined}>
             <textarea
@@ -723,7 +800,7 @@ function ArtifactPage({
       ) : latest.kind === "canvas" && mode === "document" ? (
           doc ? (
             <Suspense fallback={<div className={styles.fill} />}>
-              <CanvasBoard key={viewing ?? "current"} content={doc.content} title={shown.title} readOnly={viewing !== null} dark={theme.dark} onSave={saveCanvas} />
+              <CanvasBoard key={viewing ?? "current"} content={doc.content} title={shown.title} readOnly={viewing !== null} onSave={saveCanvas} />
             </Suspense>
           ) : (
             <div className={styles.fill} />
@@ -760,6 +837,7 @@ function ArtifactPage({
         ) : (
           <div className={styles.fill} />
         )}
+        </div>
         {history && !draft && <History revisions={revisions} shown={shown.revision} current={latest.revision} mode={mode} onMode={setMode} onShow={show} onClose={closeHistory} />}
       </div>
     </article>
@@ -786,41 +864,44 @@ function History({
   onClose: () => void;
 }) {
   return (
-    <aside className={styles.history} aria-label="History">
-      <div className={styles.historyTop}>
-        <h2>History</h2>
-        <button type="button" className="btn btn-ghost" aria-label="Close history" onClick={onClose}>
-          <X size={16} strokeWidth={1.5} />
-        </button>
-      </div>
-      <div className={styles.segmented} role="radiogroup" aria-label="Show">
-        <button type="button" role="radio" aria-checked={mode === "document"} onClick={() => onMode("document")}>
-          Document
-        </button>
-        <button type="button" role="radio" aria-checked={mode === "changes"} onClick={() => onMode("changes")}>
-          Changes
-        </button>
-      </div>
-      <ol className={styles.revisions}>
-        {revisions?.map((r) => (
-          <li key={r.revision}>
-            <button type="button" className={styles.rev} aria-current={r.revision === shown || undefined} onClick={() => onShow(r.revision)}>
-              <span className={styles.revName}>
-                Revision {r.revision}
-                {r.revision === current && <span className={styles.tag}>Current</span>}
-              </span>
-              <span className={styles.revWhen} title={new Date(r.createdAt).toLocaleString()}>
-                {since(r.createdAt)}
-              </span>
-              <span className={styles.revBy}>
-                by {by(r)}
-                {r.note ? `: ${r.note}` : ""}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ol>
-      {revisions && revisions.length > 0 && revisions.at(-1)!.revision > 1 && <p className="caption">Earlier revisions are no longer kept.</p>}
+    <aside className={styles.historyPanel} aria-label="History">
+      <Inspector>
+        <div className={styles.historyTop}>
+          <h3>Version history</h3>
+          <IconButton label="Close history" onClick={onClose}>
+            <X aria-hidden="true" />
+          </IconButton>
+        </div>
+        <div className={`st-view-switch ${styles.show}`} role="radiogroup" aria-label="Show">
+          <button type="button" role="radio" aria-checked={mode === "document"} onClick={() => onMode("document")}>
+            Document
+          </button>
+          <button type="button" role="radio" aria-checked={mode === "changes"} onClick={() => onMode("changes")}>
+            Changes
+          </button>
+        </div>
+        <ol className={styles.revisions}>
+          {revisions?.map((r) => (
+            <li key={r.revision}>
+              <button type="button" className={`st-linked ${styles.rev}`} aria-current={r.revision === shown || undefined} onClick={() => onShow(r.revision)}>
+                <span className={styles.revName}>
+                  Revision {r.revision}
+                  {r.revision === current && <small>Current</small>}
+                </span>
+                <span className={styles.revWhen} title={new Date(r.createdAt).toLocaleString()}>
+                  {since(r.createdAt)}
+                </span>
+                <span className={styles.revBy}>
+                  by {by(r)}
+                  {r.note ? `: ${r.note}` : ""}
+                </span>
+                {r.revision === shown && <Check aria-hidden="true" className={styles.revCheck} />}
+              </button>
+            </li>
+          ))}
+        </ol>
+        {revisions && revisions.length > 0 && revisions.at(-1)!.revision > 1 && <small>Earlier revisions are no longer kept.</small>}
+      </Inspector>
     </aside>
   );
 }

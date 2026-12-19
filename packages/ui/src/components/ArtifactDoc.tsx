@@ -106,7 +106,7 @@ export default function ArtifactDoc({ content, title, onToggleTask }: Props) {
         const code = node?.children[0] as { tagName?: string; properties?: { className?: unknown } } | undefined;
         const classes = code?.tagName === "code" && Array.isArray(code.properties?.className) ? (code.properties.className as string[]) : [];
         const lang = classes.find((c) => c.startsWith("language-"))?.slice("language-".length) ?? null;
-        if (lang === "mermaid" || (lang === null && looksLikeMermaid(textOf(code)))) return <Diagram source={textOf(code)} onLink={() => false} />;
+        if (lang === "mermaid" || (lang === null && looksLikeMermaid(textOf(code)))) return <Diagram source={textOf(code)} onLink={() => false} light />;
         return (
           <Code lang={lang} text={textOf(code)}>
             <pre {...props}>{children}</pre>
@@ -184,7 +184,7 @@ export default function ArtifactDoc({ content, title, onToggleTask }: Props) {
   return (
     <div className={styles.scroller} ref={scroller}>
       <div className={styles.layout} data-outline={outline.length >= 3 || undefined}>
-        <div className={styles.paper} ref={paper}>
+        <div className={`slate-artwork ${styles.paper}`} ref={paper}>
           <div className={`${PROSE} ${styles.doc}`}>
             <ReactMarkdown remarkPlugins={[remarkGfm, remarkHtmlAsText, remarkCallouts, remarkKeys]} rehypePlugins={[[rehypeSanitize, SCHEMA], [rehypeHighlight, { plainText: ["mermaid"] }]]} components={components}>
               {content}

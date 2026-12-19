@@ -9,12 +9,15 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#2453c9" />
+    <meta name="theme-color" content="#176855" />
     <script>
       try {
         const theme = localStorage.getItem("slate.theme");
-        if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
-      } catch {}
+        document.documentElement.dataset.strata =
+          theme === "light" || theme === "dark" ? theme : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      } catch {
+        document.documentElement.dataset.strata = "light";
+      }
     </script>
   </head>
   <body>

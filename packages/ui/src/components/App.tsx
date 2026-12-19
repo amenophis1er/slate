@@ -4,6 +4,8 @@ import { ApiError, type Board as BoardData, type Item, api } from "../api";
 import { useExit } from "../flip";
 import { useKeys } from "../keys";
 import { useLiveEvents } from "../live";
+import { summarize } from "../overview";
+import { type BoardView, IndexContent, IndexRoot, IndexScreen } from "../vendor/strata";
 import type { Command } from "../commands";
 import { useArchitecture, useArchitectureStatus, useArtifacts, useBoard, useBoards, useItem, useMoveItem, useOverview, useProject, useProjectCommits, useProjects, useWorkspaces } from "../queries";
 import { load, save } from "../storage";
@@ -18,17 +20,14 @@ import { CommitIndex } from "./Commits";
 import { CommandPalette } from "./CommandPalette";
 import { Drawer } from "./Drawer";
 import { FirstRun } from "./FirstRun";
-import { Header } from "./Header";
 import { Home } from "./Home";
-import { ItemTray } from "./ItemTray";
 import { useItemLayout, useTray } from "../itemLayout";
 import { Overview } from "./Overview";
-import { ProjectStrip } from "./ProjectStrip";
 import { Roadmap } from "./Roadmap";
 import { Settings } from "./Settings";
 import { ErrorBoundary, Loading, Trouble } from "./Trouble";
-import { Sidebar } from "./Sidebar";
 import { WorkspaceView } from "./WorkspaceView";
+import { type MilestoneFilter, Navigation, Page, Rail } from "./Shell";
 
 const NO_COMMITS = {};
 
@@ -51,6 +50,20 @@ export function App() {
   /** The milestone a ribbon click asked the roadmap to show; `at` re-triggers a repeat click. */
   const [milestoneTarget, setMilestoneTarget] = useState<{ name: string | null; at: number } | null>(null);
   const theme = useTheme();
+  /** Home lists every project, or one workspace's. */
+  const [homeScope, setHomeScope] = useState<string | null>(null);
+  const [mobileNav, setMobileNav] = useState(false);
+  /** The board's milestone filter, per project: it resets when the project changes. */
+  const [milestoneFilter, setMilestoneFilter] = useState<{ project: string | null; value: MilestoneFilter }>({ project: null, value: undefined });
+  const milestone = milestoneFilter.project === url.project ? milestoneFilter.value : undefined;
+  const [boardView, setBoardView] = useState<BoardView>(() => {
+    const stored = load("boardView");
+    return stored === "List" || stored === "Table" ? stored : "Kanban";
+  });
+  const chooseBoardView = (next: BoardView) => {
+    setBoardView(next);
+    save("boardView", next === "Kanban" ? null : next);
+  };
   const move = useMoveItem();
   const qc = useQueryClient();
 
@@ -299,134 +312,197 @@ export function App() {
   }
 
   // Nothing is drawn while the address's project is being looked up: not Home, which it is not.
-  if (url.pending) return <div className={styles.app} />;
+  if (url.pending) return <IndexRoot appearance={theme.appearance} className={styles.root} />;
+
+  const milestones = board.data && view === "board" ? summarize(board.data).milestones.map((m) => ({ name: m.name, done: m.counts.done, total: m.total })) : undefined;
+  const drawer = drawerId && workspaceId && (
+    <Drawer
+      itemId={drawerId}
+      leaving={drawerLeaving}
+      workspaceId={workspaceId}
+      projects={projectList}
+      blockerRequest={blockerRequest}
+      onOpen={(id) => openItem(id)}
+      onComponent={views.length > 0 ? showComponent : undefined}
+      onArtifact={(projectId, artifact) => go({ project: projectId, view: "artifacts", artifact, item: null })}
+      onClose={() => go({ item: null })}
+      layout={itemLayout}
+      onLayout={setItemLayout}
+      onMinimise={() => minimise(drawerId)}
+    />
+  );
+  const content = (
+    <ErrorBoundary resetKey={`${location.pathname}${location.search}`}>
+      {firstRun && <Page><FirstRun onCreated={selectWorkspace} /></Page>}
+      {home && overview.data && (
+        <Page>
+          <Home overview={overview.data} onPersonal={(id, artifact) => go({ project: id, view: "artifacts", artifact: artifact ?? null, item: null })} onProject={(id) => go({ project: id, item: null, view: "overview" })} onWorkspace={openWorkspace} scope={homeScope} onBoard={(id) => go({ project: id, item: null, view: "board" })} />
+        </Page>
+      )}
+      {!firstRun && view === "overview" && url.project && board.data && (
+        <Page>
+          <Overview board={board.data} onOpen={(id) => openItem(id)} onMilestone={showMilestone} />
+        </Page>
+      )}
+      {!firstRun && view === "board" && url.project && board.data && (
+        <Page>
+          <Board
+            board={board.data}
+            selectedId={selectedId}
+            createPending={createPending}
+            onCreateStarted={() => setCreatePending(false)}
+            onSelect={setSelectedId}
+            onOpen={openItem}
+            view={boardView}
+            onView={chooseBoardView}
+            milestone={milestone}
+            onMilestone={(value) => setMilestoneFilter({ project: url.project, value })}
+          />
+          <BoardKeys columns={board.data.columns.length} />
+        </Page>
+      )}
+      {!firstRun && view === "roadmap" && url.project && board.data && (
+        <Page>
+          <Roadmap
+            board={board.data}
+            selectedId={url.item}
+            target={milestoneTarget}
+            onOpen={(id) => openItem(id)}
+            onBoard={(m) => {
+              setMilestoneFilter({ project: url.project, value: m });
+              go({ view: "board", item: null });
+            }}
+          />
+        </Page>
+      )}
+      {!firstRun && view === "architecture" && url.project && architecture.data?.length === 0 && <Page><ArchitectureEmpty projectId={url.project} /></Page>}
+      {!firstRun && view === "architecture" && url.project && project.data && views.length > 0 && (
+        <Page>
+          <Architecture
+            projectId={url.project}
+            root={project.data.path}
+            views={views}
+            name={url.arch}
+            onName={(name) => go({ arch: name })}
+            board={board.data}
+            commits={commitStamp(commitIndex.data?.items)}
+            milestone={url.milestone}
+            component={url.component}
+            onScope={(scope) => go({ milestone: scopeParam(scope), component: null }, { replace: true })}
+          />
+        </Page>
+      )}
+      {!firstRun && view === "artifacts" && url.project && !artifacts.data && (
+        <Page>{artifacts.error ? <Trouble title="The artifacts did not load" detail={artifacts.error.message} onRetry={() => void artifacts.refetch()} /> : <Loading what={url.artifact ? "the artifact" : "the artifacts"} />}</Page>
+      )}
+      {!firstRun && view === "artifacts" && url.project && artifacts.data && (
+        <Page flush={immersive}>
+          <Artifacts projectId={url.project} personal={personal} cdns={project.data?.artifactCdns === true} artifacts={artifacts.data} open={url.artifact} covered={!!url.item} frame={url.frame} onFrame={(frame) => go({ frame })} onOpen={(artifact) => go({ artifact, frame: null })} onItem={(id) => openItem(id)} />
+        </Page>
+      )}
+      {!firstRun && view === "workspace" && (
+        <Page>
+          <WorkspaceView
+            projects={projectList}
+            boards={boards}
+            selectedId={url.item}
+            onOpen={(projectId, itemId) => {
+              setSelectedId(itemId);
+              go({ project: projectId, item: itemId });
+            }}
+          />
+        </Page>
+      )}
+      {view === "settings" && workspaces.data && (
+        <Page>
+          <Settings
+            key={`${workspaceId}:${url.project}`}
+            workspaces={workspaces.data}
+            workspaceId={workspaceId}
+            project={project.data ?? null}
+            onWorkspace={selectWorkspace}
+            onProjectDeleted={() => go({ project: null, item: null }, { replace: true })}
+            tab={url.tab}
+            onTab={(tab) => go({ tab }, { replace: true })}
+          />
+        </Page>
+      )}
+    </ErrorBoundary>
+  );
+  const rail = (
+    <Rail
+      ids={tray.ids.filter((id) => id !== url.item)}
+      onOpen={(id, projectId) => {
+        setSelectedId(id);
+        go({ project: projectId, item: id, view: view === "settings" || view === "workspace" ? "board" : view, artifact: null, frame: null });
+      }}
+      onRemove={tray.remove}
+    />
+  );
 
   return (
-    <div className={`${styles.app} ${home || solo ? styles.noSidebar : ""} ${immersive ? styles.immersive : ""}`}>
-      {!immersive && <Header
-        home={home}
-        onHome={goHome}
-        workspaces={personal ? (workspaces.data ?? []) : userWorkspaces}
-        workspaceId={workspaceId}
-        project={project.data ?? null}
-        projects={projectList}
-        solo={solo}
-        architecture={!home && archTab}
-        artifacts={!home && artifactsTab}
-        personal={personal}
-        view={view}
-        onView={(v) => go({ view: v })}
-        onWorkspace={selectWorkspace}
-        onOpenItem={openFound}
-        onPalette={() => setPalette(true)}
-        onSettings={(tab) => go({ view: "settings", tab, item: null })}
-        settingsTab={url.tab}
-      />}
-      {!home && !solo && !immersive && <Sidebar projects={projectList} boards={boards} currentId={url.project} onSelect={selectProject} />}
+    <IndexRoot appearance={theme.appearance} className={styles.root}>
       <CommitIndex.Provider value={commitIndex.data?.items ?? NO_COMMITS}>
-        <main className={styles.main}>
-          {!firstRun && (view === "board" || view === "roadmap") && url.project && board.data && (
-            <ProjectStrip board={board.data} onMilestone={showMilestone} />
-          )}
-          <div className={`${styles.view} ${immersive ? styles.flush : ""}`}>
-            <ErrorBoundary resetKey={`${location.pathname}${location.search}`}>
-            {firstRun && <FirstRun onCreated={selectWorkspace} />}
-            {home && overview.data && <Home overview={overview.data} onPersonal={(id, artifact) => go({ project: id, view: "artifacts", artifact: artifact ?? null, item: null })} onProject={(id) => go({ project: id, item: null, view: "overview" })} onWorkspace={openWorkspace} />}
-            {!firstRun && view === "overview" && url.project && board.data && (
-              <Overview board={board.data} onOpen={(id) => openItem(id)} onMilestone={showMilestone} />
-            )}
-            {!firstRun && view === "board" && url.project && board.data && (
-              <Board
-                board={board.data}
-                selectedId={selectedId}
-                createPending={createPending}
-                onCreateStarted={() => setCreatePending(false)}
-                onSelect={setSelectedId}
-                onOpen={openItem}
-              />
-            )}
-            {!firstRun && view === "roadmap" && url.project && board.data && <Roadmap board={board.data} selectedId={url.item} target={milestoneTarget} onOpen={(id) => openItem(id)} />}
-            {!firstRun && view === "architecture" && url.project && architecture.data?.length === 0 && <ArchitectureEmpty projectId={url.project} />}
-            {!firstRun && view === "architecture" && url.project && project.data && views.length > 0 && (
-              <Architecture
-                projectId={url.project}
-                root={project.data.path}
-                views={views}
-                name={url.arch}
-                onName={(name) => go({ arch: name })}
-                board={board.data}
-                commits={commitStamp(commitIndex.data?.items)}
-                milestone={url.milestone}
-                component={url.component}
-                onScope={(scope) => go({ milestone: scopeParam(scope), component: null }, { replace: true })}
-              />
-            )}
-            {!firstRun && view === "artifacts" && url.project && !artifacts.data && (artifacts.error ? <Trouble title="The artifacts did not load" detail={artifacts.error.message} onRetry={() => void artifacts.refetch()} /> : <Loading what={url.artifact ? "the artifact" : "the artifacts"} />)}
-            {!firstRun && view === "artifacts" && url.project && artifacts.data && (
-              <Artifacts projectId={url.project} personal={personal} cdns={project.data?.artifactCdns === true} artifacts={artifacts.data} open={url.artifact} covered={!!url.item} frame={url.frame} onFrame={(frame) => go({ frame })} onOpen={(artifact) => go({ artifact, frame: null })} onItem={(id) => openItem(id)} />
-            )}
-            {!firstRun && view === "workspace" && (
-              <WorkspaceView
-                projects={projectList}
-                boards={boards}
-                selectedId={url.item}
-                onOpen={(projectId, itemId) => {
-                  setSelectedId(itemId);
-                  go({ project: projectId, item: itemId });
-                }}
-              />
-            )}
-            {view === "settings" && workspaces.data && (
-              <Settings
-                key={`${workspaceId}:${url.project}`}
-                workspaces={workspaces.data}
-                workspaceId={workspaceId}
-                project={project.data ?? null}
-                onWorkspace={selectWorkspace}
-                onProjectDeleted={() => go({ project: null, item: null }, { replace: true })}
-                tab={url.tab}
-                onTab={(tab) => go({ tab }, { replace: true })}
-              />
-            )}
-            </ErrorBoundary>
+        {immersive ? (
+          <div className={styles.immersive}>
+            {content}
+            {drawer}
           </div>
-          {!firstRun && view === "board" && url.project && board.data && <BoardKeys columns={board.data.columns.length} />}
-          {drawerId && workspaceId && (
-            <Drawer
-              itemId={drawerId}
-              leaving={drawerLeaving}
+        ) : (
+          <IndexScreen view={view === "board" ? boardView : "List"}>
+            <Navigation
+              home={home}
+              solo={solo}
+              personal={personal}
+              workspaces={personal ? (workspaces.data ?? []) : userWorkspaces}
               workspaceId={workspaceId}
+              project={project.data ?? null}
               projects={projectList}
-              blockerRequest={blockerRequest}
-              onOpen={(id) => openItem(id)}
-              onComponent={views.length > 0 ? showComponent : undefined}
-              onArtifact={(projectId, artifact) => go({ project: projectId, view: "artifacts", artifact, item: null })}
-              onClose={() => go({ item: null })}
-              layout={itemLayout}
-              onLayout={setItemLayout}
-              onMinimise={() => minimise(drawerId)}
+              boards={boards}
+              view={view}
+              settingsTab={url.tab}
+              architecture={!home && archTab}
+              artifacts={!home && artifactsTab}
+              homeScope={homeScope}
+              onHomeScope={(id) => {
+                setHomeScope(id);
+                if (!home) goHome();
+              }}
+              onHome={() => {
+                setHomeScope(null);
+                goHome();
+              }}
+              onWorkspace={selectWorkspace}
+              onProject={selectProject}
+              onView={(v) => go({ view: v })}
+              onSettings={(tab) => go({ view: "settings", tab, item: null })}
+              onPalette={() => setPalette(true)}
+              milestones={milestones}
+              milestone={milestone}
+              onMilestone={(value) => setMilestoneFilter({ project: url.project, value })}
+              mobile={mobileNav}
+              onMobile={setMobileNav}
             />
-          )}
-        </main>
+            <IndexContent inert={mobileNav}>
+              {content}
+              {rail}
+            </IndexContent>
+            {drawer}
+          </IndexScreen>
+        )}
+        {immersive && rail}
       </CommitIndex.Provider>
-      <ItemTray
-        ids={tray.ids.filter((id) => id !== url.item)}
-        onOpen={(id, projectId) => {
-          setSelectedId(id);
-          go({ project: projectId, item: id, view: view === "settings" || view === "workspace" ? "board" : view, artifact: null, frame: null });
-        }}
-        onRemove={tray.remove}
-      />
       {palette && (
         <CommandPalette
           commands={commands}
           workspaceId={workspaceId}
           projects={projectList}
           statusLabel={statusLabel}
+          projectId={url.project}
           onOpenItem={openFound}
           onClose={() => setPalette(false)}
         />
       )}
-    </div>
+    </IndexRoot>
   );
 }

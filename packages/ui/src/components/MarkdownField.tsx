@@ -1,3 +1,4 @@
+import { PenLine } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Markdown } from "./Markdown";
 import styles from "./MarkdownField.module.css";
@@ -23,14 +24,14 @@ export function MarkdownField({ value, revision, onSave }: Props) {
   }, [value, base]);
 
   return (
-    <section className={styles.section}>
-      <div className={styles.labelRow}>
-        <div className="label">Details</div>
-        <div className={styles.toggle} role="tablist" aria-label="Details mode">
-          <button type="button" role="tab" aria-selected={mode === "write"} onClick={() => setMode("write")}>
+    <div className="st-details-block">
+      <div className="st-item-heading">
+        <h3>Details</h3>
+        <div className="st-mode-group" role="group" aria-label="Details mode">
+          <button type="button" aria-pressed={mode === "write"} onClick={() => setMode("write")}>
             Write
           </button>
-          <button type="button" role="tab" aria-selected={mode === "preview"} onClick={() => setMode("preview")}>
+          <button type="button" aria-pressed={mode === "preview"} onClick={() => setMode("preview")}>
             Preview
           </button>
         </div>
@@ -38,21 +39,25 @@ export function MarkdownField({ value, revision, onSave }: Props) {
       {mode === "write" ? (
         <textarea
           ref={editor}
-          className={styles.editor}
+          className="st-markdown-input"
           aria-label="Details"
-          placeholder="Add details…"
+          placeholder="Write details in Markdown…"
           value={draft}
           onFocus={() => setBase(revision)}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Escape") e.currentTarget.blur();
+            // Esc leaves the field (saving it), and only that: the item stays open.
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.currentTarget.blur();
+            }
           }}
           onBlur={() => {
             if (draft !== value && base !== null) onSave(draft, base);
             setBase(null);
           }}
         />
-      ) : (
+      ) : value.trim() ? (
         // A click anywhere in the text starts editing; Write does the same from the keyboard.
         <div
           className={styles.preview}
@@ -61,9 +66,14 @@ export function MarkdownField({ value, revision, onSave }: Props) {
             if (!(e.target as HTMLElement).closest("a")) edit();
           }}
         >
-          {value.trim() ? <Markdown source={value} /> : <span className="caption">Nothing written yet.</span>}
+          <Markdown className="st-prose" source={value} />
         </div>
+      ) : (
+        <button type="button" className="st-empty-details" onClick={edit}>
+          <PenLine aria-hidden="true" />
+          Add details
+        </button>
       )}
-    </section>
+    </div>
   );
 }

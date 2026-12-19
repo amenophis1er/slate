@@ -1,38 +1,38 @@
-/* Columns run the full height of the view; each scrolls its own cards, so the headers stay put. */
-.board {
+/* The board fills the page: Slate's page padding and scroll give way to the studio's toolbar, lanes and footer. */
+:global(.slate-page):has(> .screen) {
+  padding: 0;
+  overflow: hidden;
   display: flex;
-  gap: var(--space-3);
-  align-items: stretch;
-  height: 100%;
-  width: max-content;
+  flex-direction: column;
 }
-.empty {
-  padding: 0 var(--space-1);
+.screen {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* BoardSearch is a label that pushes the toolbar's buttons right; the wrapper only listens for Escape. */
+.search {
+  display: contents;
+}
+.table {
+  flex: 1;
+  min-width: 0;
+}
+/* The milestone picker stands in for the sidebar's milestones at phone width only. */
+/* Doubled: Strata's scoped .st-mobile-milestone rule would otherwise win on scope proximity. */
+.milestone.milestone {
+  display: none;
 }
 .keys {
   flex: none;
-  display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-5);
-  padding: var(--space-2) var(--space-6);
-  border-top: var(--hairline) solid var(--border);
-  background: var(--bg-elevated);
-  font: var(--type-caption);
-  color: var(--fg-muted);
+  row-gap: 4px;
 }
-.keys kbd {
-  display: inline-block;
-  min-width: 22px;
-  text-align: center;
-  padding: 1px 5px;
-  border-color: var(--border-strong);
-  border-bottom-width: 2px;
-  background: var(--bg);
-  color: var(--fg);
-}
-
-@media (max-width: 900px) {
+@media (max-width: 800px) {
+  .milestone.milestone {
+    display: flex;
+  }
   .keys {
     display: none;
   }

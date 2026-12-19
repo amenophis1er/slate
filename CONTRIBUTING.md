@@ -39,8 +39,11 @@ global prefix, from `packages/cli`:
 npm pack && npm i -g --prefix /tmp/slate-try ./slateboard-*.tgz && /tmp/slate-try/bin/slate --version
 ```
 
-The UI's design tokens are generated from `docs/design/tokens.json` into `packages/ui/src/styles/tokens.css` by
+The UI's design tokens are generated from `docs/design/tokens.json` (Slate's names, resolved to Strata roles) into `packages/ui/src/styles/tokens.css` by
 `packages/ui/scripts/tokens.mjs`, which runs before every UI dev, build and typecheck.
+
+Strata, the design system, is vendored as a build in `packages/ui/src/vendor/strata`; do not edit it. To update it
+from a Strata checkout, run `node packages/ui/scripts/vendor-strata.mjs <path>` and review the diff.
 
 The plugin can be tried from a checkout with `claude --plugin-dir ./plugin`. Check it and the marketplace with
 `claude plugin validate ./plugin` and `claude plugin validate .`.

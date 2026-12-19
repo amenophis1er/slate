@@ -1,11 +1,10 @@
 import { type KeyboardEvent, type PointerEvent, useRef } from "react";
 import { DRAWER_MIN, drawerMax } from "../itemLayout";
-import styles from "./Drawer.module.css";
 
-/** The sidebar's left edge: drag it to widen or narrow the item, arrow keys nudge it, a double click resets it. */
+/** The sidebar's left edge (Strata's grip): drag it to widen or narrow the item, arrow keys nudge it, a double click resets it. */
 export function DrawerResizer({ width, onWidth }: { width: number | null; onWidth: (width: number | null) => void }) {
   const drag = useRef<{ x: number; w: number } | null>(null);
-  const current = (el: HTMLElement) => el.parentElement?.getBoundingClientRect().width ?? DRAWER_MIN;
+  const current = (el: HTMLElement) => el.closest(".st-item-panel")?.getBoundingClientRect().width ?? DRAWER_MIN;
 
   const down = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -31,7 +30,7 @@ export function DrawerResizer({ width, onWidth }: { width: number | null; onWidt
 
   return (
     <div
-      className={styles.resizer}
+      className="st-grip"
       role="separator"
       aria-orientation="vertical"
       aria-label="Resize item"

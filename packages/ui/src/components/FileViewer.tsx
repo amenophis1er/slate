@@ -51,7 +51,7 @@ export function FileViewer({ itemId, fileRef, onClose }: Props) {
     if (lines) {
       const text = data.content.endsWith("\n") ? data.content.slice(0, -1) : data.content;
       body = (
-        <pre className={`${styles.source} ${styles.numbered}`}>
+        <pre className={`slate-island ${styles.source} ${styles.numbered}`}>
           {text.split("\n").map((line, i) => (
             <span key={i} data-line={i + 1} data-highlighted={inRange(lines, i + 1) || undefined} className={styles.line}>
               {line.replace(/\r$/, "") || " "}

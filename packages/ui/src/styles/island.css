@@ -1,0 +1,223 @@
+/*
+ * An island of Slate's own styling inside the Index root, for what an artifact or a view draws (documents, sheets,
+ * drawings, designs, the page and SVG editors, diagrams): Strata's base rules for bare elements (`.st-index button`,
+ * `header`, `label`, `article`, `i, b`, `svg` …) are meant for its own markup and would restyle that content.
+ *
+ * Each rule below undoes one of them. They are scoped too, to a nearer root, so they win over Strata's at the same
+ * specificity, while any class rule (a CSS module's, the global `.btn`, `.input`) still wins over them. The values
+ * are what the element had before: Slate's global rules, else the browser's.
+ */
+@scope (.slate-island) {
+  input,
+  select,
+  textarea {
+    background: revert;
+    border: revert;
+    padding: revert;
+    cursor: revert;
+    border-radius: revert;
+    height: revert;
+  }
+  input {
+    min-width: revert;
+  }
+  select {
+    color: inherit;
+  }
+  button,
+  header,
+  nav,
+  label,
+  footer {
+    display: revert;
+    align-items: revert;
+    gap: revert;
+  }
+  button {
+    border-radius: revert;
+  }
+  header {
+    padding: revert;
+    border-bottom: revert;
+    height: revert;
+    flex: revert;
+  }
+  header > svg,
+  nav,
+  footer {
+    color: revert;
+  }
+  nav {
+    margin-left: revert;
+    font-size: revert;
+  }
+  nav span {
+    display: revert;
+    align-items: revert;
+    gap: revert;
+    padding: revert;
+    border-radius: revert;
+  }
+  label {
+    margin-left: revert;
+    color: revert;
+    border: revert;
+    border-radius: revert;
+    padding: revert;
+    height: revert;
+  }
+  label:focus-within {
+    border-color: revert;
+  }
+  label input,
+  form input {
+    width: revert;
+    outline: revert;
+    margin-bottom: revert;
+  }
+  code,
+  h4 {
+    font: revert;
+    color: revert;
+  }
+  kbd {
+    font: var(--type-mono-sm);
+    line-height: revert;
+    padding: 0 var(--space-1);
+    border: var(--hairline) solid var(--border);
+    border-radius: var(--radius-xs);
+    color: var(--fg-subtle);
+  }
+  h4 {
+    margin: revert;
+    text-transform: revert;
+    letter-spacing: revert;
+  }
+  h1,
+  h2 {
+    margin: 0;
+    font-size: revert;
+    letter-spacing: revert;
+    font-weight: revert;
+    line-height: revert;
+  }
+  form h2 {
+    margin-top: 0;
+  }
+  main {
+    display: revert;
+    height: revert;
+    background: revert;
+  }
+  section {
+    display: revert;
+    flex: revert;
+    flex-direction: revert;
+    min-width: revert;
+    min-height: revert;
+  }
+  i,
+  b {
+    display: revert;
+    width: revert;
+    height: revert;
+    background: revert;
+    border-radius: revert;
+  }
+  footer {
+    padding: revert;
+    font-size: revert;
+    border-top: revert;
+    margin-top: revert;
+  }
+  footer kbd:not(:first-child),
+  footer kbd:nth-child(2) {
+    margin-left: revert;
+  }
+  article {
+    position: revert;
+    inset: revert;
+    z-index: revert;
+    width: revert;
+    border-left: revert;
+    background: revert;
+    padding: revert;
+    overflow: revert;
+  }
+  form {
+    width: revert;
+    background: revert;
+    padding: revert;
+    border: revert;
+    border-radius: revert;
+  }
+  aside {
+    background: revert;
+    width: revert;
+    padding: revert;
+    border-right: revert;
+    overflow: revert;
+  }
+  aside h4 {
+    padding: revert;
+  }
+  aside nav {
+    flex-direction: revert;
+    align-items: revert;
+    gap: revert;
+    margin: revert;
+  }
+  /* Strata sizes every svg as a 16 px icon; a drawing keeps its own size (a number in its attributes survives
+     `revert`, a percentage does not). */
+  svg {
+    width: revert;
+    height: revert;
+    stroke-width: revert;
+  }
+  svg[width="100%"] {
+    width: 100%;
+  }
+  svg[height="100%"] {
+    height: 100%;
+  }
+}
+
+/* A resource page (Architecture, Artifacts) brings Strata's own padding and scrolls itself: the page around it is
+   flush. (App could pass `flush` to Page for these views; this does the same from here.) */
+.slate-page:has(> .st-resource) {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Artwork keeps its own colours whatever the app's theme (Strata: the theme never recolours a document or a design):
+   inside, Slate's colour tokens point at Strata's fixed artwork palette, which is the same in both appearances. */
+.slate-artwork {
+  color-scheme: light;
+  --bg: var(--st-white);
+  --bg-elevated: var(--st-white);
+  --bg-subtle: var(--st-stone-50);
+  --bg-hover: var(--st-art-selection);
+  --border: var(--st-art-line-light);
+  --border-strong: var(--st-art-line);
+  --fg: var(--st-art-ink);
+  --fg-muted: var(--st-art-muted);
+  --fg-subtle: var(--st-art-muted);
+  --accent: var(--st-pine-700);
+  --accent-fg: var(--st-white);
+  --accent-subtle: var(--st-art-selection);
+  --done: var(--st-pine-700);
+  --done-soft: var(--st-art-selection);
+  --doing: var(--st-pine-700);
+  --doing-soft: var(--st-art-selection);
+  --blocked-soft: var(--st-art-blush);
+  --st-paper: var(--st-white);
+  --st-surface: var(--st-stone-50);
+  --st-ink: var(--st-art-ink);
+  --st-muted: var(--st-art-muted);
+  --st-line: var(--st-art-line-light);
+  --st-accent: var(--st-pine-700);
+  --st-selection: var(--st-art-selection);
+  color: var(--fg);
+}

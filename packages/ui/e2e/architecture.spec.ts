@@ -109,19 +109,22 @@ test.afterAll(() => {
   rmSync(home, { recursive: true, force: true });
 });
 
-const tabs = (page: import("@playwright/test").Page) => page.getByRole("tablist", { name: "View" });
+/** A page of the project in the sidebar. */
+const nav = (page: import("@playwright/test").Page, name: string) => page.locator(".st-project-sidebar").getByRole("button", { name, exact: true });
+const themeButton = (page: import("@playwright/test").Page) => page.getByRole("button", { name: /^Switch to (dark|light) mode$/ });
 
 test("the tab shows only for a project with views", async ({ page }) => {
   await page.goto(`${base}/?project=${without}`);
-  await expect(tabs(page).getByRole("tab", { name: "Roadmap" })).toBeVisible();
-  await expect(tabs(page).getByRole("tab", { name: "Architecture" })).toHaveCount(0);
+  await expect(nav(page, "Roadmap")).toBeVisible();
+  await expect(nav(page, "Architecture")).toHaveCount(0);
   // A URL naming the tab for a project without views lands on the Overview.
   await page.goto(`${base}/?project=${without}&view=architecture`);
   await expect(page).not.toHaveURL(/\/architecture/);
 
   await page.goto(`${base}/?project=${withViews}`);
-  await tabs(page).getByRole("tab", { name: "Architecture" }).click();
+  await nav(page, "Architecture").click();
   await expect(page).toHaveURL(/\/architecture/);
+  await expect(page.getByRole("heading", { name: "Architecture", level: 1 })).toBeVisible();
   const picker = page.getByRole("tablist", { name: "Architecture view" });
   await expect(picker.getByRole("tab")).toHaveText(["System view", "Flow: save an item"]);
   await expect(page.getByRole("heading", { name: "System view" })).toBeVisible();
@@ -162,13 +165,13 @@ test("re-renders the diagram from the dark tokens on a theme change", async ({ p
   await expect(diagram).toBeVisible();
   const fill = () => diagram.evaluate((svg) => getComputedStyle(svg.querySelector(".node rect, .node path")!).fill);
   const light = await fill();
-  await page.getByRole("button", { name: "Toggle theme" }).click();
+  await themeButton(page).click();
   await expect.poll(fill).not.toBe(light);
   const bg = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--bg-elevated").trim());
   const hex = (rgb: string) => `#${(rgb.match(/\d+/g) ?? []).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, "0")).join("")}`;
   expect(hex(await fill())).toBe(bg);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "architecture-dark.png"), fullPage: true });
-  await page.getByRole("button", { name: "Toggle theme" }).click();
+  await themeButton(page).click();
 });
 
 test("the viewer: Code and back, zoom, Fit and 100%, Expand, and a drag that opens nothing", async ({ page }) => {
@@ -245,12 +248,14 @@ test("the viewer: Code and back, zoom, Fit and 100%, Expand, and a drag that ope
   await expect(panel.locator("code")).toHaveText(["packages/ui/index.html:22"]);
 });
 
-test("on a phone the Architecture tab reads in full, as Arch", async ({ page }) => {
+test("on a phone the Architecture page reads in full, its views a row that scrolls", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${base}/?project=${withViews}&view=architecture`);
-  const tab = tabs(page).getByRole("tab", { name: "Architecture" });
-  await expect(tab).toHaveText(/Arch/);
-  expect(await tab.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const title = page.getByRole("heading", { name: "Architecture", level: 1 });
+  await expect(title).toBeVisible();
+  expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const picker = page.getByRole("tablist", { name: "Architecture view" });
+  expect(await picker.evaluate((el) => el.getBoundingClientRect().right <= window.innerWidth)).toBe(true);
   await expect(page.locator("[data-diagram] svg")).toBeVisible();
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "architecture-mobile.png"), fullPage: true });
 });

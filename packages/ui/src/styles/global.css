@@ -108,8 +108,10 @@ kbd {
   border-color: var(--accent);
   color: var(--accent-fg);
 }
+/* Strata's scoped button:hover fill would otherwise replace the accent. */
 .btn-primary:hover {
   border-color: var(--accent);
+  background: var(--accent);
 }
 .btn-ghost {
   border-color: transparent;
@@ -202,5 +204,25 @@ kbd {
   *::after {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+/* A page inside the Index content column scrolls on its own; the rail stays below it. */
+.slate-page {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-6);
+  position: relative;
+}
+.slate-page-flush {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+@media (max-width: 640px) {
+  .slate-page {
+    padding: var(--space-4);
   }
 }

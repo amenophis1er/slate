@@ -39,8 +39,8 @@ export function useDrawerWidth(): [number | null, (width: number | null) => void
   return [width, choose];
 }
 
-/** At most this many items wait in the tray; parking one more lets the oldest go. */
-export const TRAY_MAX = 5;
+/** The rail scrolls, so it keeps every minimised item; this only bounds what a stale browser can hold. */
+export const TRAY_MAX = 50;
 
 const readTray = (): string[] => {
   try {

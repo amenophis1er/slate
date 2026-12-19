@@ -15,17 +15,24 @@
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-popover);
 }
-.field {
+/* A label over its select: Strata's base would make the label itself a bordered field. */
+.field.field {
   display: grid;
   gap: 4px;
-  font: var(--type-label);
-  color: var(--fg-muted);
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--st-label);
+  color: var(--st-muted);
+}
+.field.field:focus-within {
+  outline: none;
 }
 .field select {
   width: 100%;
-  min-height: 30px;
-  font: var(--type-body);
-  color: var(--fg);
+  min-width: 0;
+  background: var(--st-paper);
 }
 .hint {
   margin: 0;

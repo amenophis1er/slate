@@ -120,7 +120,7 @@ test("a TypeScript project without views gets them in slate's cache on the first
   const id = (await api<{ id: string }>("POST", "/projects", { workspaceId: ws.id, name: "cached", path: other })).id;
 
   await page.goto(`${base}/?project=${id}`);
-  await page.getByRole("tablist", { name: "View" }).getByRole("tab", { name: "Architecture" }).click();
+  await page.getByRole("button", { name: "Architecture", exact: true }).click();
   // The first open asks for them; the daemon's run lands over SSE.
   await expect(page.getByRole("heading", { name: "System view" })).toBeVisible({ timeout: 30_000 });
   expect(existsSync(path.join(home, "data", "arch", id, "facts.json"))).toBe(true);

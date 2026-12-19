@@ -1,10 +1,11 @@
-import { X } from "lucide-react";
+import { Boxes, Check, Copy, FileCode2, Flag, type LucideIcon, Network, Workflow, X } from "lucide-react";
 import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { Components } from "react-markdown";
 import type { ArchitectureView, Board } from "../api";
 import { type DocLink, pathLabel, resolveDocLink } from "../architecture";
 import { api } from "../api";
-import { useArchitectureStatus, useArchitectureView, useTouch } from "../queries";
+import { useArchitectureStatus, useArchitectureView, useProject, useTouch } from "../queries";
+import { Button, IconButton, Inspector, PageSurface, ResourceHeader } from "../vendor/strata";
 import { archRunLine } from "./ProjectSettings";
 import { stamp } from "../time";
 import { TOUCH_VIEW, type TouchScope, scopeFrom } from "../touch";
@@ -42,6 +43,13 @@ function textOf(node: unknown): string {
   if (!n) return "";
   if (typeof n.value === "string") return n.value;
   return (n.children ?? []).map(textOf).join("");
+}
+
+/** The icon of a view's tab, by what its name says it is. */
+function viewIcon(name: string): LucideIcon {
+  if (name.startsWith("package")) return Boxes;
+  if (name.startsWith("flow")) return Workflow;
+  return Network;
 }
 
 /**
@@ -123,71 +131,89 @@ export function Architecture({ projectId, root, views, name, onName, board, comm
     [names],
   );
 
+  const project = useProject(projectId).data;
+  const tabs = views.length + (hasModel ? 1 : 0) > 1;
   return (
-    <div className={styles.architecture}>
-      <div className={styles.top}>
-        {views.length + (hasModel ? 1 : 0) > 1 && (
-          <div className={styles.segmented} role="tablist" aria-label="Architecture view">
-            {views.map((v) => (
+    <PageSurface kind="resource arch">
+      <ResourceHeader title="Architecture" detail={project?.name ?? ""} />
+      {tabs && (
+        <div className={`st-view-switch ${styles.tabs}`} role="tablist" aria-label="Architecture view">
+          {views.map((v) => {
+            const Icon = viewIcon(v.name);
+            return (
               <button key={v.name} type="button" role="tab" aria-selected={!touching && v.name === current.name} onClick={() => onName(v.name)}>
-                {v.title}
+                <Icon aria-hidden="true" />
+                <span>{v.title}</span>
               </button>
-            ))}
-            {hasModel && (
-              <button type="button" role="tab" aria-selected={touching} onClick={() => onName(TOUCH_VIEW)}>
-                Touched by milestone
-              </button>
-            )}
-          </div>
-        )}
-        {!touching && (
-          <span className="caption">
-            <span className="mono-sm">{current.file}</span> · Updated {stamp(current.mtime, true)}
-          </span>
-        )}
-      </div>
-      {status.data?.components === "behind" && (
-        <p className="caption">
-          The component descriptions are behind the code; <span className="mono-sm">/slate:arch</span> refreshes them.
+            );
+          })}
+          {hasModel && (
+            <button type="button" role="tab" aria-selected={touching} onClick={() => onName(TOUCH_VIEW)}>
+              <Flag aria-hidden="true" />
+              <span>Touched by milestone</span>
+            </button>
+          )}
+        </div>
+      )}
+      {!touching && (
+        <p className={styles.file}>
+          <code>{current.file}</code>
+          <small>Updated {stamp(current.mtime, true)}</small>
         </p>
       )}
-      {touching && <TouchMap board={board} scope={scope} touch={touch.data} error={touch.error} highlighted={component} onScope={onScope} />}
-      <div className={`${styles.body} ${selection ? styles.withPanel : ""}`} hidden={touching}>
-        <div className={styles.doc} data-view={current.name}>
+      {status.data?.components === "behind" && (
+        <p className={styles.behind}>
+          The component descriptions are behind the code; <code>/slate:arch</code> refreshes them.
+        </p>
+      )}
+      {touching && (
+        <div className="slate-island">
+          <TouchMap board={board} scope={scope} touch={touch.data} error={touch.error} highlighted={component} onScope={onScope} />
+        </div>
+      )}
+      <div className={selection ? `st-resource-split ${styles.split}` : styles.single} hidden={touching}>
+        <div className={`slate-island ${styles.doc}`} data-view={current.name}>
           {content.error && <p className="caption">{content.error.message}</p>}
           {content.data !== undefined && <Markdown source={content.data} components={components} className={styles.prose} />}
         </div>
         {selection && <PathPanel selection={selection} root={root} onClose={() => setSelection(null)} />}
       </div>
-    </div>
+    </PageSurface>
   );
 }
 
 /** The paths behind a clicked node or link, each copyable. */
 function PathPanel({ selection, root, onClose }: { selection: Selection; root: string; onClose: () => void }) {
+  const titled = !selection.paths.some((p) => pathLabel(p) === selection.title);
   return (
     <aside className={styles.panel} aria-label="Files">
-      <header className={styles.panelHeader}>
-        <span className="label">Files</span>
-        <button type="button" className="btn btn-ghost" aria-label="Close files" title="Close (Esc)" onClick={onClose}>
-          <X size={16} strokeWidth={1.5} />
-        </button>
-      </header>
-      {!selection.paths.some((p) => pathLabel(p) === selection.title) && <div className={styles.panelTitle}>{selection.title}</div>}
-      <ul className={styles.paths}>
-        {selection.paths.map((p) => (
-          <li key={pathLabel(p)}>
-            <CopyPath text={pathLabel(p)} />
-          </li>
-        ))}
-      </ul>
-      <p className={`caption ${styles.root}`}>
-        Relative to <span className="mono-sm">{root}</span>
-      </p>
+      <Inspector>
+        <div className={styles.panelTop}>
+          <small>{titled ? "Component" : "Path"}</small>
+          <IconButton label="Close files" title="Close (Esc)" onClick={onClose}>
+            <X aria-hidden="true" />
+          </IconButton>
+        </div>
+        {titled && <h2>{selection.title}</h2>}
+        <h4>
+          Files · {selection.paths.length}
+        </h4>
+        <ul className={styles.paths}>
+          {selection.paths.map((p) => (
+            <li key={pathLabel(p)}>
+              <CopyPath text={pathLabel(p)} />
+            </li>
+          ))}
+        </ul>
+        <p className={styles.root}>
+          Relative to <span className="mono-sm">{root}</span>
+        </p>
+      </Inspector>
     </aside>
   );
 }
 
+/** A path, copied by a click; where the clipboard is out of reach, it is selected to copy by hand. */
 function CopyPath({ text }: { text: string }): ReactNode {
   const code = useRef<HTMLElement>(null);
   const [copied, setCopied] = useState(false);
@@ -211,14 +237,11 @@ function CopyPath({ text }: { text: string }): ReactNode {
     }
   };
   return (
-    <div className={styles.path}>
-      <code ref={code} className={`mono ${styles.pathText}`}>
-        {text}
-      </code>
-      <button type="button" className={`btn ${styles.copy}`} aria-label={`Copy ${text}`} onClick={() => void copy()}>
-        {copied ? "Copied" : "Copy"}
-      </button>
-    </div>
+    <button type="button" className="st-path" aria-label={`Copy ${text}`} title={copied ? "Copied" : "Copy path"} onClick={() => void copy()}>
+      <FileCode2 aria-hidden="true" />
+      <code ref={code}>{text}</code>
+      {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+    </button>
   );
 }
 
@@ -239,26 +262,28 @@ export function ArchitectureEmpty({ projectId }: { projectId: string }) {
     );
   };
   return (
-    <div className={styles.emptyState}>
-      <h2>No architecture views yet</h2>
-      {!s.supported ? (
-        <p className="caption">slate draws the architecture of TypeScript and JavaScript projects: this one has no package.json, tsconfig.json or jsconfig.json.</p>
-      ) : s.running ? (
-        <p className="caption">Generating the views from the code. This takes a few seconds to a minute.</p>
-      ) : (
-        <>
-          <p className="caption">
-            {s.run ? archRunLine(s.run) : "slate generates the system, package and flow views from the code, and keeps them current as you commit."}{" "}
-            They are kept in slate&apos;s own copy, outside the repository.
-          </p>
-          <div>
-            <button type="button" className="btn" onClick={generate}>
-              Generate
-            </button>
-          </div>
-        </>
-      )}
-      {error && <p className="caption">{error}</p>}
-    </div>
+    <PageSurface kind="resource arch">
+      <ResourceHeader title="Architecture" detail="No views yet" />
+      <div className={styles.emptyState}>
+        {!s.supported ? (
+          <p>slate draws the architecture of TypeScript and JavaScript projects: this one has no package.json, tsconfig.json or jsconfig.json.</p>
+        ) : s.running ? (
+          <p>Generating the views from the code. This takes a few seconds to a minute.</p>
+        ) : (
+          <>
+            <p>
+              {s.run ? archRunLine(s.run) : "slate generates the system, package and flow views from the code, and keeps them current as you commit."}{" "}
+              They are kept in slate&apos;s own copy, outside the repository.
+            </p>
+            <div>
+              <Button tone="primary" onClick={generate}>
+                Generate
+              </Button>
+            </div>
+          </>
+        )}
+        {error && <p role="alert">{error}</p>}
+      </div>
+    </PageSurface>
   );
 }

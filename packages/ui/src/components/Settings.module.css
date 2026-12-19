@@ -1,113 +1,144 @@
-.settings {
+/*
+ * Settings is Strata's prefs page (.st-settings, .st-pref-*): these classes only fill the gaps. Strata's scoped rules
+ * (.st-settings p, .st-pref-line input…) outrank a single class, so rules that override them carry two.
+ */
+
+/* The prefs surface brings its own padding and scroll; the page around it gives up its own. */
+:global(.slate-page:has(> .st-settings)) {
+  padding: 0;
+}
+
+/* Statuses beside milestones while there is room for both. */
+.workflow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-8);
-  max-width: 760px;
-  padding-bottom: var(--space-8);
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 38px;
+  align-items: start;
 }
-.section {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
-  align-content: start;
+@container (max-width: 900px) {
+  .workflow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
 }
-.sectionHead {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  flex-wrap: wrap;
+.workflow .revert {
+  margin-top: 8px;
+  color: var(--st-muted);
 }
-.heading {
-  font: var(--type-heading);
-  letter-spacing: var(--tracking-heading);
+
+
+.toggle :global(.st-pref-line) {
+  cursor: pointer;
 }
-.segmented {
+.toggle :global(.st-pref-line) input[type="checkbox"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  accent-color: var(--st-accent);
+  cursor: pointer;
+}
+.toggle :global(.st-artifact-note) {
+  margin: 8px 0 4px;
+}
+
+:global(.st-pref-line) input.mono {
+  font-family: var(--st-mono);
+}
+
+:global(.st-pref-content) p.error,
+p.error {
+  color: var(--st-danger);
+}
+
+.running {
   display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
+  align-items: center;
+  gap: 6px;
 }
-.segmented button {
-  font: var(--type-caption);
-  font-weight: 500;
-  height: 22px;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-xs);
-  border: var(--hairline) solid transparent;
-  color: var(--fg-muted);
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--st-accent);
 }
-.segmented button[aria-selected="true"] {
-  background: var(--bg-elevated);
-  border-color: var(--border);
-  color: var(--fg);
+
+.on,
+.off {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--st-label);
 }
-.revert {
-  justify-self: start;
+.on {
+  color: var(--st-accent);
 }
-.stack {
+.off {
+  color: var(--st-muted);
+}
+.off svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* A workspace: name, folder and project count on one line, the folder giving way first. */
+:global(.st-pref-link).workspace {
+  gap: 12px;
+}
+:global(.st-pref-link).workspace strong {
+  font-weight: 600;
+}
+:global(.st-pref-link).workspace code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+}
+:global(.st-pref-link).workspace span {
+  margin-left: 0;
+  white-space: nowrap;
+  font-size: var(--st-label);
+}
+:global(.st-pref-link).workspace[aria-current="true"] {
+  color: var(--st-accent);
+  box-shadow: inset 3px 0 var(--st-accent);
+  padding-left: 12px;
+}
+
+.create {
+  padding-top: 4px;
+}
+
+:global(.st-pref-line).candidate {
+  gap: 12px;
+}
+:global(.st-pref-line).candidate code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.registered {
+  color: var(--st-muted);
+  font-size: var(--st-label);
+}
+
+/* NewWorkspaceForm, here and on the first run. */
+.form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+  gap: 6px;
+  background: none;
+}
+:global([data-strata]) form.form {
+  background: none;
 }
 .inline {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 8px;
   flex-wrap: wrap;
-}
-.rows {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-.wsRow,
-.candidate {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 32px;
-  padding: 0 var(--space-2);
-  border-top: var(--hairline) solid var(--border);
-  width: 100%;
-}
-.wsRow:first-child,
-.candidate:first-child {
-  border-top: 0;
-}
-.wsRow:hover,
-.candidate:hover {
-  background: var(--bg-hover);
-}
-.wsRow[aria-current="true"] {
-  background: var(--accent-subtle);
-}
-.wsName {
-  font: var(--type-body-medium);
-  white-space: nowrap;
-}
-.path {
-  flex: 1;
-  min-width: 0;
-  color: var(--fg-subtle);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.dim {
-  color: var(--fg-subtle);
-  white-space: nowrap;
-}
-.registered {
-  white-space: nowrap;
-}
-.form {
-  display: grid;
-  gap: 6px;
-}
-.lineInput {
-  flex: 1 1 240px;
-  max-width: 420px;
 }
 .nameInput {
   flex: 1 1 140px;
@@ -116,163 +147,12 @@
   flex: 2 1 220px;
 }
 .error {
-  font: var(--type-caption);
-  color: var(--danger);
+  font-size: var(--st-label);
+  color: var(--st-danger);
 }
-.facts {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--space-1) var(--space-6);
-  margin: 0;
-}
-.facts dt {
-  color: var(--fg-muted);
-}
-.facts dd {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.statusDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--success);
-}
-.page {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-6);
-  max-width: 760px;
-}
-.tabs {
-  display: flex;
-  gap: var(--space-1);
-  border-bottom: var(--hairline) solid var(--border);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.tab {
+
+/* A button at the end of a settings line keeps to one line; the text beside it wraps instead. */
+:global(.st-pref-content) :global(.st-pref-line) > :global(.st-button) {
   flex: none;
-  font: var(--type-label);
-  color: var(--fg-muted);
-  padding: var(--space-2) var(--space-3);
-  margin-bottom: calc(-1 * var(--hairline));
-  border-bottom: 2px solid transparent;
   white-space: nowrap;
-}
-.tab:hover {
-  color: var(--fg);
-}
-.tab[aria-selected="true"] {
-  color: var(--fg);
-  border-bottom-color: var(--accent);
-}
-.subheading {
-  font: var(--type-label);
-  color: var(--fg-muted);
-  margin-top: var(--space-2);
-}
-.toolGroup {
-  display: grid;
-  gap: var(--space-1);
-}
-.commands {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  margin: 0;
-}
-.command {
-  display: grid;
-  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
-  gap: var(--space-1) var(--space-4);
-  padding: var(--space-2) 0;
-  border-top: var(--hairline) solid var(--border);
-}
-.command:first-child {
-  border-top: 0;
-}
-.command dt {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 6px;
-  overflow-wrap: anywhere;
-}
-.command dd {
-  margin: 0;
-  font: var(--type-caption);
-  color: var(--fg-muted);
-}
-.badge {
-  font: var(--type-caption);
-  font-size: 11px;
-  line-height: 16px;
-  padding: 0 5px;
-  border-radius: var(--radius-xs);
-  background: var(--bg-subtle);
-  color: var(--fg-muted);
-}
-.badge.danger {
-  color: var(--danger);
-}
-.filter {
-  margin-left: auto;
-  width: 200px;
-  max-width: 100%;
-}
-.on,
-.off {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.on svg {
-  color: var(--success);
-}
-.off {
-  color: var(--fg-muted);
-}
-.shortcuts {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  margin: 0;
-}
-.shortcut {
-  display: grid;
-  grid-template-columns: 140px minmax(0, 1fr);
-  gap: var(--space-4);
-  align-items: center;
-  padding: 6px 0;
-  border-top: var(--hairline) solid var(--border);
-}
-.shortcut:first-child {
-  border-top: 0;
-}
-.shortcut dt {
-  display: flex;
-  gap: 4px;
-}
-.shortcut dd {
-  margin: 0;
-}
-.shortcut kbd {
-  display: inline-block;
-  min-width: 22px;
-  text-align: center;
-  padding: 1px 5px;
-  border-color: var(--border-strong);
-  border-bottom-width: 2px;
-  background: var(--bg);
-  color: var(--fg);
-}
-@media (max-width: 600px) {
-  .command {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .filter {
-    margin-left: 0;
-    width: 100%;
-  }
 }

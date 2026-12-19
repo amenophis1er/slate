@@ -4,6 +4,7 @@ import { api } from "../api";
 import { useBoard, useOverview } from "../queries";
 import styles from "./MoveArtifact.module.css";
 import { useDismiss } from "./Popover";
+import { Button } from "../vendor/strata";
 
 /**
  * Where an artifact belongs: another project (work begun in the personal space that is now a repository's), and the
@@ -92,12 +93,12 @@ export function MoveArtifact({ artifact, onClose, onMoved }: { artifact: Artifac
         </p>
       )}
       <div className={styles.buttons}>
-        <button type="button" className="btn btn-link" onClick={onClose}>
+        <Button tone="quiet" onClick={onClose}>
           Cancel
-        </button>
-        <button type="button" className="btn btn-primary" disabled={!changed || busy} onClick={move}>
+        </Button>
+        <Button tone="primary" disabled={!changed || busy} onClick={move}>
           {projectId !== artifact.projectId ? "Move" : "Attach"}
-        </button>
+        </Button>
       </div>
     </div>
   );
