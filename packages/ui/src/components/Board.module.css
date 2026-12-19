@@ -20,7 +20,8 @@
   min-width: 0;
 }
 /* The milestone picker stands in for the sidebar's milestones at phone width only. */
-.milestone {
+/* Doubled: Strata's scoped .st-mobile-milestone rule would otherwise win on scope proximity. */
+.milestone.milestone {
   display: none;
 }
 .keys {
@@ -29,7 +30,7 @@
   row-gap: 4px;
 }
 @media (max-width: 800px) {
-  .milestone {
+  .milestone.milestone {
     display: flex;
   }
   .keys {
