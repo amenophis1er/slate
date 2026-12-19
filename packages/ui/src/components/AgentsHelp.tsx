@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { Check, Circle } from "lucide-react";
+import { Check, ChevronRight, Circle, Plug, Search, Terminal } from "lucide-react";
 import { useMemo, useState } from "react";
 import { type AgentsInfo, api } from "../api";
-import { connectCommand, serverPort } from "../connect";
+import { connectCommand, mcpHttpUrl, mcpServersJson, serverPort } from "../connect";
 import { keys } from "../queries";
-import { CodeLine, ConnectAgent } from "./ConnectAgent";
+import { CodeLine } from "./ConnectAgent";
 import styles from "./Settings.module.css";
 
 /** The plugin's slash commands (plugin/skills): Claude Code offers them once the plugin is installed. */
@@ -20,57 +20,99 @@ const GROUPS: { label: string; test: RegExp }[] = [
   { label: "Items", test: /./ },
 ];
 
-/** A tool's first sentence: the rest is for the agent. */
-const lead = (description: string) => description.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? description;
+type Access = "all" | "read" | "write" | "destructive";
+const ACCESS: [Access, string][] = [
+  ["all", "All tools"],
+  ["read", "Read only"],
+  ["write", "Can write"],
+  ["destructive", "Destructive"],
+];
+
+type Method = "Claude Code" | "CLI" | "JSON" | "HTTP";
+const METHODS: Method[] = ["Claude Code", "CLI", "JSON", "HTTP"];
+const PLUGIN = "/plugin marketplace add amenophis1er/slate\n/plugin install slate@slate";
+const REMOVE = "claude mcp remove slate";
 
 function Status({ on, children }: { on: boolean; children: React.ReactNode }) {
   return (
     <span className={on ? styles.on : styles.off}>
-      {on ? <Check size={14} strokeWidth={2} aria-hidden /> : <Circle size={12} strokeWidth={1.5} aria-hidden />} {children}
+      {on ? <Check aria-hidden /> : <Circle aria-hidden />} {children}
     </span>
   );
 }
 
+/** One way to connect, with its real configuration for this server. */
 function Setup({ claude, port }: { claude: AgentsInfo["claude"]; port: number }) {
+  const [method, setMethod] = useState<Method>("Claude Code");
+  const options: Record<Method, [string, string, string, string]> = {
+    "Claude Code": [
+      "Install the Slate plugin",
+      "Run these commands in Claude Code. The plugin brings the MCP server, the /slate:work and /slate:arch slash commands, and the item on your branch at session start.",
+      PLUGIN,
+      "plugin install",
+    ],
+    CLI: [
+      "Connect through the CLI",
+      "Run this in a terminal to add only the MCP server at user scope, without the slash commands. Skip this if you installed the plugin.",
+      connectCommand(port),
+      "command",
+    ],
+    JSON: ["Configure a stdio client", "Merge the Slate entry into your client’s existing MCP configuration.", JSON.stringify(JSON.parse(mcpServersJson(port)), null, 2), "config"],
+    HTTP: [
+      "Connect to the local endpoint",
+      "Use this endpoint in a client that supports streamable HTTP. Slate must be running on the same machine.",
+      mcpHttpUrl(window.location, port),
+      "URL",
+    ],
+  };
+  const [title, help, text, label] = options[method];
   return (
-    <section className={styles.section} aria-label="Claude Code">
-      <h2 className={styles.heading}>Claude Code</h2>
-      <dl className={styles.facts}>
-        <dt>Plugin</dt>
-        <dd>
-          <Status on={claude.plugin}>{claude.plugin ? "Installed: slash commands, hooks and the MCP server" : "Not installed"}</Status>
-        </dd>
-        <dt>MCP server</dt>
-        <dd>
-          <Status on={claude.plugin || claude.mcp}>{claude.plugin ? "Through the plugin" : claude.mcp ? "Added at user scope" : "Not added"}</Status>
-        </dd>
-      </dl>
-      {!claude.plugin && (
-        <>
-          <p className="caption">
-            The plugin brings the slash commands below, the item on your branch at session start, and the MCP server. In Claude Code, run:
+    <div className="st-settings-grid">
+      <div>
+        <h2>
+          <Plug aria-hidden />
+          Connection setup
+        </h2>
+        <div className="st-method" role="group" aria-label="Connection method">
+          {METHODS.map((m) => (
+            <button key={m} type="button" aria-pressed={m === method} onClick={() => setMethod(m)}>
+              {m}
+            </button>
+          ))}
+        </div>
+        <h3>{title}</h3>
+        <p>{help}</p>
+        <CodeLine key={method} text={text} label={label} />
+        {claude.plugin && claude.mcp && (
+          <p role="status">
+            slate is also added by hand, so Claude Code lists its tools twice. Remove that one: <code>{REMOVE}</code>
           </p>
-          <CodeLine text={"/plugin marketplace add amenophis1er/slate\n/plugin install slate@slate"} label="plugin install" />
-          {claude.mcp && (
-            <p className="caption">
-              Then remove the server you added by hand, so the tools are not listed twice: <code className="mono">claude mcp remove slate</code>
-            </p>
-          )}
-        </>
-      )}
-      {claude.plugin && claude.mcp && (
-        <p className="caption">
-          slate is also added by hand, so Claude Code lists its tools twice. Remove that one: <code className="mono">claude mcp remove slate</code>
-        </p>
-      )}
-      {!claude.plugin && !claude.mcp && (
-        <>
-          <p className="caption">Or add only the MCP server, without the slash commands:</p>
-          <CodeLine text={connectCommand(port)} label="command" />
-        </>
-      )}
-      <ConnectAgent others />
-    </section>
+        )}
+        {!claude.plugin && claude.mcp && method === "Claude Code" && (
+          <p className="st-artifact-note">
+            Then remove the server you added by hand, so the tools are not listed twice: <code>{REMOVE}</code>
+          </p>
+        )}
+      </div>
+      <div className="st-aside-note">
+        <h2>
+          <Terminal aria-hidden />
+          Claude Code
+        </h2>
+        <div className="st-pref-line">
+          Plugin
+          <Status on={claude.plugin}>{claude.plugin ? "Installed" : "Not installed"}</Status>
+        </div>
+        <div className="st-pref-line">
+          MCP server
+          <Status on={claude.plugin || claude.mcp}>{claude.plugin ? "Through the plugin" : claude.mcp ? "Added at user scope" : "Not added"}</Status>
+        </div>
+        <h3>Check the connection</h3>
+        <p>Open your project directory in the client, then ask the agent to list your Slate workspaces.</p>
+        <div className="st-sample-prompt">“List my Slate workspaces and the projects in each one.”</div>
+        <p>Use one connection method per client to avoid duplicate tools.</p>
+      </div>
+    </div>
   );
 }
 
@@ -79,21 +121,27 @@ export function AgentsHelp() {
   const info = useQuery({ queryKey: keys.agents, queryFn: api.agents, staleTime: 30_000 });
   const health = useQuery({ queryKey: keys.health, queryFn: api.health, staleTime: 60_000 });
   const [filter, setFilter] = useState("");
+  const [access, setAccess] = useState<Access>("all");
   const port = serverPort(window.location, health.data);
   const prefix = info.data?.claude.plugin ? "/mcp__plugin_slate_slate__" : "/mcp__slate__";
 
-  const groups = useMemo(() => {
+  const { groups, shown } = useMemo(() => {
     const q = filter.trim().toLowerCase();
-    const tools = (info.data?.tools ?? []).filter((t) => !q || t.name.includes(q.replace(/\s+/g, "_")) || t.description.toLowerCase().includes(q));
+    const tools = (info.data?.tools ?? []).filter(
+      (t) =>
+        (!q || t.name.includes(q.replace(/\s+/g, "_")) || t.description.toLowerCase().includes(q)) &&
+        (access === "all" || (access === "read" ? t.readOnly : access === "destructive" ? t.destructive : !t.readOnly)),
+    );
     const taken = new Set<string>();
-    return GROUPS.map((g) => {
+    const groups = GROUPS.map((g) => {
       const list = tools.filter((t) => !taken.has(t.name) && g.test.test(t.name));
       for (const t of list) taken.add(t.name);
       return { label: g.label, tools: list.sort((a, b) => a.name.localeCompare(b.name)) };
     }).filter((g) => g.tools.length > 0);
-  }, [info.data, filter]);
+    return { groups, shown: tools.length };
+  }, [info.data, filter, access]);
 
-  if (info.error) return <p className={styles.error}>The server did not say what it offers agents.</p>;
+  if (info.error) return <p role="alert">The server did not say what it offers agents.</p>;
   if (!info.data) return null;
   const { claude, prompts, tools } = info.data;
 
@@ -101,58 +149,74 @@ export function AgentsHelp() {
     <>
       <Setup claude={claude} port={port} />
 
-      <section className={styles.section} aria-label="Slash commands">
-        <h2 className={styles.heading}>Slash commands</h2>
-        <p className="caption">Type these in Claude Code.{claude.plugin ? "" : " The slate: ones come with the plugin."}</p>
-        <dl className={styles.commands}>
-          {SKILLS.map((s) => (
-            <div key={s.command} className={styles.command}>
-              <dt className="mono">
-                {s.command} <span className={styles.dim}>{s.args}</span>
-              </dt>
-              <dd>{s.what}</dd>
-            </div>
-          ))}
-          {prompts.map((p) => (
-            <div key={p.name} className={styles.command}>
-              <dt className="mono">
-                {prefix}
-                {p.name} <span className={styles.dim}>{p.args.join(" ")}</span>
-              </dt>
-              <dd>
-                {p.title}: {p.description}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      <section className={styles.section} aria-label="MCP tools">
-        <div className={styles.sectionHead}>
-          <h2 className={styles.heading}>MCP tools</h2>
-          <span className={styles.dim}>{tools.length}</span>
-          <input className={`input ${styles.filter}`} type="search" placeholder="Filter tools" aria-label="Filter tools" value={filter} onChange={(e) => setFilter(e.target.value)} />
+      <div role="region" aria-label="MCP tools">
+        <div className="st-tool-top">
+          <h2>
+            MCP tools{" "}
+            <code>
+              {shown} / {tools.length}
+            </code>
+          </h2>
+          <label>
+            <Search aria-hidden />
+            <input type="search" value={filter} aria-label="Filter tools" placeholder="Filter tools" onChange={(e) => setFilter(e.target.value)} />
+          </label>
+          <select value={access} aria-label="Tool access filter" onChange={(e) => setAccess(e.target.value as Access)}>
+            {ACCESS.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
         </div>
-        <p className="caption">Agents call these for you: ask in your own words, as in “add a card for the login bug” or “what should I pick up next?”.</p>
-        {groups.length === 0 && <p className="caption">No tool matches.</p>}
+        <p className="st-artifact-note">Agents call these for you: ask in your own words, as in “add a card for the login bug” or “what should I pick up next?”.</p>
+        {groups.length === 0 && <p>No matching tools.</p>}
         {groups.map((g) => (
-          <div key={g.label} className={styles.toolGroup}>
-            <h3 className={styles.subheading}>{g.label}</h3>
-            <dl className={styles.commands}>
-              {g.tools.map((t) => (
-                <div key={t.name} className={styles.command} title={t.description}>
-                  <dt className="mono">
-                    {t.name}
-                    {t.readOnly && <span className={styles.badge}>reads</span>}
-                    {t.destructive && <span className={`${styles.badge} ${styles.danger}`}>deletes</span>}
-                  </dt>
-                  <dd>{lead(t.description)}</dd>
-                </div>
-              ))}
-            </dl>
+          <div key={g.label}>
+            <h3>{g.label}</h3>
+            {g.tools.map((t) => (
+              <details key={t.name}>
+                <summary>
+                  <ChevronRight aria-hidden />
+                  <code>{t.name}</code>
+                  <small className={t.destructive ? "st-high-priority" : ""}>{t.destructive ? "Destructive" : t.readOnly ? "Read only" : "Can write"}</small>
+                </summary>
+                <p>{t.description}</p>
+              </details>
+            ))}
           </div>
         ))}
-      </section>
+      </div>
+
+      <div role="region" aria-label="Slash commands">
+        <h2>Slash commands</h2>
+        <p className="st-artifact-note">Type these in Claude Code.{claude.plugin ? "" : " The slate: ones come with the plugin."}</p>
+        {SKILLS.map((s) => (
+          <details key={s.command}>
+            <summary>
+              <ChevronRight aria-hidden />
+              <code>{s.command}</code>
+              <small>{s.args}</small>
+            </summary>
+            <p>{s.what}</p>
+          </details>
+        ))}
+        {prompts.map((p) => (
+          <details key={p.name}>
+            <summary>
+              <ChevronRight aria-hidden />
+              <code>
+                {prefix}
+                {p.name}
+              </code>
+              <small>{p.args.join(" ")}</small>
+            </summary>
+            <p>
+              {p.title}: {p.description}
+            </p>
+          </details>
+        ))}
+      </div>
     </>
   );
 }

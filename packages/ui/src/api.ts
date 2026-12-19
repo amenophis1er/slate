@@ -160,7 +160,7 @@ export const api = {
 
   workspaces: () => request<WorkspaceWithCounts[]>("GET", "/workspaces"),
   createWorkspace: (body: { name: string; rootPath: string }) => request<Workspace>("POST", "/workspaces", body),
-  updateWorkspace: (id: string, body: { name: string }) => request<Workspace>("PATCH", `/workspaces/${id}`, body),
+  updateWorkspace: (id: string, body: { name?: string; rootPath?: string }) => request<Workspace>("PATCH", `/workspaces/${id}`, body),
   deleteWorkspace: (id: string) => request<{ ok: true }>("DELETE", `/workspaces/${id}`),
   scanWorkspace: (id: string) => request<ScanCandidate[]>("POST", `/workspaces/${id}/scan`),
   workspaceStatuses: (id: string) => request<Status[]>("GET", `/workspaces/${id}/statuses`),
@@ -172,7 +172,7 @@ export const api = {
   createProject: (body: { workspaceId: string; name: string; path: string }) => request<ProjectDetail>("POST", "/projects", body),
   updateProject: (
     id: string,
-    body: { name?: string; key?: string; gitTransitions?: boolean; artifactCdns?: boolean; roadmapFile?: string | null; archAuto?: boolean; description?: string | null; milestones?: string[]; remap?: Record<string, string | null>; archived?: boolean },
+    body: { name?: string; path?: string; key?: string; gitTransitions?: boolean; artifactCdns?: boolean; roadmapFile?: string | null; archAuto?: boolean; description?: string | null; milestones?: string[]; remap?: Record<string, string | null>; archived?: boolean },
   ) => request<ProjectDetail>("PATCH", `/projects/${id}`, body),
   deleteProject: (id: string) => request<{ ok: true }>("DELETE", `/projects/${id}`),
   setProjectStatuses: (id: string, statuses: StatusInput[], remap?: Record<string, string>) =>

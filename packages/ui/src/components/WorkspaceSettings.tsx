@@ -1,19 +1,25 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { ChevronRight } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { ApiError, type ScanCandidate, type WorkspaceWithCounts, api } from "../api";
+import { Button } from "../vendor/strata";
 import { ConfirmDelete } from "./ConfirmDelete";
-import { LineField } from "./LineField";
 import { NewWorkspaceForm } from "./NewWorkspaceForm";
+import { Fields } from "./ProjectSettings";
 import styles from "./Settings.module.css";
 
 interface Props {
   workspaces: WorkspaceWithCounts[];
   currentId: string | null;
   onSelect: (id: string) => void;
+  /** The workspace's default statuses, after its details. */
+  children?: ReactNode;
 }
 
-/** Switch and create workspaces, scan the current one for git repositories and register them as projects. */
-export function WorkspaceSettings({ workspaces, currentId, onSelect }: Props) {
+const count = (n: number) => `${n} ${n === 1 ? "project" : "projects"}`;
+
+/** Rename or move the current workspace, switch and create workspaces, scan for git repositories and register them as projects. */
+export function WorkspaceSettings({ workspaces, currentId, onSelect, children }: Props) {
   const qc = useQueryClient();
   const [candidates, setCandidates] = useState<ScanCandidate[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -28,11 +34,8 @@ export function WorkspaceSettings({ workspaces, currentId, onSelect }: Props) {
       return undefined;
     }
   };
-  const refresh = () => qc.invalidateQueries({ predicate: (q) => ["workspaces", "projects", "board"].includes(String(q.queryKey[0])) });
+  const refresh = () => qc.invalidateQueries({ predicate: (q) => ["workspaces", "projects", "project", "board"].includes(String(q.queryKey[0])) });
 
-  const rename = async (newName: string) => {
-    if (current && (await run(() => api.updateWorkspace(current.id, { name: newName })))) await refresh();
-  };
   const remove = async () => {
     if (!current || !(await run(() => api.deleteWorkspace(current.id)))) return;
     setCandidates(null);
@@ -53,67 +56,84 @@ export function WorkspaceSettings({ workspaces, currentId, onSelect }: Props) {
   };
 
   const unregistered = candidates?.filter((c) => !c.registered) ?? [];
+  const failure = error && (
+    <p role="alert" className={styles.error}>
+      {error}
+    </p>
+  );
   return (
-    <div className={styles.stack}>
-      <div className={styles.rows}>
+    <>
+      {current && (
+        <Fields
+          key={current.id}
+          heading="Workspace details"
+          save="Save workspace details"
+          fields={[
+            { name: "name", label: "Workspace name", value: current.name },
+            { name: "rootPath", label: "Folder", value: current.rootPath, mono: true },
+          ]}
+          onSave={async (changed) => {
+            await api.updateWorkspace(current.id, changed);
+            await refresh();
+          }}
+        >
+          <p className="st-artifact-note">
+            {current.missing ? "The folder is not there any more: if it moved, give its new place. " : "Change the folder only when it moved; nothing on disk moves. "}
+            Its projects move with it, at the same place inside.
+          </p>
+        </Fields>
+      )}
+
+      {children}
+
+      <div className="st-pref-group">
+        <h2>Workspaces</h2>
+        {workspaces.length === 0 && <p>No workspaces yet. Create one for a directory that holds your repositories.</p>}
         {workspaces.map((w) => (
-          <button key={w.id} type="button" className={styles.wsRow} aria-current={w.id === currentId} onClick={() => onSelect(w.id)}>
-            <span className={styles.wsName}>{w.name}</span>
-            <span className={`mono ${styles.path}`}>{w.rootPath}</span>
-            <span className={`mono ${styles.dim}`}>
-              {w.projectCount} {w.projectCount === 1 ? "project" : "projects"}
-            </span>
+          <button key={w.id} type="button" className={`st-pref-link ${styles.workspace}`} aria-current={w.id === currentId} onClick={() => onSelect(w.id)}>
+            <strong>{w.name}</strong>
+            <code>{w.rootPath}</code>
+            <span>{count(w.projectCount)}</span>
+            <ChevronRight aria-hidden />
           </button>
         ))}
+        <div className={styles.create}>
+          <h3>New workspace</h3>
+          <NewWorkspaceForm onCreated={onSelect} bare />
+        </div>
       </div>
 
       {current && (
-        <div className={styles.stack}>
-          <div className={styles.form}>
-            <div className="label">Workspace name</div>
-            <LineField key={current.id} value={current.name} label="Workspace name" onSave={(n) => void rename(n)} />
+        <div className="st-pref-group">
+          <h2>Repositories</h2>
+          <p className="st-artifact-note">Find the git repositories under {current.rootPath} and register them as projects.</p>
+          <div className="st-pref-save">
+            {unregistered.length > 1 && <Button onClick={() => void register(unregistered)}>Register all {unregistered.length}</Button>}
+            <Button onClick={() => void scan()}>Scan {current.name} for repositories</Button>
           </div>
-          <div className={styles.form}>
-            <div className={styles.inline}>
-              <ConfirmDelete label="Delete workspace" onConfirm={() => void remove()} />
+          {candidates && candidates.length === 0 && <p>No git repositories under {current.rootPath}.</p>}
+          {candidates?.map((c) => (
+            <div key={c.path} className={`st-pref-line ${styles.candidate}`}>
+              <strong>{c.name}</strong>
+              <code>{c.path}</code>
+              {c.registered ? <span className={styles.registered}>Registered</span> : <Button onClick={() => void register([c])}>Register</Button>}
             </div>
-            <p className="caption">
-              Deleting a workspace removes its projects and items from slate; <span className="mono">{current.rootPath}</span> is untouched.
-            </p>
-          </div>
-          <div className={styles.inline}>
-            <button type="button" className="btn" onClick={() => void scan()}>
-              Scan {current.name} for repositories
-            </button>
-            {unregistered.length > 1 && (
-              <button type="button" className="btn" onClick={() => void register(unregistered)}>
-                Register all {unregistered.length}
-              </button>
-            )}
-          </div>
-          {candidates && candidates.length === 0 && <p className="caption">No git repositories under {current.rootPath}.</p>}
-          {candidates && candidates.length > 0 && (
-            <div className={styles.rows}>
-              {candidates.map((c) => (
-                <div key={c.path} className={styles.candidate}>
-                  <span className={styles.wsName}>{c.name}</span>
-                  <span className={`mono ${styles.path}`}>{c.path}</span>
-                  {c.registered ? (
-                    <span className={`caption ${styles.registered}`}>Registered</span>
-                  ) : (
-                    <button type="button" className="btn" onClick={() => void register([c])}>
-                      Register
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
+          ))}
         </div>
       )}
 
-      <NewWorkspaceForm onCreated={onSelect} />
-      {error && <p className={styles.error}>{error}</p>}
-    </div>
+      {current && (
+        <div className="st-pref-group">
+          <h2>Delete</h2>
+          <div className="st-pref-line">
+            <span>
+              Deleting a workspace removes its projects and items from slate; <code>{current.rootPath}</code> is untouched.
+            </span>
+            <ConfirmDelete label="Delete workspace" onConfirm={() => void remove()} />
+          </div>
+        </div>
+      )}
+      {failure}
+    </>
   );
 }

@@ -315,24 +315,41 @@ test("pages have readable addresses: the project and an open item by their keys,
   await api("PATCH", `/projects/${projectId}`, { key });
 });
 
-test("settings are in tabs; Help opens what agents can do, and ? the shortcuts", async ({ page }) => {
+test("settings are in sections; Help opens what agents can do, and ? the shortcuts", async ({ page }) => {
   const key = (await api<{ key: string }>("GET", `/projects/${projectId}`)).key;
+  const section = (name: string) => page.getByRole("button", { name, exact: true });
   await page.goto(`${base}/${key}/board`);
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page).toHaveURL(`${base}/${key}/settings`);
-  const tabs = page.getByRole("tablist", { name: "Settings" }).getByRole("tab");
-  await expect(tabs).toHaveText(["Project app", "Workspace e2e", "Agents", "Shortcuts", "About"]);
-  await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+  for (const name of ["Project", "Workspace", "Appearance", "Agents & MCP", "Shortcuts", "About"]) await expect(section(name)).toBeVisible();
+  await expect(section("Project")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { name: "app", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Milestones" })).toBeVisible();
-  await page.getByRole("tab", { name: "About" }).click();
+  await section("About").click();
   await expect(page).toHaveURL(`${base}/${key}/settings/about`);
   await expect(page.getByRole("heading", { name: "Service" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Milestones" })).toHaveCount(0);
 
-  // Help: how Claude Code reaches slate, the slash commands, and every MCP tool, from the server itself.
-  await page.getByRole("button", { name: "Help" }).click();
+  // Appearance: light, dark or the device's, stored for this browser.
+  await section("Appearance").click();
+  await expect(page).toHaveURL(`${base}/${key}/settings/appearance`);
+  const choices = page.getByRole("group", { name: "Appearance" });
+  await choices.getByRole("button", { name: "Dark" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-strata", "dark");
+  await expect(choices.getByRole("button", { name: "Dark" })).toHaveAttribute("aria-pressed", "true");
+  await choices.getByRole("button", { name: "Light" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-strata", "light");
+  await choices.getByRole("button", { name: "System" }).click();
+  await expect(choices.getByRole("button", { name: "System" })).toHaveAttribute("aria-pressed", "true");
+
+  // Help (from the palette): how Claude Code reaches slate, the slash commands, and every MCP tool, from the server itself.
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("Help: connect an agent");
+  await page.keyboard.press("Enter");
   await expect(page).toHaveURL(`${base}/${key}/settings/agents`);
   await expect(page.getByRole("heading", { name: "Claude Code" })).toBeVisible();
+  await page.getByRole("group", { name: "Connection method" }).getByRole("button", { name: "CLI" }).click();
+  await expect(page.locator(".st-snippet")).toContainText("claude mcp add --scope user slate -- slate mcp");
   const commands = page.getByRole("region", { name: "Slash commands" });
   await expect(commands).toContainText("/slate:work");
   await expect(commands).toContainText("plan_phase");
@@ -340,18 +357,49 @@ test("settings are in tabs; Help opens what agents can do, and ? the shortcuts",
   await expect(tools).toContainText("get_board");
   await expect(tools.getByRole("heading", { name: "Artifacts" })).toBeVisible();
   await tools.getByRole("searchbox", { name: "Filter tools" }).fill("delete");
-  await expect(tools.getByText("deletes", { exact: true })).toHaveCount(4);
+  await expect(tools.locator("summary").getByText("Destructive", { exact: true })).toHaveCount(4);
   await expect(tools).not.toContainText("get_board");
+  await tools.getByRole("searchbox", { name: "Filter tools" }).fill("");
+  await tools.getByRole("combobox", { name: "Tool access filter" }).selectOption("read");
+  await expect(tools).toContainText("get_board");
+  await expect(tools.locator("summary").getByText("Can write", { exact: true })).toHaveCount(0);
 
-  // ? anywhere opens the shortcuts; the address keeps the tab across a reload.
+  // ? anywhere opens the shortcuts; the address keeps the section across a reload.
   await page.goto(`${base}/${key}/board`);
   await page.keyboard.press("?");
   await expect(page).toHaveURL(`${base}/${key}/settings/shortcuts`);
   await page.reload();
-  await expect(page.getByRole("tab", { name: "Shortcuts" })).toHaveAttribute("aria-selected", "true");
+  await expect(section("Shortcuts")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("region", { name: "Board" })).toContainText("Move the card to that column");
+  await page.getByRole("searchbox", { name: "Find a shortcut" }).fill("undo");
+  await expect(page.getByRole("region", { name: "Board" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Designs and pages" })).toContainText("Undo");
   await page.goto(`${base}/settings/agents`);
-  await expect(page.getByRole("tab", { name: "Agents" })).toHaveAttribute("aria-selected", "true");
+  await expect(section("Agents & MCP")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("project settings save details, refuse a folder outside the workspace, and switch statuses", async ({ page }) => {
+  const key = (await api<{ key: string }>("GET", `/projects/${projectId}`)).key;
+  await page.goto(`${base}/${key}/settings`);
+  const details = page.locator(".st-pref-group").filter({ has: page.getByRole("heading", { name: "Project details" }) });
+  await details.getByRole("textbox", { name: "Description" }).fill("Settings e2e");
+  await details.getByRole("button", { name: "Save project details" }).click();
+  await expect.poll(async () => (await api<{ description: string | null }>("GET", `/projects/${projectId}`)).description).toBe("Settings e2e");
+  await expect(details.getByRole("button", { name: "Save project details" })).toBeDisabled();
+
+  // A folder outside the workspace is refused, and says why.
+  await details.getByRole("textbox", { name: "Repository folder" }).fill("/");
+  await details.getByRole("button", { name: "Save project details" }).click();
+  await expect(details.getByRole("alert")).toBeVisible();
+  await details.getByRole("button", { name: "Cancel" }).click();
+
+  const project = await api<{ inheritsStatuses: boolean; statuses: { key: string; label: string }[] }>("GET", `/projects/${projectId}`);
+  if (project.inheritsStatuses) await page.getByRole("button", { name: "Override for this project" }).click();
+  await expect(page.getByRole("button", { name: "Save statuses" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Use the workspace statuses instead" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Kind" }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Use the workspace statuses instead" }).click();
+  await expect(page.getByRole("button", { name: "Override for this project" })).toBeVisible();
 });
 
 test("the drawer lists commits that mention an item and attaches one as a ref", async ({ page }) => {

@@ -1,8 +1,9 @@
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { useState } from "react";
 import { ApiError } from "../api";
-import { RemapDialog, type Stranded } from "./RemapDialog";
+import { Button, IconButton } from "../vendor/strata";
 import styles from "./MilestonesEditor.module.css";
+import { RemapDialog, type Stranded } from "./RemapDialog";
 
 interface Props {
   milestones: string[];
@@ -42,42 +43,42 @@ export function MilestonesEditor({ milestones, onSave }: Props) {
 
   return (
     <div className={styles.editor}>
-      {list.length === 0 && <p className="caption">No milestones. Setting one on an item adds it here.</p>}
+      {list.length === 0 && <p>No milestones. Setting one on an item adds it here.</p>}
       <ol className={styles.list}>
         {list.map((m, i) => (
-          <li key={m} className={styles.row}>
-            <span className={`mono ${styles.index}`}>{i + 1}</span>
-            <span className={`mono ${styles.name}`}>{m}</span>
-            <button type="button" className={`btn btn-ghost ${styles.icon}`} aria-label={`Move ${m} up`} disabled={i === 0} onClick={() => swap(i, i - 1)}>
-              <ArrowUp size={14} strokeWidth={1.5} />
-            </button>
-            <button
-              type="button"
-              className={`btn btn-ghost ${styles.icon}`}
-              aria-label={`Move ${m} down`}
-              disabled={i === list.length - 1}
-              onClick={() => swap(i, i + 1)}
-            >
-              <ArrowDown size={14} strokeWidth={1.5} />
-            </button>
-            <button type="button" className={`btn btn-ghost ${styles.icon}`} aria-label={`Remove ${m}`} onClick={() => setList(list.filter((x) => x !== m))}>
-              <X size={14} strokeWidth={1.5} />
-            </button>
+          <li key={m} className={`st-pref-line ${styles.row}`}>
+            <code className={styles.index}>{i + 1}</code>
+            <span className={styles.name}>{m}</span>
+            <IconButton label={`Move ${m} up`} disabled={i === 0} onClick={() => swap(i, i - 1)}>
+              <ArrowUp aria-hidden />
+            </IconButton>
+            <IconButton label={`Move ${m} down`} disabled={i === list.length - 1} onClick={() => swap(i, i + 1)}>
+              <ArrowDown aria-hidden />
+            </IconButton>
+            <IconButton label={`Remove ${m}`} onClick={() => setList(list.filter((x) => x !== m))}>
+              <X aria-hidden />
+            </IconButton>
           </li>
         ))}
       </ol>
-      <form
-        className={styles.add}
-        onSubmit={(e) => {
-          e.preventDefault();
-          add();
-        }}
-      >
-        <input className="input mono" aria-label="New milestone" placeholder="New milestone" value={text} onChange={(e) => setText(e.target.value)} />
-        <button type="submit" className="btn" disabled={!text.trim()}>
+      <div className={`st-pref-line ${styles.add}`}>
+        <input
+          aria-label="New milestone"
+          placeholder="New milestone"
+          value={text}
+          maxLength={60}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              add();
+            }
+          }}
+        />
+        <Button disabled={!text.trim()} onClick={add}>
           Add
-        </button>
-      </form>
+        </Button>
+      </div>
       {stranded && (
         <RemapDialog<string | null>
           title="Some removed milestones still have items."
@@ -87,16 +88,16 @@ export function MilestonesEditor({ milestones, onSave }: Props) {
           onCancel={() => setStranded(null)}
         />
       )}
-      {error && <p className={styles.error}>{error}</p>}
-      <div className={styles.actions}>
-        <button type="button" className="btn btn-primary" disabled={!changed} onClick={() => void save()}>
+      {error && (
+        <p role="alert" className={styles.error}>
+          {error}
+        </p>
+      )}
+      <div className="st-pref-save">
+        {changed && <Button onClick={() => setList(milestones)}>Reset</Button>}
+        <Button tone="primary" disabled={!changed} onClick={() => void save()}>
           Save milestones
-        </button>
-        {changed && (
-          <button type="button" className="btn btn-link" onClick={() => setList(milestones)}>
-            Reset
-          </button>
-        )}
+        </Button>
       </div>
     </div>
   );
