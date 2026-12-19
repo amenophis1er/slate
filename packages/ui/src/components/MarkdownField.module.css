@@ -1,64 +1,8 @@
-.section {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-}
-.labelRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.toggle {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
-}
-.toggle button {
-  font: var(--type-caption);
-  font-weight: 500;
-  height: 20px;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-xs);
-  border: var(--hairline) solid transparent;
-  color: var(--fg-muted);
-}
-.toggle button[aria-selected="true"] {
-  background: var(--bg-elevated);
-  border-color: var(--border);
-  color: var(--fg);
-}
-.editor {
-  font: var(--type-body);
-  width: 100%;
-  min-height: 72px;
-  field-sizing: content;
-  resize: vertical;
-  margin: 0;
-  background: var(--bg-subtle);
-  color: var(--fg);
-  border-radius: var(--radius-sm);
-  padding: 10px var(--space-3);
-  border: var(--hairline) solid transparent;
-  overflow-wrap: anywhere;
-}
-.editor:hover {
-  border-color: var(--border);
-}
-.editor:focus-visible {
-  border-color: var(--border-strong);
-  background: var(--bg-elevated);
-}
-.editor::placeholder {
-  color: var(--fg-subtle);
-}
+/* The written details: a click starts editing them. */
 .preview {
-  padding: 10px var(--space-3);
-  border-radius: var(--radius-sm);
-  border: var(--hairline) solid var(--border);
   cursor: text;
+  padding: 2px 0;
 }
-.preview:hover {
-  border-color: var(--border-strong);
+.preview :global(.st-prose) > :first-child {
+  margin-top: 0;
 }

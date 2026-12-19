@@ -1,12 +1,14 @@
-import { ExternalLink, FileText, GitCommitHorizontal, GitPullRequest, Paperclip, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowUpRight, FileText, GitCommitHorizontal, GitPullRequest, Layers, Link2, Plus, X } from "lucide-react";
+import { useState } from "react";
 import { ApiError, type Ref, type RefType } from "../api";
 import { fileTarget, rangeLabel } from "../refs";
+import { Button } from "../vendor/strata";
 import { CommitLine } from "./CommitList";
 import styles from "./RefList.module.css";
 
-const ICONS = { file: FileText, url: ExternalLink, commit: GitCommitHorizontal, pr: GitPullRequest, artifact: Paperclip };
+const ICONS = { file: FileText, url: Link2, commit: GitCommitHorizontal, pr: GitPullRequest, artifact: Layers };
 const TYPES: RefType[] = ["file", "url", "commit", "pr", "artifact"];
+const NAMES: Record<RefType, string> = { file: "File", url: "URL", commit: "Commit", pr: "Pull request", artifact: "Artifact" };
 const PLACEHOLDER: Record<RefType, string> = {
   file: "docs/plan.md or src/a.ts#L40-80",
   url: "https://…",
@@ -15,17 +17,15 @@ const PLACEHOLDER: Record<RefType, string> = {
   artifact: "SLT-A3, or A3 in this project",
 };
 
+type NewRef = { type: RefType; target: string; label: string | null };
+
 interface Props {
   refs: Ref[];
   /** The item's project: commit refs found in another repository of the workspace name it. */
   projectId: string;
   onOpenFile: (ref: Ref) => void;
-  onAdd: (ref: { type: RefType; target: string; label: string | null }) => Promise<unknown>;
+  onAdd: (ref: NewRef) => Promise<unknown>;
   onRemove: (ref: Ref) => void;
-  /** Bumped to open the add form; with no refs the section shows only while adding. */
-  request: number;
-  /** The type the form opens with when `request` is bumped. */
-  requestType?: RefType;
 }
 
 function externalUrl(ref: Ref): string | null {
@@ -45,38 +45,69 @@ function RefTarget({ value }: { value: Ref }) {
   const { path, lines } = value.type === "file" ? fileTarget(value.target) : { path: value.target, lines: null };
   return (
     <>
-      <span className={`mono ${styles.target}`}>{path}</span>
-      {lines && <span className={`mono-sm ${styles.range}`}>{rangeLabel(lines)}</span>}
+      <code className={styles.target}>{path}</code>
+      {lines && <small className={styles.range}>{rangeLabel(lines)}</small>}
     </>
   );
 }
 
-export function RefList({ refs, projectId, onOpenFile, onAdd, onRemove, request, requestType = "file" }: Props) {
-  const [adding, setAdding] = useState(false);
-  const [type, setType] = useState<RefType>("file");
+/** The form that adds a ref: its type, its target and an optional label. Esc closes it. */
+export function RefForm({ types = TYPES, onAdd, onDone }: { types?: RefType[]; onAdd: (ref: NewRef) => Promise<unknown>; onDone: () => void }) {
+  const [type, setType] = useState<RefType>(types[0]!);
   const [target, setTarget] = useState("");
   const [label, setLabel] = useState("");
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (request > 0) {
-      setAdding(true);
-      setType(requestType);
-    }
-    // Only a new request opens the form.
-  }, [request]);
-
   const submit = async () => {
     if (!target.trim()) return;
     try {
       await onAdd({ type, target: target.trim(), label: label.trim() || null });
-      setTarget("");
-      setLabel("");
       setError(null);
-      setAdding(false);
+      onDone();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : String(err));
     }
   };
+  return (
+    <form
+      className={`st-ref-form ${styles.form}`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          onDone();
+        }
+      }}
+    >
+      {types.length > 1 && (
+        <select aria-label="Ref type" value={type} onChange={(e) => setType(e.target.value as RefType)}>
+          {types.map((t) => (
+            <option key={t} value={t}>
+              {NAMES[t]}
+            </option>
+          ))}
+        </select>
+      )}
+      <input autoFocus className={styles.targetInput} aria-label="Target" placeholder={PLACEHOLDER[type]} value={target} onChange={(e) => setTarget(e.target.value)} />
+      <input className={styles.labelInput} aria-label="Label" placeholder="Label" value={label} onChange={(e) => setLabel(e.target.value)} />
+      <Button type="submit" tone="primary" disabled={!target.trim()}>
+        Add
+      </Button>
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}
+
+/** References: files open in the viewer, links in a new tab, commits copy their sha. */
+export function RefList({ refs, projectId, onOpenFile, onAdd, onRemove }: Props) {
+  const [adding, setAdding] = useState(false);
 
   const open = (ref: Ref) => {
     if (ref.type === "file") return onOpenFile(ref);
@@ -85,79 +116,39 @@ export function RefList({ refs, projectId, onOpenFile, onAdd, onRemove, request,
     else void navigator.clipboard?.writeText(ref.target);
   };
 
-  if (refs.length === 0 && !adding) return null;
   return (
-    <section className={styles.section}>
-      <div className="label">Refs</div>
-      <div className={styles.list}>
-        {refs.map((ref) => {
-          const Icon = ICONS[ref.type];
-          return (
-            <div key={ref.id} className={styles.row}>
-              <button
-                type="button"
-                className={styles.ref}
-                onClick={() => open(ref)}
-                title={refTitle(ref)}
-              >
-                <Icon size={14} strokeWidth={1.5} />
-                {ref.type === "commit" && ref.commit !== undefined ? (
-                  <CommitLine sha={ref.target} commit={ref.commit} projectId={projectId} label={ref.label} />
-                ) : (
-                  <>
-                    <RefTarget value={ref} />
-                    {ref.label && <span className={styles.refLabel}>{ref.label}</span>}
-                  </>
-                )}
-              </button>
-              <button type="button" className={styles.remove} aria-label={`Remove ref ${ref.target}`} onClick={() => onRemove(ref)}>
-                <X size={14} strokeWidth={1.5} />
-              </button>
-            </div>
-          );
-        })}
-        {adding ? (
-          <form
-            className={styles.form}
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submit();
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                e.stopPropagation();
-                setAdding(false);
-              }
-            }}
-          >
-            <div className={styles.types} role="radiogroup" aria-label="Ref type">
-              {TYPES.map((t) => (
-                <button key={t} type="button" role="radio" aria-checked={t === type} onClick={() => setType(t)}>
-                  {t}
-                </button>
-              ))}
-            </div>
-            <input
-              autoFocus
-              className={`input mono ${styles.targetInput}`}
-              aria-label="Target"
-              placeholder={PLACEHOLDER[type]}
-              value={target}
-              onChange={(e) => setTarget(e.target.value)}
-            />
-            <input className={`input ${styles.labelInput}`} aria-label="Label" placeholder="label" value={label} onChange={(e) => setLabel(e.target.value)} />
-            <button type="submit" className="btn">
-              Add
-            </button>
-            {error && <div className={styles.error}>{error}</div>}
-          </form>
-        ) : (
-          <button type="button" className="add" onClick={() => setAdding(true)}>
-            + ref
-          </button>
-        )}
+    <div className={styles.block} aria-label="References" role="region">
+      <div className="st-item-heading">
+        <h3>References</h3>
+        <button type="button" className="st-light-btn" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>
+          <Plus aria-hidden="true" />
+          Reference
+        </button>
       </div>
-    </section>
+      {adding && <RefForm onAdd={onAdd} onDone={() => setAdding(false)} />}
+      {refs.map((ref) => {
+        const Icon = ICONS[ref.type];
+        const external = externalUrl(ref);
+        return (
+          <div key={ref.id} className="st-link-line">
+            <button type="button" className={styles.ref} onClick={() => open(ref)} title={refTitle(ref)}>
+              <Icon aria-hidden="true" />
+              {ref.type === "commit" && ref.commit !== undefined ? (
+                <CommitLine sha={ref.target} commit={ref.commit} projectId={projectId} label={ref.label} />
+              ) : (
+                <>
+                  <RefTarget value={ref} />
+                  {ref.label && <small className={styles.refLabel}>{ref.label}</small>}
+                  {external && <ArrowUpRight aria-hidden="true" className={styles.out} />}
+                </>
+              )}
+            </button>
+            <button type="button" aria-label={`Remove ref ${ref.target}`} title="Remove" onClick={() => onRemove(ref)}>
+              <X aria-hidden="true" />
+            </button>
+          </div>
+        );
+      })}
+    </div>
   );
 }

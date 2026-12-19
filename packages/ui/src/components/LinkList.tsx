@@ -1,15 +1,15 @@
-import { Link2, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ApiError, type Item, type ItemDetail, type LinkedItem } from "../api";
+import { RelationshipList } from "../vendor/strata";
 import { LinkPicker } from "./LinkPicker";
-import styles from "./LinkList.module.css";
 
 export type LinkSection = "blockedBy" | "blocks" | "relates";
 
 const SECTIONS: { key: LinkSection; label: string; add: string }[] = [
-  { key: "blockedBy", label: "Blocked by", add: "+ blocker" },
-  { key: "blocks", label: "Blocks", add: "+ link" },
-  { key: "relates", label: "Related", add: "+ related" },
+  { key: "blockedBy", label: "Blocked by", add: "Blocker" },
+  { key: "blocks", label: "Blocks", add: "Blocks" },
+  { key: "relates", label: "Related", add: "Related" },
 ];
 
 interface Props {
@@ -19,66 +19,79 @@ interface Props {
   projectName: (id: string) => string;
   /** Bumped by the b shortcut to open the blocker picker. */
   blockerRequest: number;
-  /** Bumped to open a section's picker; a section with no links shows only while picking. */
-  request: { section: LinkSection; n: number } | null;
   onOpen: (id: string) => void;
   onAdd: (section: LinkSection, other: Item) => Promise<unknown>;
   onRemove: (section: LinkSection, other: LinkedItem) => void;
 }
 
-export function LinkList({ item, workspaceId, statusLabel, projectName, blockerRequest, request, onOpen, onAdd, onRemove }: Props) {
+/** Blocked by, blocks and related, each a list of items to open or unlink; the buttons under them search the workspace for one to link. */
+export function LinkList({ item, workspaceId, statusLabel, projectName, blockerRequest, onOpen, onAdd, onRemove }: Props) {
   const [picking, setPicking] = useState<LinkSection | null>(null);
-  const [error, setError] = useState<{ section: LinkSection; message: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (blockerRequest > 0) setPicking("blockedBy");
   }, [blockerRequest]);
-  useEffect(() => {
-    if (request) setPicking(request.section);
-  }, [request]);
+  const pickIn = (section: LinkSection | null) => {
+    setPicking(section);
+    setError(null);
+  };
 
   const linked = new Set([item.id, ...item.links.blockedBy.map((l) => l.id), ...item.links.blocks.map((l) => l.id), ...item.links.relates.map((l) => l.id)]);
 
   const pick = async (section: LinkSection, other: Item) => {
     try {
       await onAdd(section, other);
-      setPicking(null);
-      setError(null);
+      pickIn(null);
     } catch (err) {
-      const message = err instanceof ApiError && err.code === "link_cycle" ? "That would create a blocking cycle." : String((err as Error).message);
-      setError({ section, message });
+      setError(err instanceof ApiError && err.code === "link_cycle" ? "That would create a blocking cycle." : String((err as Error).message));
     }
   };
+  const label = SECTIONS.find((s) => s.key === picking)?.label;
 
   return (
-    <>
-      {SECTIONS.filter(({ key }) => item.links[key].length > 0 || picking === key || error?.section === key).map(({ key, label, add }) => (
-        <section key={key} className={styles.section}>
-          <div className="label">{label}</div>
-          <div className={styles.list}>
-            {item.links[key].map((other) => (
-              <div key={other.id} className={styles.row}>
-                <button type="button" className={styles.link} onClick={() => onOpen(other.id)}>
-                  {key === "relates" ? <Link2 size={14} strokeWidth={1.5} className={styles.icon} /> : <span className={other.done ? styles.solid : styles.dash} />}
-                  <span className={`${styles.title} ${other.done ? styles.done : ""}`}>{other.title}</span>
-                  <span className={styles.status}>{statusLabel(other.status, other.projectId)}</span>
-                  {other.projectId !== item.projectId && <span className={`mono ${styles.project}`}>{projectName(other.projectId)}</span>}
-                </button>
-                <button type="button" className={styles.remove} aria-label={`Remove link to ${other.title}`} onClick={() => onRemove(key, other)}>
-                  <X size={14} strokeWidth={1.5} />
-                </button>
-              </div>
-            ))}
-            {picking === key ? (
-              <LinkPicker workspaceId={workspaceId} exclude={linked} projectName={projectName} onPick={(o) => void pick(key, o)} onClose={() => setPicking(null)} />
-            ) : (
-              <button type="button" className="add" onClick={() => setPicking(key)}>
-                {add}
-              </button>
-            )}
-            {error?.section === key && <div className={styles.error}>{error.message}</div>}
-          </div>
-        </section>
-      ))}
-    </>
+    <RelationshipList
+      groups={SECTIONS.map(({ key, label }) => ({
+        name: label,
+        blocking: key === "blockedBy",
+        links: item.links[key].map((other) => ({
+          id: other.key ?? other.id,
+          // Another project's item says which: its key names the project only by its short key.
+          title: other.projectId !== item.projectId ? `${other.title} · ${projectName(other.projectId)}` : other.title,
+          stage: statusLabel(other.status, other.projectId),
+          done: other.done,
+          open: () => onOpen(other.id),
+          unlink: () => onRemove(key, other),
+        })),
+      }))}
+    >
+      <div className="st-item-adds">
+        {SECTIONS.map(({ key, add }) => (
+          <button
+            key={key}
+            type="button"
+            className="st-light-btn"
+            aria-expanded={picking === key}
+            // The picker closes on a press outside it; this button toggles it instead.
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => pickIn(picking === key ? null : key)}
+          >
+            <Plus aria-hidden="true" />
+            {add}
+          </button>
+        ))}
+      </div>
+      {picking && (
+        <LinkPicker
+          key={picking}
+          label={label!}
+          workspaceId={workspaceId}
+          exclude={linked}
+          error={error}
+          projectName={projectName}
+          onPick={(o) => void pick(picking, o)}
+          onClose={() => pickIn(null)}
+        />
+      )}
+    </RelationshipList>
   );
 }

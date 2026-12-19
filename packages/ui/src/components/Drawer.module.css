@@ -1,56 +1,104 @@
-.drawer {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 10;
-  width: var(--drawer-width);
-  max-width: 100%;
+/* The item inside Strata's panel (st-item-panel): one column of head, body and foot that fills it.
+   The Index base styles an aside as the sidebar; this one is not. */
+aside.sheet.sheet {
   display: flex;
   flex-direction: column;
-  background: var(--bg-elevated);
-  border-left: var(--hairline) solid var(--border);
-  animation: slide-in 200ms ease-out;
-  container: item / inline-size;
+  flex: 1;
+  min-height: 0;
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
 }
-/* Modal: a large panel in the middle of the window, over a dimmed page. */
-.scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  display: grid;
-  place-items: center;
-  padding: var(--space-6);
-  background: rgb(0 0 0 / 0.32);
-  animation: fade-in 160ms ease-out;
+.grow {
+  flex: 1;
 }
-.scrimLeaving {
-  animation: fade-out 200ms ease-out forwards;
+.gone {
+  padding: var(--st-pad, 24px);
+  color: var(--st-muted);
+}
+/* "Changed elsewhere", or a failed save, above the head. */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px var(--st-pad, 24px);
+  font-size: var(--st-label);
+  color: var(--st-danger);
+  background: var(--st-surface);
+  border-bottom: 1px solid var(--st-line);
+}
+.bar > button {
+  margin-left: auto;
+  height: 28px;
+}
+/* The side column's blocks (references, artifacts, commits, components) stack with room between them. */
+.sources {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.block {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+/* Artifacts and Components draw their own small label: shown as the panel's headings. */
+.block :global(section[aria-label="Artifacts"]) > :global(.label) {
+  display: none;
+}
+.sources > :global(section) > :global(.label) {
+  font: inherit;
+  font-size: 16px;
+  font-weight: 640;
+  letter-spacing: -0.2px;
+  text-transform: none;
+  color: var(--st-ink);
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+}
+.newMilestone {
+  grid-column: 1 / -1;
+}
+.spin {
+  animation: spin 900ms linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Coming and going: the sidebar slides, the modal rises, full screen fades. */
+:global(.st-item-panel[data-leaving]),
+:global(.st-item-scrim):has(+ :global(.st-item-panel[data-leaving])) {
   pointer-events: none;
 }
-.drawer.modal {
-  position: relative;
-  inset: auto;
-  width: min(1120px, 100%);
-  height: min(880px, 100%);
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-paper);
-  overflow: hidden;
-  animation: rise-in 200ms ease-out;
-}
-.drawer.modal.leaving {
-  animation: rise-out 200ms ease-out forwards;
-}
-/* Full screen: the item in place of the view, under the header. */
-.drawer.full {
-  left: 0;
-  width: auto;
-  border-left: 0;
-  animation: fade-in 160ms ease-out;
-}
-.drawer.full.leaving {
-  animation: fade-out 200ms ease-out forwards;
+@media (prefers-reduced-motion: no-preference) {
+  :global(.st-item-scrim) {
+    animation: fade-in 160ms ease-out;
+  }
+  :global(.st-item-panel.st-layout-drawer) {
+    animation: slide-in 200ms ease-out;
+  }
+  :global(.st-item-panel.st-layout-modal) {
+    animation: rise-in 200ms ease-out;
+  }
+  :global(.st-item-panel.st-layout-full) {
+    animation: fade-in 160ms ease-out;
+  }
+  :global(.st-item-scrim):has(+ :global(.st-item-panel[data-leaving])),
+  :global(.st-item-panel.st-layout-full[data-leaving]) {
+    animation: fade-out 200ms ease-out forwards;
+  }
+  :global(.st-item-panel.st-layout-drawer[data-leaving]) {
+    animation: slide-out 200ms ease-out forwards;
+  }
+  :global(.st-item-panel.st-layout-modal[data-leaving]) {
+    animation: rise-out 200ms ease-out forwards;
+  }
 }
 @keyframes fade-in {
   from {
@@ -79,236 +127,12 @@
     transform: translateX(100%);
   }
 }
-.leaving {
-  animation: slide-out 200ms ease-out forwards;
-  pointer-events: none;
-}
 @keyframes slide-out {
   to {
     transform: translateX(100%);
   }
 }
-.bar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 6px var(--space-5);
-  font: var(--type-caption);
-  color: var(--danger);
-  border-bottom: var(--hairline) solid var(--border);
-}
-.barButton {
-  font: var(--type-caption);
-  font-weight: 500;
-  height: 22px;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-sm);
-  border: var(--hairline) solid var(--border);
-  background: var(--bg-elevated);
-  color: var(--fg);
-  margin-left: auto;
-}
-.barButton:hover {
-  border-color: var(--border-strong);
-}
-.body {
-  flex: 1;
-  overflow: auto;
-  padding: var(--space-4) var(--space-5);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
-  align-content: start;
-}
-.head {
-  flex: none;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 6px var(--space-3) 0 var(--space-5);
-}
-/* One column, in the sidebar's order: the two halves only group the fields when there is room for two columns. */
-.main,
-.side {
-  display: contents;
-}
-.top {
-  order: 1;
-}
-.actions {
-  order: 2;
-}
-.fields {
-  order: 3;
-}
-.tags {
-  order: 4;
-}
-.details {
-  order: 5;
-}
-.side > * {
-  order: 6;
-}
-.side > .fields {
-  order: 3;
-}
-.side > .tags {
-  order: 4;
-}
-@container item (min-width: 760px) {
-  .body {
-    grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
-    gap: var(--space-6);
-    padding: var(--space-5) var(--space-6) var(--space-6);
-  }
-  .main,
-  .side {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
-    align-content: start;
-    min-width: 0;
-  }
-  .full .body {
-    width: 100%;
-    max-width: 1280px;
-    margin-inline: auto;
-    grid-template-columns: minmax(0, 1fr) 360px;
-  }
-  .side {
-    padding-left: var(--space-6);
-    border-left: var(--hairline) solid var(--border);
-  }
-  .details :global(textarea) {
-    min-height: 360px;
-  }
-}
-.top {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  min-width: 0;
-}
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-.actions:empty {
-  display: none;
-}
-.primary {
-  color: var(--done);
-  border-color: var(--border-strong);
-}
-.primary:hover {
-  border-color: var(--done);
-  background: var(--done-soft);
-}
-.fields {
-  display: grid;
-  grid-template-columns: 88px minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  margin: 0;
-}
-.fields dt {
-  font: var(--type-label);
-  color: var(--fg-muted);
-}
-.fields dd {
-  margin: 0;
-  min-width: 0;
-}
-.addRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-4);
-}
-.flag {
-  color: var(--fg-subtle);
-}
-.none {
-  color: var(--fg-muted);
-}
-.footer {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-  padding: 10px var(--space-5);
-  border-top: var(--hairline) solid var(--border);
-  color: var(--fg-subtle);
-}
-.id {
-  user-select: all;
-}
-/* Deleting is rare: quiet until pointed at. */
-.footer :global(.btn-danger):not(:hover) {
-  color: var(--fg-subtle);
-}
-.grow {
-  flex: 1;
-}
-
-/* A phone has room for one layout: the item takes the view. */
-@media (max-width: 640px) {
-  .drawer,
-  .drawer.modal {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: auto;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-  }
-  .scrim {
-    display: contents;
-  }
-  .picker {
-    display: none;
-  }
-}
-
-/* The sidebar's left edge, a handle to resize it. */
-.resizer {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -4px;
-  z-index: 2;
-  width: 8px;
-  cursor: col-resize;
-  touch-action: none;
-}
-.resizer::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 3px;
-  width: 2px;
-  background: transparent;
-  transition: background 120ms ease-out;
-}
-.resizer:hover::after,
-.resizer:focus-visible::after,
-:global(body[data-resizing]) .resizer::after {
-  background: var(--accent);
-}
-.resizer:focus-visible {
-  outline: none;
-}
 :global(body[data-resizing]) {
   cursor: col-resize;
   user-select: none;
-}
-@media (max-width: 640px) {
-  .resizer {
-    display: none;
-  }
 }

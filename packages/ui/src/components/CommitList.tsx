@@ -25,23 +25,23 @@ export function CommitLine({
   if (!commit) {
     return (
       <>
-        <span className={`mono ${styles.sha}`}>{sha}</span>
-        <span className={`caption ${styles.missing}`}>not found</span>
+        <code className={styles.sha}>{sha}</code>
+        <span className={styles.missing}>not found</span>
       </>
     );
   }
   return (
     <>
-      <span className={`mono ${styles.sha}`}>{commit.shortSha}</span>
+      <code className={styles.sha}>{commit.shortSha}</code>
       <span className={styles.subject}>{commit.subject}</span>
-      {label && <span className={`caption ${styles.aside}`}>{label}</span>}
+      {label && <span className={styles.aside}>{label}</span>}
       {commit.projectId !== projectId && (
-        <span className={`mono-sm ${styles.project}`} data-commit-project={commit.projectName}>
+        <span className={styles.project} data-commit-project={commit.projectName}>
           {commit.projectName}
         </span>
       )}
       {tag}
-      <span className={`mono-sm ${styles.date}`} data-commit-date="">
+      <span className={styles.date} data-commit-date="">
         {stamp(commit.date, false)}
       </span>
     </>
@@ -63,20 +63,20 @@ export function CommitList({ commits, projectId, onAttach }: Props) {
   if (discovered.length === 0) return null;
   return (
     <section className={styles.section} aria-label="Commits">
-      <div className="label">Commits</div>
-      <div className={styles.list}>
-          {discovered.map((c) => (
-            <div key={c.sha} className={styles.row} data-commit={c.sha} title={`${c.author} · ${c.sha}${c.projectId === projectId ? "" : `\n${c.projectPath}`}`}>
-              <span className={styles.line}>
-                <GitCommitHorizontal size={14} strokeWidth={1.5} className={styles.icon} />
-                <CommitLine sha={c.sha} commit={c} projectId={projectId} tag={<span className={`mono-sm ${styles.tag}`}>discovered</span>} />
-              </span>
-              <button type="button" className={styles.attach} onClick={() => onAttach(c)} aria-label={`Attach commit ${c.shortSha}`}>
-                Attach
-              </button>
-            </div>
-          ))}
+      <div className="st-item-heading">
+        <h3>Commits</h3>
       </div>
+      {discovered.map((c) => (
+        <div key={c.sha} className={`st-link-line ${styles.row}`} data-commit={c.sha} title={`${c.author} · ${c.sha}${c.projectId === projectId ? "" : `\n${c.projectPath}`}`}>
+          <span className={styles.line}>
+            <GitCommitHorizontal aria-hidden="true" className={styles.icon} />
+            <CommitLine sha={c.sha} commit={c} projectId={projectId} tag={<span className={styles.tag}>discovered</span>} />
+          </span>
+          <button type="button" className={styles.attach} onClick={() => onAttach(c)} aria-label={`Attach commit ${c.shortSha}`}>
+            Attach
+          </button>
+        </div>
+      ))}
     </section>
   );
 }

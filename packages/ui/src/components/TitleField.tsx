@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import styles from "./TitleField.module.css";
 
 interface Props {
   value: string;
@@ -7,7 +6,7 @@ interface Props {
   onSave: (title: string, baseRevision: number) => void;
 }
 
-/** The drawer title, edited in place. It wraps instead of truncating; Enter saves, Esc reverts. */
+/** The item's title, edited in place. It wraps instead of truncating; Enter saves, Esc reverts. */
 export function TitleField({ value, revision, onSave }: Props) {
   const [draft, setDraft] = useState(value);
   const [base, setBase] = useState<number | null>(null);
@@ -17,7 +16,7 @@ export function TitleField({ value, revision, onSave }: Props) {
 
   return (
     <textarea
-      className={styles.title}
+      className="st-subject-title"
       aria-label="Title"
       rows={1}
       value={draft}
