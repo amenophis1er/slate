@@ -1,0 +1,59 @@
+/* Strata gives a bare form a dialog's card: this one sits in the page. */
+.form {
+  display: grid;
+  gap: 6px;
+  width: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.label {
+  font: var(--st-meta) var(--st-mono);
+  color: var(--st-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.name,
+.path {
+  width: auto;
+  margin: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--st-line);
+  border-radius: 5px;
+  background: var(--st-paper);
+  color: var(--st-ink);
+  font-size: var(--st-label);
+}
+.name:focus,
+.path:focus {
+  outline: 2px solid var(--st-accent);
+  outline-offset: 0;
+}
+.name::placeholder,
+.path::placeholder {
+  color: var(--st-muted);
+}
+.name {
+  flex: 1 1 140px;
+}
+.path {
+  flex: 2 1 220px;
+  font-family: var(--st-mono);
+}
+.error {
+  margin: 0;
+  font-size: var(--st-label);
+  color: var(--st-danger);
+}
+/* Strata's dark theme colours a form as a card at (0,2,0) inside its scope: three classes outweigh it. */
+.form.form.form {
+  background: none;
+}

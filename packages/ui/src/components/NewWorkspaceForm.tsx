@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, api } from "../api";
-import styles from "./Settings.module.css";
+import { Button } from "../vendor/strata";
+import styles from "./NewWorkspaceForm.module.css";
 
 interface Props {
   onCreated: (id: string) => void;
@@ -37,21 +38,25 @@ export function NewWorkspaceForm({ onCreated, bare = false }: Props) {
         void create();
       }}
     >
-      {!bare && <div className="label">New workspace</div>}
+      {!bare && <div className={styles.label}>New workspace</div>}
       <div className={styles.inline}>
-        <input className={`input ${styles.nameInput}`} aria-label="Workspace name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
+        <input className={styles.name} aria-label="Workspace name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
         <input
-          className={`input mono ${styles.pathInput}`}
+          className={styles.path}
           aria-label="Root directory"
           placeholder="~/Projects/personal"
           value={rootPath}
           onChange={(e) => setRootPath(e.target.value)}
         />
-        <button type="submit" className="btn" disabled={!name.trim() || !rootPath.trim()}>
+        <Button type="submit" tone="primary" disabled={!name.trim() || !rootPath.trim()}>
           Create workspace
-        </button>
+        </Button>
       </div>
-      {error && <p className={styles.error}>{error}</p>}
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
     </form>
   );
 }
