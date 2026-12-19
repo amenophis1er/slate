@@ -1,265 +1,53 @@
-.home {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-8);
-  max-width: 1120px;
-  width: 100%;
-  margin-inline: auto;
-  padding-bottom: var(--space-8);
-}
-.title {
-  font: var(--type-display);
-  letter-spacing: var(--tracking-display);
-  margin-bottom: var(--space-1);
-}
-.lede {
-  color: var(--fg-muted);
-  margin-bottom: var(--space-3);
-}
-
-/* Needs you: one row per project with something to check or something blocked. */
-.waiting {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  margin: 0;
+/* The directory has its own padding (st-directory): the page around it adds none. */
+:global(.slate-page):has(> :global(.st-directory)) {
   padding: 0;
-  list-style: none;
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-elevated);
-  overflow: hidden;
-}
-.waiting li + li {
-  border-top: var(--hairline) solid var(--border);
-}
-.waitRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  width: 100%;
-  min-height: 52px;
-  padding: var(--space-2) var(--space-4);
-  text-align: left;
-}
-.waitRow:hover {
-  background: var(--bg-hover);
-}
-.waitName {
-  flex: 1;
-  min-width: 0;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.waitCounts {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-1) var(--space-4);
-}
-.chevron {
-  flex: none;
-  color: var(--fg-subtle);
 }
 
-.workspace {
-  margin-left: var(--space-2);
-  color: var(--fg-subtle);
-  font-weight: 400;
-}
-
-.count {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--fg-muted);
-  white-space: nowrap;
-}
-.count strong {
-  color: var(--fg);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.count.blocked,
-.count.blocked strong {
-  color: var(--danger);
-}
-.blockedDot {
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-  background: var(--danger);
-  flex: none;
-}
-
-/* Projects */
-.projects {
-  display: grid;
-  gap: var(--space-6);
-}
-.projects > .title {
-  margin-bottom: calc(-1 * var(--space-3));
-}
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: var(--space-4);
-}
-.card {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--space-3);
-  min-width: 0;
-  padding: var(--space-4) var(--space-5);
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--bg-elevated);
-  text-align: left;
-}
-.card:hover {
-  border-color: var(--border-strong);
-}
-.cardHead {
-  display: flex;
-  align-items: baseline;
-  min-width: 0;
-}
-.cardName {
-  font: var(--type-heading);
-  font-weight: 700;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.description {
-  margin-top: calc(-1 * var(--space-2));
-  color: var(--fg-muted);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.progress {
-  display: grid;
-  gap: 6px;
-}
-.ratio {
-  font: var(--type-caption);
-  color: var(--fg-muted);
-  font-variant-numeric: tabular-nums;
-}
-.counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
-}
-.next {
-  margin-top: auto;
-  padding-top: var(--space-3);
-  border-top: var(--hairline) solid var(--border);
-  font: var(--type-caption);
-  color: var(--fg-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.nextLabel {
-  font-weight: 600;
-  color: var(--fg);
-}
-
-
-.empty,
 .note {
-  color: var(--fg-subtle);
-}
-.empty > span:first-child {
-  color: var(--fg-muted);
+  margin: var(--space-3) 0 0;
+  font-size: var(--st-label);
+  color: var(--st-muted);
 }
 .link {
-  color: var(--fg-muted);
+  display: inline;
+  padding: 0;
+  color: var(--st-ink);
+  font-weight: 550;
   text-decoration: underline;
-  text-decoration-color: var(--border-strong);
+  text-decoration-color: var(--st-line);
   text-underline-offset: 3px;
 }
 .link:hover {
-  color: var(--accent);
-}
-.leftovers {
-  display: grid;
-  gap: var(--space-2);
+  background: none;
+  text-decoration-color: currentColor;
 }
 
-@media (max-width: 640px) {
-  .grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .waitRow {
-    flex-wrap: wrap;
-    gap: var(--space-1) var(--space-3);
-    padding: var(--space-2) var(--space-3);
-  }
-  .waitName {
-    flex-basis: calc(100% - 32px);
-  }
-  .waitCounts {
-    order: 3;
-    justify-content: flex-start;
-  }
-  .cardName {
-    flex: 0 1 auto;
-    min-width: 0;
-  }
-  .cardHead .workspace {
-    flex: 0 2 auto;
-    min-width: 3em;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-}
-
-/* Your space: the personal space's latest artifacts. */
-.spaceTop {
-  display: flex;
-  align-items: flex-start;
+/* Your space: a heading row with Open, then its latest artifacts in a grid. */
+.space .spaceTop {
   justify-content: space-between;
-  gap: var(--space-4);
+  align-items: flex-end;
+  margin-top: 0;
 }
-.spaceList {
+.space .spaceList {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
 }
-.spaceRow {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-  width: 100%;
-  padding: var(--space-3) var(--space-4);
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-elevated);
-  text-align: left;
-}
-.spaceRow:hover {
-  border-color: var(--border-strong);
+.space .spaceList button {
+  min-width: 0;
 }
 .spaceName {
-  font: var(--type-body-medium);
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.spaceMeta {
+.space .spaceTop > button {
   flex: none;
-  font: var(--type-caption);
-  color: var(--fg-subtle);
+  padding: 6px 14px;
+}
+@container (max-width: 700px) {
+  .space .spaceList {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

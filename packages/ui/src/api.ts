@@ -207,7 +207,7 @@ export const api = {
   generateArchitecture: (id: string) => request<ArchitectureStatus & { queued: boolean }>("POST", `/projects/${id}/architecture-generate`),
   architectureView: (id: string, name: string) => request<string>("GET", `/projects/${id}/architecture/${encodeURIComponent(name)}`),
 
-  searchItems: (params: { workspaceId?: string; q?: string; includeDone?: boolean; limit?: number }) =>
+  searchItems: (params: { workspaceId?: string; projectId?: string; q?: string; includeDone?: boolean; limit?: number }) =>
     request<Item[]>("GET", `/items${qs(params)}`),
   item: (id: string) => request<ItemDetail>("GET", `/items/${id}`),
   createItem: (body: NewItem) => request<ItemDetail>("POST", "/items", body),

@@ -1,27 +1,40 @@
 import { ConnectAgent } from "./ConnectAgent";
 import styles from "./FirstRun.module.css";
 import { NewWorkspaceForm } from "./NewWorkspaceForm";
+import { PageSurface } from "../vendor/strata";
 
-/** Shown in place of the board until the first workspace exists. */
+/** Shown in place of Home until the first workspace exists: the directory page, with the two steps to fill it. */
 export function FirstRun({ onCreated }: { onCreated: (id: string) => void }) {
   return (
-    <div className={styles.firstRun}>
-      <section className={styles.step} aria-labelledby="first-run-workspace">
-        <div className="label">Step 1</div>
-        <h2 id="first-run-workspace" className={styles.heading}>
-          Create a workspace
-        </h2>
-        <p className={styles.body}>A workspace is a directory that holds your repositories. Scan it in settings to add them as projects.</p>
-        <NewWorkspaceForm bare onCreated={onCreated} />
-      </section>
-      <section className={styles.step} aria-labelledby="first-run-agent">
-        <div className="label">Step 2</div>
-        <h2 id="first-run-agent" className={styles.heading}>
-          Connect an agent
-        </h2>
-        <p className={styles.body}>Register slate with Claude Code at user scope, so agents can read and move items from any project.</p>
-        <ConnectAgent />
-      </section>
-    </div>
+    <PageSurface kind="directory">
+      <div className="st-dir-heading">
+        <div>
+          <h1>Welcome to Slate</h1>
+          <p>Two steps and your projects are on the board.</p>
+        </div>
+      </div>
+      <ol className={styles.steps}>
+        <li className={styles.step} aria-labelledby="first-run-workspace">
+          <span className={styles.number} aria-hidden="true">
+            1
+          </span>
+          <div className={styles.body}>
+            <h2 id="first-run-workspace">Create a workspace</h2>
+            <p>A workspace is a directory that holds your repositories. Scan it in settings to add them as projects.</p>
+            <NewWorkspaceForm bare onCreated={onCreated} />
+          </div>
+        </li>
+        <li className={styles.step} aria-labelledby="first-run-agent">
+          <span className={styles.number} aria-hidden="true">
+            2
+          </span>
+          <div className={styles.body}>
+            <h2 id="first-run-agent">Connect an agent</h2>
+            <p>Register slate with Claude Code at user scope, so agents can read and move items from any project.</p>
+            <ConnectAgent />
+          </div>
+        </li>
+      </ol>
+    </PageSurface>
   );
 }

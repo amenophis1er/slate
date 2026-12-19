@@ -1,0 +1,15 @@
+/* Like the board: the header, then the lanes scrolling below it. The page adds no padding of its own. */
+:global(.slate-page):has(> .view) {
+  padding: 0;
+}
+.view {
+  height: 100%;
+}
+.across {
+  color: var(--st-muted);
+  font-size: var(--st-label);
+}
+.empty {
+  margin: var(--space-2) 0;
+  color: var(--st-muted);
+}

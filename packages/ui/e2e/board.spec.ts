@@ -210,12 +210,29 @@ test("n creates an item at the top of the default column", async ({ page }) => {
 
 test("Cmd/Ctrl+K opens the palette and switches the view", async ({ page }) => {
   await page.keyboard.press("ControlOrMeta+k");
-  const palette = page.getByRole("dialog", { name: "Command palette" });
+  const palette = page.getByRole("dialog", { name: "Search and commands" });
   await expect(palette).toBeVisible();
   await page.keyboard.type("roadmap");
   await page.keyboard.press("Enter");
   await expect(palette).toBeHidden();
   await expect(page).toHaveURL(/\/[A-Z]{2,5}\/roadmap$/);
+
+  // Items come from the server's search; Escape closes the palette.
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("Already planned");
+  const found = palette.getByRole("option", { name: /Already planned/ });
+  await expect(found).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(palette).toBeHidden();
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("Already planned");
+  await palette.getByRole("button", { name: "Items" }).click();
+  const results = palette.getByRole("listbox", { name: "Results" }).getByRole("option");
+  await expect(results.first()).toContainText("Already planned");
+  await expect(results.filter({ hasText: /^Switch to/ })).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(palette).toBeHidden();
+  await expect(page.getByRole("complementary", { name: "Item" })).toContainText("Already planned");
 });
 
 test("a move_item over MCP updates the open page", async ({ page }) => {
@@ -228,20 +245,32 @@ test("a move_item over MCP updates the open page", async ({ page }) => {
   await expect.poll(() => columnOf(page, ids.agent!), { timeout: 5000 }).toBe("in_motion");
 });
 
-test("Home shows what needs you, a card per project, and a card opens its overview", async ({ page }) => {
+test("Home lists every project with what needs you, narrows by tab and filter, and a line opens its overview", async ({ page }) => {
   await page.keyboard.press("g");
   await page.keyboard.press("h");
   await expect(page).toHaveURL(`${base}/`);
-  await expect(page.locator(`[data-needs-project="${projectId}"]`)).toContainText("1 to check");
-  await expect(page.locator(`[data-needs-project="${ids.lib}"]`)).toHaveCount(0);
-  const card = page.locator(`[data-project-id="${ids.lib}"]`);
-  await expect(card).toContainText("lib");
-  await expect(card).toContainText("work");
-  await expect(card).toContainText("Ship the lib");
-  await expect(card.getByText(/^\d+ doing now$/)).toHaveText("1 doing now");
+  await expect(page.getByRole("heading", { name: "All projects" })).toBeVisible();
+  const app = page.locator(`[data-project-id="${projectId}"]`);
+  const line = page.locator(`[data-project-id="${ids.lib}"]`);
+  await expect(app).toContainText("1 to check");
+  await expect(line).toContainText("lib");
+  await expect(line).toContainText("work");
+  await expect(line).toContainText("Ship the lib");
+  await expect(line.getByText(/^\d+ in motion$/)).toHaveText("1 in motion");
   await api("POST", "/items", { projectId: ids.lib, title: "Arrives live", status: "in_motion" });
-  await expect(card.getByText(/^\d+ doing now$/)).toHaveText("2 doing now");
-  await card.click();
+  await expect(line.getByText(/^\d+ in motion$/)).toHaveText("2 in motion");
+
+  // "Needs you" keeps the projects with something to check or blocked; the filter finds a project by name.
+  const filters = page.getByRole("group", { name: "Project filters" });
+  await filters.getByRole("button", { name: /^Needs you/ }).click();
+  await expect(app).toBeVisible();
+  await expect(line).toHaveCount(0);
+  await filters.getByRole("button", { name: /^All/ }).click();
+  await page.getByRole("searchbox", { name: "Find a project" }).fill("lib");
+  await expect(app).toHaveCount(0);
+  await expect(line).toBeVisible();
+
+  await line.click();
   await expect(page).toHaveURL(/\/[A-Z]{2,5}$/);
   await expect(page.locator('section[aria-labelledby="doing-h"] li [class*=itemTitle]')).toHaveText(["Ship the lib", "Arrives live"]);
 });
@@ -305,7 +334,7 @@ test("pages have readable addresses: the project and an open item by their keys,
   await expect(page.getByRole("complementary", { name: "Item" })).toContainText("Already planned");
   await page.goto(`${base}/ZZZ/board`);
   await expect(page).toHaveURL(`${base}/`);
-  await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "All projects" })).toBeVisible();
 
   // A project's old key still opens it after the key changes.
   await api("PATCH", `/projects/${projectId}`, { key: "NEW" });

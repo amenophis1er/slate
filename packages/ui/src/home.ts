@@ -10,20 +10,17 @@ export interface ProjectLine {
   total: number;
 }
 
-export interface WorkspaceSummary {
-  workspace: OverviewWorkspace;
-  /** Projects with items, busiest first. */
-  lines: ProjectLine[];
-  /** Projects with no items yet, folded into one line on Home. */
-  empty: ProjectLine[];
-  archived: number;
-  inMotion: number;
-  blocked: number;
-}
-
 const line = (workspace: OverviewWorkspace, project: OverviewProject): ProjectLine => {
   const { backlog, active, review, done } = project.counts;
-  return { project, workspace, inMotion: active, toTest: review, blocked: project.blocked, done, total: backlog + active + review + done };
+  return {
+    project,
+    workspace,
+    inMotion: active,
+    toTest: review,
+    blocked: project.blocked,
+    done,
+    total: backlog + active + review + done,
+  };
 };
 
 /** What a project asks of you: things to check and blockers count most, then work in motion. */
@@ -31,9 +28,14 @@ const urgency = (l: ProjectLine) => l.toTest + l.blocked;
 export const byBusiest = (a: ProjectLine, b: ProjectLine) =>
   urgency(b) - urgency(a) || b.inMotion - a.inMotion || b.total - b.done - (a.total - a.done) || a.project.name.localeCompare(b.project.name);
 
-/** Most recently changed first: the order of the project cards. */
+/** Most recently changed first. */
 export const byRecent = (a: ProjectLine, b: ProjectLine) =>
   b.project.lastActivity.localeCompare(a.project.lastActivity) || a.project.name.localeCompare(b.project.name);
+
+export const byName = (a: ProjectLine, b: ProjectLine) =>
+  a.project.name.localeCompare(b.project.name, undefined, {
+    sensitivity: "base",
+  });
 
 /** "just now", "5 min ago", "3 h ago", "yesterday", "4 days ago", "3 weeks ago", then the date. */
 export function since(iso: string, now = Date.now()): string {
@@ -46,43 +48,80 @@ export function since(iso: string, now = Date.now()): string {
   if (days === 1) return "yesterday";
   if (days < 14) return `${days} days ago`;
   if (days < 56) return `${Math.floor(days / 7)} weeks ago`;
-  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return new Date(iso).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 
-/** A workspace's visible (non-archived) projects as Home cards, with the totals for its summary line. */
-export function summarize(workspace: OverviewWorkspace): WorkspaceSummary {
-  const visible = workspace.projects.filter((p) => !p.archived).map((p) => line(workspace, p));
-  const lines = visible.filter((l) => l.total > 0).sort(byBusiest);
+/** Home's projects: every visible (non-archived) project of the workspaces given, or of one of them. */
+export interface Directory {
+  /** The workspaces shown: every one, or the one in scope. */
+  workspaces: OverviewWorkspace[];
+  lines: ProjectLine[];
+  archived: number;
+  /** Shown workspaces that hold no projects yet. */
+  bare: OverviewWorkspace[];
+}
+
+/** The lines of `scope` (a workspace id), or of every workspace when scope is null or names none of them. */
+export function directory(workspaces: OverviewWorkspace[], scope: string | null = null): Directory {
+  const one = scope ? workspaces.find((w) => w.id === scope) : undefined;
+  const shown = one ? [one] : workspaces;
+  const lines = shown.flatMap((w) => w.projects.filter((p) => !p.archived).map((p) => line(w, p)));
   return {
-    workspace,
+    workspaces: shown,
     lines,
-    empty: visible.filter((l) => l.total === 0),
-    archived: workspace.projects.length - visible.length,
-    inMotion: lines.reduce((n, l) => n + l.inMotion, 0),
-    blocked: lines.reduce((n, l) => n + l.blocked, 0),
+    archived: shown.reduce((n, w) => n + w.projects.filter((p) => p.archived).length, 0),
+    bare: shown.filter((w) => w.projects.length === 0),
   };
 }
 
-/** Projects with something to check or something blocked, across every workspace, most waiting first. */
-export function needsYou(overview: Overview): ProjectLine[] {
-  return overview.workspaces
-    .flatMap((w) => summarize(w).lines)
-    .filter((l) => urgency(l) > 0)
-    .sort(byBusiest);
+export const HOME_TABS = ["All", "Needs you", "In motion", "Completed"] as const;
+export type HomeTab = (typeof HOME_TABS)[number];
+export const inTab: Record<HomeTab, (l: ProjectLine) => boolean> = {
+  All: () => true,
+  "Needs you": (l) => urgency(l) > 0,
+  "In motion": (l) => l.inMotion > 0,
+  Completed: (l) => l.total > 0 && l.done === l.total,
+};
+
+export const HOME_ORDERS = ["Recent activity", "Most waiting", "Project name"] as const;
+export type HomeOrder = (typeof HOME_ORDERS)[number];
+export const order: Record<HomeOrder, (a: ProjectLine, b: ProjectLine) => number> = {
+  "Recent activity": byRecent,
+  "Most waiting": byBusiest,
+  "Project name": byName,
+};
+
+/** Every word of the query is in the project's name, key or workspace. */
+export function findsProject(l: ProjectLine, q: string): boolean {
+  const text = [l.project.name, l.project.key ?? "", l.workspace.name].join(" ").toLowerCase();
+  return q
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((w) => text.includes(w));
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** "4 projects · 7 in motion · 3 blocked" */
-export function summaryLine(s: WorkspaceSummary): string {
-  return [plural(s.lines.length + s.empty.length, "project"), `${s.inMotion} in motion`, `${s.blocked} blocked`].join(" · ");
+/** "6 projects across 3 workspaces · 4 items to check · 7 blocked"; one workspace leaves out the "across". */
+export function directoryLine(d: Directory): string {
+  const check = d.lines.reduce((n, l) => n + l.toTest, 0);
+  const blocked = d.lines.reduce((n, l) => n + l.blocked, 0);
+  const across = d.workspaces.length > 1 ? ` across ${plural(d.workspaces.length, "workspace")}` : "";
+  return [`${plural(d.lines.length, "project")}${across}`, `${plural(check, "item")} to check`, `${blocked} blocked`].join(" · ");
 }
 
-/** "29 items ready for you to check and 12 blocked, in 4 projects." */
-export function needsYouLine(lines: ProjectLine[]): string {
-  if (lines.length === 0) return "Nothing is waiting for you to check, and nothing is blocked.";
-  const check = lines.reduce((n, l) => n + l.toTest, 0);
-  const blocked = lines.reduce((n, l) => n + l.blocked, 0);
-  const parts = [check > 0 && `${plural(check, "item")} ready for you to check`, blocked > 0 && (check > 0 ? `${blocked} blocked` : `${plural(blocked, "item")} blocked`)];
-  return `${parts.filter(Boolean).join(" and ")}, in ${plural(lines.length, "project")}.`;
+/** What a project's line says under its name: the next item, or why there is none. */
+export function nextLine(l: ProjectLine): string {
+  if (l.project.next) return l.project.next.title;
+  if (l.total === 0) return "No items yet";
+  if (l.done === l.total) return "All items complete";
+  return "Waiting on dependencies";
 }
+
+/** Overview minus the personal space, which Home shows on its own. */
+export const userWorkspaces = (overview: Overview) => overview.workspaces.filter((w) => !w.personal);

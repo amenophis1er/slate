@@ -119,6 +119,6 @@ test("the personal space holds artifacts that belong to no repository", async ({
   await page.goto(`${base}/`);
   await page.locator("[data-project-id]").filter({ hasText: "app" }).first().click();
   await expect(page.getByRole("tab", { name: "Board" })).toBeVisible();
-  await page.getByRole("button", { name: "Command palette" }).click();
+  await page.keyboard.press("ControlOrMeta+k");
   await expect(page.getByRole("option", { name: /New artifact: sheet/ })).toBeVisible();
 });
