@@ -14,8 +14,8 @@
     "ignore": [
       "packages/arch/**"
     ],
-    "commit": "a4f1d7f090bcb61a22649c766d3eec9d4193cf78",
-    "hash": "ada162f93563d34b4fc7cc065b964ac4814e1b96b8d6eba636390190177e6a59",
+    "commit": "a8504b32155d602406dcf9dd9690e14a278aa0e8",
+    "hash": "1c5623abb1d5c208f0a3cf8b108918359ddd83c3f14bd8bb1911bd58dd8a28f2",
     "files": {
       ".slate/arch.json": "f237044a59f2cb0f",
       "packages/cli/package.json": "fc42dfb2ff55b502",
@@ -163,7 +163,6 @@
       "packages/ui/src/components/KitDownload.tsx": "be82f2f5d22ed55a",
       "packages/ui/src/components/LinkList.tsx": "70970dc050ca99fc",
       "packages/ui/src/components/LinkPicker.tsx": "92fa71e29455b87f",
-      "packages/ui/src/components/Logo.tsx": "051a417c7a148374",
       "packages/ui/src/components/Markdown.tsx": "6fab0c8bc40d0f57",
       "packages/ui/src/components/MarkdownField.tsx": "b0c4af3bd3958709",
       "packages/ui/src/components/MilestonesEditor.tsx": "c227d9312b076d27",
@@ -182,7 +181,7 @@
       "packages/ui/src/components/ScreenSwitch.tsx": "e183c56b616de401",
       "packages/ui/src/components/Settings.tsx": "32104990db1f6298",
       "packages/ui/src/components/SheetGrid.tsx": "5c7a6854a753972f",
-      "packages/ui/src/components/Shell.tsx": "b7b73521b5a4bae7",
+      "packages/ui/src/components/Shell.tsx": "5a794339c5a08c8e",
       "packages/ui/src/components/Shortcuts.tsx": "7cd449adfca1c143",
       "packages/ui/src/components/SiteView.tsx": "6189aeda4b4bf42c",
       "packages/ui/src/components/StatusesEditor.tsx": "f09e4c65e36b4cdd",
@@ -241,17 +240,17 @@
       "http-route": 70,
       "mcp-tool": 41,
       "migration": 12,
-      "module": 190,
+      "module": 189,
       "package": 5,
       "sse-event": 19,
       "surface": 5
     },
     "edges": {
-      "contains": 202,
+      "contains": 201,
       "declares": 171,
       "depends": 7,
       "http": 4,
-      "imports": 886,
+      "imports": 885,
       "invokes": 4,
       "uses": 6
     }
@@ -517,7 +516,6 @@
     {"id":"module:packages/ui/src/components/KitDownload.tsx","kind":"module","label":"packages/ui/src/components/KitDownload.tsx","package":"@slate/ui","file":"packages/ui/src/components/KitDownload.tsx","evidence":["packages/ui/src/components/KitDownload.tsx:1"]},
     {"id":"module:packages/ui/src/components/LinkList.tsx","kind":"module","label":"packages/ui/src/components/LinkList.tsx","package":"@slate/ui","file":"packages/ui/src/components/LinkList.tsx","evidence":["packages/ui/src/components/LinkList.tsx:1"]},
     {"id":"module:packages/ui/src/components/LinkPicker.tsx","kind":"module","label":"packages/ui/src/components/LinkPicker.tsx","package":"@slate/ui","file":"packages/ui/src/components/LinkPicker.tsx","evidence":["packages/ui/src/components/LinkPicker.tsx:1"]},
-    {"id":"module:packages/ui/src/components/Logo.tsx","kind":"module","label":"packages/ui/src/components/Logo.tsx","package":"@slate/ui","file":"packages/ui/src/components/Logo.tsx","evidence":["packages/ui/src/components/Logo.tsx:1"]},
     {"id":"module:packages/ui/src/components/Markdown.tsx","kind":"module","label":"packages/ui/src/components/Markdown.tsx","package":"@slate/ui","file":"packages/ui/src/components/Markdown.tsx","evidence":["packages/ui/src/components/Markdown.tsx:1"]},
     {"id":"module:packages/ui/src/components/MarkdownField.tsx","kind":"module","label":"packages/ui/src/components/MarkdownField.tsx","package":"@slate/ui","file":"packages/ui/src/components/MarkdownField.tsx","evidence":["packages/ui/src/components/MarkdownField.tsx:1"]},
     {"id":"module:packages/ui/src/components/MilestonesEditor.tsx","kind":"module","label":"packages/ui/src/components/MilestonesEditor.tsx","package":"@slate/ui","file":"packages/ui/src/components/MilestonesEditor.tsx","evidence":["packages/ui/src/components/MilestonesEditor.tsx:1"]},
@@ -1640,7 +1638,6 @@
     {"from":"module:packages/ui/src/components/Shell.tsx","to":"external:react","kind":"imports","detail":["react"],"evidence":["packages/ui/src/components/Shell.tsx:3"]},
     {"from":"module:packages/ui/src/components/Shell.tsx","to":"module:packages/ui/src/api.ts","kind":"imports","detail":["../api"],"evidence":["packages/ui/src/components/Shell.tsx:4"]},
     {"from":"module:packages/ui/src/components/Shell.tsx","to":"module:packages/ui/src/board.ts","kind":"imports","detail":["../board"],"evidence":["packages/ui/src/components/Shell.tsx:5"]},
-    {"from":"module:packages/ui/src/components/Shell.tsx","to":"module:packages/ui/src/components/Logo.tsx","kind":"imports","detail":["./Logo"],"evidence":["packages/ui/src/components/Shell.tsx:11"]},
     {"from":"module:packages/ui/src/components/Shell.tsx","to":"module:packages/ui/src/queries.ts","kind":"imports","detail":["../queries"],"evidence":["packages/ui/src/components/Shell.tsx:9"]},
     {"from":"module:packages/ui/src/components/Shell.tsx","to":"module:packages/ui/src/storage.ts","kind":"imports","detail":["../storage"],"evidence":["packages/ui/src/components/Shell.tsx:6"]},
     {"from":"module:packages/ui/src/components/Shell.tsx","to":"module:packages/ui/src/theme.ts","kind":"imports","detail":["../theme"],"evidence":["packages/ui/src/components/Shell.tsx:7"]},
@@ -1858,7 +1855,6 @@
     {"from":"package:@slate/ui","to":"module:packages/ui/src/components/KitDownload.tsx","kind":"contains","evidence":["packages/ui/src/components/KitDownload.tsx:1"]},
     {"from":"package:@slate/ui","to":"module:packages/ui/src/components/LinkList.tsx","kind":"contains","evidence":["packages/ui/src/components/LinkList.tsx:1"]},
     {"from":"package:@slate/ui","to":"module:packages/ui/src/components/LinkPicker.tsx","kind":"contains","evidence":["packages/ui/src/components/LinkPicker.tsx:1"]},
-    {"from":"package:@slate/ui","to":"module:packages/ui/src/components/Logo.tsx","kind":"contains","evidence":["packages/ui/src/components/Logo.tsx:1"]},
     {"from":"package:@slate/ui","to":"module:packages/ui/src/components/Markdown.tsx","kind":"contains","evidence":["packages/ui/src/components/Markdown.tsx:1"]},
     {"from":"package:@slate/ui","to":"module:packages/ui/src/components/MarkdownField.tsx","kind":"contains","evidence":["packages/ui/src/components/MarkdownField.tsx:1"]},
     {"from":"package:@slate/ui","to":"module:packages/ui/src/components/MilestonesEditor.tsx","kind":"contains","evidence":["packages/ui/src/components/MilestonesEditor.tsx:1"]},
