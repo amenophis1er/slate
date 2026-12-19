@@ -2,7 +2,6 @@ import { AppWindow, ArrowLeft, Check, Copy, Download, ExternalLink, FileText, Fo
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Button, IconButton, Inspector, PageSurface, ResourceHeader } from "../vendor/strata";
-import "./Artifacts.island.css";
 import { useDismiss } from "./Popover";
 import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, type DesignOp, type Ref, type Sheet, type SheetOp, api } from "../api";
 import { diffCounts, diffLines, foldDiff } from "../diff";

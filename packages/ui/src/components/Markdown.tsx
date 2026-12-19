@@ -104,7 +104,7 @@ function remarkBreaks() {
  */
 export function Markdown({ source, components, className, breaks = false }: { source: string; components?: Components; className?: string; breaks?: boolean }) {
   return (
-    <div className={className ? `${styles.prose} ${className}` : styles.prose}>
+    <div className={`slate-island ${styles.prose}${className ? ` ${className}` : ""}`}>
       <ReactMarkdown remarkPlugins={breaks ? [remarkGfm, remarkHtmlAsText, remarkBreaks, remarkKeys] : [remarkGfm, remarkHtmlAsText, remarkKeys]} rehypePlugins={[rehypeSanitize]} components={{ ...LINKS, ...components }}>
         {source}
       </ReactMarkdown>

@@ -3,6 +3,7 @@ import "@fontsource-variable/atkinson-hyperlegible-mono/wght.css";
 import "./vendor/strata/styles.css";
 import "./styles/tokens.css";
 import "./styles/global.css";
+import "./styles/island.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

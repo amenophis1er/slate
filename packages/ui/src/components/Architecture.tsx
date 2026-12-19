@@ -6,7 +6,6 @@ import { type DocLink, pathLabel, resolveDocLink } from "../architecture";
 import { api } from "../api";
 import { useArchitectureStatus, useArchitectureView, useProject, useTouch } from "../queries";
 import { Button, IconButton, Inspector, PageSurface, ResourceHeader } from "../vendor/strata";
-import "./Artifacts.island.css";
 import { archRunLine } from "./ProjectSettings";
 import { stamp } from "../time";
 import { TOUCH_VIEW, type TouchScope, scopeFrom } from "../touch";

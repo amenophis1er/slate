@@ -108,8 +108,10 @@ kbd {
   border-color: var(--accent);
   color: var(--accent-fg);
 }
+/* Strata's scoped button:hover fill would otherwise replace the accent. */
 .btn-primary:hover {
   border-color: var(--accent);
+  background: var(--accent);
 }
 .btn-ghost {
   border-color: transparent;
