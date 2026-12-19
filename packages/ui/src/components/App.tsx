@@ -336,7 +336,7 @@ export function App() {
       {firstRun && <Page><FirstRun onCreated={selectWorkspace} /></Page>}
       {home && overview.data && (
         <Page>
-          <Home overview={overview.data} onPersonal={(id, artifact) => go({ project: id, view: "artifacts", artifact: artifact ?? null, item: null })} onProject={(id) => go({ project: id, item: null, view: "overview" })} onWorkspace={openWorkspace} />
+          <Home overview={overview.data} onPersonal={(id, artifact) => go({ project: id, view: "artifacts", artifact: artifact ?? null, item: null })} onProject={(id) => go({ project: id, item: null, view: "overview" })} onWorkspace={openWorkspace} scope={homeScope} onBoard={(id) => go({ project: id, item: null, view: "board" })} />
         </Page>
       )}
       {!firstRun && view === "overview" && url.project && board.data && (
@@ -498,6 +498,7 @@ export function App() {
           workspaceId={workspaceId}
           projects={projectList}
           statusLabel={statusLabel}
+          projectId={url.project}
           onOpenItem={openFound}
           onClose={() => setPalette(false)}
         />
