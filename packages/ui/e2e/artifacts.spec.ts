@@ -1007,7 +1007,7 @@ test("a card links to artifacts: by an artifact ref from any card, by its key in
   // The user links it from a third card by its short key, and unlinks it.
   const third = await api<{ id: string; key: string }>("POST", "/items", { projectId, title: "Pick the photos" });
   await page.goto(`${base}/${key}/board?item=${third.key}`);
-  await drawer.getByRole("button", { name: "+ artifact" }).click();
+  await drawer.getByRole("button", { name: "Artifact", exact: true }).click();
   await drawer.getByLabel("Target").fill(design.key.slice(design.key.indexOf("-") + 1));
   await drawer.getByRole("button", { name: "Add", exact: true }).click();
   await expect(artifacts.getByRole("button", { name: /Shop design/ })).toBeVisible();

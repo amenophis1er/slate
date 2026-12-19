@@ -110,7 +110,7 @@ test.afterAll(() => {
 });
 
 /** A page of the project in the sidebar. */
-const nav = (page: import("@playwright/test").Page, name: string) => page.getByRole("button", { name, exact: true });
+const nav = (page: import("@playwright/test").Page, name: string) => page.locator(".st-project-sidebar").getByRole("button", { name, exact: true });
 const themeButton = (page: import("@playwright/test").Page) => page.getByRole("button", { name: /^Switch to (dark|light) mode$/ });
 
 test("the tab shows only for a project with views", async ({ page }) => {
