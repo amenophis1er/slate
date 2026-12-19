@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Board, BoardColumn, ItemSummary, StatusKind } from "../src/api";
-import { cardCounts, moveCard, placementAt, roadmap } from "../src/board";
+import { blockerKeys, cardCounts, filterColumns, moveCard, placementAt, roadmap, sortRows } from "../src/board";
 
 const card = (id: string, extra: Partial<ItemSummary> = {}): ItemSummary => ({
   id,
@@ -77,5 +77,52 @@ describe("roadmap", () => {
       ["v0", ["f"], 1],
       [null, ["d"], 0],
     ]);
+  });
+});
+
+describe("filterColumns", () => {
+  const shown = (b: Board, filter: Parameters<typeof filterColumns>[1]) => filterColumns(b, filter).map((c) => [c.key, c.items.map((i) => i.id), c.count]);
+
+  it("keeps every lane, with only the matching items counted", () => {
+    const b = board();
+    b.columns[0]!.items[0] = { ...b.columns[0]!.items[0]!, key: "SLT-7", title: "Write docs", tags: ["release"] };
+    expect(shown(b, { query: "slt-7", blocked: false, milestone: undefined })).toEqual([
+      ["backlog", ["a"], 1],
+      ["doing", [], 0],
+      ["review", [], 0],
+      ["done", [], 0],
+    ]);
+    expect(shown(b, { query: "RELEASE", blocked: false, milestone: undefined })[0]).toEqual(["backlog", ["a"], 1]);
+  });
+
+  it("narrows to blocked items and to a milestone, null meaning none", () => {
+    expect(shown(board(), { query: "", blocked: true, milestone: undefined }).flatMap((c) => c[1])).toEqual(["b", "d"]);
+    expect(shown(board(), { query: "", blocked: false, milestone: "v1" }).flatMap((c) => c[1])).toEqual(["b", "c", "e"]);
+    expect(shown(board(), { query: "", blocked: false, milestone: null }).flatMap((c) => c[1])).toEqual(["d"]);
+  });
+});
+
+describe("sortRows", () => {
+  const rows = (b: Board) => b.columns.flatMap((column) => column.items.map((item) => ({ item, column })));
+  const keyed = () => {
+    const b = board();
+    let n = 10;
+    for (const col of b.columns) col.items = col.items.map((i) => ({ ...i, key: `P-${n--}` }));
+    return b;
+  };
+
+  it("sorts by key number, status order and priority, high first", () => {
+    const b = keyed();
+    expect(sortRows(b, rows(b), [0, 1], blockerKeys(b)).map((r) => r.item.id)).toEqual(["f", "e", "d", "c", "b", "a"]);
+    expect(sortRows(b, rows(b), [2, -1], blockerKeys(b)).map((r) => r.item.id)).toEqual(["f", "e", "d", "c", "b", "a"]);
+    b.columns[2]!.items[0]!.priority = 3;
+    expect(sortRows(b, rows(b), [3, 1], blockerKeys(b))[0]!.item.id).toBe("d");
+  });
+
+  it("sorts milestones in the project's order, none last, and blocked items by their blocker", () => {
+    const b = keyed();
+    expect(sortRows(b, rows(b), [4, 1], blockerKeys(b)).map((r) => r.item.milestone)).toEqual(["v1", "v1", "v1", "v2", "v0", null]);
+    b.columns[0]!.items[1]!.blockedBy = [{ id: "c", title: "c" }];
+    expect(sortRows(b, rows(b), [6, 1], blockerKeys(b))[0]!.item.id).toBe("b");
   });
 });

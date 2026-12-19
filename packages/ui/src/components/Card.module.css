@@ -1,128 +1,65 @@
-.slot {
-  position: relative;
-  min-width: 0;
-  border-radius: var(--radius-md);
-  cursor: grab;
+/* Strata's st-board-item draws the row or card; this adds what Slate needs on top: drag states and extras. */
+.item {
   touch-action: manipulation;
+  cursor: grab;
 }
-.slot:focus-visible {
-  outline: var(--focus-ring) solid var(--accent);
-  outline-offset: 2px;
+.item:active {
+  cursor: grabbing;
 }
+/* The card stays where it was while dragged, faded; the drop line shows where it will land. */
 .origin {
   opacity: 0.4;
 }
-.card {
-  background: var(--bg-elevated);
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-md);
-  padding: var(--space-3);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  gap: 6px;
-  transition:
-    border-color 150ms ease-out,
-    box-shadow 150ms ease-out,
-    transform 150ms ease-out;
-}
-.slot:hover .card {
-  border-color: var(--border-strong);
-}
-.card[aria-selected="true"] {
-  background: var(--accent-subtle);
-  border-color: var(--accent);
-}
-.blocked {
-  border-left: 2px dashed var(--warning);
-  padding-left: 11px;
-}
-.slot:hover .blocked {
-  border-left-color: var(--warning);
-}
-.card[aria-selected="true"].blocked {
-  border-left-color: var(--warning);
-}
 .dragging {
-  box-shadow: var(--shadow-drag);
-  transform: scale(1.01);
+  box-shadow: var(--st-shadow-floating);
   cursor: grabbing;
-  border-color: var(--border-strong);
 }
-.title {
-  font-weight: 500;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.meta {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 22px;
-  min-width: 0;
-  overflow: hidden;
+.key {
+  cursor: copy;
   white-space: nowrap;
 }
-/* Only the tags give way; the chip, glyph and count keep their size. */
-.meta > * {
+.key:hover {
+  color: var(--st-ink);
+}
+.extras {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   flex: none;
+  font: var(--st-meta) var(--st-mono);
+  color: var(--st-muted);
+  font-variant-numeric: tabular-nums;
 }
-.chip {
-  display: inline-flex;
-  /* Never shrinks for tags; only a milestone longer than most of the card is cut. */
-  max-width: 75%;
-  min-width: 0;
+.extras svg {
+  width: 13px;
+  height: 13px;
 }
-.tags {
-  font: var(--type-caption);
-  color: var(--fg-subtle);
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.count {
+.refs {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  font: var(--type-mono);
-  color: var(--fg-subtle);
-  font-variant-numeric: tabular-nums;
-  margin-left: auto;
+  gap: 2px;
 }
-.lock {
-  color: var(--warning);
-}
-.tip {
-  position: absolute;
-  left: var(--space-2);
-  right: var(--space-2);
-  top: calc(100% + var(--space-1));
-  z-index: 20;
-  padding: 6px var(--space-2);
-  font: var(--type-caption);
-  color: var(--fg-muted);
-  background: var(--bg-elevated);
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-popover);
-  pointer-events: none;
-}
-
 /* Someone (an agent's worktree) is on it: its folder name, the full holder on hover. */
 .claim {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  flex: none;
   max-width: 96px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: var(--type-caption);
-  color: var(--doing);
+  color: var(--st-accent);
+}
+
+/* Kanban cards keep their stacked layout at phone width, where Strata grids the List view's rows (App's screen
+   is a List screen whatever the board shows). */
+@media (max-width: 800px) {
+  :global(.st-board-workspace.st-view-kanban) :global(.st-board-item).item.item {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  :global(.st-board-workspace.st-view-kanban) .item.item :global(.st-blocker.st-blocker) {
+    margin: 0 0 0 auto;
+  }
 }

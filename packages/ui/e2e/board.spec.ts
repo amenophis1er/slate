@@ -116,7 +116,7 @@ test("board renders the workflow columns", async ({ page }) => {
   await expect(page.locator('[data-column="backlog"] [data-card-id]')).toHaveCount(2);
 });
 
-test("each column runs the full height and scrolls its own cards, the header fixed; Done is open like the rest", async ({ page }) => {
+test("each Kanban lane runs the full height and scrolls its own cards, the header fixed; Done is open like the rest", async ({ page }) => {
   const dir = path.join(home, "work", "long");
   mkdirSync(dir, { recursive: true });
   const work = (await api<{ id: string; name: string }[]>("GET", "/workspaces")).find((w) => w.name === "work")!;
@@ -137,33 +137,33 @@ test("each column runs the full height and scrolls its own cards, the header fix
   expect(view.bottom).toBeLessThanOrEqual(view.main);
   expect(view.scrolls).toBe(true);
   // Scrolling the cards keeps the header where it was.
-  const header = done.locator("header");
+  const header = done.locator(".st-lane-header");
   const before = (await header.boundingBox())!.y;
   await done.locator("[data-card-id]").nth(5).hover();
   await page.mouse.wheel(0, 600);
   await expect.poll(() => done.locator("[data-card-id]").first().evaluate((el) => el.parentElement!.scrollTop)).toBeGreaterThan(0);
   expect((await header.boundingBox())!.y).toBe(before);
-  await expect(page.getByRole("button", { name: /Collapse|Expand/ })).toHaveCount(0);
+  await expect(page.locator("[data-column]").getByRole("button", { name: /Collapse|Expand/ })).toHaveCount(0);
 });
 
-test("a card with a long milestone and ten tags stays inside its column", async ({ page }) => {
+test("a card with a long milestone and ten tags stays inside its lane", async ({ page }) => {
   const card = page.locator(`[data-card-id="${ids.wide}"]`);
-  const { width, inner, metaLines, titleLines } = await card.evaluate((el: HTMLElement) => {
-    const column = el.closest<HTMLElement>("[data-column]")!;
-    const cs = getComputedStyle(column);
-    const meta = el.querySelector<HTMLElement>("[class*=meta]")!;
-    const title = el.querySelector<HTMLElement>("[class*=title]")!;
-    const line = (e: HTMLElement) => parseFloat(getComputedStyle(e).lineHeight);
+  await expect(card).toContainText("prod +9");
+  await expect(card).toContainText("Production push");
+  const { width, inner, overflow, metaLines } = await card.evaluate((el: HTMLElement) => {
+    const lane = el.closest<HTMLElement>("[data-column]")!;
+    const cs = getComputedStyle(lane);
+    const meta = el.querySelector<HTMLElement>(".st-item-meta")!;
     return {
       width: el.offsetWidth,
-      inner: column.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
-      metaLines: Math.round(meta.clientHeight / line(meta.querySelector<HTMLElement>("[class*=tags]")!)),
-      titleLines: Math.round(title.clientHeight / line(title)),
+      inner: lane.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+      overflow: el.scrollWidth - el.clientWidth,
+      metaLines: Math.round(meta.clientHeight / parseFloat(getComputedStyle(meta).lineHeight)),
     };
   });
   expect(width).toBeLessThanOrEqual(inner);
+  expect(overflow).toBeLessThanOrEqual(0);
   expect(metaLines).toBe(1);
-  expect(titleLines).toBe(2);
   await page.goto(`${base}/?project=${projectId}&view=roadmap`);
   await expect(page.getByRole("button", { name: /Failover route/ })).toBeVisible();
   for (const el of await page.locator("main > div").all()) {
@@ -196,6 +196,107 @@ test("dragging a card to another column persists", async ({ page }) => {
   await expect.poll(() => statusOf(ids.drag!)).toBe("planned");
   await page.reload();
   await expect.poll(() => columnOf(page, ids.drag!)).toBe("planned");
+});
+
+/** A project of its own in the "work" workspace, so a test that moves items leaves the shared board alone. */
+async function ownProject(name: string, items: [string, string, Record<string, unknown>?][]): Promise<{ id: string; items: string[] }> {
+  const dir = path.join(home, "work", name);
+  mkdirSync(dir, { recursive: true });
+  const work = (await api<{ id: string; name: string }[]>("GET", "/workspaces")).find((w) => w.name === "work")!;
+  const id = (await api<{ id: string }>("POST", "/projects", { workspaceId: work.id, name, path: dir })).id;
+  const made: string[] = [];
+  for (const [title, status, extra] of items) made.push((await api<{ id: string }>("POST", "/items", { projectId: id, title, status, ...extra })).id);
+  return { id, items: made };
+}
+
+test("List groups rows by lane and drags between them; Table sorts and changes status", async ({ page }) => {
+  const own = await ownProject("views", [
+    ["Alpha", "backlog"],
+    ["Bravo", "backlog", { priority: 3 }],
+    ["Charlie", "planned"],
+  ]);
+  const [alpha, bravo, charlie] = own.items as [string, string, string];
+  await page.goto(`${base}/?project=${own.id}&view=board`);
+  const views = page.getByRole("group", { name: "Board view" });
+  await views.getByRole("button", { name: "List" }).click();
+  await expect(views.getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('[data-column="backlog"] [data-card-id]')).toHaveCount(2);
+  // Lanes stack in List: Planned is under Backlog.
+  const backlog = (await page.locator('[data-column="backlog"]').boundingBox())!;
+  const planned = (await page.locator('[data-column="planned"]').boundingBox())!;
+  expect(planned.y).toBeGreaterThan(backlog.y + backlog.height - 1);
+  // Drag Alpha below Charlie, into Planned.
+  const from = (await page.locator(`[data-card-id="${alpha}"]`).boundingBox())!;
+  const to = (await page.locator(`[data-card-id="${charlie}"]`).boundingBox())!;
+  await page.mouse.move(from.x + 200, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 210, from.y + from.height / 2 + 10, { steps: 5 });
+  await page.mouse.move(to.x + 200, to.y + to.height - 2, { steps: 15 });
+  await page.mouse.up();
+  await expect.poll(() => statusOf(alpha)).toBe("planned");
+  await expect.poll(() => page.locator('[data-column="planned"] [data-card-id]').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.cardId))).toEqual([charlie, alpha]);
+
+  await views.getByRole("button", { name: "Table" }).click();
+  const rows = page.locator("tbody tr");
+  await expect(rows).toHaveCount(3);
+  // Sorted by status first: Backlog (Bravo), then Planned (Charlie, Alpha by key).
+  await expect(rows.first()).toContainText("Bravo");
+  await page.getByRole("button", { name: /^Priority/ }).click();
+  await expect(page.locator("th", { hasText: "Priority" })).toHaveAttribute("aria-sort", "ascending");
+  await expect(rows.first()).toContainText("High");
+  await page.getByRole("combobox", { name: /Status for .*-2$/ }).selectOption({ label: "Done" });
+  await expect.poll(() => statusOf(bravo)).toBe("done");
+});
+
+test("the search, the Blocked toggle and the milestone narrow the board, with an empty state to clear them", async ({ page }) => {
+  const own = await ownProject("filters", [
+    ["Write the release notes", "backlog", { tags: ["docs"] }],
+    ["Ship the release", "planned"],
+  ]);
+  const [notes, ship] = own.items as [string, string];
+  await api("POST", `/items/${notes}/links`, { toId: ship, kind: "blocks" });
+  await page.goto(`${base}/?project=${own.id}&view=board`);
+  await expect(page.locator("[data-card-id]")).toHaveCount(2);
+  const blockedCard = page.locator(`[data-card-id="${ship}"]`);
+  await expect(blockedCard.locator(".st-blocker")).toContainText(/Waiting on [A-Z]+-1/);
+  await expect(page.getByText("2 items")).toBeVisible();
+
+  await page.keyboard.press("/");
+  await expect(page.getByRole("searchbox", { name: "Find an item" })).toBeFocused();
+  await page.keyboard.type("docs");
+  await expect(page.locator("[data-card-id]")).toHaveCount(1);
+  await expect(page.locator(`[data-card-id="${notes}"]`)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-card-id]")).toHaveCount(2);
+
+  const toggle = page.getByRole("button", { name: "Blocked · 1" });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("[data-card-id]")).toHaveCount(1);
+  await expect(blockedCard).toBeVisible();
+
+  await page.getByRole("searchbox", { name: "Find an item" }).fill("nothing like this");
+  await expect(page.getByText("No matching items")).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.locator("[data-card-id]")).toHaveCount(2);
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+});
+
+test("j and k walk the cards, a number moves the selected one to that lane", async ({ page }) => {
+  const own = await ownProject("keys", [
+    ["First", "backlog"],
+    ["Second", "backlog"],
+  ]);
+  const [first, second] = own.items as [string, string];
+  await page.goto(`${base}/?project=${own.id}&view=board`);
+  await expect(page.locator("[data-card-id]")).toHaveCount(2);
+  await page.keyboard.press("j");
+  await expect(page.locator(`[data-card-id="${first}"]`)).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("j");
+  await expect(page.locator(`[data-card-id="${second}"]`)).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("3");
+  await expect.poll(() => statusOf(second)).toBe("in_motion");
+  await expect.poll(() => columnOf(page, second)).toBe("in_motion");
 });
 
 test("n creates an item at the top of the default column", async ({ page }) => {
@@ -257,7 +358,7 @@ test("every tab follows through one stream, past the six a browser keeps open, a
   for (let i = 0; i < 8; i++) {
     const tab = await context.newPage();
     await tab.goto(`${base}/?project=${project}&view=board`);
-    await expect(tab.getByText("No items. Press n.")).toBeVisible();
+    await expect(tab.getByText("No items yet")).toBeVisible();
     tabs.push(tab);
   }
   // None of the eight opened a stream: the test's first page, opened before them, holds the one there is.
