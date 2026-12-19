@@ -5,7 +5,7 @@ import { useExit } from "../flip";
 import { useKeys } from "../keys";
 import { useLiveEvents } from "../live";
 import { summarize } from "../overview";
-import { IndexContent, IndexRoot, IndexScreen } from "../vendor/strata";
+import { type BoardView, IndexContent, IndexRoot, IndexScreen } from "../vendor/strata";
 import type { Command } from "../commands";
 import { useArchitecture, useArchitectureStatus, useArtifacts, useBoard, useBoards, useItem, useMoveItem, useOverview, useProject, useProjectCommits, useProjects, useWorkspaces } from "../queries";
 import { load, save } from "../storage";
@@ -56,6 +56,14 @@ export function App() {
   /** The board's milestone filter, per project: it resets when the project changes. */
   const [milestoneFilter, setMilestoneFilter] = useState<{ project: string | null; value: MilestoneFilter }>({ project: null, value: undefined });
   const milestone = milestoneFilter.project === url.project ? milestoneFilter.value : undefined;
+  const [boardView, setBoardView] = useState<BoardView>(() => {
+    const stored = load("boardView");
+    return stored === "List" || stored === "Table" ? stored : "Kanban";
+  });
+  const chooseBoardView = (next: BoardView) => {
+    setBoardView(next);
+    save("boardView", next === "Kanban" ? null : next);
+  };
   const move = useMoveItem();
   const qc = useQueryClient();
 
@@ -345,6 +353,10 @@ export function App() {
             onCreateStarted={() => setCreatePending(false)}
             onSelect={setSelectedId}
             onOpen={openItem}
+            view={boardView}
+            onView={chooseBoardView}
+            milestone={milestone}
+            onMilestone={(value) => setMilestoneFilter({ project: url.project, value })}
           />
           <BoardKeys columns={board.data.columns.length} />
         </Page>
@@ -437,7 +449,7 @@ export function App() {
             {drawer}
           </div>
         ) : (
-          <IndexScreen view="List">
+          <IndexScreen view={view === "board" ? boardView : "List"}>
             <Navigation
               home={home}
               solo={solo}
