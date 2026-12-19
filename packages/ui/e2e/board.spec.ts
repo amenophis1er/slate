@@ -243,7 +243,7 @@ test("Home shows what needs you, a card per project, and a card opens its overvi
   await expect(card.getByText(/^\d+ doing now$/)).toHaveText("2 doing now");
   await card.click();
   await expect(page).toHaveURL(/\/[A-Z]{2,5}$/);
-  await expect(page.locator('section[aria-labelledby="doing-h"] li [class*=itemTitle]')).toHaveText(["Ship the lib", "Arrives live"]);
+  await expect(page.getByRole("region", { name: /^In motion/ }).getByRole("listitem")).toHaveText([/Ship the lib/, /Arrives live/]);
 });
 
 test("every tab follows through one stream, past the six a browser keeps open, and another takes over when it closes", async ({ context }) => {
@@ -444,7 +444,7 @@ const NO_ACTIVE: [string, StatusKind][] = [
 ];
 
 test.describe("Overview: Ready for you to check", () => {
-  const checkRow = (page: Page, title: string) => page.locator('section[aria-labelledby="check-h"] li', { hasText: title });
+  const checkRow = (page: Page, title: string) => page.getByRole("region", { name: /^Ready to check/ }).getByRole("listitem").filter({ hasText: title });
 
   test("Mark done moves the item to the top of the first done column", async ({ page }) => {
     const p = await freshProject(TWO_OF_EACH);
@@ -486,14 +486,13 @@ test("Up next lists the current milestone's not-started items, then the next mil
   await addItem(p, "M2 backlog", "backlog", "M2");
   await addItem(p, "Loose backlog", "backlog");
   await page.goto(`${base}/?project=${p}`);
-  const next = page.locator('section[aria-labelledby="next-h"]');
-  await expect(next.locator("#next-h")).toHaveText(/^Up next in M1\s*2$/);
-  await expect(next.locator("li [class*=itemTitle]")).toHaveText(["M1 backlog", "M1 planned"]);
-  await expect(next.locator("li")).toHaveText([/Backlog$/, /Planned$/]);
+  const next = page.getByRole("region", { name: /^Up next/ });
+  await expect(next.getByRole("heading")).toHaveText(/^Up next in M1\s*2$/);
+  await expect(next.getByRole("listitem")).toHaveText([/M1 backlog\s*Backlog$/, /M1 planned\s*Planned$/]);
   // Finishing M1 makes M2 current, live.
   for (const id of [...open, ...moving]) await api("POST", `/items/${id}/move`, { status: "done" });
-  await expect(next.locator("#next-h")).toHaveText(/^Up next in M2\s*1$/);
-  await expect(next.locator("li [class*=itemTitle]")).toHaveText(["M2 backlog"]);
+  await expect(next.getByRole("heading")).toHaveText(/^Up next in M2\s*1$/);
+  await expect(next.getByRole("listitem")).toHaveText([/M2 backlog\s*Backlog$/]);
 });
 
 test("Up next lists items without a milestone when the project has none", async ({ page }) => {
@@ -502,9 +501,43 @@ test("Up next lists items without a milestone when the project has none", async 
   await addItem(p, "Under way", "in_motion");
   await addItem(p, "Shipped", "done");
   await page.goto(`${base}/?project=${p}`);
-  const next = page.locator('section[aria-labelledby="next-h"]');
-  await expect(next.locator("#next-h")).toHaveText(/^Up next\s*1$/);
-  await expect(next.locator("li [class*=itemTitle]")).toHaveText(["Not started"]);
+  const next = page.getByRole("region", { name: /^Up next/ });
+  await expect(next.getByRole("heading")).toHaveText(/^Up next\s*1$/);
+  await expect(next.getByRole("listitem")).toHaveText([/Not started\s*Backlog$/]);
+});
+
+test("In motion's next action moves the item to the first review column", async ({ page }) => {
+  const p = await freshProject(TWO_OF_EACH);
+  const item = await addItem(p, "Wire the export", "polishing");
+  await page.goto(`${base}/?project=${p}`);
+  await page.getByRole("region", { name: /^In motion/ }).getByRole("listitem").filter({ hasText: "Wire the export" }).getByRole("button", { name: "Ready to check" }).click();
+  await expect.poll(() => statusOf(item)).toBe("check");
+  await expect(page.getByRole("region", { name: /^Ready to check/ }).getByRole("listitem")).toHaveText([/Wire the export/]);
+});
+
+test("the roadmap lists milestones in the project's order, the first unfinished one current, and folds each", async ({ page }) => {
+  const p = await freshProject(undefined, ["Alpha", "Beta", "Gamma"]);
+  await addItem(p, "Alpha shipped", "done", "Alpha");
+  await addItem(p, "Beta first", "backlog", "Beta");
+  await addItem(p, "Gamma first", "backlog", "Gamma");
+  await addItem(p, "Loose end", "backlog");
+  await page.goto(`${base}/?project=${p}&view=roadmap`);
+  const work = page.locator(".st-planning-work");
+  const toggles = work.getByRole("button", { expanded: true, name: /^(Alpha|Beta|Gamma|No milestone)/ });
+  await expect(toggles).toHaveText([/^Alpha/, /^Beta\s*Current/, /^Gamma/, /^No milestone/]);
+  // A finished milestone's items fold away until asked for.
+  await expect(work.getByRole("button", { name: "Alpha shipped" })).toHaveCount(0);
+  await work.getByRole("button", { name: "Show 1 completed" }).click();
+  await expect(work.getByRole("button", { name: "Alpha shipped" })).toBeVisible();
+  // A milestone's own toggle hides its items.
+  await work.getByRole("button", { name: /^Beta/, expanded: true }).click();
+  await expect(work.getByRole("button", { name: "Beta first" })).toHaveCount(0);
+  await expect(work.getByRole("button", { name: "Gamma first" })).toBeVisible();
+  // The overview's milestone list opens the roadmap at that milestone.
+  await page.goto(`${base}/?project=${p}`);
+  await page.locator(".st-plan-links").getByRole("button", { name: /^Gamma/ }).click();
+  await expect(page).toHaveURL(/\/roadmap$/);
+  await expect(page.locator(".st-planning-work").getByRole("button", { name: /^Gamma/, expanded: true })).toBeInViewport();
 });
 
 test.describe("Item panel next steps", () => {
