@@ -84,3 +84,84 @@ export function roadmap(board: Board, milestones: string[]): RoadmapSection[] {
     })
     .filter((s) => s.rows.length > 0);
 }
+
+export type BoardView = "List" | "Kanban" | "Table";
+export const BOARD_VIEWS: readonly BoardView[] = ["List", "Kanban", "Table"];
+
+/** What the board shows: a search over key, title and tags, only blocked items, a milestone (null: none). */
+export interface BoardFilter {
+  query: string;
+  blocked: boolean;
+  /** undefined: every item; null: items without a milestone; a name: that milestone's items. */
+  milestone: string | null | undefined;
+}
+
+export function matchesFilter(item: ItemSummary, { query, blocked, milestone }: BoardFilter): boolean {
+  if (milestone !== undefined && item.milestone !== milestone) return false;
+  if (blocked && !item.blocked) return false;
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return [item.key ?? "", item.title, ...item.tags].join(" ").toLowerCase().includes(q);
+}
+
+/** The board's columns with only the items the filter keeps; `count` is what is shown. */
+export function filterColumns(board: Board, filter: BoardFilter): BoardColumn[] {
+  return board.columns.map((col) => {
+    const items = col.items.filter((i) => matchesFilter(i, filter));
+    return { ...col, items, count: items.length };
+  });
+}
+
+/** The key of an item's first open blocker, when it is on this board. */
+export function blockerKeys(board: Board): Map<string, string> {
+  const keys = new Map<string, string>();
+  for (const col of board.columns) for (const i of col.items) if (i.key) keys.set(i.id, i.key);
+  return keys;
+}
+
+export const TABLE_COLUMNS = ["ID", "Item", "Status", "Priority", "Milestone", "Tag", "Blocked by"] as const;
+/** A table sort: the column's index in TABLE_COLUMNS and 1 (ascending) or -1. */
+export type TableSort = [number, number];
+
+const keyNumber = (key: string | null) => {
+  const n = key ? Number(key.slice(key.lastIndexOf("-") + 1)) : NaN;
+  return Number.isFinite(n) ? n : Infinity;
+};
+
+/**
+ * Rows for the table, sorted by one column like the studio's: status by column order, priority high first,
+ * milestones in the project's order (none last), blocked by the blocker's number (unblocked last); ties by key.
+ */
+export function sortRows(board: Board, rows: RoadmapRow[], [field, dir]: TableSort, blockers: Map<string, string>): RoadmapRow[] {
+  const position = new Map(board.columns.map((c, i) => [c.key, i]));
+  const milestones = board.project.milestones ?? [];
+  const value = ({ item }: RoadmapRow): string | number => {
+    switch (field) {
+      case 0:
+        return keyNumber(item.key);
+      case 1:
+        return item.title;
+      case 2:
+        return position.get(item.status) ?? Infinity;
+      case 3:
+        return 3 - item.priority;
+      case 4: {
+        if (!item.milestone) return Infinity;
+        const at = milestones.indexOf(item.milestone);
+        return at < 0 ? milestones.length : at;
+      }
+      case 5:
+        return item.tags[0] ?? "￿";
+      default: {
+        const first = item.blockedBy[0];
+        return item.blocked && first ? keyNumber(blockers.get(first.id) ?? null) : Infinity;
+      }
+    }
+  };
+  return [...rows].sort((a, b) => {
+    const av = value(a);
+    const bv = value(b);
+    const order = typeof av === "string" && typeof bv === "string" ? av.localeCompare(bv) : av === bv ? 0 : (av as number) < (bv as number) ? -1 : 1;
+    return dir * order || keyNumber(a.item.key) - keyNumber(b.item.key) || a.item.title.localeCompare(b.item.title);
+  });
+}

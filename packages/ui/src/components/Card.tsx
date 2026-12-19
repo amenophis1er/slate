@@ -1,58 +1,96 @@
 import { useSortable } from "@dnd-kit/sortable";
-import { Lock, Paperclip, UserRound } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowUp, Flag, LockKeyhole, Paperclip, UserRound } from "lucide-react";
+import { type ButtonHTMLAttributes, type Ref, useState } from "react";
 import type { ItemSummary } from "../api";
-import styles from "./Card.module.css";
-import { PriorityGlyph } from "./PriorityGlyph";
 import { CommitMark, useCommitSummary } from "./Commits";
-import { ItemKey } from "./ItemKey";
-import { MilestoneChip } from "./Progress";
+import styles from "./Card.module.css";
 
-interface CardViewProps {
+interface FaceProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   item: ItemSummary;
   selected?: boolean;
+  /** The key of the first open blocker (or a fallback word), shown with a lock. */
+  waitingOn?: string;
+  /** Kanban spells the blocker out ("Waiting on SLT-4"); the list shows the key alone. */
+  verbose?: boolean;
   dragging?: boolean;
+  buttonRef?: Ref<HTMLButtonElement>;
 }
 
-export function CardView({ item, selected = false, dragging = false }: CardViewProps) {
+/**
+ * An item as Strata's ItemRow draws it (`st-board-item`: key, title, tag and milestone, high priority, blocker), plus
+ * what Slate also shows on a card: who holds a claim, related commits and the ref count. ItemRow's markup is
+ * reproduced rather than used because it takes no ref (drag and drop needs one) and no extra content.
+ */
+export function ItemFace({ item, selected = false, waitingOn, verbose = false, dragging = false, buttonRef, className = "", ...props }: FaceProps) {
   const commits = useCommitSummary(item.id);
-  const hasMeta = !!item.claim || !!item.key || !!item.milestone || item.priority >= 2 || item.tags.length > 0 || item.blocked || item.refCount > 0 || !!commits;
+  const [copied, setCopied] = useState(false);
+  const tag = item.tags[0];
+  const blockers = item.blockedBy.map((b) => b.title).join(", ");
   return (
-    <div className={`${styles.card} ${item.blocked ? styles.blocked : ""} ${dragging ? styles.dragging : ""}`} aria-selected={selected}>
-      <div className={styles.title}>{item.title}</div>
-      {hasMeta && (
-        <div className={styles.meta}>
-          <ItemKey value={item.key} />
+    <button
+      ref={buttonRef}
+      type="button"
+      className={`st-board-item ${styles.item} ${dragging ? styles.dragging : ""} ${className}`}
+      aria-pressed={selected}
+      {...props}
+    >
+      {item.key && (
+        <code
+          className={styles.key}
+          title={copied ? "Copied" : `Copy ${item.key}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            void navigator.clipboard?.writeText(item.key!).then(() => {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1200);
+            });
+          }}
+        >
+          {copied ? "Copied" : item.key}
+        </code>
+      )}
+      <strong>{item.title}</strong>
+      <span className="st-item-meta">
+        <span title={item.tags.length > 1 ? item.tags.join(" · ") : undefined}>
+          {/* Text, not a span: Strata sizes the meta's last span as the milestone column. */}
+          {item.tags.length > 1 ? `${tag} +${item.tags.length - 1}` : tag}
+        </span>
+        <span>
           {item.milestone && (
-            <span className={styles.chip}>
-              <MilestoneChip name={item.milestone} />
-            </span>
+            <>
+              <Flag aria-hidden="true" />
+              {item.milestone}
+            </>
           )}
-          <PriorityGlyph priority={item.priority} />
-          <span className={styles.tags}>{item.tags.join(" · ")}</span>
-          <CommitMark summary={commits} />
+        </span>
+      </span>
+      {item.priority >= 3 && <ArrowUp className="st-high-priority" aria-label="High priority" />}
+      {(item.claim || commits || (item.refCount > 0 && !item.blocked)) && (
+        <span className={styles.extras}>
           {item.claim && (
             <span className={styles.claim} title={`Claimed by ${item.claim.by} until ${new Date(item.claim.until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}>
-              <UserRound size={13} strokeWidth={1.75} aria-hidden="true" />
+              <UserRound aria-hidden="true" />
               {item.claim.by.split(/[\\/]/).filter(Boolean).at(-1) ?? item.claim.by}
             </span>
           )}
-          {item.blocked ? (
-            <span className={`${styles.count} ${styles.lock}`} aria-label="Blocked">
-              <Lock size={13} strokeWidth={1.5} />
-              {item.blockedBy.length}
+          <CommitMark summary={commits} />
+          {item.refCount > 0 && (
+            <span className={styles.refs} aria-label={`${item.refCount} refs`}>
+              <Paperclip aria-hidden="true" />
+              {item.refCount}
             </span>
-          ) : (
-            item.refCount > 0 && (
-              <span className={styles.count} aria-label={`${item.refCount} refs`}>
-                <Paperclip size={13} strokeWidth={1.5} />
-                {item.refCount}
-              </span>
-            )
           )}
-        </div>
+        </span>
       )}
-    </div>
+      {item.blocked && (
+        <span className="st-blocker" title={blockers ? `Blocked by ${blockers}` : "Blocked"} aria-label={`Blocked by ${blockers || "another item"}`}>
+          <LockKeyhole aria-hidden="true" />
+          {verbose ? "Waiting on " : ""}
+          {waitingOn ?? "Blocked"}
+          {item.blockedBy.length > 1 && ` +${item.blockedBy.length - 1}`}
+        </span>
+      )}
+    </button>
   );
 }
 
@@ -60,42 +98,33 @@ interface CardProps {
   item: ItemSummary;
   column: string;
   selected: boolean;
+  waitingOn?: string;
+  verbose: boolean;
   onOpen: (id: string) => void;
 }
 
-export function Card({ item, column, selected, onOpen }: CardProps) {
+/** An item on the board that can be dragged to another lane or place (pointer or keyboard) and opens on click. */
+export function Card({ item, column, selected, waitingOn, verbose, onOpen }: CardProps) {
   const { setNodeRef, attributes, listeners, isDragging } = useSortable({ id: item.id, data: { column } });
-  const [hover, setHover] = useState(false);
-  const [tip, setTip] = useState(false);
-  useEffect(() => {
-    if (!hover || !item.blocked) return setTip(false);
-    const t = setTimeout(() => setTip(true), 350);
-    return () => clearTimeout(t);
-  }, [hover, item.blocked]);
-
+  // The button is already a button; selection is aria-pressed, not dnd-kit's.
+  const { role: _role, "aria-pressed": _pressed, "aria-roledescription": _description, ...dnd } = attributes;
   return (
-    <div
-      ref={setNodeRef}
+    <ItemFace
+      buttonRef={setNodeRef}
+      item={item}
+      selected={selected}
+      waitingOn={waitingOn}
+      verbose={verbose}
       data-card-id={item.id}
-      className={`${styles.slot} ${isDragging ? styles.origin : ""}`}
-      {...attributes}
-      {...listeners}
+      className={isDragging ? styles.origin : ""}
       aria-roledescription="card"
-      aria-label={item.title}
+      {...dnd}
+      {...listeners}
       onClick={() => onOpen(item.id)}
       onKeyDown={(e) => {
         listeners?.onKeyDown?.(e);
         if (!e.defaultPrevented && e.key === "Enter") onOpen(item.id);
       }}
-      onPointerEnter={() => setHover(true)}
-      onPointerLeave={() => setHover(false)}
-    >
-      <CardView item={item} selected={selected} />
-      {tip && !isDragging && item.blockedBy.length > 0 && (
-        <div className={styles.tip} role="tooltip">
-          Blocked by {item.blockedBy.map((b) => b.title).join(", ")}
-        </div>
-      )}
-    </div>
+    />
   );
 }
