@@ -121,8 +121,8 @@ test.afterAll(() => {
 
 test("an artifact an agent makes appears as a tab, opens on its own page and follows each write", async ({ page }) => {
   await page.goto(`${base}/?project=${projectId}`);
-  const tab = page.getByRole("tab", { name: "Artifacts" });
-  await expect(page.getByRole("tab", { name: "Overview" })).toBeVisible();
+  const tab = page.getByRole("button", { name: "Artifacts", exact: true });
+  await expect(page.getByRole("button", { name: "Overview", exact: true })).toBeVisible();
   await expect(tab).toHaveCount(0);
 
   // The agent writes; the tab arrives without a reload.
@@ -150,12 +150,12 @@ test("an artifact an agent makes appears as a tab, opens on its own page and fol
   await expect(page).toHaveURL(new RegExp(`/artifacts/${made.key}$`));
   const doc = page.getByRole("article", { name: "Launch plan" });
   await expect(doc.getByRole("button", { name: `Copy key ${made.key}` })).toBeVisible();
-  // An open artifact has the window to itself: slate's tabs and search are gone, and Back or Esc returns to them.
-  await expect(page.getByRole("tablist", { name: "View" })).toHaveCount(0);
-  await expect(page.getByRole("searchbox")).toHaveCount(0);
+  // An open artifact has the window to itself: slate's sidebar and search are gone, and Back or Esc returns to them.
+  await expect(page.getByRole("button", { name: "Overview", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Search and commands" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/artifacts$/);
-  await expect(page.getByRole("tablist", { name: "View" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Overview", exact: true })).toBeVisible();
   await rows.nth(1).click();
   await expect(doc).toBeVisible();
   // The document's own first heading repeats the title, so it shows once.
@@ -245,7 +245,7 @@ test("an artifact an agent makes appears as a tab, opens on its own page and fol
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("menuitem", { name: "Yes" }).click();
-  await expect(page.getByRole("tab", { name: "Artifacts" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Artifacts", exact: true })).toHaveCount(0);
   await expect(page).not.toHaveURL(/\/artifacts/);
   expect(await api<unknown[]>("GET", `/projects/${projectId}/artifacts`)).toEqual([]);
 });

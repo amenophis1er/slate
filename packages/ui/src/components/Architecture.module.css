@@ -1,52 +1,41 @@
-.architecture {
-  display: grid;
-  gap: var(--space-4);
-  padding-bottom: var(--space-8);
-  min-width: 0;
+/* The views' tabs: Strata's view switch, with ARIA tabs (selected, not pressed). */
+.tabs button[aria-selected="true"] {
+  color: var(--st-accent);
+  border-color: currentColor;
 }
-.top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  min-width: 0;
-}
-/* The header's segmented control, wrapping when the views don't fit on one line. */
-.segmented {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
+.tabs button {
   max-width: 100%;
 }
-.segmented button {
-  font: var(--type-body-medium);
-  height: 34px;
-  padding: 0 14px;
-  border-radius: var(--radius-xs);
-  border: var(--hairline) solid transparent;
-  color: var(--fg-muted);
-  white-space: nowrap;
+.tabs button span {
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 100%;
-}
-.segmented button[aria-selected="true"] {
-  background: var(--bg-elevated);
-  border-color: var(--border);
-  color: var(--fg);
 }
 
-.body {
+/* The view's file and when it was written, above it. */
+.file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0 0 14px;
+}
+.file code {
+  overflow-wrap: anywhere;
+}
+.behind {
+  margin: 0 0 14px;
+}
+
+.single {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-6);
+}
+.split {
   align-items: start;
 }
-.body.withPanel {
-  grid-template-columns: minmax(0, 1fr) 320px;
+.single[hidden],
+.split[hidden] {
+  display: none;
 }
 .doc {
   min-width: 0;
@@ -82,86 +71,46 @@
   white-space: nowrap;
 }
 
-.panel {
+/* The paths of what was clicked: Strata's inspector, beside the view. It stays in sight while the view scrolls.
+   (An aside: Strata's base would size and hide it as its sidebar, so the doubled class wins over that.) */
+.panel.panel {
+  display: block;
   position: sticky;
   top: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4) var(--space-4);
-  background: var(--bg-elevated);
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-lg);
   min-width: 0;
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
 }
-.panelHeader {
+.panelTop {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-right: calc(-1 * var(--space-2));
-}
-.panelTitle {
-  font: var(--type-heading);
-  letter-spacing: var(--tracking-heading);
-  overflow-wrap: anywhere;
+  gap: 8px;
+  margin: -6px -6px 0 0;
 }
 .paths {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.path {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: 6px 6px 6px var(--space-3);
-  background: var(--bg-subtle);
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-sm);
-}
-.pathText {
-  flex: 1;
-  min-width: 0;
-  padding: 4px 0;
+.panel .root {
+  margin-top: 12px;
   overflow-wrap: anywhere;
-}
-.root {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.copy {
-  height: 24px;
-  min-width: 64px;
-  justify-content: center;
-  font: var(--type-caption);
-  font-weight: 500;
 }
 
-@media (max-width: 900px) {
-  .body.withPanel {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .panel {
+@container (max-width: 800px) {
+  .panel.panel {
     order: -1;
     position: static;
   }
-}
-.body[hidden] {
-  display: none;
 }
 
 /* A project with no views yet. */
 .emptyState {
   display: grid;
-  gap: var(--space-3);
+  gap: 14px;
   max-width: 60ch;
-  padding: var(--space-8) 0;
-}
-.emptyState h2 {
-  font: var(--type-heading);
-  margin: 0;
 }

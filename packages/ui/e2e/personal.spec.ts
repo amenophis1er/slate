@@ -74,7 +74,8 @@ test("the personal space holds artifacts that belong to no repository", async ({
   await space.getByRole("button", { name: "Start your space" }).click();
   await expect(page).toHaveURL(`${base}/ME/artifacts`);
   await expect(page.getByRole("heading", { name: "Your space" })).toBeVisible();
-  await expect(page.getByRole("tab")).toHaveText(["Artifacts"]);
+  await expect(page.getByRole("button", { name: "Artifacts", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Board", exact: true })).toHaveCount(0);
   await expect(page.getByText("Nothing here yet.")).toBeVisible();
   if (SHOTS) {
     mkdirSync(SHOTS, { recursive: true });
@@ -84,7 +85,8 @@ test("the personal space holds artifacts that belong to no repository", async ({
   await expect(page).toHaveURL(`${base}/ME/artifacts`);
 
   // New document: it opens ready to be written.
-  await page.getByRole("group", { name: "New artifact" }).getByRole("button", { name: "Document" }).click();
+  await page.getByRole("button", { name: "New artifact" }).click();
+  await page.getByRole("menu", { name: "New artifact" }).getByRole("menuitem", { name: "Document" }).click();
   await expect(page).toHaveURL(`${base}/ME/artifacts/ME-A1`);
   const doc = page.getByRole("article");
   await doc.getByRole("textbox", { name: "Title" }).fill("Reading list");
@@ -118,7 +120,7 @@ test("the personal space holds artifacts that belong to no repository", async ({
   // A project's board is untouched by it: its workspace is still the one picked for it.
   await page.goto(`${base}/`);
   await page.locator("[data-project-id]").filter({ hasText: "app" }).first().click();
-  await expect(page.getByRole("tab", { name: "Board" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Board", exact: true })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
   await expect(page.getByRole("option", { name: /New artifact: sheet/ })).toBeVisible();
 });
