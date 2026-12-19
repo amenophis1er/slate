@@ -107,3 +107,14 @@
     overflow-wrap: anywhere;
   }
 }
+
+/* Strata's planning rows. */
+.work[aria-current="true"] {
+  background: var(--st-selection);
+}
+.work .lock {
+  width: 15px;
+  height: 15px;
+  color: var(--st-danger);
+  flex: none;
+}

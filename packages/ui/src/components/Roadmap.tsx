@@ -1,171 +1,169 @@
-import { Check, ChevronDown, ChevronRight } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, ChevronRight, Columns3 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Board, BoardColumn, ItemSummary } from "../api";
 import { roadmap } from "../board";
-import { type MilestoneSummary, percent, summarize } from "../overview";
-import { KIND_WORDS, ProgressBar } from "./Progress";
+import { type MilestoneSummary, itemIndex, itemsLeft, stageOf, summarize } from "../overview";
+import { Button, PageSurface, RoadmapRow as Step } from "../vendor/strata";
+import { PlanBar, PlanContext, PlanHead } from "./Progress";
 import styles from "./Roadmap.module.css";
-import { RoadmapRow } from "./RoadmapRow";
+import { WorkRow } from "./RoadmapRow";
 
 interface Props {
   board: Board;
   selectedId: string | null;
-  /** A milestone picked on a ribbon: scrolled to and unfolded. */
+  /** A milestone picked elsewhere (the overview, the sidebar): unfolded and scrolled to. */
   target?: { name: string | null; at: number } | null;
   onOpen: (id: string) => void;
+  /**
+   * The board, filtered to a milestone (null: the items with none; undefined: every item). Each milestone's board
+   * button and the "Open board" action use it; without it they are not shown.
+   */
+  onBoard?: (milestone?: string | null) => void;
+  /** The progress panel's blocked line. Without it, the first blocked item comes into view. */
+  onBlocked?: () => void;
 }
 
 type Row = { item: ItemSummary; column: BoardColumn };
+const toggled = <T,>(set: Set<T>, value: T) => {
+  const next = new Set(set);
+  if (!next.delete(value)) next.add(value);
+  return next;
+};
 
-/** Milestones as a vertical path in the project's order; finished work folds away. */
-export function Roadmap({ board, selectedId, target, onOpen }: Props) {
+/** Milestones as a path in the project's order, the first unfinished one current; finished work folds away. */
+export function Roadmap({ board, selectedId, target, onOpen, onBoard, onBlocked }: Props) {
   const s = summarize(board);
   const rows = new Map(roadmap(board, board.project.milestones).map((section) => [section.milestone, section.rows]));
-  const [unfolded, setUnfolded] = useState<Set<string | null>>(new Set());
+  const index = itemIndex(board);
+  const keyOf = (id: string) => index.get(id)?.item.key ?? null;
+  /** Milestones whose items are hidden. */
+  const [folded, setFolded] = useState<Set<string | null>>(new Set());
+  /** Milestones whose done items are shown. */
+  const [expanded, setExpanded] = useState<Set<string | null>>(new Set());
   const root = useRef<HTMLDivElement>(null);
-  const toggle = (name: string | null) =>
-    setUnfolded((prev) => {
+
+  const jump = (name: string | null, then?: string) => {
+    const i = s.milestones.findIndex((m) => m.name === name);
+    if (i < 0) return;
+    setFolded((prev) => {
       const next = new Set(prev);
-      if (!next.delete(name)) next.add(name);
+      next.delete(name);
       return next;
     });
+    if (s.milestones[i]!.open.length === 0) setExpanded((prev) => new Set(prev).add(name));
+    requestAnimationFrame(() => {
+      const el = then ? root.current?.querySelector(`[data-item-id="${then}"]`) : document.getElementById(`roadmap-milestone-${i}`);
+      el?.scrollIntoView({ block: then ? "center" : "start" });
+    });
+  };
 
   useEffect(() => {
-    if (!target) return;
-    const index = s.milestones.findIndex((m) => m.name === target.name);
-    const finished = s.milestones[index]?.open.length === 0;
-    if (finished) setUnfolded((prev) => new Set(prev).add(target.name));
-    root.current?.querySelector(`[data-milestone-index="${index}"]`)?.scrollIntoView({ block: "start" });
+    if (target) jump(target.name);
     // Only a new target scrolls; later board updates leave the scroll position alone.
   }, [target?.at]);
 
-  if (s.total === 0) return <p className="caption">No items. Press n on the board.</p>;
-  const closest = [...s.milestones].filter((m) => m.name !== null && m.open.length > 0).sort((a, b) => a.open.length - b.open.length)[0];
-  const waiting = [...s.milestones].filter((m) => m.counts.review > 0).sort((a, b) => b.counts.review - a.counts.review)[0];
+  const firstBlocked = s.milestones.flatMap((m) => m.open.filter((i) => i.blocked).map((i) => [m.name, i.id] as const))[0];
+  const showBlocked = onBlocked ?? (() => firstBlocked && jump(firstBlocked[0], firstBlocked[1]));
+  const closest = s.milestones.filter((m) => m.name !== null && m.open.length > 0).sort((a, b) => a.open.length - b.open.length)[0];
+  const row = ({ item, column }: Row) => (
+    <WorkRow key={item.id} item={item} status={column.label} stage={stageOf(board, column)} keyOf={keyOf} selected={item.id === selectedId} commits onOpen={onOpen} />
+  );
 
   return (
-    <div ref={root} className={styles.layout}>
-      <div className={styles.main}>
-        <header className={styles.intro}>
-          <h1 className={styles.title}>{board.project.name} roadmap</h1>
-          <p className={styles.lede}>Milestones in the order you set. Finished ones fold away so what's left stays in front of you.</p>
-        </header>
-        <ol className={styles.path}>
-          {s.milestones.map((m, index) => (
-            <Milestone
-              key={m.name ?? ""}
-              index={index}
-              milestone={m}
-              here={m === s.current}
-              rows={rows.get(m.name) ?? []}
-              unfolded={unfolded.has(m.name)}
-              onToggle={() => toggle(m.name)}
-              selectedId={selectedId}
-              onOpen={onOpen}
-            />
-          ))}
-        </ol>
-      </div>
-
-      <aside className={styles.aside} aria-label="Progress">
-        <section className={styles.panel} aria-label="Overall">
-          <p className={styles.panelLabel}>Overall</p>
-          <p className={styles.big}>
-            <strong>{percent(s.counts.done, s.total)}%</strong>
-            <span>
-              {s.counts.done} of {s.total} done
-            </span>
-          </p>
-          <ProgressBar counts={s.counts} total={s.total} thick />
-          <dl className={styles.tally}>
-            {(["done", "active", "review", "backlog"] as const).map((k) => (
-              <div key={k}>
-                <dt>
-                  <span className={`${styles.swatch} ${styles[k]}`} aria-hidden="true" />
-                  {KIND_WORDS[k]}
-                </dt>
-                <dd>{s.counts[k]}</dd>
-              </div>
+    <PageSurface kind="planning">
+      <div ref={root} className={onBoard ? undefined : styles.noBoard}>
+        <PlanHead
+          title="Roadmap"
+          project={board.project.name}
+          summary={s}
+          action={
+            onBoard && (
+              <Button onClick={() => onBoard()}>
+                <Columns3 aria-hidden="true" />
+                Open board
+                <ArrowRight aria-hidden="true" />
+              </Button>
+            )
+          }
+        />
+        <div className="st-plan-grid">
+          <div className="st-planning-work">
+            {s.total === 0 && <p className={styles.empty}>No items yet. Press n on the board to add one.</p>}
+            {s.milestones.map((m, i) => (
+              <Milestone
+                key={m.name ?? ""}
+                index={i}
+                milestone={m}
+                current={m === s.current}
+                rows={rows.get(m.name) ?? []}
+                closed={folded.has(m.name)}
+                showDone={expanded.has(m.name)}
+                onFold={() => setFolded((prev) => toggled(prev, m.name))}
+                onShowDone={() => setExpanded((prev) => toggled(prev, m.name))}
+                onBoard={() => onBoard?.(m.name)}
+                row={row}
+              />
             ))}
-          </dl>
-        </section>
-        {closest && (
-          <section className={styles.hint} aria-label="Closest to the finish">
-            <p className={styles.hintTitle}>Closest to the finish</p>
-            <p>
-              {closest.name} needs {closest.open.length === 1 ? "one item" : `${closest.open.length} items`}.
-              {waiting && ` ${waitingLine(waiting)}`}
-            </p>
-          </section>
-        )}
-      </aside>
-    </div>
+          </div>
+          <PlanContext summary={s} onBlocked={showBlocked} onMilestone={(m) => jump(m.name)}>
+            {closest && (
+              <button type="button" className="st-hint" onClick={() => jump(closest.name)}>
+                Closest to the finish
+                <ChevronRight aria-hidden="true" />
+                <strong>
+                  {closest.name} · {itemsLeft(closest.open.length)}
+                </strong>
+              </button>
+            )}
+          </PlanContext>
+        </div>
+      </div>
+    </PageSurface>
   );
-}
-
-function waitingLine(m: MilestoneSummary): string {
-  const n = m.counts.review === 1 ? "One item" : `${m.counts.review} items`;
-  return m.name === null ? `${n} without a milestone ${m.counts.review === 1 ? "is" : "are"} waiting for you to check.` : `${n} in ${m.name} ${m.counts.review === 1 ? "is" : "are"} waiting for you to check.`;
 }
 
 interface MilestoneProps {
   index: number;
   milestone: MilestoneSummary;
-  here: boolean;
+  current: boolean;
   rows: Row[];
-  unfolded: boolean;
-  onToggle: () => void;
-  selectedId: string | null;
-  onOpen: (id: string) => void;
+  closed: boolean;
+  showDone: boolean;
+  onFold: () => void;
+  onShowDone: () => void;
+  onBoard: () => void;
+  row: (r: Row) => React.ReactNode;
 }
 
-function Milestone({ index, milestone: m, here, rows, unfolded, onToggle, selectedId, onOpen }: MilestoneProps) {
+function Milestone({ index, milestone: m, current, rows, closed, showDone, onFold, onShowDone, onBoard, row }: MilestoneProps) {
   const finished = m.total > 0 && m.open.length === 0;
   const open = rows.filter((r) => r.column.kind !== "done");
   const done = rows.filter((r) => r.column.kind === "done");
-  const list = (items: Row[]) => (
-    <div className={styles.rows}>
-      {items.map(({ item, column }) => (
-        <RoadmapRow
-          key={item.id}
-          item={item}
-          status={column.label}
-          kind={column.kind}
-          selected={item.id === selectedId}
-          onOpen={() => onOpen(item.id)}
-        />
-      ))}
-    </div>
-  );
   return (
-    <li className={styles.step} data-milestone-index={index} aria-current={here ? "step" : undefined}>
-      <span className={`${styles.node} ${finished ? styles.nodeDone : here ? styles.nodeHere : ""}`} aria-hidden="true">
-        {finished && <Check size={14} strokeWidth={3} />}
-      </span>
-      <div className={styles.content}>
-        <h2 className={styles.heading}>
-          <span className={styles.name}>{m.name ?? "No milestone"}</span>
-          {here && <span className={styles.here}>You are here</span>}
-          <span className={styles.meta}>
-            {m.total === 0 ? "No items" : finished ? `All ${m.total} done` : `${m.counts.done} of ${m.total} done, ${m.open.length} left`}
-          </span>
-        </h2>
-        {m.total > 0 && (
-          <div className={styles.bar}>
-            <ProgressBar counts={m.counts} total={m.total} />
-          </div>
-        )}
-        {open.length > 0 && list(open)}
-        {done.length > 0 && (
-          <>
-            <button type="button" className={styles.fold} aria-expanded={unfolded} onClick={onToggle}>
-              {unfolded ? <ChevronDown size={16} strokeWidth={2} /> : <ChevronRight size={16} strokeWidth={2} />}
-              {unfolded ? "Hide" : "Show"} {finished ? `the ${done.length} done items` : `${done.length} done`}
+    <Step
+      id={`roadmap-milestone-${index}`}
+      label={m.name ?? "No milestone"}
+      current={current}
+      marker={finished ? <Check aria-label="Finished" /> : m.name === null ? "–" : index + 1}
+      done={m.counts.done}
+      total={m.total}
+      closed={closed}
+      toggle={onFold}
+      open={onBoard}
+    >
+      <PlanBar counts={m.counts} />
+      {!closed && (
+        <>
+          {open.length > 0 && <div role="list">{open.map(row)}</div>}
+          {done.length > 0 && (
+            <button type="button" className="st-more" aria-expanded={showDone} onClick={onShowDone}>
+              {showDone ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+              {showDone ? "Hide" : "Show"} {done.length} completed
             </button>
-            {unfolded && list(done)}
-          </>
-        )}
-      </div>
-    </li>
+          )}
+          {showDone && <div role="list">{done.map(row)}</div>}
+        </>
+      )}
+    </Step>
   );
 }
