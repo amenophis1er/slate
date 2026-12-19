@@ -1,6 +1,6 @@
 // Builds the landing page into site/dist: fills the template with the version, the commands and the MCP tool list
 // (read from catalog(), the same registrations the server makes, so the page can't drift from what agents get), and
-// copies the design tokens, the fonts and the icons beside it. Fails if a placeholder is left unfilled.
+// copies its tokens, the fonts and the icons beside it. Fails if a placeholder is left unfilled.
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -78,7 +78,7 @@ mkdirSync(join(out, "fonts"), { recursive: true });
 writeFileSync(join(out, "index.html"), html);
 cpSync(join(here, "src/site.css"), join(out, "site.css"));
 cpSync(join(here, "src/site.js"), join(out, "site.js"));
-cpSync(join(root, "packages/ui/src/styles/tokens.css"), join(out, "tokens.css"));
+cpSync(join(here, "src/tokens.css"), join(out, "tokens.css"));
 for (const f of ["favicon.svg", "favicon.ico", "apple-touch-icon.png", "icon-512.png"]) cpSync(join(root, "packages/ui/public", f), join(out, f));
 for (const [pkg, file] of [
   ["@fontsource-variable/atkinson-hyperlegible-next", "atkinson-hyperlegible-next-latin-wght-normal.woff2"],
