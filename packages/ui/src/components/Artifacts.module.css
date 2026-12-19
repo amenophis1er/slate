@@ -1,139 +1,161 @@
-/* The project's artifacts: a card each, across the width there is. */
-.index {
+/* The list: Strata's resource page and gallery, with Slate's facts on each card. */
+.intro {
   display: grid;
-  gap: var(--space-5);
-  min-width: 0;
-  padding-bottom: var(--space-8);
+  gap: 8px;
+  max-width: 90ch;
+  margin: -10px 0 22px;
 }
-.header {
-  display: grid;
-  gap: var(--space-1);
-}
-.header h2 {
-  font: var(--type-heading);
+.intro p {
   margin: 0;
 }
-.headerTop {
+/* The project's CDN setting: a plain checkbox line (Strata's base would make a label a bordered field). */
+.cdns.cdns {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
-}
-.newRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--st-label);
+  color: var(--st-muted);
+  cursor: pointer;
 }
-.newLabel {
-  font: var(--type-label);
-  color: var(--fg-subtle);
+.cdns.cdns:focus-within {
+  outline: none;
 }
-.newError {
-  font: var(--type-caption);
-  color: var(--danger);
+.cdns input {
+  flex: none;
+  margin-top: 3px;
+  width: auto;
+  appearance: auto;
+}
+.cdnsHint {
+  opacity: 0.8;
 }
 .none {
   margin: 0;
   padding: var(--space-6);
-  border: var(--hairline) dashed var(--border-strong);
+  border: var(--hairline) dashed var(--st-control);
   border-radius: var(--radius-md);
-  color: var(--fg-muted);
+  color: var(--st-muted);
   text-align: center;
 }
-.cards {
+.gallery {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: var(--space-3);
 }
-.card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-1);
-  align-content: start;
+.gallery > li {
+  min-width: 0;
+}
+.card.card {
   width: 100%;
   height: 100%;
-  padding: var(--space-4);
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-elevated);
-  color: inherit;
-  font: inherit;
   text-align: left;
-  cursor: pointer;
+  border-radius: 6px;
 }
-.card:hover {
-  border-color: var(--border-strong);
-}
-.cardTop {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-1);
-  font: var(--type-caption);
-  color: var(--fg-muted);
-}
-.key {
-  margin-left: auto;
-  color: var(--fg-subtle);
-}
-.name {
-  font: var(--type-body-medium);
+.info.info {
+  display: grid;
+  gap: 4px;
   min-width: 0;
-  overflow-wrap: anywhere;
+}
+.info > span {
+  margin: 3px 0 6px;
 }
 .sub {
-  font: var(--type-caption);
-  color: var(--fg-muted);
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.meta {
+.meta.meta {
   display: flex;
   justify-content: space-between;
   gap: var(--space-3);
-  margin-top: var(--space-2);
-  font: var(--type-caption);
-  color: var(--fg-subtle);
   white-space: nowrap;
 }
+.newWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.newError {
+  color: var(--st-danger);
+}
+.newMenu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 30;
+  min-width: 200px;
+  padding: 4px;
+  display: grid;
+  gap: 1px;
+  background: var(--st-paper);
+  border: 1px solid var(--st-line);
+  border-radius: 6px;
+  box-shadow: var(--shadow-popover);
+}
+.newMenu button {
+  height: 32px;
+  padding: 0 10px;
+  font-size: var(--st-label);
+}
+.newMenu button svg {
+  color: var(--st-muted);
+}
+.newMenu button:focus-visible {
+  background: var(--st-hover);
+  outline-offset: -2px;
+}
 
-/* One artifact, with the window to itself: a bar of its own, then the artifact in all the room that is left. */
-.page {
+/* One artifact, with the window to itself: a bar of its own, then the artifact in all the room that is left.
+   (An article: Strata's base would pin it to the right as a drawer, so its box is set in full here.) */
+.page.page {
+  position: relative;
+  inset: auto;
+  z-index: auto;
   display: flex;
   flex-direction: column;
+  width: auto;
   height: 100%;
   min-width: 0;
-  background: var(--bg);
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: var(--st-paper);
 }
 .top {
   flex: none;
   display: flex;
   align-items: center;
-  gap: var(--space-2) var(--space-3);
-  min-height: 52px;
-  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
-  border-bottom: var(--hairline) solid var(--border);
-  background: var(--bg-elevated);
+  gap: 8px 16px;
+  min-height: 60px;
+  padding: 10px 20px 10px 14px;
+  border-bottom: 1px solid var(--st-line);
+}
+.back.back {
+  flex: none;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 8px;
+  white-space: nowrap;
 }
 .titles {
   flex: 1 1 0;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0 var(--space-4);
+  gap: 2px 14px;
   min-width: 0;
+  padding-left: 16px;
+  border-left: 1px solid var(--st-line);
 }
 .titles h1 {
-  font: var(--type-heading);
-  letter-spacing: var(--tracking-heading);
-  margin: 0;
+  font-size: 21px;
+  line-height: 28px;
+  letter-spacing: -0.4px;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -150,30 +172,28 @@
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 0 var(--space-3);
+  gap: 0 12px;
   margin: 0;
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
-  font: var(--type-caption);
-  color: var(--fg-subtle);
+  font-size: var(--st-label);
+  color: var(--st-muted);
 }
-.revision {
-  padding: 1px var(--space-2);
-  margin: -1px calc(-1 * var(--space-2));
-  border: 0;
-  background: transparent;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  border-radius: var(--radius-pill);
+.revision.revision {
+  display: inline;
+  padding: 1px 8px;
+  margin: -1px -8px;
+  border-radius: 999px;
+  font-size: inherit;
   transition:
     background-color 600ms ease-out,
     color 600ms ease-out;
 }
-.revision:hover,
-.revision[aria-pressed="true"] {
-  color: var(--fg);
+.revision.revision:hover,
+.revision.revision[aria-pressed="true"] {
+  background: none;
+  color: var(--st-ink);
   text-decoration: underline;
 }
 .facts > * {
@@ -182,9 +202,9 @@
 .facts > .onCards {
   flex: 0 1 auto;
 }
-.revision[data-fresh] {
-  background: var(--accent-subtle);
-  color: var(--accent);
+.revision.revision[data-fresh] {
+  background: var(--st-selection);
+  color: var(--st-accent);
   transition-duration: 0ms;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -196,51 +216,38 @@
 .onCards {
   display: inline-flex;
   align-items: baseline;
-  gap: var(--space-2);
+  gap: 8px;
   min-width: 0;
   overflow: hidden;
 }
-.onCard {
+.onCard.onCard {
+  display: inline;
   padding: 0;
-  border: 0;
-  background: transparent;
   font: var(--type-mono-sm);
-  color: var(--fg-muted);
-  cursor: pointer;
+  color: var(--st-muted);
 }
-.onCard:hover {
-  color: var(--fg);
+.onCard.onCard:hover {
+  background: none;
+  color: var(--st-ink);
   text-decoration: underline;
 }
-.actions {
+.actions.actions {
   flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  margin-left: auto;
 }
-.action {
+.actions :global(.st-button) {
+  white-space: nowrap;
   text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 10px;
-  font: var(--type-label);
-  color: var(--fg-muted);
 }
-.action[aria-pressed="true"] {
-  background: var(--accent-subtle);
-  border-color: var(--accent-subtle);
-  color: var(--accent);
-}
-.action:global(.btn-primary) {
-  color: var(--accent-fg);
+.actions .history[aria-pressed="true"] {
+  background: var(--st-selection);
+  border-color: var(--st-selection);
+  color: var(--st-accent);
 }
 /* The ⋯ button: square, like an icon button. */
-.more {
-  width: 30px;
+.more.more {
+  width: var(--st-control-height, 34px);
   padding: 0;
-  justify-content: center;
 }
 
 .notice {
@@ -253,7 +260,8 @@
   padding: var(--space-2) var(--space-5);
   border-bottom: var(--hairline) solid var(--border);
   background: var(--doing-soft);
-  color: var(--fg);
+  color: var(--st-ink);
+  font-size: var(--st-label);
 }
 .notice > span {
   flex: 1 1 320px;
@@ -272,10 +280,13 @@
   min-height: 0;
   min-width: 0;
 }
-.stage > :first-child {
+.view {
   flex: 1 1 0;
   min-width: 0;
   min-height: 0;
+}
+.view > * {
+  height: 100%;
 }
 /* What a revision changed scrolls in the stage, on a sheet in its middle. */
 .scroller {
@@ -311,7 +322,7 @@
 .editing[data-split] {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
-.editor {
+.editor.editor {
   font: var(--type-mono);
   line-height: 22px;
   width: 100%;
@@ -332,97 +343,68 @@
   border-left: var(--hairline) solid var(--border);
 }
 
-.history {
+/* The kept revisions: Strata's inspector, beside the artifact. */
+.historyPanel.historyPanel {
+  display: block;
   flex: none;
   width: 320px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4) var(--space-4);
-  border-left: var(--hairline) solid var(--border);
-  background: var(--bg-elevated);
+  padding: 16px 18px 18px 0;
+  border: 0;
+  background: var(--st-paper);
   overflow: auto;
 }
 .historyTop {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-right: calc(-1 * var(--space-2));
+  gap: 8px;
+  margin: -4px -6px 12px 0;
 }
-.historyTop h2 {
-  font: var(--type-heading);
+.historyTop h3 {
   margin: 0;
+  font-size: 17px;
+}
+.show.show {
+  margin: 0 0 8px;
+}
+.show button[aria-checked="true"] {
+  color: var(--st-accent);
+  border-color: currentColor;
 }
 .revisions {
   list-style: none;
-  margin: 0 calc(-1 * var(--space-2));
+  margin: 0 0 12px;
   padding: 0;
-  display: grid;
-  gap: 2px;
 }
-.rev {
+.rev.rev {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0 var(--space-3);
-  width: 100%;
-  padding: 6px var(--space-2);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: inherit;
-  font: inherit;
+  grid-template-columns: minmax(0, 1fr) auto 16px;
+  gap: 2px 10px;
+  align-items: center;
   text-align: left;
-  cursor: pointer;
+  padding: 9px 4px;
 }
-.rev:hover {
-  background: var(--bg-hover);
-}
-.rev[aria-current] {
-  background: var(--accent-subtle);
+.rev.rev[aria-current] {
+  background: var(--st-selection);
 }
 .revName {
   display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  font: var(--type-body-medium);
-}
-.tag {
-  font: var(--type-caption);
-  color: var(--fg-subtle);
+  align-items: baseline;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--st-ink);
 }
 .revWhen {
-  font: var(--type-caption);
-  color: var(--fg-subtle);
   white-space: nowrap;
-  align-self: center;
 }
 .revBy {
   grid-column: 1 / -1;
-  font: var(--type-caption);
-  color: var(--fg-muted);
   overflow-wrap: anywhere;
 }
-.segmented {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
-}
-.segmented button {
-  font: var(--type-label);
-  height: 26px;
-  padding: 0 12px;
-  border-radius: var(--radius-xs);
-  border: var(--hairline) solid transparent;
-  background: transparent;
-  color: var(--fg-muted);
-}
-.segmented button[aria-checked="true"] {
-  background: var(--bg-elevated);
-  border-color: var(--border);
-  color: var(--fg);
+.revCheck.revCheck {
+  grid-row: 1;
+  grid-column: 3;
+  color: var(--st-accent);
 }
 
 /* What a revision changed. */
@@ -490,11 +472,15 @@
   .top {
     flex-wrap: wrap;
   }
-  .actions {
-    margin-left: auto;
-  }
-  .action > span {
-    display: none;
+  /* Labels give way to icons, still read out. */
+  .actions :global(.st-button) > span,
+  .back > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .editing[data-split] {
     grid-template-columns: minmax(0, 1fr);
@@ -507,10 +493,11 @@
   .stage {
     position: relative;
   }
-  .history {
+  .historyPanel.historyPanel {
     position: absolute;
     inset: 0 0 0 auto;
-    width: min(320px, 100%);
+    width: min(340px, 100%);
+    padding-left: 14px;
     z-index: 5;
     box-shadow: var(--shadow-popover);
   }
@@ -519,6 +506,11 @@
   /* The title and facts take the first line, the actions the next. */
   .titles {
     flex-basis: calc(100% - 56px);
+    border-left: 0;
+    padding-left: 0;
+  }
+  .top {
+    padding: 8px 12px;
   }
   .scroller {
     padding: var(--space-3);

@@ -188,9 +188,9 @@ test("dark theme", async ({ page }) => {
   test.skip(!SHOTS, "screenshots only");
   await page.goto(`${base}/?project=${projectId}&view=architecture&arch=_touched&milestone=Alpha&item=${ids.views}`);
   await expect(page.locator("[data-touch] tbody th").first()).toBeVisible();
-  await page.getByRole("button", { name: "Toggle theme" }).click();
+  await page.getByRole("button", { name: /^Switch to (dark|light) mode$/ }).click();
   await expect(field(page).locator("li").first()).toBeVisible();
   await page.screenshot({ path: path.join(SHOTS!, "touch-map-dark.png"), fullPage: true });
   await page.getByRole("complementary", { name: "Item" }).screenshot({ path: path.join(SHOTS!, "touch-drawer-dark.png") });
-  await page.getByRole("button", { name: "Toggle theme" }).click();
+  await page.getByRole("button", { name: /^Switch to (dark|light) mode$/ }).click();
 });

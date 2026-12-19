@@ -33,8 +33,10 @@ function labelOf(a: Element): string {
   return nodeLabel(copy.textContent ?? "");
 }
 
-export function Diagram({ source, onLink }: { source: string; onLink: OnLink }) {
-  const { dark } = useTheme();
+/** `light` draws it in the light palette whatever the theme: a diagram in a document keeps the document's colours. */
+export function Diagram({ source, onLink, light = false }: { source: string; onLink: OnLink; light?: boolean }) {
+  const theme = useTheme();
+  const dark = theme.dark && !light;
   const [mode, setMode] = useState<Mode>("diagram");
   const [drawn, setDrawn] = useState<Drawn | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -207,7 +209,9 @@ function Viewer({ drawn, tall, onExpand, onLink, toolsIn }: { drawn: Drawn; tall
     if (!f || tall) return;
     const w = f.clientWidth || 600;
     const s = Math.min(1, (w - 2 * PAD) / drawn.width);
-    setHeight(Math.round(Math.max(120, Math.min(window.innerHeight * 0.7, drawn.height * s + 2 * PAD))));
+    // The frame's own border is outside the room the drawing is fitted to.
+    const border = f.offsetHeight - f.clientHeight;
+    setHeight(Math.ceil(Math.max(120, Math.min(window.innerHeight * 0.7, drawn.height * s + 2 * PAD + border))));
   }, [drawn, tall]);
 
   useLayoutEffect(size, [size]);

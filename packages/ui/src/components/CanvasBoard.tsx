@@ -38,7 +38,6 @@ interface Props {
   title: string;
   /** An earlier revision: shown, not edited. */
   readOnly: boolean;
-  dark: boolean;
   /** Saves the scene, a moment after the user stops drawing. */
   onSave: (content: string) => void;
 }
@@ -48,7 +47,7 @@ interface Props {
  * (an agent's) replaces the scene. Which of the two a change is, is told by the scene's version: the sum of its
  * elements' versions, which only a real change moves.
  */
-export default function CanvasBoard({ content, title, readOnly, dark, onSave }: Props) {
+export default function CanvasBoard({ content, title, readOnly, onSave }: Props) {
   const api = useRef<Api | null>(null);
   const [ready, setReady] = useState(false);
   const scene = useMemo(() => readScene(content), [content]);
@@ -130,7 +129,8 @@ export default function CanvasBoard({ content, title, readOnly, dark, onSave }: 
           scrollToContent: true,
         }}
         name={title}
-        theme={dark ? "dark" : "light"}
+        // A drawing keeps its own colours whatever the app's theme (Excalidraw's dark theme inverts the scene).
+        theme="light"
         viewModeEnabled={readOnly}
         UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, toggleTheme: false, export: false, saveAsImage: true } }}
         onChange={(elements) => {
