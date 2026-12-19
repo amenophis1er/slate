@@ -1,88 +1,102 @@
+/* Inside .st-settings, Strata resets inputs and gives labels a box; the .editor prefix outranks those rules. */
 .editor {
-  display: grid;
-  gap: var(--space-2);
+  min-width: 0;
 }
-.rows {
-  display: grid;
-  gap: var(--space-1);
-}
-.row {
+.editor .row {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2) var(--space-1) 0;
-  border-radius: var(--radius-sm);
-  background: var(--bg);
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--st-line);
+  background: var(--st-paper);
 }
-.dragging {
+.editor .dragging {
   position: relative;
   z-index: 1;
-  background: var(--bg-elevated);
-  box-shadow: var(--shadow-drag);
+  box-shadow: 0 6px 20px var(--st-shadow-floating);
 }
-.handle {
+.editor .handle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 24px;
-  height: 28px;
-  color: var(--fg-subtle);
+  height: 30px;
+  flex: none;
+  color: var(--st-muted);
   cursor: grab;
-  border-radius: var(--radius-sm);
   touch-action: none;
 }
-.handle:hover {
-  color: var(--fg);
+.editor .handle:hover {
+  color: var(--st-ink);
 }
-.labelInput {
-  flex: 1 1 140px;
+.editor input:not([type="radio"]),
+.editor select {
+  border: 1px solid var(--st-line);
+  border-radius: 5px;
+  padding: 6px 8px;
+  height: auto;
+  background: var(--st-paper);
+  color: var(--st-ink);
+  font-size: var(--st-label);
+  width: auto;
+  margin: 0;
 }
-.keyInput {
-  flex: 0 0 120px;
+:global([data-strata="dark"]) .editor input:not([type="radio"]),
+:global([data-strata="dark"]) .editor select {
+  border-color: var(--st-outline);
 }
-.key {
-  flex: 0 0 120px;
-  color: var(--fg-subtle);
+.editor .labelInput {
+  flex: 1 1 120px;
+  min-width: 80px;
+}
+.editor .keyInput,
+.editor .key {
+  flex: 0 1 110px;
+  min-width: 60px;
+  font-family: var(--st-mono);
+}
+.editor .key {
   overflow: hidden;
   text-overflow: ellipsis;
-  padding-left: var(--space-2);
+  white-space: nowrap;
 }
-.default {
+.editor .kind {
+  flex: 0 0 auto;
+}
+.editor .default {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font: var(--type-caption);
-  color: var(--fg-muted);
+  flex: none;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--st-label);
+  color: var(--st-muted);
   white-space: nowrap;
   cursor: pointer;
 }
-.default input {
+.editor .default input {
+  width: auto;
   margin: 0;
-  accent-color: var(--accent);
+  accent-color: var(--st-accent);
 }
-.remove {
-  width: 24px;
-  height: 24px;
+.editor .more {
+  padding-top: 6px;
 }
-.actions {
-  display: flex;
-  gap: var(--space-2);
-  padding-top: var(--space-2);
+.editor .error {
+  color: var(--st-danger);
 }
-.error {
-  font: var(--type-caption);
-  color: var(--danger);
-}
-
-@media (max-width: 640px) {
-  .row {
+@container (max-width: 560px) {
+  .editor .row {
     flex-wrap: wrap;
   }
-  .key,
-  .keyInput {
-    flex-basis: 80px;
+  .editor .labelInput {
+    flex-basis: calc(100% - 40px);
   }
-}
-.kind {
-  flex: 0 0 96px;
+  .editor .keyInput,
+  .editor .key {
+    margin-left: 32px;
+  }
 }

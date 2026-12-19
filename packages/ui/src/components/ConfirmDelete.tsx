@@ -1,30 +1,26 @@
 import { useState } from "react";
+import { Button } from "../vendor/strata";
 import styles from "./ConfirmDelete.module.css";
 
-/** A danger text button that confirms inline: "Delete? Yes / No". */
+/** A danger button that confirms in place: "Delete? Yes / No", with No focused so Enter backs out. */
 export function ConfirmDelete({ label, onConfirm }: { label: string; onConfirm: () => void }) {
   const [asking, setAsking] = useState(false);
   if (!asking) {
     return (
-      <button type="button" className="btn btn-danger" onClick={() => setAsking(true)}>
+      <Button tone="danger" onClick={() => setAsking(true)}>
         {label}
-      </button>
+      </Button>
     );
   }
   return (
-    <span className={styles.confirm}>
+    <span className={styles.confirm} role="group" aria-label={label}>
       Delete?
-      <button type="button" className="btn btn-danger" onClick={onConfirm}>
+      <Button tone="danger" onClick={onConfirm}>
         Yes
-      </button>
-      <button
-        type="button"
-        className="btn btn-link"
-        autoFocus
-        onClick={() => setAsking(false)}
-      >
+      </Button>
+      <Button tone="quiet" autoFocus onClick={() => setAsking(false)}>
         No
-      </button>
+      </Button>
     </span>
   );
 }

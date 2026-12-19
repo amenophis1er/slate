@@ -1,6 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Boxes, ChevronRight, Folder, Info, Keyboard, type LucideIcon, Monitor, Moon, Network, Sun, SunMoon } from "lucide-react";
+import { useLayoutEffect, useRef } from "react";
 import { type ProjectDetail, type Status, type StatusInput, type WorkspaceWithCounts, api } from "../api";
 import { keys } from "../queries";
+import { type Appearance, useTheme } from "../theme";
+import { Button, PageSurface, SettingsNavigation } from "../vendor/strata";
 import { AgentsHelp } from "./AgentsHelp";
 import { MilestonesEditor } from "./MilestonesEditor";
 import { ProjectSettings } from "./ProjectSettings";
@@ -20,7 +24,15 @@ interface Props {
   onTab: (tab: string) => void;
 }
 
-export type SettingsTab = "project" | "workspace" | "agents" | "shortcuts" | "about";
+export type SettingsTab = "project" | "workspace" | "appearance" | "agents" | "shortcuts" | "about";
+
+interface Section {
+  id: SettingsTab;
+  label: string;
+  Icon: LucideIcon;
+  title: string;
+  description: string;
+}
 
 function uptime(seconds: number): string {
   if (seconds < 60) return `${seconds}s`;
@@ -29,21 +41,68 @@ function uptime(seconds: number): string {
   return `${Math.floor(seconds / 86400)}d ${Math.floor((seconds % 86400) / 3600)}h`;
 }
 
+const CHOICES: [Appearance, string, LucideIcon][] = [
+  ["light", "Light", Sun],
+  ["dark", "Dark", Moon],
+  ["system", "System", Monitor],
+];
+
+/** Light, dark or the device's own, each with a small picture of the app in it. */
+function ThemeChoices({ appearance, onChange }: { appearance: Appearance; onChange: (next: Appearance) => void }) {
+  return (
+    <div className="st-theme-choices" role="group" aria-label="Appearance">
+      {CHOICES.map(([value, name, Icon]) => (
+        <button key={value} type="button" aria-pressed={appearance === value} onClick={() => onChange(value)}>
+          <span className={`st-theme-preview st-${value}`} aria-hidden="true">
+            <span />
+            <span />
+            <span />
+            <span />
+          </span>
+          <span>
+            <Icon aria-hidden />
+            {name}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 const signature = (statuses: Status[]) => statuses.map((s) => `${s.key}:${s.label}:${s.kind}:${s.isDefault}`).join("|");
 
+/** Settings, one section at a time: the section is in the address (`tab`), so a reload or a link keeps it. */
 export function Settings({ workspaces, workspaceId, project, onWorkspace, onProjectDeleted, tab, onTab }: Props) {
   const qc = useQueryClient();
+  const theme = useTheme();
+  const page = useRef<HTMLDivElement>(null);
   const workspace = workspaces.find((w) => w.id === workspaceId);
-  const tabs: [SettingsTab, string][] = [
-    ...(project ? [["project", `Project ${project.name}`] as [SettingsTab, string]] : []),
-    ["workspace", workspace ? `Workspace ${workspace.name}` : "Workspaces"],
-    ["agents", "Agents"],
-    ["shortcuts", "Shortcuts"],
-    ["about", "About"],
+  const sections: Section[] = [
+    ...(project ? [{ id: "project", label: "Project", Icon: Folder, title: project.name, description: "Project details and workflow" } as Section] : []),
+    {
+      id: "workspace",
+      label: "Workspace",
+      Icon: Boxes,
+      title: workspace?.name ?? "Workspaces",
+      description: workspace ? "Workspace defaults and projects" : "Create a workspace for a folder that holds your repositories.",
+    },
+    { id: "appearance", label: "Appearance", Icon: SunMoon, title: "Appearance", description: "How Slate looks in this browser" },
+    { id: "agents", label: "Agents & MCP", Icon: Network, title: "Agents & MCP", description: "Connect an assistant to your local Slate service." },
+    { id: "shortcuts", label: "Shortcuts", Icon: Keyboard, title: "Shortcuts", description: "Use these shortcuts outside text fields." },
+    { id: "about", label: "About", Icon: Info, title: "About", description: "The local Slate service" },
   ];
-  const current: SettingsTab = tabs.find(([k]) => k === tab)?.[0] ?? tabs[0]![0];
-  const wsStatuses = useQuery({ queryKey: keys.workspaceStatuses(workspaceId ?? ""), queryFn: () => api.workspaceStatuses(workspaceId!), enabled: !!workspaceId && current === "workspace" });
+  const current = sections.find((s) => s.id === tab) ?? sections[0]!;
+  const wsStatuses = useQuery({
+    queryKey: keys.workspaceStatuses(workspaceId ?? ""),
+    queryFn: () => api.workspaceStatuses(workspaceId!),
+    enabled: !!workspaceId && current.id === "workspace",
+  });
   const health = useQuery({ queryKey: keys.health, queryFn: api.health, refetchInterval: 30_000 });
+
+  // On a phone the section strip scrolls sideways: keep the chosen one in view.
+  useLayoutEffect(() => {
+    page.current?.parentElement?.querySelector(".st-view-switch [aria-pressed=true]")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [current.id]);
 
   const refresh = () => qc.invalidateQueries({ predicate: (q) => ["project", "board", "statuses", "item"].includes(String(q.queryKey[0])) });
   const saveProjectStatuses = async (statuses: StatusInput[], remap?: Record<string, string>) => {
@@ -56,105 +115,121 @@ export function Settings({ workspaces, workspaceId, project, onWorkspace, onProj
   };
 
   return (
-    <div className={styles.page}>
-      <nav className={styles.tabs} role="tablist" aria-label="Settings">
-        {tabs.map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={current === k} className={styles.tab} onClick={() => onTab(k)}>
-            {label}
-          </button>
-        ))}
-      </nav>
-      <div className={styles.settings} role="tabpanel" aria-label={tabs.find(([k]) => k === current)![1]}>
-        {current === "project" && project && (
+    <PageSurface kind="prefs">
+      <SettingsNavigation sections={sections} selected={current.id} onChange={onTab} />
+      <div ref={page} className="st-pref-content">
+        <h2 className="st-pref-title">{current.title}</h2>
+        <p>{current.description}</p>
+
+        {current.id === "project" && project && (
           <>
-            <section className={styles.section}>
-              <h2 className={styles.heading}>Statuses</h2>
-              {project.inheritsStatuses ? (
-                <div className={styles.inline}>
-                  <p className="caption">This project uses the workspace statuses.</p>
-                  <button type="button" className="btn" onClick={() => void saveProjectStatuses(project.statuses)}>
-                    Override for this project
-                  </button>
+            <ProjectSettings project={project} onDeleted={onProjectDeleted}>
+              <div className={styles.workflow}>
+                <div className="st-pref-group">
+                  <h2>Statuses</h2>
+                  {project.inheritsStatuses ? (
+                    <>
+                      <p>This project uses the workspace statuses.</p>
+                      <div className="st-pref-save">
+                        <Button onClick={() => void saveProjectStatuses(project.statuses)}>Override for this project</Button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <StatusesEditor key={`project:${signature(project.statuses)}`} statuses={project.statuses} onSave={saveProjectStatuses} />
+                      <Button tone="quiet" className={styles.revert} onClick={() => void saveProjectStatuses([])}>
+                        Use the workspace statuses instead
+                      </Button>
+                    </>
+                  )}
                 </div>
-              ) : (
+                <div className="st-pref-group">
+                  <h2>Milestones</h2>
+                  <p className="st-artifact-note">Order sets the roadmap. Items without a milestone are listed last.</p>
+                  <MilestonesEditor
+                    key={project.milestones.join("|")}
+                    milestones={project.milestones}
+                    onSave={async (milestones, remap) => {
+                      await api.updateProject(project.id, { milestones, ...(remap ? { remap } : {}) });
+                      await refresh();
+                    }}
+                  />
+                </div>
+              </div>
+            </ProjectSettings>
+          </>
+        )}
+
+        {current.id === "workspace" && (
+          <WorkspaceSettings workspaces={workspaces} currentId={workspaceId} onSelect={onWorkspace}>
+            {workspace && wsStatuses.data && (
+              <div className="st-pref-group">
+                <h2>Default statuses</h2>
+                <p className="st-artifact-note">Every project in {workspace.name} uses these, unless it overrides them.</p>
+                <StatusesEditor key={`workspace:${signature(wsStatuses.data)}`} statuses={wsStatuses.data} onSave={saveWorkspaceStatuses} />
+              </div>
+            )}
+          </WorkspaceSettings>
+        )}
+
+        {current.id === "appearance" && (
+          <>
+            <ThemeChoices appearance={theme.appearance} onChange={theme.set} />
+            <p className="st-artifact-note">System follows this device’s appearance. Currently using {theme.dark ? "dark" : "light"} mode.</p>
+          </>
+        )}
+
+        {current.id === "agents" && <AgentsHelp />}
+        {current.id === "shortcuts" && <Shortcuts />}
+
+        {current.id === "about" && (
+          <>
+            <div className="st-pref-group" role="region" aria-label="Service">
+              <h2>Service</h2>
+              {health.data && (
                 <>
-                  <StatusesEditor key={`project:${signature(project.statuses)}`} statuses={project.statuses} onSave={saveProjectStatuses} />
-                  <button type="button" className={`btn btn-link ${styles.revert}`} onClick={() => void saveProjectStatuses([])}>
-                    Use the workspace statuses instead
-                  </button>
+                  <div className="st-pref-line">
+                    Status
+                    <span className={styles.running}>
+                      <span className={styles.dot} aria-hidden /> Running
+                    </span>
+                  </div>
+                  <div className="st-pref-line">
+                    Version
+                    <code>{health.data.version ?? "unknown"}</code>
+                  </div>
+                  {health.data.updateAvailable === true && typeof health.data.latestVersion === "string" && (
+                    <div className="st-pref-line">
+                      Update available
+                      <code>{health.data.latestVersion}</code>
+                    </div>
+                  )}
+                  <div className="st-pref-line">
+                    Uptime
+                    <code>{typeof health.data.uptime === "number" ? uptime(Math.floor(health.data.uptime)) : "unknown"}</code>
+                  </div>
+                  <div className="st-pref-line">
+                    Process
+                    <code>pid {health.data.pid}</code>
+                  </div>
+                  <div className="st-pref-line">
+                    Schema
+                    <code>v{health.data.schemaVersion}</code>
+                  </div>
                 </>
               )}
-            </section>
-            <section className={styles.section}>
-              <h2 className={styles.heading}>Milestones</h2>
-              <p className="caption">Order sets the roadmap. Items without a milestone are listed last.</p>
-              <MilestonesEditor
-                key={project.milestones.join("|")}
-                milestones={project.milestones}
-                onSave={async (milestones, remap) => {
-                  await api.updateProject(project.id, { milestones, ...(remap ? { remap } : {}) });
-                  await refresh();
-                }}
-              />
-            </section>
-            <section className={styles.section}>
-              <h2 className={styles.heading}>Project</h2>
-              <ProjectSettings project={project} onDeleted={onProjectDeleted} />
-            </section>
+              {health.error && <p role="alert">The server is not answering.</p>}
+            </div>
+            <h2>Quick links</h2>
+            {(["agents", "shortcuts"] as const).map((id) => (
+              <button key={id} type="button" className="st-pref-link" onClick={() => onTab(id)}>
+                {sections.find((s) => s.id === id)!.label}
+                <ChevronRight aria-hidden />
+              </button>
+            ))}
           </>
-        )}
-
-        {current === "workspace" && (
-          <>
-            {workspace && wsStatuses.data && (
-              <section className={styles.section}>
-                <h2 className={styles.heading}>Statuses</h2>
-                <p className="caption">Every project in {workspace.name} uses these, unless it overrides them.</p>
-                <StatusesEditor key={`workspace:${signature(wsStatuses.data)}`} statuses={wsStatuses.data} onSave={saveWorkspaceStatuses} />
-              </section>
-            )}
-            <section className={styles.section}>
-              <h2 className={styles.heading}>Workspaces</h2>
-              {workspaces.length === 0 && <p className="caption">No workspaces yet. Create one for a directory that holds your repositories.</p>}
-              <WorkspaceSettings workspaces={workspaces} currentId={workspaceId} onSelect={onWorkspace} />
-            </section>
-          </>
-        )}
-
-        {current === "agents" && <AgentsHelp />}
-        {current === "shortcuts" && <Shortcuts />}
-
-        {current === "about" && (
-          <section className={styles.section}>
-            <h2 className={styles.heading}>Service</h2>
-            {health.data && (
-              <dl className={styles.facts}>
-                <dt>Status</dt>
-                <dd>
-                  <span className={styles.statusDot} /> Running
-                </dd>
-                <dt>Version</dt>
-                <dd className="mono">{health.data.version ?? "unknown"}</dd>
-                {health.data.updateAvailable === true && typeof health.data.latestVersion === "string" && (
-                  <>
-                    <dt>Update</dt>
-                    <dd>
-                      Update available: <span className="mono">{health.data.latestVersion}</span>
-                    </dd>
-                  </>
-                )}
-                <dt>Uptime</dt>
-                <dd className="mono">{typeof health.data.uptime === "number" ? uptime(Math.floor(health.data.uptime)) : "unknown"}</dd>
-                <dt>Process</dt>
-                <dd className="mono">pid {health.data.pid}</dd>
-                <dt>Schema</dt>
-                <dd className="mono">v{health.data.schemaVersion}</dd>
-              </dl>
-            )}
-            {health.error && <p className={styles.error}>The server is not answering.</p>}
-          </section>
         )}
       </div>
-    </div>
+    </PageSurface>
   );
 }

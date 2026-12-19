@@ -1,10 +1,10 @@
 import { DndContext, type DragEndEvent, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, X } from "lucide-react";
-import { useState } from "react";
+import { GripVertical, Plus, X } from "lucide-react";
+import { useId, useState } from "react";
 import { ApiError, type Status, type StatusInput, type StatusKind } from "../api";
-import { InlineSelect } from "./InlineSelect";
+import { Button, IconButton } from "../vendor/strata";
 import { RemapDialog, type Stranded } from "./RemapDialog";
 import styles from "./StatusesEditor.module.css";
 
@@ -35,7 +35,7 @@ interface Props {
   onSave: (statuses: StatusInput[], remap?: Record<string, string>) => Promise<unknown>;
 }
 
-function SortableRow({ row, onChange, onRemove, canRemove }: { row: Row; onChange: (r: Row) => void; onRemove: () => void; canRemove: boolean }) {
+function SortableRow({ row, name, onChange, onRemove, canRemove }: { row: Row; name: string; onChange: (r: Row) => void; onRemove: () => void; canRemove: boolean }) {
   const { setNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({ id: row.uid });
   return (
     <div
@@ -44,36 +44,36 @@ function SortableRow({ row, onChange, onRemove, canRemove }: { row: Row; onChang
       style={{ transform: CSS.Translate.toString(transform), transition }}
     >
       <button type="button" className={styles.handle} aria-label={`Reorder ${row.label || "status"}`} {...attributes} {...listeners}>
-        <GripVertical size={16} strokeWidth={1.5} />
+        <GripVertical aria-hidden />
       </button>
       <input
-        className={`input ${styles.labelInput}`}
+        className={styles.labelInput}
         aria-label="Label"
         placeholder="Label"
         value={row.label}
         onChange={(e) => onChange({ ...row, label: e.target.value, key: row.isNew ? slug(e.target.value) : row.key })}
       />
       {row.isNew ? (
-        <input
-          className={`input mono ${styles.keyInput}`}
-          aria-label="Key"
-          placeholder="key"
-          value={row.key}
-          onChange={(e) => onChange({ ...row, key: e.target.value })}
-        />
+        <input className={styles.keyInput} aria-label="Key" placeholder="key" value={row.key} onChange={(e) => onChange({ ...row, key: e.target.value })} />
       ) : (
-        <span className={`mono ${styles.key}`}>{row.key}</span>
+        <code className={styles.key} title={row.key}>
+          {row.key}
+        </code>
       )}
-      <span className={styles.kind}>
-        <InlineSelect label="Kind" value={row.kind} options={KINDS.map((k) => ({ value: k, label: k }))} onChange={(kind) => onChange({ ...row, kind })} />
-      </span>
+      <select className={styles.kind} aria-label="Kind" value={row.kind} onChange={(e) => onChange({ ...row, kind: e.target.value as StatusKind })}>
+        {KINDS.map((k) => (
+          <option key={k} value={k}>
+            {k}
+          </option>
+        ))}
+      </select>
       <label className={styles.default}>
-        <input type="radio" name="default-status" checked={row.isDefault} onChange={() => onChange({ ...row, isDefault: true })} />
+        <input type="radio" name={name} checked={row.isDefault} onChange={() => onChange({ ...row, isDefault: true })} />
         Default
       </label>
-      <button type="button" className={`btn btn-ghost ${styles.remove}`} aria-label={`Remove ${row.label}`} disabled={!canRemove} onClick={onRemove}>
-        <X size={14} strokeWidth={1.5} />
-      </button>
+      <IconButton label={`Remove ${row.label}`} disabled={!canRemove} onClick={onRemove}>
+        <X aria-hidden />
+      </IconButton>
     </div>
   );
 }
@@ -84,6 +84,7 @@ export function StatusesEditor({ statuses, onSave }: Props) {
   const [stranded, setStranded] = useState<Stranded[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const name = `default-status-${useId()}`;
   const sensors = useSensors(useSensor(PointerSensor), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
 
   const original = JSON.stringify(statuses.map(({ key, label, kind, isDefault }) => ({ key, label, kind, isDefault })));
@@ -127,18 +128,17 @@ export function StatusesEditor({ statuses, onSave }: Props) {
         <SortableContext items={rows.map((r) => r.uid)} strategy={verticalListSortingStrategy}>
           <div className={styles.rows}>
             {rows.map((row) => (
-              <SortableRow key={row.uid} row={row} canRemove={rows.length > 1} onChange={(r) => update(row.uid, r)} onRemove={() => remove(row.uid)} />
+              <SortableRow key={row.uid} row={row} name={name} canRemove={rows.length > 1} onChange={(r) => update(row.uid, r)} onRemove={() => remove(row.uid)} />
             ))}
           </div>
         </SortableContext>
       </DndContext>
-      <button
-        type="button"
-        className="add"
-        onClick={() => setRows([...rows, { uid: `s${uids++}`, key: "", label: "", kind: "backlog", isDefault: false, isNew: true }])}
-      >
-        + status
-      </button>
+      <div className={styles.more}>
+        <Button tone="quiet" onClick={() => setRows([...rows, { uid: `s${uids++}`, key: "", label: "", kind: "backlog", isDefault: false, isNew: true }])}>
+          <Plus aria-hidden />
+          Add a status
+        </Button>
+      </div>
       {stranded && (
         <RemapDialog
           title="Some removed statuses still have items."
@@ -148,16 +148,17 @@ export function StatusesEditor({ statuses, onSave }: Props) {
           onCancel={() => setStranded(null)}
         />
       )}
-      {error && <p className={styles.error}>{error}</p>}
-      <div className={styles.actions}>
-        <button type="button" className="btn btn-primary" disabled={saving || current === original || !keysValid} onClick={() => void save()}>
+      {!keysValid && !rows.some((r) => r.isNew && !r.label.trim()) && <p role="alert">Every status needs a label and a different key: lower case letters, digits, _ or -.</p>}
+      {error && (
+        <p role="alert" className={styles.error}>
+          {error}
+        </p>
+      )}
+      <div className="st-pref-save">
+        {current !== original && <Button onClick={() => setRows(toRows(statuses))}>Reset</Button>}
+        <Button tone="primary" disabled={saving || current === original || !keysValid} onClick={() => void save()}>
           Save statuses
-        </button>
-        {current !== original && (
-          <button type="button" className="btn btn-link" onClick={() => setRows(toRows(statuses))}>
-            Reset
-          </button>
-        )}
+        </Button>
       </div>
     </div>
   );
