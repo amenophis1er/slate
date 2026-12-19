@@ -244,46 +244,30 @@ p code,
   gap: var(--space-2);
 }
 
-/* The mark draws itself once: the path, then the milestones, the last one where you are. */
-.mark-path {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: draw 600ms var(--ease) 150ms forwards;
+/* The mark builds itself once: the layers settle from the bottom up. */
+.mark-layer {
+  opacity: 0;
+  transform: translateY(-3px);
+  animation: settle 420ms var(--ease) forwards;
 }
-.mark-dot {
-  transform-box: fill-box;
-  transform-origin: center;
-  transform: scale(0);
-  animation: pop 420ms var(--ease-spring) forwards;
-}
-.mark-dot.d1 {
+.mark-layer.l3 {
   animation-delay: 100ms;
 }
-.mark-dot.d2 {
-  animation-delay: 350ms;
+.mark-layer.l2 {
+  animation-delay: 250ms;
 }
-.mark-dot.d3 {
-  animation:
-    pop 420ms var(--ease-spring) 600ms forwards,
-    breathe 2.8s ease-in-out 1.4s 3;
+.mark-layer.l1 {
+  animation-delay: 400ms;
+}
+@keyframes settle {
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 @keyframes draw {
   to {
     stroke-dashoffset: 0;
-  }
-}
-@keyframes pop {
-  to {
-    transform: scale(1);
-  }
-}
-@keyframes breathe {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.18);
   }
 }
 

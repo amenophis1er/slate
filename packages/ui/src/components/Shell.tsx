@@ -1,4 +1,4 @@
-import { Boxes, Columns3, Files, House, Keyboard, LayoutDashboard, Map as MapIcon, Menu, Moon, Network, PanelLeft, Search, Settings, Sun, X } from "lucide-react";
+import { Boxes, Columns3, Files, House, Keyboard, Layers, LayoutDashboard, Map as MapIcon, Menu, Moon, Network, PanelLeft, Search, Settings, Sun, X } from "lucide-react";
 import { useQueries } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { ApiError, type Board, type Project, type WorkspaceWithCounts, api } from "../api";
@@ -8,7 +8,6 @@ import { useTheme } from "../theme";
 import type { View } from "../url";
 import { keys } from "../queries";
 import { MinimizedRail, Milestone, MilestoneNavigation, ProjectSwitcher, Sidebar, WorkspaceSwitcher } from "../vendor/strata";
-import { Logo } from "./Logo";
 
 export const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl ";
 
@@ -145,7 +144,7 @@ export function Navigation(props: Props) {
       <Sidebar mobile={mobile} collapsed={collapsed}>
         <div className="st-sidebar-header">
           <button type="button" className="st-brand" title="Home (g h)" aria-current={home ? "page" : undefined} onClick={act(props.onHome)}>
-            <Logo size={18} />
+            <Layers aria-hidden />
             Slate
           </button>
           <button type="button" className="st-theme-button" aria-label={`Switch to ${theme.dark ? "light" : "dark"} mode`} title={`Switch to ${theme.dark ? "light" : "dark"} mode`} onClick={theme.toggle}>
