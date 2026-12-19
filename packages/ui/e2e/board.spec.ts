@@ -259,7 +259,7 @@ test("the search, the Blocked toggle and the milestone narrow the board, with an
   await expect(page.locator("[data-card-id]")).toHaveCount(2);
   const blockedCard = page.locator(`[data-card-id="${ship}"]`);
   await expect(blockedCard.locator(".st-blocker")).toContainText(/Waiting on [A-Z]+-1/);
-  await expect(page.getByText("2 items")).toBeVisible();
+  await expect(page.locator(".st-board-toolbar").getByText("2 items")).toBeVisible();
 
   await page.keyboard.press("/");
   await expect(page.getByRole("searchbox", { name: "Find an item" })).toBeFocused();
@@ -415,13 +415,14 @@ test("pages have readable addresses: the project and an open item by their keys,
 
   // Opened cold, in any case of the keys, each address is its page; the bar shows it in its one form.
   await page.goto(`${base}/${key.toLowerCase()}/roadmap?item=${item.key.toLowerCase()}`);
-  await expect(page.getByRole("tab", { name: "Roadmap" })).toHaveAttribute("aria-selected", "true");
+  const nav = page.locator(".st-project-sidebar");
+  await expect(nav.getByRole("button", { name: "Roadmap", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("complementary", { name: "Item" })).toContainText("Already planned");
   await expect(page).toHaveURL(`${base}/${key}/roadmap?item=${item.key}`);
   await page.goto(`${base}/${key}`);
-  await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+  await expect(nav.getByRole("button", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
   await page.goto(`${base}/settings`);
-  await expect(page.getByRole("button", { name: "Settings" })).toHaveAttribute("aria-pressed", "true");
+  await expect(nav.getByRole("button", { name: "Settings", exact: true })).toHaveAttribute("aria-current", "page");
 
   // Back and Forward walk the pages.
   await page.goBack();
@@ -771,7 +772,7 @@ test.describe("Item panel next steps", () => {
   });
 });
 
-test("the sidebar counts open items, with the ones in motion first", async ({ page }) => {
+test("the project switcher counts open items, with the ones in motion first", async ({ page }) => {
   const root = path.join(home, "side");
   mkdirSync(path.join(root, "quiet"), { recursive: true });
   mkdirSync(path.join(root, "busy"), { recursive: true });
@@ -782,11 +783,15 @@ test("the sidebar counts open items, with the ones in motion first", async ({ pa
   await api("POST", "/items", { projectId: quiet, title: "Two", status: "planned" });
   await api("POST", "/items", { projectId: quiet, title: "Finished", status: "done" });
   await page.goto(`${base}/?project=${quiet}&view=board`);
-  const row = page.getByRole("navigation", { name: "Projects" }).getByRole("button", { name: /^quiet/ });
-  await expect(row.getByTitle("2 open")).toHaveText("2");
-  await expect(page.getByRole("navigation", { name: "Projects" }).getByRole("button", { name: /^busy/ }).getByTitle("0 open")).toHaveText("0");
+  const choices = page.getByRole("group", { name: "project choices" });
+  const open = async () => {
+    if (!(await choices.isVisible())) await page.getByTitle("Switch project").click();
+  };
+  await open();
+  await expect(choices.getByRole("button", { name: /^quiet/ }).locator("code")).toHaveText("2");
+  await expect(choices.getByRole("button", { name: /^busy/ }).locator("code")).toHaveText("0");
   await api("POST", `/items/${first}/move`, { status: "in_motion" });
-  await expect(row.getByTitle("1 in motion, 2 open")).toHaveText("1·2");
+  await expect(choices.getByRole("button", { name: /^quiet/ }).locator("code")).toHaveText("1·2");
 });
 
 test("at phone width no view scrolls the page sideways or clips the view tabs", async ({ page }) => {

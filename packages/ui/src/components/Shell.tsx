@@ -118,7 +118,11 @@ export function Navigation(props: Props) {
   const pages = PAGES.filter((p) => (personal ? p.id === "artifacts" : (props.architecture || p.id !== "architecture") && (props.artifacts || p.id !== "artifacts")));
   const where = home ? "Slate" : `${solo || !workspace ? "" : `${workspace.name} / `}${project?.name ?? workspace?.name ?? ""}`;
   const settingsPage = view === "settings" && settingsTab !== "shortcuts";
-  const openCount = (p: Project) => cardCounts(boards.get(p.id)).open;
+  /** Open items, preceded by the ones in motion when there are any: `24`, or `2·24` for a busy project. */
+  const workload = (p: Project) => {
+    const { active, open } = cardCounts(boards.get(p.id));
+    return active > 0 ? `${active}·${open}` : String(open);
+  };
 
   return (
     <>
@@ -223,7 +227,7 @@ export function Navigation(props: Props) {
                   .map((p) => ({
                     id: p.id,
                     label: p.name,
-                    detail: p.key ?? `${openCount(p)} open`,
+                    detail: workload(p),
                     selected: p.id === project.id,
                     select: act(() => props.onProject(p.id)),
                   }))}
