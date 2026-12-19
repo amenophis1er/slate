@@ -1,0 +1,319 @@
+import { Boxes, Columns3, Files, House, Keyboard, LayoutDashboard, Map as MapIcon, Menu, Moon, Network, PanelLeft, Search, Settings, Sun, X } from "lucide-react";
+import { useQueries } from "@tanstack/react-query";
+import { type ReactNode, useEffect, useState } from "react";
+import { ApiError, type Board, type Project, type WorkspaceWithCounts, api } from "../api";
+import { cardCounts } from "../board";
+import { load, save } from "../storage";
+import { useTheme } from "../theme";
+import type { View } from "../url";
+import { keys } from "../queries";
+import { MinimizedRail, Milestone, MilestoneNavigation, ProjectSwitcher, Sidebar, WorkspaceSwitcher } from "../vendor/strata";
+import { Logo } from "./Logo";
+
+export const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl ";
+
+/** A milestone filter in the sidebar: undefined is every item, null the items with no milestone. */
+export type MilestoneFilter = string | null | undefined;
+export interface MilestoneEntry {
+  name: string | null;
+  done: number;
+  total: number;
+}
+
+const PAGES: { id: View; label: string; Icon: typeof House }[] = [
+  { id: "overview", label: "Overview", Icon: LayoutDashboard },
+  { id: "board", label: "Board", Icon: Columns3 },
+  { id: "roadmap", label: "Roadmap", Icon: MapIcon },
+  { id: "architecture", label: "Architecture", Icon: Network },
+  { id: "artifacts", label: "Artifacts", Icon: Files },
+];
+
+interface Props {
+  home: boolean;
+  solo: boolean;
+  personal: boolean;
+  workspaces: WorkspaceWithCounts[];
+  workspaceId: string | null;
+  project: Project | null;
+  projects: Project[];
+  boards: Map<string, Board>;
+  view: View;
+  settingsTab: string | null;
+  architecture: boolean;
+  artifacts: boolean;
+  /** Home's scope: a workspace id, or null for every project. */
+  homeScope: string | null;
+  onHomeScope: (id: string | null) => void;
+  onHome: () => void;
+  onWorkspace: (id: string) => void;
+  onProject: (id: string) => void;
+  onView: (view: View) => void;
+  onSettings: (tab: string | null) => void;
+  onPalette: () => void;
+  /** The board's milestones, shown while the board is on show. */
+  milestones?: MilestoneEntry[];
+  milestone?: MilestoneFilter;
+  onMilestone?: (filter: MilestoneFilter) => void;
+  /** Whether the phone navigation is open; the content behind it is inert. */
+  mobile: boolean;
+  onMobile: (open: boolean) => void;
+}
+
+/** The Index sidebar: home, search, workspace and project, the project's pages, milestones, then settings. */
+export function Navigation(props: Props) {
+  const { home, solo, personal, workspaces, workspaceId, project, projects, boards, view, settingsTab, mobile, onMobile } = props;
+  const theme = useTheme();
+  const [collapsed, setCollapsed] = useState(() => load("sidebar") === "folded");
+  const [menu, setMenu] = useState<"" | "workspace" | "project">("");
+  const [term, setTerm] = useState("");
+  const fold = (next: boolean) => {
+    setCollapsed(next);
+    save("sidebar", next ? "folded" : null);
+  };
+  const close = () => {
+    setMenu("");
+    setTerm("");
+  };
+  const act = (run: () => void) => () => {
+    close();
+    onMobile(false);
+    run();
+  };
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        close();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [menu]);
+  // The phone sheet closes on Escape and returns focus to its opener.
+  useEffect(() => {
+    if (!mobile) return;
+    const opener = document.activeElement as HTMLElement | null;
+    document.querySelector<HTMLElement>(".st-project-sidebar .st-mobile-close")?.focus();
+    const wide = window.matchMedia("(min-width: 801px)");
+    const onWide = () => wide.matches && onMobile(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !menu) {
+        e.stopPropagation();
+        onMobile(false);
+      }
+    };
+    wide.addEventListener("change", onWide);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      wide.removeEventListener("change", onWide);
+      window.removeEventListener("keydown", onKey, true);
+      opener?.focus?.();
+    };
+  }, [mobile, menu, onMobile]);
+
+  const workspace = workspaces.find((w) => w.id === workspaceId);
+  const key = project?.key ?? "";
+  const match = (s: string) => s.toLowerCase().includes(term.trim().toLowerCase());
+  const pages = PAGES.filter((p) => (personal ? p.id === "artifacts" : (props.architecture || p.id !== "architecture") && (props.artifacts || p.id !== "artifacts")));
+  const where = home ? "Slate" : `${solo || !workspace ? "" : `${workspace.name} / `}${project?.name ?? workspace?.name ?? ""}`;
+  const settingsPage = view === "settings" && settingsTab !== "shortcuts";
+  const openCount = (p: Project) => cardCounts(boards.get(p.id)).open;
+
+  return (
+    <>
+      <div className="st-mobile-header">
+        <button type="button" title="Open navigation" aria-label={`Open navigation · ${where}`} onClick={() => onMobile(true)}>
+          <Menu aria-hidden />
+          <span aria-hidden="true">{where}</span>
+        </button>
+        <button type="button" aria-label="Search and commands" onClick={props.onPalette}>
+          <Search aria-hidden />
+        </button>
+      </div>
+      {collapsed && (
+        <button type="button" className="st-expand" aria-label="Expand sidebar" onClick={() => fold(false)}>
+          <PanelLeft aria-hidden />
+          {home ? "Projects" : (project?.name ?? "Projects")}
+        </button>
+      )}
+      {mobile && <button type="button" className="st-mobile-cover" tabIndex={-1} aria-label="Close navigation" onClick={() => onMobile(false)} />}
+      <Sidebar mobile={mobile} collapsed={collapsed}>
+        <div className="st-sidebar-header">
+          <button type="button" className="st-brand" title="Home (g h)" aria-current={home ? "page" : undefined} onClick={act(props.onHome)}>
+            <Logo size={18} />
+            Slate
+          </button>
+          <button type="button" className="st-theme-button" aria-label={`Switch to ${theme.dark ? "light" : "dark"} mode`} title={`Switch to ${theme.dark ? "light" : "dark"} mode`} onClick={theme.toggle}>
+            {theme.dark ? <Sun aria-hidden /> : <Moon aria-hidden />}
+          </button>
+          <button type="button" className="st-fold" aria-label="Collapse sidebar" title="Collapse sidebar" onClick={() => fold(true)}>
+            <PanelLeft aria-hidden />
+          </button>
+          <button type="button" className="st-mobile-close" aria-label="Close menu" onClick={() => onMobile(false)}>
+            <X aria-hidden />
+          </button>
+        </div>
+        <button type="button" className="st-palette-trigger" aria-label="Search and commands" onClick={act(props.onPalette)}>
+          <Search aria-hidden />
+          Search
+          <kbd aria-hidden="true" data-hint={MOD.trim()} />
+        </button>
+        {menu && <button type="button" tabIndex={-1} className="st-click-away" aria-label="Dismiss choices" onClick={close} />}
+        {home ? (
+          <div className="st-sidebar-links st-home-links">
+            <button type="button" aria-current={props.homeScope === null ? "page" : undefined} onClick={act(() => props.onHomeScope(null))}>
+              <House aria-hidden />
+              All projects
+              <code>{workspaces.reduce((n, w) => n + w.projectCount, 0)}</code>
+            </button>
+            {workspaces.length > 1 && <h4>Workspaces</h4>}
+            {workspaces.length > 1 &&
+              workspaces.map((w) => (
+                <button key={w.id} type="button" aria-current={props.homeScope === w.id ? "page" : undefined} onClick={act(() => props.onHomeScope(w.id))}>
+                  <Boxes aria-hidden />
+                  {w.name}
+                  <code>{w.projectCount}</code>
+                </button>
+              ))}
+          </div>
+        ) : (
+          <>
+            <button type="button" className="st-all-link" onClick={act(props.onHome)}>
+              <House aria-hidden />
+              All projects
+            </button>
+            {!personal && (
+              <WorkspaceSwitcher
+                name={workspace?.name ?? "No workspace"}
+                caption={solo && key ? `Workspace · ${key}` : "Workspace"}
+                open={menu === "workspace"}
+                term={term}
+                search={setTerm}
+                onToggle={() => {
+                  setTerm("");
+                  setMenu(menu === "workspace" ? "" : "workspace");
+                }}
+                options={workspaces
+                  .filter((w) => match(w.name))
+                  .map((w) => ({
+                    id: w.id,
+                    label: w.name,
+                    detail: `${w.projectCount} ${w.projectCount === 1 ? "project" : "projects"}`,
+                    selected: w.id === workspaceId,
+                    select: act(() => props.onWorkspace(w.id)),
+                  }))}
+                onManage={act(() => props.onSettings("workspace"))}
+                manageLabel="Manage workspaces"
+              />
+            )}
+            {!solo && !personal && project && (
+              <ProjectSwitcher
+                name={project.name}
+                caption={key ? `Project · ${key}` : "Project"}
+                open={menu === "project"}
+                term={term}
+                search={setTerm}
+                onToggle={() => {
+                  setTerm("");
+                  setMenu(menu === "project" ? "" : "project");
+                }}
+                options={projects
+                  .filter((p) => (!p.archived || p.id === project.id) && (match(p.name) || match(p.key ?? "")))
+                  .map((p) => ({
+                    id: p.id,
+                    label: p.name,
+                    detail: p.key ?? `${openCount(p)} open`,
+                    selected: p.id === project.id,
+                    select: act(() => props.onProject(p.id)),
+                  }))}
+                onManage={act(props.onHome)}
+                manageLabel="All projects"
+              />
+            )}
+            {project && (
+              <div className="st-sidebar-links">
+                {pages.map(({ id, label, Icon }) => (
+                  <button key={id} type="button" aria-current={view === id ? "page" : undefined} onClick={act(() => props.onView(id))}>
+                    <Icon aria-hidden />
+                    {label}
+                  </button>
+                ))}
+                {props.milestones && props.milestones.length > 0 && props.onMilestone && (
+                  <MilestoneNavigation>
+                    <div className="st-filters">
+                      <Milestone
+                        name="All milestones"
+                        done={props.milestones.reduce((n, m) => n + m.done, 0)}
+                        total={props.milestones.reduce((n, m) => n + m.total, 0)}
+                        selected={props.milestone === undefined}
+                        onSelect={() => props.onMilestone?.(undefined)}
+                      />
+                      {props.milestones.map((m) => (
+                        <Milestone
+                          key={m.name ?? "\0none"}
+                          name={m.name ?? "No milestone"}
+                          done={m.done}
+                          total={m.total}
+                          selected={props.milestone === m.name}
+                          onSelect={() => props.onMilestone?.(props.milestone === m.name ? undefined : m.name)}
+                        />
+                      ))}
+                    </div>
+                  </MilestoneNavigation>
+                )}
+              </div>
+            )}
+          </>
+        )}
+        <div className="st-utilities">
+          {!home && !solo && !personal && (
+            <button type="button" aria-current={view === "workspace" ? "page" : undefined} onClick={act(() => props.onView("workspace"))}>
+              <Boxes aria-hidden />
+              Workspace
+            </button>
+          )}
+          <div>
+            <button type="button" aria-current={settingsPage ? "page" : undefined} onClick={act(() => props.onSettings(null))}>
+              <Settings aria-hidden />
+              Settings
+            </button>
+            <button
+              type="button"
+              title="Keyboard shortcuts (?)"
+              aria-label="Keyboard shortcuts"
+              aria-current={view === "settings" && settingsTab === "shortcuts" ? "page" : undefined}
+              onClick={act(() => props.onSettings("shortcuts"))}
+            >
+              <Keyboard aria-hidden />
+            </button>
+          </div>
+        </div>
+      </Sidebar>
+    </>
+  );
+}
+
+/** A page's own scroll container inside the Index content column. */
+export function Page({ children, flush = false }: { children: ReactNode; flush?: boolean }) {
+  return <div className={flush ? "slate-page slate-page-flush" : "slate-page"}>{children}</div>;
+}
+
+/**
+ * Items minimised from their sheet, along the bottom of the content: a click opens one again, × lets it go (the item
+ * stays). Each entry follows its item live; one deleted meanwhile leaves by itself.
+ */
+export function Rail({ ids, onOpen, onRemove }: { ids: string[]; onOpen: (id: string, projectId: string) => void; onRemove: (id: string) => void }) {
+  const results = useQueries({ queries: ids.map((id) => ({ queryKey: keys.item(id), queryFn: () => api.item(id) })) });
+  const gone = ids.filter((_, i) => results[i]?.error instanceof ApiError && (results[i]?.error as ApiError).status === 404).join(",");
+  useEffect(() => {
+    for (const id of gone ? gone.split(",") : []) onRemove(id);
+  }, [gone, onRemove]);
+  const entries = results.flatMap((r) => {
+    if (!r.data) return [];
+    const { id, key, title, projectId } = r.data;
+    const cut = key ? key.lastIndexOf("-") : -1;
+    return [{ id: cut > 0 ? key!.slice(cut + 1) : id.slice(0, 6), code: cut > 0 ? key!.slice(0, cut) : "Item", title, itemId: id, projectId }];
+  });
+  return <MinimizedRail items={entries} restore={(e) => onOpen(e.itemId, e.projectId)} dismiss={(e) => onRemove(e.itemId)} />;
+}

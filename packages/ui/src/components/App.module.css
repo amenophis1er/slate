@@ -1,55 +1,14 @@
-.app {
+/* The Index root fills the window; IndexScreen lays out the sidebar and the content column. */
+.root {
   height: 100%;
-  display: grid;
-  grid-template-rows: var(--header-height) minmax(0, 1fr);
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
-  grid-template-areas:
-    "header header"
-    "sidebar main";
 }
-/* Home has no sidebar: its cards already list every workspace and project. */
-.app.noSidebar {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas:
-    "header"
-    "main";
+.root :global(.st-board-screen) {
+  height: 100%;
 }
 /* An open artifact has the window to itself. */
-.app.immersive {
-  grid-template-rows: minmax(0, 1fr);
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "main";
-}
-.view.flush {
-  padding: 0;
-  overflow: hidden;
-}
-.main {
-  grid-area: main;
+.immersive {
+  height: 100%;
   display: flex;
   flex-direction: column;
-  position: relative;
-  min-width: 0;
   min-height: 0;
-  overflow: hidden;
-}
-.view {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: var(--space-6);
-}
-
-@media (max-width: 900px) {
-  .app:not(.noSidebar) {
-    grid-template-columns: 48px minmax(0, 1fr);
-  }
-}
-@media (max-width: 640px) {
-  .app {
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .view {
-    padding: var(--space-4);
-  }
 }

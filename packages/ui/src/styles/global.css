@@ -204,3 +204,23 @@ kbd {
     animation: none !important;
   }
 }
+
+/* A page inside the Index content column scrolls on its own; the rail stays below it. */
+.slate-page {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-6);
+  position: relative;
+}
+.slate-page-flush {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+@media (max-width: 640px) {
+  .slate-page {
+    padding: var(--space-4);
+  }
+}
