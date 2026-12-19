@@ -70,25 +70,20 @@ test("an open item switches between sidebar, modal and full screen, and minimise
   await expect(sheet).toContainText("Portal: my tickets");
   const box = async () => (await sheet.boundingBox())!;
   // The sidebar: beside the board, one column.
-  expect((await box()).width).toBeLessThan(500);
+  expect((await box()).width).toBeLessThan(700);
   if (SHOTS) await page.waitForTimeout(500), await page.screenshot({ path: `${SHOTS}/item-sidebar.png` });
 
-  const pick = async (name: string) => {
-    await sheet.getByRole("button", { name: "Switch layout" }).click();
-    await page.getByRole("radio", { name }).click();
-  };
-  // Hovering the button shows the layouts; moving away hides them.
-  await sheet.getByRole("button", { name: "Switch layout" }).hover();
-  await expect(page.getByRole("radio", { name: "Modal" })).toBeVisible();
-  await page.mouse.move(10, 400);
-  await expect(page.getByRole("radio", { name: "Modal" })).toHaveCount(0);
+  // The layouts sit side by side in the head, the current one pressed.
+  const layouts = sheet.getByRole("group", { name: "Item layout" });
+  const pick = (name: string) => layouts.getByRole("button", { name, exact: true }).click();
+  await expect(layouts.getByRole("button", { name: "Sidebar" })).toHaveAttribute("aria-pressed", "true");
 
   await pick("Modal");
-  await expect(page.getByRole("radio", { name: "Modal" })).toHaveCount(0);
+  await expect(layouts.getByRole("button", { name: "Modal" })).toHaveAttribute("aria-pressed", "true");
   expect((await box()).width).toBeGreaterThan(900);
   // Two columns: the details beside the fields.
-  const details = await sheet.locator(".label", { hasText: /^Details$/ }).boundingBox();
-  const status = await sheet.getByText("Status", { exact: true }).boundingBox();
+  const details = await sheet.getByRole("heading", { name: "Details" }).boundingBox();
+  const status = await sheet.getByLabel("Status").boundingBox();
   expect(status!.x).toBeGreaterThan(details!.x + 400);
   if (SHOTS) await page.waitForTimeout(500), await page.screenshot({ path: `${SHOTS}/item-modal.png` });
 
@@ -104,29 +99,32 @@ test("an open item switches between sidebar, modal and full screen, and minimise
   // Minimise parks it in the tray; m does the same from the keyboard.
   await sheet.getByRole("button", { name: "Minimise" }).click();
   await expect(sheet).toHaveCount(0);
-  const tray = page.getByRole("navigation", { name: "Minimised items" });
+  const tray = page.getByRole("region", { name: "Minimized items" });
   await expect(tray).toContainText(first.key);
   await page.goto(`${base}/${project.key}/board?item=${second.key}`);
   await expect(sheet).toContainText("Sign-in: magic link");
   await page.keyboard.press("m");
   await expect(sheet).toHaveCount(0);
-  await expect(tray.locator("[data-item]")).toHaveCount(2);
+  await expect(tray.getByRole("button", { name: /^Restore / })).toHaveCount(2);
   if (SHOTS) await page.waitForTimeout(500), await page.screenshot({ path: `${SHOTS}/item-tray.png` });
 
-  // A chip follows its item live, opens it again and leaves the tray.
-  await api("POST", `/items/${second.id}/move`, { status: "done" });
-  await expect(tray.locator(`[data-item="${second.id}"]`)).toBeVisible();
-  await tray.getByRole("button", { name: new RegExp(`Open ${first.key}`) }).click();
+  // A chip opens its item again and leaves the tray.
+  await tray.getByRole("button", { name: `Restore ${first.key}` }).click();
   await expect(sheet).toContainText("Portal: my tickets");
-  await expect(tray.locator("[data-item]")).toHaveCount(1);
+  await expect(tray.locator(".st-tray-item")).toHaveCount(1);
+  // The page behind the open item, the tray with it, is inert: Esc closes the item first.
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
   // × lets a chip go; the tray hides when empty.
-  await tray.getByRole("button", { name: `Close ${second.key}` }).click();
+  await tray.getByRole("button", { name: `Remove ${second.key} from tray` }).click();
   await expect(tray).toHaveCount(0);
+  await page.goto(`${base}/${project.key}/board?item=${first.key}`);
+  await expect(sheet).toContainText("Portal: my tickets");
 
   // A phone has one layout: the item takes the view, whatever was picked, and the picker is not offered.
   await page.setViewportSize({ width: 390, height: 800 });
   expect((await box()).width).toBeGreaterThan(380);
-  await expect(sheet.getByRole("button", { name: "Switch layout" })).toBeHidden();
+  await expect(layouts).toHaveCount(0);
   if (SHOTS) await page.waitForTimeout(500), await page.screenshot({ path: `${SHOTS}/item-phone.png` });
   await page.setViewportSize({ width: 1440, height: 900 });
 
@@ -173,4 +171,28 @@ test("the sidebar's left edge resizes it, and the width is remembered", async ({
   await edge.dblclick();
   await expect.poll(width).toBe(start);
   expect(await page.evaluate(() => localStorage.getItem("slate.drawerWidth"))).toBeNull();
+});
+
+test("one edit goes on across layouts; Esc leaves a field first, then closes the item", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  mkdirSync(path.join(home, "ws3", "edit"), { recursive: true });
+  const ws = await api<{ id: string }>("POST", "/workspaces", { name: "e2e-edit", rootPath: path.join(home, "ws3") });
+  const project = await api<{ id: string; key: string }>("POST", "/projects", { workspaceId: ws.id, name: "edit", path: path.join(home, "ws3", "edit") });
+  const item = await api<{ id: string; key: string }>("POST", "/items", { projectId: project.id, title: "Keep my words", status: "planned" });
+
+  await page.goto(`${base}/${project.key}/board?item=${item.key}`);
+  const sheet = page.getByRole("complementary", { name: "Item" });
+  const details = sheet.getByRole("textbox", { name: "Details" });
+  await details.click();
+  await page.keyboard.type("Half a thought");
+  await sheet.getByRole("group", { name: "Item layout" }).getByRole("button", { name: "Full screen" }).click();
+  await expect(details).toBeFocused();
+  await page.keyboard.type(", finished");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeVisible();
+  await expect.poll(async () => (await api<{ details: string }>("GET", `/items/${item.id}`)).details).toBe("Half a thought, finished");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(page).not.toHaveURL(/item=/);
+  await page.evaluate(() => localStorage.removeItem("slate.itemLayout"));
 });

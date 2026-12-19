@@ -1,117 +1,68 @@
-.section {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-}
-.list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
-}
-.row {
-  position: relative;
+.block {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   min-width: 0;
-  margin: 0 calc(-1 * var(--space-2));
-  border-radius: var(--radius-sm);
-}
-.row:hover {
-  background: var(--bg-hover);
 }
 .ref {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: 28px;
-  padding: 0 var(--space-2);
-  flex: 1;
   min-width: 0;
-  border-radius: var(--radius-sm);
 }
-.ref svg {
-  color: var(--fg-muted);
+/* A commit's label and date go under its subject when the column is narrow. */
+.ref:has([data-commit-date]) {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.ref > svg {
+  flex: none;
+  color: var(--st-muted);
 }
 .target {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
-.range {
+.range,
+.refLabel {
   flex: none;
-  padding: 0 4px;
-  border-radius: var(--radius-xs);
-  background: var(--bg-subtle);
-  color: var(--fg-muted);
   white-space: nowrap;
 }
 .refLabel {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.out {
+  flex: none;
   margin-left: auto;
-  font: var(--type-caption);
-  color: var(--fg-subtle);
-  white-space: nowrap;
+  color: var(--st-muted);
 }
-.remove {
-  position: absolute;
-  right: 2px;
-  background: var(--bg-hover);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-sm);
-  color: var(--fg-subtle);
-  opacity: 0;
+/* Not the Index's dialog form: a box in the column. */
+.form.form {
+  width: auto;
+  padding: 10px;
+  background: none;
+  border-radius: 6px;
+  overflow: visible;
 }
-.row:hover .remove,
-.remove:focus-visible {
-  opacity: 1;
-}
-/* A commit's date sits where the remove button appears. */
-.row:hover [data-commit-date],
-.row:has(.remove:focus-visible) [data-commit-date] {
-  visibility: hidden;
-}
-.remove:hover {
-  color: var(--fg);
-}
-.form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-  padding-top: var(--space-1);
-}
-.types {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
-}
-.types button {
-  font: var(--type-mono);
-  height: 22px;
-  padding: 0 6px;
-  border-radius: var(--radius-xs);
-  border: var(--hairline) solid transparent;
-  color: var(--fg-muted);
-}
-.types button[aria-checked="true"] {
-  background: var(--bg-elevated);
-  border-color: var(--border);
-  color: var(--fg);
+.form select {
+  border: 1px solid var(--st-line);
+  border-radius: 4px;
 }
 .targetInput {
   flex: 2 1 160px;
+  font-family: var(--st-mono);
 }
 .labelInput {
-  flex: 1 1 80px;
+  flex: 1 1 90px;
 }
 .error {
   flex-basis: 100%;
-  font: var(--type-caption);
-  color: var(--danger);
+  margin: 0;
+  color: var(--st-danger);
+}
+.form.form input,
+.form.form select {
+  width: auto;
+  height: 32px;
+  margin: 0;
+  padding: 0 8px;
 }

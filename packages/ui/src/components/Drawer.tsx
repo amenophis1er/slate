@@ -1,26 +1,24 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Check, Flag, Minus, RotateCcw, Undo2, X } from "lucide-react";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import { ArrowRight, Check, CircleDot, Clipboard, Flag, LoaderCircle, Minus, Plus, RotateCcw, Signal, Trash2, Undo2, X } from "lucide-react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type ItemLayout, useDrawerWidth } from "../itemLayout";
 import { ApiError, type ItemDetail, type ItemPatch, type Project, type Ref, type RefType, type Status, type StatusKind, api } from "../api";
-import { keys, useItem, useItemCommits, useMoveItem, useProject, useUpdateItem } from "../queries";
+import { isEditable } from "../keys";
+import { keys, useArtifacts, useItem, useItemArtifacts, useItemCommits, useMoveItem, useProject, useUpdateItem } from "../queries";
 import { stamp } from "../time";
+import { Button, Drawer as Sheet, ItemBody, ItemProperties, PropertyField, TooltipButton } from "../vendor/strata";
+import { ArtifactList } from "./Artifacts";
 import { CommitList } from "./CommitList";
 import { ComponentList } from "./ComponentList";
-import { ConfirmDelete } from "./ConfirmDelete";
 import styles from "./Drawer.module.css";
 import { DrawerResizer } from "./DrawerResizer";
 import { FileViewer } from "./FileViewer";
-import { InlineSelect } from "./InlineSelect";
+import { ItemLayoutPicker } from "./ItemLayoutPicker";
 import { type LinkSection, LinkList } from "./LinkList";
 import { MarkdownField } from "./MarkdownField";
-import { PRIORITY_NAMES, PriorityGlyph } from "./PriorityGlyph";
-import { ItemKey } from "./ItemKey";
-import { ItemLayoutPicker } from "./ItemLayoutPicker";
-import { KindDot } from "./Progress";
-import { RefList } from "./RefList";
+import { PRIORITY_NAMES } from "./PriorityGlyph";
+import { RefForm, RefList } from "./RefList";
 import { TagsField } from "./TagsField";
-import { ArtifactList } from "./Artifacts";
 import { TitleField } from "./TitleField";
 
 interface Props {
@@ -43,162 +41,159 @@ interface Props {
   onMinimise: () => void;
 }
 
-type Sized = { width: number | null; onWidth: (width: number | null) => void };
-/** A sidebar dragged to a width sets the --drawer-width token on itself. */
-const widthStyle = (sized: Sized | null) => (sized?.width ? ({ "--drawer-width": `${sized.width}px` } as CSSProperties) : undefined);
+/** Slate's layouts by Strata's names for them. */
+const MODE = { sidebar: "drawer", modal: "modal", full: "full" } as const;
 
-/** The item's frame for its layout: a modal sits on a scrim that closes it when clicked. */
-function Frame({ layout, leaving, onClose, children }: { layout: ItemLayout; leaving: boolean; onClose: () => void; children: ReactNode }) {
-  if (layout !== "modal") return children;
+/** A phone has room for one layout: the item takes the view, whatever was picked. */
+const PHONE = "(max-width: 640px)";
+function usePhone(): boolean {
+  const [phone, setPhone] = useState(() => window.matchMedia(PHONE).matches);
+  useEffect(() => {
+    const media = window.matchMedia(PHONE);
+    const change = () => setPhone(media.matches);
+    media.addEventListener("change", change);
+    return () => media.removeEventListener("change", change);
+  }, []);
+  return phone;
+}
+
+type HeadProps = {
+  itemKey: string | null;
+  layout: ItemLayout;
+  phone: boolean;
+  onLayout: (l: ItemLayout) => void;
+  onMinimise?: (() => void) | undefined;
+  onClose: () => void;
+};
+
+/** The item's key, a click copies it. */
+function CopyKey({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(t);
+  }, [copied]);
   return (
-    <div
-      className={`${styles.scrim} ${leaving ? styles.scrimLeaving : ""}`}
-      onPointerDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <button
+      type="button"
+      className="st-item-key"
+      aria-label={`Copy key ${value}`}
+      title={copied ? "Copied" : "Copy the item key: put it in commit messages"}
+      onClick={() => void navigator.clipboard?.writeText(value).then(() => setCopied(true))}
     >
-      {children}
-    </div>
+      <code>{value}</code>
+      {copied ? <Check aria-hidden="true" /> : <Clipboard aria-hidden="true" />}
+    </button>
   );
 }
 
 /** Key, layout, minimise and close: the bar along the top of the sheet. */
-function Head({
-  itemKey,
-  layout,
-  onLayout,
-  onMinimise,
-  onClose,
-}: {
-  itemKey: string | null;
-  layout: ItemLayout;
-  onLayout: (l: ItemLayout) => void;
-  onMinimise?: () => void;
-  onClose: () => void;
-}) {
+function Head({ itemKey, layout, phone, onLayout, onMinimise, onClose }: HeadProps) {
   return (
-    <div className={styles.head}>
-      <ItemKey value={itemKey} />
-      <span className={styles.grow} />
-      <span className={styles.picker}>
-        <ItemLayoutPicker layout={layout} onLayout={onLayout} />
-      </span>
+    <div className="st-item-head">
+      {itemKey && <CopyKey value={itemKey} />}
+      {phone ? <span className={styles.grow} /> : <ItemLayoutPicker layout={layout} onLayout={onLayout} />}
       {onMinimise && (
-        <button type="button" className="btn btn-ghost" aria-label="Minimise" title="Minimise to the tray (m)" onClick={onMinimise}>
-          <Minus size={16} strokeWidth={1.5} />
-        </button>
+        <TooltipButton label="Minimise" hint="Minimise to the tray (M)" onClick={onMinimise}>
+          <Minus aria-hidden="true" />
+        </TooltipButton>
       )}
-      <button type="button" className="btn btn-ghost" aria-label="Close" title="Close (Esc)" onClick={onClose}>
-        <X size={16} strokeWidth={1.5} />
-      </button>
+      <TooltipButton label="Close" hint="Close (Esc)" onClick={onClose}>
+        <X aria-hidden="true" />
+      </TooltipButton>
     </div>
   );
 }
 
-export function Drawer({
-  itemId,
-  workspaceId,
-  projects,
-  blockerRequest,
-  leaving = false,
-  onOpen,
-  onComponent,
-  onArtifact,
-  onClose,
-  layout,
-  onLayout,
-  onMinimise,
-}: Props) {
+export function Drawer({ itemId, workspaceId, projects, blockerRequest, leaving = false, onOpen, onComponent, onArtifact, onClose, layout, onLayout, onMinimise }: Props) {
   const item = useItem(itemId);
   const [width, setWidth] = useDrawerWidth();
-  const sized = layout === "sidebar" ? { width, onWidth: setWidth } : null;
-  const className = `${styles.drawer} ${styles[layout]} ${leaving ? styles.leaving : ""}`;
+  const phone = usePhone();
+  const mode = phone ? "full" : MODE[layout];
+  const frame = useRef<HTMLDivElement>(null);
+  // The exit animation is drawn from an attribute on Strata's panel, which takes no class of its own.
+  useLayoutEffect(() => {
+    frame.current?.toggleAttribute("data-leaving", leaving);
+  }, [leaving]);
   if (leaving && !item.data) return null;
+  const sized = mode === "drawer" && !leaving ? { width, onWidth: setWidth } : null;
+  const head = (itemKey: string | null, minimise?: () => void) => (
+    <Head itemKey={itemKey} layout={layout} phone={phone} onLayout={onLayout} onMinimise={minimise} onClose={onClose} />
+  );
+  let content: ReactNode;
   if (item.error) {
-    return (
-      <Frame layout={layout} leaving={leaving} onClose={onClose}>
-        <aside className={className} aria-label="Item" style={widthStyle(sized)}>
-          {sized && <DrawerResizer {...sized} />}
-          <Head itemKey={null} layout={layout} onLayout={onLayout} onClose={onClose} />
-          <div className={styles.body}>
-            <p className="caption">{item.error instanceof ApiError && item.error.status === 404 ? "This item no longer exists." : item.error.message}</p>
-          </div>
-        </aside>
-      </Frame>
+    content = (
+      <>
+        {head(null)}
+        <div className="st-item-scroll">
+          <p className={styles.gone}>{item.error instanceof ApiError && item.error.status === 404 ? "This item no longer exists." : item.error.message}</p>
+        </div>
+      </>
     );
-  }
-  if (!item.data) return null;
-  return (
-    <Frame layout={layout} leaving={leaving} onClose={onClose}>
+  } else if (item.data) {
+    content = (
       <DrawerBody
         key={item.data.id}
         item={item.data}
         workspaceId={workspaceId}
         projects={projects}
         blockerRequest={blockerRequest}
-        className={className}
-        leaving={leaving}
         onOpen={onOpen}
         onComponent={onComponent}
         onArtifact={onArtifact}
         onClose={onClose}
-        layout={layout}
-        onLayout={onLayout}
-        onMinimise={onMinimise}
-        sized={sized}
+        head={head(item.data.key, onMinimise)}
       />
-    </Frame>
+    );
+  } else content = head(null);
+  return (
+    <Sheet
+      ref={frame}
+      mode={mode}
+      label={`${item.data?.key ?? "Item"} item details`}
+      {...(mode === "drawer" && width ? { width } : {})}
+      close={onClose}
+      // App closes the item on Escape through the address; a key it leaves (one typed in a field) only leaves the field.
+      onEscape={() => {
+        if (!isEditable(document.activeElement)) onClose();
+      }}
+    >
+      <aside className={styles.sheet} aria-label="Item" aria-hidden={leaving || undefined}>
+        {sized && <DrawerResizer {...sized} />}
+        {content}
+      </aside>
+    </Sheet>
   );
 }
 
-function DrawerBody({
-  item,
-  workspaceId,
-  projects,
-  blockerRequest,
-  className,
-  leaving,
-  onOpen,
-  onComponent,
-  onArtifact,
-  onClose,
-  layout,
-  onLayout,
-  onMinimise,
-  sized,
-}: Omit<Props, "itemId"> & { item: ItemDetail; className: string; sized: Sized | null }) {
+type BodyProps = Pick<Props, "workspaceId" | "projects" | "blockerRequest" | "onOpen" | "onComponent" | "onArtifact" | "onClose"> & {
+  item: ItemDetail;
+  head: ReactNode;
+};
+
+function DrawerBody({ item, workspaceId, projects, blockerRequest, onOpen, onComponent, onArtifact, onClose, head }: BodyProps) {
   const qc = useQueryClient();
   const project = useProject(item.projectId).data;
   const commits = useItemCommits(item.id).data;
+  const projectArtifacts = useArtifacts(item.projectId).data;
+  const itemArtifacts = useItemArtifacts(item.projectId, item.id).data;
   const update = useUpdateItem();
   const move = useMoveItem();
   const [conflict, setConflict] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<Ref | null>(null);
   const [generation, setGeneration] = useState(0);
-  const [refRequest, setRefRequest] = useState<{ n: number; type: RefType }>({
-    n: 0,
-    type: "file",
-  });
-  const [linkRequest, setLinkRequest] = useState<{
-    section: LinkSection;
-    n: number;
-  } | null>(null);
+  const [linkingArtifact, setLinkingArtifact] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const fail = (err: unknown) => {
     if (err instanceof ApiError && err.code === "conflict") setConflict(true);
     else setError(err instanceof Error ? err.message : String(err));
   };
   const save = (patch: ItemPatch, baseRevision = item.revision) =>
-    update.mutate(
-      {
-        id: item.id,
-        projectId: item.projectId,
-        ...patch,
-        expectedRevision: baseRevision,
-      },
-      { onError: fail, onSuccess: () => setError(null) },
-    );
+    update.mutate({ id: item.id, projectId: item.projectId, ...patch, expectedRevision: baseRevision }, { onError: fail, onSuccess: () => setError(null) });
+  const moveTo = (status: string) => move.mutate({ id: item.id, projectId: item.projectId, status, expectedRevision: item.revision }, { onError: fail });
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: keys.item(item.id) });
     void qc.invalidateQueries({ queryKey: keys.board(item.projectId) });
@@ -209,9 +204,13 @@ function DrawerBody({
     setError(null);
     setGeneration((g) => g + 1);
   };
+  const addRef = async (ref: { type: RefType; target: string; label: string | null }) => {
+    await api.addRef(item.id, ref);
+    refresh();
+  };
+  const removeRef = (ref: Ref) => api.removeRef(item.id, ref.id).then(refresh, fail);
 
   const statuses = project?.statuses ?? [];
-  const milestones = project?.milestones ?? [];
   const projectName = (id: string) => projects.find((p) => p.id === id)?.name ?? "";
   const statusLabel = (key: string, projectId: string) =>
     (projectId === item.projectId ? statuses.find((s) => s.key === key)?.label : undefined) ?? key.replace(/_/g, " ");
@@ -225,210 +224,182 @@ function DrawerBody({
     const done = section === "blockedBy" ? api.unlink(other.id, item.id, "blocks") : api.unlink(item.id, other.id, section);
     done.then(refresh, fail);
   };
+  const remove = () =>
+    api.deleteItem(item.id).then(() => {
+      onClose();
+      qc.removeQueries({ queryKey: keys.item(item.id) });
+      void qc.invalidateQueries({ queryKey: keys.board(item.projectId) });
+    }, fail);
+
+  // The Artifacts block shows when the item has one or its project has any to link; another project's links from References.
+  const hasArtifacts = (itemArtifacts?.length ?? 0) > 0 || item.refs.some((r) => r.type === "artifact");
+  const showArtifacts = hasArtifacts || linkingArtifact || (projectArtifacts?.length ?? 0) > 0;
+  const saving = update.isPending || move.isPending;
 
   return (
-    <aside className={className} aria-label="Item" aria-hidden={leaving || undefined} style={widthStyle(sized)}>
-      {sized && !leaving && <DrawerResizer {...sized} />}
+    <>
       {conflict && (
         <div className={styles.bar} role="alert">
           Changed elsewhere. Reload to see the latest.
-          <button type="button" className={styles.barButton} onClick={() => void reload()}>
-            Reload
-          </button>
+          <Button onClick={() => void reload()}>Reload</Button>
         </div>
       )}
       {error && !conflict && (
         <div className={styles.bar} role="alert">
           {error}
-          <button type="button" className={styles.barButton} onClick={() => setError(null)}>
-            Dismiss
-          </button>
+          <Button onClick={() => setError(null)}>Dismiss</Button>
         </div>
       )}
-      <Head itemKey={item.key} layout={layout} onLayout={onLayout} onMinimise={onMinimise} onClose={onClose} />
-      <div className={styles.body} key={generation}>
-        {/* Two columns when the sheet is wide (modal, full screen): the writing on the left, the facts on the right.
-            In a sidebar both are one column, in the order the fields had before. */}
-        <div className={styles.main}>
-          <div className={styles.top}>
-            <TitleField value={item.title} revision={item.revision} onSave={(title, base) => save({ title }, base)} />
-          </div>
-
-          <Actions
-            statuses={statuses}
-            status={item.status}
-            onMove={(status) =>
-              move.mutate(
-                {
-                  id: item.id,
-                  projectId: item.projectId,
-                  status,
-                  expectedRevision: item.revision,
-                },
-                { onError: fail },
-              )
-            }
-          />
-
-          <div className={styles.details}>
-            <MarkdownField value={item.details ?? ""} revision={item.revision} onSave={(details, base) => save({ details: details || null }, base)} />
-          </div>
-        </div>
-        <div className={styles.side}>
-          <dl className={styles.fields}>
-            <dt>Status</dt>
-            <dd>
-              <InlineSelect
-                field
-                label="Status"
-                value={item.status}
-                options={statuses.map((s) => ({
-                  value: s.key,
-                  label: s.label,
-                  content: (
-                    <>
-                      <KindDot kind={s.kind} />
-                      {s.label}
-                    </>
-                  ),
-                }))}
-                onChange={(status) =>
-                  move.mutate(
-                    {
-                      id: item.id,
-                      projectId: item.projectId,
-                      status,
-                      expectedRevision: item.revision,
-                    },
-                    { onError: fail },
-                  )
-                }
-              />
-            </dd>
-            <dt>Milestone</dt>
-            <dd>
-              <InlineSelect<string | null>
-                field
-                label="Milestone"
-                value={item.milestone}
-                options={[
-                  ...milestones.map((m) => ({
-                    value: m,
-                    label: m,
-                    content: <MilestoneOption name={m} />,
-                  })),
-                  {
-                    value: null,
-                    label: "No milestone",
-                    content: <span className={styles.none}>No milestone</span>,
-                  },
-                ]}
-                onChange={(milestone) => save({ milestone })}
-                onCreate={(milestone) => save({ milestone })}
-                createPlaceholder="Milestone"
-              />
-            </dd>
-            <dt>Priority</dt>
-            <dd>
-              <InlineSelect
-                field
+      {head}
+      <ItemBody
+        key={generation}
+        properties={
+          <>
+            <ItemProperties>
+              <StatusField statuses={statuses} status={item.status} label={statusLabel(item.status, item.projectId)} onMove={moveTo} />
+              <MilestoneField milestones={project?.milestones ?? []} value={item.milestone} onChange={(milestone) => save({ milestone })} />
+              <PropertyField
                 label="Priority"
-                value={item.priority}
-                options={[3, 2, 1, 0].map((p) => ({
-                  value: p,
-                  label: PRIORITY_NAMES[p]!,
-                  content: (
-                    <>
-                      <PriorityGlyph priority={p} />
-                      {PRIORITY_NAMES[p]}
-                    </>
-                  ),
-                }))}
-                onChange={(priority) => save({ priority })}
+                Icon={Signal}
+                value={PRIORITY_NAMES[item.priority] ?? "None"}
+                options={[3, 2, 1, 0].map((p) => PRIORITY_NAMES[p]!)}
+                onChange={(name) => save({ priority: PRIORITY_NAMES.indexOf(name) })}
               />
-            </dd>
-          </dl>
-
-          <div className={styles.tags}>
-            <TagsField tags={item.tags} onChange={(tags) => save({ tags })} />
-          </div>
-          <RefList
-            refs={item.refs.filter((r) => r.type !== "artifact")}
-            projectId={item.projectId}
-            onOpenFile={setViewing}
-            onAdd={async (ref) => {
-              await api.addRef(item.id, ref);
-              refresh();
-            }}
-            onRemove={(ref) => api.removeRef(item.id, ref.id).then(refresh, fail)}
-            request={refRequest.n}
-            requestType={refRequest.type}
-          />
-          <ArtifactList
-            projectId={item.projectId}
-            itemId={item.id}
-            refs={item.refs}
-            onOpen={onArtifact}
-            onUnlink={(ref) => api.removeRef(item.id, ref.id).then(refresh, fail)}
-          />
-          <CommitList
-            commits={commits}
-            projectId={item.projectId}
-            onAttach={(c) => api.addRef(item.id, { type: "commit", target: c.sha }).then(refresh, fail)}
-          />
-          <ComponentList item={item} onOpen={onComponent ? (key) => onComponent(item.projectId, item.milestone, key) : undefined} />
-          <LinkList
-            item={item}
-            workspaceId={workspaceId}
-            statusLabel={statusLabel}
-            projectName={projectName}
-            blockerRequest={blockerRequest}
-            request={linkRequest}
-            onOpen={onOpen}
-            onAdd={addLink}
-            onRemove={removeLink}
-          />
-          <AddRow
-            refs={item.refs.every((r) => r.type === "artifact")}
-            artifacts={!item.refs.some((r) => r.type === "artifact")}
-            links={item.links}
-            onRef={(type) => setRefRequest((r) => ({ n: r.n + 1, type }))}
-            onLink={(section) => setLinkRequest((r) => ({ section, n: (r?.n ?? 0) + 1 }))}
-          />
+              <TagsField tags={item.tags} onChange={(tags) => save({ tags })} />
+            </ItemProperties>
+            <div className={`st-item-sources ${styles.sources}`}>
+              <RefList
+                refs={item.refs.filter((r) => r.type !== "artifact")}
+                projectId={item.projectId}
+                onOpenFile={setViewing}
+                onAdd={addRef}
+                onRemove={removeRef}
+              />
+              {showArtifacts && (
+                <div className={styles.block}>
+                  <div className="st-item-heading">
+                    <h3>Artifacts</h3>
+                    <button type="button" className="st-light-btn" aria-expanded={linkingArtifact} onClick={() => setLinkingArtifact((v) => !v)}>
+                      <Plus aria-hidden="true" />
+                      Artifact
+                    </button>
+                  </div>
+                  {linkingArtifact && <RefForm types={["artifact"]} onAdd={addRef} onDone={() => setLinkingArtifact(false)} />}
+                  <ArtifactList projectId={item.projectId} itemId={item.id} refs={item.refs} onOpen={onArtifact} onUnlink={removeRef} />
+                </div>
+              )}
+              <CommitList commits={commits} projectId={item.projectId} onAttach={(c) => api.addRef(item.id, { type: "commit", target: c.sha }).then(refresh, fail)} />
+              <ComponentList item={item} onOpen={onComponent ? (key) => onComponent(item.projectId, item.milestone, key) : undefined} />
+            </div>
+          </>
+        }
+      >
+        <div className="st-subject">
+          <TitleField value={item.title} revision={item.revision} onSave={(title, base) => save({ title }, base)} />
+          <Actions statuses={statuses} status={item.status} onMove={moveTo} />
         </div>
-      </div>
-
-      <footer className={styles.footer}>
-        <span className={`mono-sm ${styles.id}`} title="Item id: put it in commit messages">
-          {item.id}
-        </span>
-        <span className="caption">
-          Created {stamp(item.createdAt, false)} · updated {stamp(item.updatedAt, true)}
-        </span>
-        <span className={styles.grow} />
-        <ConfirmDelete
-          label="Delete item"
-          onConfirm={() =>
-            api.deleteItem(item.id).then(() => {
-              onClose();
-              qc.removeQueries({ queryKey: keys.item(item.id) });
-              void qc.invalidateQueries({
-                queryKey: keys.board(item.projectId),
-              });
-            }, fail)
-          }
+        <MarkdownField value={item.details ?? ""} revision={item.revision} onSave={(details, base) => save({ details: details || null }, base)} />
+        <LinkList
+          item={item}
+          workspaceId={workspaceId}
+          statusLabel={statusLabel}
+          projectName={projectName}
+          blockerRequest={blockerRequest}
+          onOpen={onOpen}
+          onAdd={addLink}
+          onRemove={removeLink}
         />
-      </footer>
+      </ItemBody>
+      <div className="st-item-foot">
+        <small title={`Created ${stamp(item.createdAt, false)} · id ${item.id}`}>
+          {saving ? <LoaderCircle aria-hidden="true" className={styles.spin} /> : <Check aria-hidden="true" />}
+          {saving ? "Saving…" : `Saved · updated ${stamp(item.updatedAt, true)}`}
+        </small>
+        {deleting ? (
+          <div>
+            Delete {item.key ?? "this item"}?
+            <button type="button" autoFocus onClick={() => setDeleting(false)}>
+              Cancel
+            </button>
+            <button type="button" className="st-danger" onClick={() => void remove()}>
+              Delete
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="st-delete-item" onClick={() => setDeleting(true)}>
+            <Trash2 aria-hidden="true" />
+            Delete item
+          </button>
+        )}
+      </div>
       {viewing && <FileViewer itemId={item.id} fileRef={viewing} onClose={() => setViewing(null)} />}
-    </aside>
+    </>
   );
 }
 
-function MilestoneOption({ name }: { name: string }) {
+/** The project's columns by their labels; until the project loads, the item's own status alone. */
+function StatusField({ statuses, status, label, onMove }: { statuses: Status[]; status: string; label: string; onMove: (status: string) => void }) {
+  const known = statuses.some((s) => s.key === status);
+  const options = known ? statuses.map((s) => s.label) : [label, ...statuses.map((s) => s.label)];
+  return (
+    <PropertyField
+      label="Status"
+      Icon={CircleDot}
+      value={label}
+      options={options}
+      onChange={(next) => {
+        const to = statuses.find((s) => s.label === next);
+        if (to && to.key !== status) onMove(to.key);
+      }}
+    />
+  );
+}
+
+const NO_MILESTONE = "No milestone";
+const NEW_MILESTONE = "New milestone…";
+
+/** The project's milestones, none, or a new one typed in place. */
+function MilestoneField({ milestones, value, onChange }: { milestones: string[]; value: string | null; onChange: (milestone: string | null) => void }) {
+  const [creating, setCreating] = useState(false);
+  const [text, setText] = useState("");
+  const names = value && !milestones.includes(value) ? [...milestones, value] : milestones;
+  const done = () => {
+    setCreating(false);
+    setText("");
+  };
   return (
     <>
-      <Flag size={13} strokeWidth={2} aria-hidden="true" className={styles.flag} />
-      {name}
+      <PropertyField
+        label="Milestone"
+        Icon={Flag}
+        value={value ?? NO_MILESTONE}
+        options={[...names, NO_MILESTONE, NEW_MILESTONE]}
+        onChange={(next) => {
+          if (next === NEW_MILESTONE) setCreating(true);
+          else onChange(next === NO_MILESTONE ? null : next);
+        }}
+      />
+      {creating && (
+        <input
+          autoFocus
+          className={styles.newMilestone}
+          aria-label="New milestone"
+          placeholder="Milestone + Enter"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={done}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              if (text.trim()) onChange(text.trim());
+              done();
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              done();
+            }
+          }}
+        />
+      )}
     </>
   );
 }
@@ -449,68 +420,23 @@ function Actions({ statuses, status, onMove }: { statuses: Status[]; status: str
   const active = first(statuses, "active");
   const review = first(statuses, "review");
   const back = first(statuses, "active", "backlog");
-  const button = (to: Status | null, label: string, icon: React.ReactNode, primary = false) =>
+  const button = (to: Status | null, label: string, icon: ReactNode, primary = false) =>
     to && (
-      <button type="button" className={`btn ${primary ? styles.primary : ""}`} title={`Move to ${to.label}`} onClick={() => onMove(to.key)}>
+      <Button key={label} tone={primary ? "primary" : "outline"} title={`Move to ${to.label}`} onClick={() => onMove(to.key)}>
         {icon}
         {label}
-      </button>
+      </Button>
     );
-  const arrow = <ArrowRight size={14} strokeWidth={2.5} aria-hidden="true" />;
-  const check = <Check size={14} strokeWidth={2.5} aria-hidden="true" />;
-  return (
-    <div className={styles.actions}>
-      {kind === "backlog" && button(active, "Start", arrow, true)}
-      {kind === "active" && button(review, "Ready to check", arrow, true)}
-      {kind === "active" && button(done, "Mark done", check, !review)}
-      {kind === "review" && button(back, "Send back", <Undo2 size={14} strokeWidth={2} aria-hidden="true" />)}
-      {kind === "review" && button(done, "Mark done", check, true)}
-      {kind === "done" && button(back, "Reopen", <RotateCcw size={14} strokeWidth={2} aria-hidden="true" />)}
-    </div>
-  );
-}
-
-const ADD: { section: LinkSection; label: string }[] = [
-  { section: "blockedBy", label: "blocker" },
-  { section: "blocks", label: "blocks" },
-  { section: "relates", label: "related" },
-];
-
-/** One line of "+ ref + blocker …" for the kinds of reference the item has none of yet, instead of an empty section each. */
-function AddRow({
-  refs,
-  artifacts,
-  links,
-  onRef,
-  onLink,
-}: {
-  refs: boolean;
-  /** No artifact is linked yet: offer to link one. */
-  artifacts: boolean;
-  links: ItemDetail["links"];
-  onRef: (type: RefType) => void;
-  onLink: (section: LinkSection) => void;
-}) {
-  const sections = ADD.filter(({ section }) => links[section].length === 0);
-  if (!refs && !artifacts && sections.length === 0) return null;
-  return (
-    <div className={styles.addRow}>
-      <span className="label">Add</span>
-      {refs && (
-        <button type="button" className="add" onClick={() => onRef("file")}>
-          + ref
-        </button>
-      )}
-      {artifacts && (
-        <button type="button" className="add" onClick={() => onRef("artifact")}>
-          + artifact
-        </button>
-      )}
-      {sections.map(({ section, label }) => (
-        <button key={section} type="button" className="add" onClick={() => onLink(section)}>
-          + {label}
-        </button>
-      ))}
-    </div>
-  );
+  const arrow = <ArrowRight aria-hidden="true" />;
+  const check = <Check aria-hidden="true" />;
+  const buttons = [
+    kind === "backlog" && button(active, "Start", arrow, true),
+    kind === "active" && button(review, "Ready to check", arrow, true),
+    kind === "active" && button(done, "Mark done", check, !review),
+    kind === "review" && button(done, "Mark done", check, true),
+    kind === "review" && button(back, "Send back", <Undo2 aria-hidden="true" />),
+    kind === "done" && button(back, "Reopen", <RotateCcw aria-hidden="true" />, true),
+  ].filter(Boolean);
+  if (buttons.length === 0) return null;
+  return <div className="st-workflow">{buttons}</div>;
 }

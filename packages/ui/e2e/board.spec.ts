@@ -176,7 +176,7 @@ test("the drawer never scrolls sideways with long single-line refs and links", a
   // Refs and link rows are one no-wrap line each; their min-content must not widen the body's grid track.
   for (const id of [ids.arrow, ids.wide]) {
     await page.locator(`[data-card-id="${id}"]`).click();
-    const body = page.locator("aside[aria-label=Item] [class*=body]");
+    const body = page.locator("aside[aria-label=Item] .st-item-scroll");
     await expect(body).toBeVisible();
     const { sw, cw } = await body.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
     expect(sw, `item ${id} overflows by ${sw - cw}px`).toBeLessThanOrEqual(cw);
@@ -553,13 +553,13 @@ test("the drawer lists commits that mention an item and attaches one as a ref", 
   await expect(commits.locator("[data-commit]").nth(1)).toContainText("fix(core): resolve abbreviated shas");
   await expect(commits.locator("[data-commit]").nth(0)).toContainText("discovered");
 
-  const body = drawer.locator("[class*=body]");
+  const body = drawer.locator(".st-item-scroll");
   const overflow = () => body.evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(await overflow()).toBeLessThanOrEqual(0);
 
   await commits.getByRole("button", { name: `Attach commit ${first.slice(0, 7)}` }).click();
   await expect(commits.locator("[data-commit]")).toHaveCount(1);
-  const refRow = drawer.locator("section", { has: page.locator(".label", { hasText: /^Refs$/ }) }).getByRole("button", { name: /resolve abbreviated shas/ });
+  const refRow = drawer.getByRole("region", { name: "References" }).getByRole("button", { name: /resolve abbreviated shas/ });
   await expect(refRow).toContainText(first.slice(0, 7));
   const refs = await api<{ refs: { type: string; target: string; commit: { subject: string } | null }[] }>("GET", `/items/${item}`);
   expect(refs.refs).toEqual([expect.objectContaining({ type: "commit", target: first, commit: expect.objectContaining({ subject: "fix(core): resolve abbreviated shas" }) })]);
@@ -579,7 +579,7 @@ test("the drawer lists commits from sibling repositories with their project name
   const row = drawer.getByRole("region", { name: "Commits" }).locator(`[data-commit="${sha}"]`);
   await expect(row).toContainText("feat(site): the landing page");
   await expect(row.locator("[data-commit-project]")).toHaveText("site");
-  expect(await drawer.locator("[class*=body]").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await drawer.locator(".st-item-scroll").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 // Each next-step test gets a project of its own, so their moves never touch the shared seed or each other.
@@ -838,7 +838,7 @@ test("at phone width no view scrolls the page sideways or clips the view tabs", 
       const drawer = page.locator("aside[aria-label=Item]");
       const box = (await drawer.boundingBox())!;
       expect(box.x + box.width).toBeLessThanOrEqual(390);
-      expect(await drawer.locator("[class*=body]").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      expect(await drawer.locator(".st-item-scroll").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     }
   }
 });

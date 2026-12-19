@@ -1,16 +1,20 @@
-.root {
-  position: relative;
-  padding-top: var(--space-1);
+/* The highlighted result, the one Enter picks. */
+.active {
+  background: var(--st-hover);
+  color: var(--st-accent);
 }
 .title {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
-.project {
-  color: var(--fg-subtle);
+/* The results stack under the field (Strata lays the picker's rows out as a line). */
+.results.results {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  margin: 0;
 }
-.empty {
-  padding: 6px var(--space-2);
+.results small {
+  white-space: nowrap;
 }
