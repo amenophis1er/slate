@@ -157,7 +157,7 @@ export function Navigation(props: Props) {
         <button type="button" className="st-palette-trigger" aria-label="Search and commands" onClick={act(props.onPalette)}>
           <Search aria-hidden />
           Search
-          <kbd aria-hidden="true" data-hint={MOD.trim()} />
+          <kbd aria-hidden="true" data-hint={`${MOD}K`} />
         </button>
         {menu && <button type="button" tabIndex={-1} className="st-click-away" aria-label="Dismiss choices" onClick={close} />}
         {home ? (
