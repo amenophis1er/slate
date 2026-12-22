@@ -14,11 +14,11 @@
     "ignore": [
       "packages/arch/**"
     ],
-    "commit": "a8504b32155d602406dcf9dd9690e14a278aa0e8",
-    "hash": "1c5623abb1d5c208f0a3cf8b108918359ddd83c3f14bd8bb1911bd58dd8a28f2",
+    "commit": "87d8981aba657fe8ee3e0bc3115848e2e42b2fd6",
+    "hash": "fb8a3995f96ff2122e8048f46eba1e81deae3bc555c9690a807cc7f6ceaaecf4",
     "files": {
       ".slate/arch.json": "f237044a59f2cb0f",
-      "packages/cli/package.json": "fc42dfb2ff55b502",
+      "packages/cli/package.json": "ab680690c85d193e",
       "packages/cli/src/arch.ts": "f4aee55f95529192",
       "packages/cli/src/args.ts": "4e15270207da7d7a",
       "packages/cli/src/bin.ts": "5354b94e652de301",
