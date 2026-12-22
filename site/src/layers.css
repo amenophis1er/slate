@@ -143,7 +143,7 @@ html .stage {
   left: 0;
   top: 0;
   width: var(--w);
-  --t: 15px;
+  --t: 6px;
   transform-style: preserve-3d;
   will-change: transform;
 }
@@ -263,6 +263,45 @@ html .stage {
   clip-path: polygon(6% 0, 100% 0, 100% 100%, 10% 100%, 0 40%);
 }
 
+.rubble {
+  display: none;
+}
+.js .rubble {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: block;
+  pointer-events: none;
+  will-change: transform;
+}
+.rubble .ledge {
+  width: 38vw;
+}
+.rubble .ledge.l {
+  left: -7vw;
+}
+.rubble .ledge.r {
+  right: -7vw;
+}
+.rubble .ledge i {
+  border-bottom-width: 5px;
+}
+.js .word span {
+  display: inline-block;
+  transform-origin: 50% 90%;
+  will-change: transform;
+}
+.js .caption .w {
+  display: inline-block;
+  overflow: clip;
+  padding: 0.06em 0.05em 0.14em 0;
+  margin: -0.06em -0.05em -0.14em 0;
+}
+.js .caption .w > span {
+  display: inline-block;
+  transform-origin: 0 100%;
+}
+
 /* The core sample: where you are, and a way to any layer. */
 .core {
   display: none;
@@ -368,6 +407,9 @@ html:not(.js) .intro {
 }
 html:not(.js) .caption {
   margin: 88px 0 28px;
+}
+html:not(.js) .caption:nth-child(6) {
+  order: 6;
 }
 html:not(.js) .slab:nth-child(1),
 html:not(.js) .caption:nth-child(1) {
