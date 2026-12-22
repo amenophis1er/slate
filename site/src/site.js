@@ -1,56 +1,6 @@
-// The landing page's motion: reveals on scroll, copy buttons, the theme switch, the tool inspector, the artifact
-// kinds, and the hero, where a small board and a terminal play an agent taking an item to review. Everything runs
-// only while it is on screen, and holds still for reduced motion.
-const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// The landing page: a descent through slate's screens, the copy buttons and the install tabs.
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-
-/* Reveal on scroll */
-const revealer = new IntersectionObserver(
-  (entries) => {
-    for (const e of entries) {
-      if (!e.isIntersecting) continue;
-      e.target.classList.add("in");
-      revealer.unobserve(e.target);
-    }
-  },
-  { rootMargin: "0px 0px -8% 0px", threshold: 0.12 },
-);
-for (const el of $$(".reveal")) revealer.observe(el);
-
-/* Nav: a hairline once the page scrolls, and the section in view underlined */
-const nav = $(".nav");
-const onScroll = () => nav.classList.toggle("scrolled", scrollY > 8);
-addEventListener("scroll", onScroll, { passive: true });
-onScroll();
-const navLinks = new Map($$(".links a").map((a) => [a.getAttribute("href").slice(1), a]));
-const spy = new IntersectionObserver(
-  (entries) => {
-    for (const e of entries) {
-      const a = navLinks.get(e.target.id);
-      if (a && e.isIntersecting) {
-        for (const l of navLinks.values()) l.classList.toggle("on", l === a);
-      }
-    }
-  },
-  { rootMargin: "-45% 0px -50% 0px" },
-);
-for (const id of navLinks.keys()) {
-  const s = document.getElementById(id);
-  if (s) spy.observe(s);
-}
-
-/* Theme: follows the system until switched, then remembers */
-$(".theme").addEventListener("click", () => {
-  const root = document.documentElement;
-  const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-  const next = dark ? "light" : "dark";
-  root.dataset.theme = next;
-  try {
-    localStorage.setItem("slate-site-theme", next);
-  } catch {}
-});
 
 /* Copy */
 for (const b of $$(".copy")) {
@@ -73,309 +23,299 @@ for (const b of $$(".copy")) {
   });
 }
 
-/* Tools: the inspector reads what agents are told */
-const inspector = $(".inspector");
-if (inspector) {
-  const show = (b) => {
-    for (const o of $$(".tool.on")) o.classList.remove("on");
-    b.classList.add("on");
-    $(".ins-name", inspector).textContent = b.textContent;
-    $(".ins-kind", inspector).textContent = b.dataset.kind;
-    $(".ins-desc", inspector).textContent = b.dataset.desc;
-    inspector.classList.remove("flash");
-    void inspector.offsetWidth;
-    inspector.classList.add("flash");
-  };
-  for (const [i, b] of $$(".tool").entries()) {
-    b.style.animationDelay = `${Math.min(i * 18, 600)}ms`;
-    b.addEventListener("pointerenter", () => show(b));
-    b.addEventListener("focus", () => show(b));
-    b.addEventListener("click", () => show(b));
-  }
-  const first = $$(".tool").find((b) => b.textContent === "get_next");
-  if (first) first.classList.add("on");
-}
 
-/* Count-up for the number of tools */
-for (const el of $$(".countup")) {
-  const to = Number(el.dataset.to);
-  if (reduce || !to) continue;
-  el.textContent = "0";
-  const io = new IntersectionObserver(([e]) => {
-    if (!e.isIntersecting) return;
-    io.disconnect();
-    const t0 = performance.now();
-    const step = (t) => {
-      const p = Math.min(1, (t - t0) / 900);
-      el.textContent = String(Math.round(to * (1 - (1 - p) ** 3)));
-      if (p < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
+/* Install: one agent's setup at a time. Without scripts, every panel shows. */
+const agents = $$('.agent-tabs [role="tab"]');
+const pickAgent = (t) => {
+  for (const o of agents) {
+    const on = o === t;
+    o.setAttribute("aria-selected", String(on));
+    o.tabIndex = on ? 0 : -1;
+    document.getElementById(o.getAttribute("aria-controls")).hidden = !on;
+  }
+};
+agents.forEach((t, i) => {
+  t.addEventListener("click", () => pickAgent(t));
+  t.addEventListener("keydown", (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const next = agents[(i + step + agents.length) % agents.length];
+    pickAgent(next);
+    next.focus();
   });
-  io.observe(el);
-}
+});
+if (agents.length) pickAgent(agents[0]);
 
-/* Runs a loop only while its element is on screen and the tab is visible. */
-function whileVisible(el) {
-  let onScreen = false;
-  let waiters = [];
-  const ready = () => onScreen && !document.hidden;
+/*
+ * The descent. `p` is how far down you are, in layers: 0 is the hero, with every screen in one stack; at 1 the first
+ * has lifted off and faces you; and so on. Past the last, they all fall back into one stack, on bedrock. Everything on
+ * stage is a function of p, the pointer, the scroll speed and, for the first two seconds, the time since the page opened.
+ */
+const descent = $(".descent");
+if (descent && document.documentElement.classList.contains("js")) {
+  const STEP = 1.15;
+  // The scroll lingers at each screen: DWELL layers' worth of it moves you only CREEP either side.
+  const DWELL = 0.75;
+  const CREEP = 0.06;
+  const live = window.slateLive;
+  const slabs = $$(".slab", descent);
+  const captions = $$(".caption", descent);
+  const links = $$(".core a", descent);
+  const stage = $(".stage", descent);
+  const rock = $(".rock", descent);
+  const word = $(".word", descent);
+  const intro = $(".intro", descent);
+  const ledges = $(".ledges", descent);
+  const rubble = $(".rubble", descent);
+  const n = slabs.length;
+  const END = n + 1.3;
+  const toP = (s) => {
+    for (let i = 1; i <= n; i++) {
+      const from = i - CREEP + (i - 1) * (DWELL - 2 * CREEP);
+      if (s < from) return s - (i - 1) * (DWELL - 2 * CREEP);
+      if (s < from + DWELL) return i - CREEP + ((s - from) / DWELL) * 2 * CREEP;
+    }
+    return s - n * (DWELL - 2 * CREEP);
+  };
+  const LENGTH = END + n * (DWELL - 2 * CREEP);
+  // To a layer's own middle, or anywhere between two.
+  const toS = (at) => {
+    const i = Math.round(at);
+    if (i >= 1 && i <= n && Math.abs(at - i) <= CREEP) return i - CREEP + (i - 1) * (DWELL - 2 * CREEP) + ((at - i + CREEP) / (2 * CREEP)) * DWELL;
+    return at + clamp(at > i ? i : i - 1, 0, n) * (DWELL - 2 * CREEP);
+  };
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const ease = (v) => ((v = clamp(v)), v * v * (3 - 2 * v));
+  const mix = (a, b, t) => a + (b - a) * t;
+  const arc = (v) => Math.sin(Math.PI * clamp(v));
+  // Goes a little past its mark, then settles.
+  const over = (v) => ((v = clamp(v) - 1), 1 + 2.1 * v * v * v + 1.1 * v * v);
+  let vw, vh, phone, rockH, scale;
+
+  // Headlines come up word by word, the big name letter by letter.
+  const heads = captions.map((c) => {
+    const h = $("h2", c);
+    h.innerHTML = h.textContent.split(" ").map((w) => `<span class="w"><span>${w}</span></span>`).join(" ");
+    return $$(".w > span", h);
+  });
+  word.innerHTML = [...word.textContent].map((l) => `<span>${l}</span>`).join("");
+  const letters = $$("span", word);
+
+  // Plates of slate jutting in from the sides, nearer than the rock, so they pass faster; and rubble, nearer than anything.
+  const plates = (i, count, heights) =>
+    Array.from({ length: count }, (_, k) => `<i style="width:${[62, 100, 78, 44, 88][(k + i) % 5]}%;height:${heights[(k * 3 + i) % 4]}"></i>`).join("");
+  ledges.innerHTML = Array.from({ length: 13 }, (_, i) => `<div class="ledge ${i % 2 ? "r" : "l"}" style="top:${90 + i * 82}vh;--tone:var(--edge-${Math.min(4, 1 + Math.floor(i / 3))})">${plates(i, 4, ["20px", "34px", "26px", "16px"])}</div>`).join("");
+  const NEAR = 2.7;
+  rubble.innerHTML = [0.55, 1.52, 2.52, 3.52, 4.52]
+    .map((at, i) => `<div class="ledge ${i % 2 ? "l" : "r"}" style="top:${(30 + at * NEAR * 100).toFixed(0)}vh;--tone:var(--edge-${i})">${plates(i, 5, ["7vh", "11vh", "5vh", "9vh"])}</div>`)
+    .join("");
+
+  const measure = () => {
+    vw = stage.clientWidth;
+    vh = stage.clientHeight;
+    phone = vw <= 760;
+    const w = Math.max(2400, vw * 1.5);
+    scale = w / 2400;
+    rockH = 6000 * scale;
+    rock.style.width = `${w}px`;
+    rock.style.height = `${rockH}px`;
+    const size = phone ? Math.min(vw * 0.74, vh * 0.32) : Math.min(vw * 0.6, vh * 1.16);
+    stage.style.setProperty("--w", `${size}px`);
+    descent.style.height = `${LENGTH * STEP * vh + vh}px`;
+  };
+
+  let p = 0;
+  let mx = 0;
+  let my = 0;
+  let tx = 0;
+  let ty = 0;
+  let speed = 0;
+  let quake = 0;
+  let clock = 0;
+  let landed = 0;
+  let near = 0;
+  let lean = 0;
+  let leaning = false;
+
+  // On opening, the stack drops in from the sky, bottom slab first. `fall` is 1 up there and 0 once it has landed.
+  const LAND = (i) => 0.5 + (n - 1 - i) * 0.2;
+  const fall = (i) => 1 - clamp((clock - LAND(i) + 0.45) / 0.45) ** 2.4;
+  // At the end each slab comes down again, driven by the scroll.
+  const HOME = (i) => n + 0.52 + (n - 1 - i) * 0.12;
+  const home = (i) => clamp((p - HOME(i) + 0.42) / 0.42);
+
+  const draw = () => {
+    const here = Math.round(p);
+    const shake = quake * Math.sin(clock * 62) * 9;
+    const horizon = Number(descent.dataset.horizon) * scale;
+    const start = vh * (phone ? 0.36 : 0.62) - horizon;
+    const ground = mix(start, vh - rockH, clamp(p / END));
+    rock.style.transform = `translate3d(calc(-50% + ${mx * -14}px), ${ground + shake}px, 0)`;
+    word.style.transform = `translate3d(calc(-50% + ${mx * 20}px), ${ground - start}px, 0)`;
+    letters.forEach((l, i) => {
+      const rise = 1 - over((clock - 0.1 - i * 0.07) / 0.75);
+      const sink = ease((p - 0.02 - ((i * 3) % 5) * 0.035) / 0.42);
+      l.style.transform = `translate3d(0, ${(rise * 0.75 + sink * 0.95).toFixed(4)}em, 0) rotate(${(sink * (i % 2 ? 16 : -13)).toFixed(2)}deg)`;
+    });
+    intro.style.transform = `translate3d(0, ${p * vh * -1.1}px, 0)`;
+    intro.style.opacity = ease((clock - 1.1) / 0.6) * (1 - ease(p / 0.35));
+    ledges.style.transform = `translate3d(${mx * 16}px, ${p * vh * -1.7}px, 0)`;
+    rubble.style.transform = `translate3d(${mx * 46}px, ${p * vh * -NEAR}px, 0)`;
+
+    const down = ease((p - 0.1) / 0.8);
+    const burst = arc(p / 0.95);
+    // The stack pulls wide open and twists as you break the surface, then closes again below.
+    const gap = vh * (mix(phone ? 0.03 : 0.052, phone ? 0.026 : 0.05, down) + burst * (phone ? 0.05 : 0.085)) * (1 - quake * 0.22);
+    slabs.forEach((el, i) => {
+      const t = p - (i + 1);
+      const u = clamp((t + 0.86) / 0.66);
+      const up = over(u);
+      const swing = arc(u);
+      const last = i === n - 1;
+      const side = i % 2 ? -1 : 1;
+      const out = last ? 0 : clamp((t - 0.22) / 0.62) ** 1.7;
+      const drop = fall(i);
+
+      const sx = vw * mix(phone ? 0.5 : 0.73, phone ? 0.5 : 0.67, down);
+      const sy = vh * mix(phone ? 0.46 : 0.53, phone ? 1 : 1.06, down) + (p < 1 ? (i - clamp(p)) * gap : (i - p) * gap) - drop * vh * 1.25;
+      let x = mix(sx, vw * (phone ? 0.5 : 0.665), clamp(up)) - swing * side * vw * (phone ? 0.1 : 0.13) + mx * mix(8 + i * 6, 16, u);
+      let y = mix(sy, vh * (phone ? 0.66 : 0.5), up) + my * mix(5 + i * 4, 10, u) + shake * (1 - u);
+      let z = swing * 260;
+      let rx = mix(56, 3 - my * 6, up) + swing * 16 + speed * 26;
+      let ry = mix(drop * 40 * side, (phone ? -5 : -13) + mx * 8, up) + swing * side * 46;
+      let rz = mix(-45 + mx * 4 + drop * 70 * side + burst * (i - 1) * -17 + p * 9, 0, up);
+      let s = mix(mix(0.6, phone ? 0.95 : 0.84, down), 1, u);
+
+      // Leaving: up and over your head, close enough to touch.
+      x += out * side * vw * 0.2;
+      y -= out * vh * 1.5;
+      z += out * 1150;
+      rx -= out * 62;
+      rz += out * 24 * side;
+
+      // Under your hand, a screen squares up to you.
+      if (here === i + 1) {
+        const hold = lean * u * (1 - out);
+        rx *= 1 - hold;
+        ry *= 1 - hold * 0.85;
+        s *= 1 + hold * 0.03;
+      }
+
+      let hidden = out >= 1;
+      const h = home(i);
+      if (p > n + 0.1 && (last || h > 0)) {
+        const down2 = last ? ease(h) : h ** 2.2;
+        const fx = vw * (phone ? 0.5 : 0.7);
+        const fy = vh * (phone ? 0.64 : 0.5) + (i - (n - 1) / 2) * vh * (phone ? 0.034 : 0.062) * (1 - quake * 0.25);
+        const from = last ? [x, y, z, rx, ry, rz, s] : [fx - side * vw * 0.22, -vh * 0.75, 500, 20, 50 * side, -45 + 110 * side, 0.9];
+        const to = [fx + mx * (6 + i * 5), fy + my * (4 + i * 3) + shake, 0, 56, 0, -45 + mx * 4, 0.72];
+        [x, y, z, rx, ry, rz, s] = from.map((v, k) => mix(v, to[k], down2));
+        hidden = false;
+      }
+      el.style.zIndex = n - i;
+      el.style.visibility = hidden ? "hidden" : "visible";
+      el.style.transform = `translate(-50%, -50%) translate3d(${x}px, ${y}px, 0) perspective(2200px) translateZ(${z}px) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${rz}deg) scale(${s})`;
+    });
+
+    captions.forEach((el, i) => {
+      const t = p - (i + 1);
+      const end = i === captions.length - 1;
+      const enter = end ? clamp((p - n - (phone ? 0.94 : 0.62)) / (phone ? 0.24 : 0.36)) : clamp((t + 0.42) / 0.34);
+      const leave = end ? 0 : ease((t - 0.18) / 0.2);
+      el.style.opacity = 1 - leave;
+      el.style.visibility = enter <= 0 || leave >= 1 ? "hidden" : "visible";
+      el.style.transform = `translate3d(0, ${(end ? 0 : -t * 110) - leave * vh * 0.18}px, 0)`;
+      heads[i].forEach((w, k) => {
+        const rise = 1 - over(enter * 1.7 - k * 0.16);
+        w.style.transform = `translate3d(0, ${(rise * 115).toFixed(2)}%, 0) rotate(${(rise * 9).toFixed(2)}deg)`;
+      });
+      for (const e of el.querySelectorAll("p")) e.style.opacity = ease(enter * 2 - 0.9);
+    });
+    links.forEach((a, i) => a.toggleAttribute("aria-current", here === i + 1));
+    stage.classList.toggle("deep", p > 2.45);
+    stage.classList.toggle("dusk", p > 2.25);
+    stage.classList.toggle("under", p > 0.5 && p < n + 0.5);
+  };
+
+  const target = () => clamp(toP(-descent.getBoundingClientRect().top / (STEP * vh)), 0, END);
+  let running = false;
+  let then = 0;
+  const tick = (now) => {
+    // Steps are scaled by the frame's length, so it moves the same at 60 and 120 Hz.
+    const dt = Math.min(0.05, (now - then) / 1000 || 0.016);
+    then = now;
+    const k = (rate) => 1 - Math.exp(-rate * dt);
+    const goal = target();
+    clock += dt;
+    p += (goal - p) * k(8);
+    speed += (clamp(goal - p, -0.5, 0.5) - speed) * k(9);
+    mx += (tx - mx) * k(4.5);
+    my += (ty - my) * k(4.5);
+    lean += ((leaning ? 1 : 0) - lean) * k(7);
+    // Once a screen has settled, its own part begins.
+    const at = Math.round(p);
+    const settled = at >= 1 && at <= n && Math.abs(p - at) < 0.16;
+    near = settled ? near + dt : 0;
+    if (!settled) live?.show(-1);
+    else if (near > 0.2) live?.show(at - 1);
+    // Each slab that lands shakes the ground.
+    const down = slabs.filter((_, i) => (p < 1 ? clock > LAND(i) : p > n && home(i) >= 1)).length;
+    if (down > landed) quake = 1;
+    landed = down;
+    quake *= Math.exp(-7 * dt);
+    const still = clock > 2 && (!settled || near > 0.2) && Math.abs((leaning ? 1 : 0) - lean) < 0.002 && quake < 0.004 && Math.abs(goal - p) < 0.0004 && Math.abs(speed) < 0.001 && Math.abs(tx - mx) + Math.abs(ty - my) < 0.002;
+    if (still) {
+      p = goal;
+      quake = speed = 0;
+    }
+    draw();
+    running = !still;
+    if (running) requestAnimationFrame(tick);
+  };
   const wake = () => {
-    if (!ready()) return;
-    for (const w of waiters) w();
-    waiters = [];
+    if (running) return;
+    running = true;
+    then = performance.now();
+    requestAnimationFrame(tick);
   };
-  new IntersectionObserver(([e]) => {
-    onScreen = e.isIntersecting;
+  addEventListener("scroll", wake, { passive: true });
+  addEventListener("resize", () => {
+    measure();
     wake();
-  }).observe(el);
-  document.addEventListener("visibilitychange", wake);
-  return async (ms) => {
-    await sleep(ms);
-    while (!ready()) await new Promise((r) => waiters.push(r));
+  });
+  if (matchMedia("(hover: hover)").matches)
+    addEventListener("pointermove", (e) => {
+      tx = (e.clientX / innerWidth) * 2 - 1;
+      ty = (e.clientY / innerHeight) * 2 - 1;
+      wake();
+    });
+  const screens = $(".slabs", descent);
+  const engage = (on) => {
+    leaning = on;
+    wake();
   };
-}
-
-/* Artifacts: the kinds take turns, each written in as it appears */
-const art = $(".art");
-if (art) {
-  const tabs = $$('[role="tab"]', art);
-  const rev = $(".rev b", art);
-  const cycle = 4200;
-  art.style.setProperty("--cycle", `${cycle}ms`);
-  for (const t of tabs) t.insertAdjacentHTML("beforeend", '<span class="fill" aria-hidden="true"></span>');
-  let n = 3;
-  let token = 0;
-  const select = (t, write = true) => {
-    for (const o of tabs) {
-      o.setAttribute("aria-selected", String(o === t));
-      $(".fill", o).classList.remove("run");
-    }
-    art.dataset.kind = t.dataset.kind;
-    art.classList.remove("write");
-    void art.offsetWidth;
-    if (write && !reduce) {
-      art.classList.add("write");
-      $(".fill", t).classList.add("run");
-      rev.textContent = String(++n);
-      rev.classList.remove("bump");
-      void rev.offsetWidth;
-      rev.classList.add("bump");
-    }
-  };
-  const wait = whileVisible(art);
-  const run = async (from) => {
-    const me = ++token;
-    let i = from;
-    for (;;) {
-      await wait(cycle);
-      if (me !== token) return;
-      i = (i + 1) % tabs.length;
-      select(tabs[i]);
-    }
-  };
-  tabs.forEach((t, i) =>
-    t.addEventListener("click", () => {
-      select(t);
-      if (!reduce) run(i);
-    }),
-  );
-  select(tabs[0], false);
-  if (!reduce) {
-    $(".fill", tabs[0]).classList.add("run");
-    run(0);
+  screens.addEventListener("pointerover", (e) => engage(!!e.target.closest(".live")));
+  screens.addEventListener("pointerleave", () => engage(false));
+  screens.addEventListener("focusin", () => engage(true));
+  screens.addEventListener("focusout", () => engage(false));
+  const go = (to, behavior) => scrollTo({ top: descent.offsetTop + toS(to) * STEP * vh, behavior });
+  for (const a of links)
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      history.replaceState(null, "", a.hash);
+      go(Number(a.dataset.to), "smooth");
+    });
+  descent.go = (to) => go(to, "instant");
+  measure();
+  const first = links.find((a) => a.hash === location.hash);
+  if (first) go(Number(first.dataset.to), "instant");
+  p = target();
+  // The entrance is for people who arrive at the top.
+  if (p > 0.3) {
+    clock = 3;
+    landed = n;
   }
-}
-
-/* Hero: you put SLT-42 first, an agent takes it to review, you check it and move it to done. The board follows. */
-const stage = $(".stage");
-if (stage) {
-  const board = $(".board", stage);
-  const hand = $(".hand", stage);
-  const lines = $(".term-lines", stage);
-  const card = $('[data-key="SLT-42"]', board);
-  const claim = $(".claim", card);
-  const sha = $(".sha", card);
-  const col = (name) => $(`[data-col="${name}"]`, board);
-  const counts = () => {
-    for (const c of $$(".col", board)) {
-      const n = $(".n", c);
-      const v = String($$(".card", c).length);
-      if (n.textContent !== v) {
-        n.textContent = v;
-        n.classList.remove("bump");
-        void n.offsetWidth;
-        n.classList.add("bump");
-      }
-    }
-  };
-  const line = (kind, html) => {
-    const li = document.createElement("li");
-    li.className = `l-${kind}`;
-    const bullet = { you: ">", tool: "●", res: "", work: "✻", ok: "✓" }[kind] ?? "";
-    li.innerHTML = kind === "res" ? `<span class="t">⎿ ${html}</span>` : `<span class="b">${bullet}</span><span class="t">${html}</span>`;
-    lines.append(li);
-    while (lines.children.length > 12) lines.firstElementChild.remove();
-    return li;
-  };
-  // FLIP: every card is measured, the one moved lifts and travels, the others close the gap.
-  const move = (to, where = "start", lift = true, ms = 820) => {
-    const all = $$(".card", board);
-    const before = new Map(all.map((c) => [c, c.getBoundingClientRect()]));
-    const dest = $(".cards", col(to));
-    if (where === "start") dest.prepend(card);
-    else dest.append(card);
-    counts();
-    if (reduce) return;
-    for (const c of all) {
-      const a = before.get(c);
-      const b = c.getBoundingClientRect();
-      const dx = a.left - b.left;
-      const dy = a.top - b.top;
-      if (!dx && !dy) continue;
-      if (c === card && lift) {
-        card.classList.add("lifted");
-        card
-          .animate(
-            [
-              { transform: `translate(${dx}px, ${dy}px)` },
-              { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 14}px) scale(1.04) rotate(-1.2deg)`, offset: 0.45 },
-              { transform: "none" },
-            ],
-            { duration: ms, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" },
-          )
-          .finished.then(() => card.classList.remove("lifted"));
-      } else {
-        c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 450, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" });
-      }
-    }
-  };
-  // Your hand: it points at the card, picks it up, and carries it with the same easing as the card.
-  // Layout offsets, not client rects: a card in flight still reports where it came from.
-  const point = (el, ms) => {
-    hand.style.transition = `transform ${ms}ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 250ms ease-out`;
-    hand.style.transform = `translate(${el.offsetLeft + Math.min(56, el.offsetWidth * 0.4)}px, ${el.offsetTop + el.offsetHeight * 0.55}px)`;
-  };
-  const drag = async (to, where, wait) => {
-    point(card, 650);
-    hand.classList.add("on");
-    await wait(800);
-    hand.classList.add("press");
-    card.classList.add("lifted");
-    await wait(220);
-    move(to, where, true, 760);
-    point(card, 760);
-    await wait(820);
-    hand.classList.remove("press");
-    await wait(450);
-    hand.classList.remove("on");
-  };
-  const doneShown = () => getComputedStyle(col("done")).display !== "none";
-  const target = async (name, ms = 700) => {
-    col(name).classList.add("target");
-    await sleep(ms);
-    col(name).classList.remove("target");
-  };
-  const type = async (el, text, wait) => {
-    const caret = document.createElement("span");
-    caret.className = "caret";
-    el.append(caret);
-    for (const ch of text) {
-      caret.before(ch);
-      await wait(55 + Math.random() * 50);
-    }
-    await wait(350);
-    caret.remove();
-  };
-
-  const finalState = () => {
-    claim.classList.add("on");
-    sha.textContent = "3f9c2a1";
-    sha.classList.add("on");
-    move("review", "start", false);
-    line("you", "/slate:work");
-    line("tool", "<strong>get_next</strong>");
-    line("res", "SLT-42 Import board files from the repository");
-    line("tool", "<strong>claim_item</strong> SLT-42");
-    line("tool", "<strong>move_item</strong> SLT-42 → In motion");
-    line("tool", "<strong>git commit</strong> … slate: SLT-42");
-    line("tool", "<strong>move_item</strong> SLT-42 → To test, commit 3f9c2a1");
-    line("ok", "SLT-42 is in To test. Over to you.");
-  };
-
-  if (reduce) finalState();
-  else {
-    const wait = whileVisible(stage);
-    (async () => {
-      for (;;) {
-        await wait(900);
-        // You put SLT-42 first.
-        await drag("backlog", "start", wait);
-        await wait(400);
-
-        const you = line("you", "");
-        await type($(".t", you), "/slate:work", wait);
-        await wait(500);
-
-        line("tool", "<strong>get_next</strong>");
-        await wait(650);
-        line("res", "SLT-42 Import board files from the repository");
-        card.classList.add("active");
-        await wait(1100);
-
-        line("tool", "<strong>claim_item</strong> SLT-42");
-        await wait(450);
-        claim.classList.add("on");
-        await wait(1000);
-
-        line("tool", "<strong>move_item</strong> SLT-42 → In motion");
-        target("doing");
-        await wait(300);
-        move("doing", "end");
-        card.classList.remove("active");
-        await wait(900);
-
-        card.classList.add("working");
-        line("work", "Editing src/import.ts, test/import.test.ts");
-        await wait(1700);
-        line("res", "Tests pass: 14");
-        await wait(1500);
-        card.classList.remove("working");
-
-        line("tool", '<strong>git commit</strong> -m "feat: import board files" … <strong>slate: SLT-42</strong>');
-        await wait(600);
-        line("res", "[slate/SLT-42 3f9c2a1]");
-        sha.textContent = "3f9c2a1";
-        sha.classList.add("on");
-        await wait(1200);
-
-        line("tool", "<strong>move_item</strong> SLT-42 → To test, commit 3f9c2a1");
-        target("review");
-        await wait(300);
-        move("review", "start");
-        await wait(900);
-        line("ok", "SLT-42 is in To test. Over to you.");
-        await wait(2200);
-
-        // You check it, and it is done. On a phone, Done is off screen, so the card is marked done where it is.
-        if (doneShown()) {
-          await drag("done", "start", wait);
-          claim.classList.remove("on");
-        }
-        card.classList.add("done");
-        await wait(3200);
-
-        // Back to the start, quietly: SLT-42 second in the backlog again.
-        for (const li of lines.children) li.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: "forwards" });
-        await wait(320);
-        lines.replaceChildren();
-        claim.classList.remove("on");
-        sha.classList.remove("on");
-        card.classList.remove("done");
-        $(".cards", col("backlog")).firstElementChild.after(card);
-        counts();
-        card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400 });
-      }
-    })();
-  }
+  draw();
+  wake();
 }

@@ -5,39 +5,62 @@ and an MCP server over the same SQLite database, so you and Claude Code (or any 
 cards. Workspaces group your repositories, projects hold ordered items that move through a configurable workflow,
 items can block each other and link to their spec, and the board finds the commits that mention an item.
 
-## Install
+## Quick start
 
-Requires Node 22.13 or newer (for the built-in `node:sqlite`). macOS and Linux; on Windows the server runs, but
-`slate service install` does not.
+You need Node 22.13 or newer, on macOS or Linux.
+
+**1. Install slate and keep it running**
 
 ```sh
-npm i -g slateboard        # or: pnpm add -g slateboard
-slate service install      # run it as a user service, now and at login (or just `slate` to run it in the foreground)
+npm i -g slateboard && slate service install
 ```
 
-Open http://127.0.0.1:4848. With no workspace yet, the UI opens on settings: add a workspace for a directory that
-holds your repositories, scan it, and register the projects.
+**2. Connect your agent**
 
-## Connect Claude Code
+```sh
+claude mcp add --scope user slate -- slate mcp    # Claude Code
+codex mcp add slate -- slate mcp                  # Codex
+```
 
-Install the plugin. It adds the MCP server, the `/slate:work` and `/slate:arch` skills, and a SessionStart hook
-that puts the current branch's item in context:
+In Claude Code you can install [the plugin](#the-claude-code-plugin) instead: the same tools, plus `/slate:work`,
+`/slate:arch` and your branch's item as session context.
+
+Any other MCP client takes this in its configuration:
+
+```json
+{ "mcpServers": { "slate": { "command": "slate", "args": ["mcp"] } } }
+```
+
+**3. Ask, in a new session inside one of your projects**
+
+> Add the folder with my repos to slate, and break down what's next for this one.
+
+The board is at http://127.0.0.1:4848. To set it up by hand instead, open it, add the folder that holds your
+repositories, scan it and register the projects.
+
+## The Claude Code plugin
+
+In Claude Code, the plugin can replace the `claude mcp add` line in step 2. It registers the same server and adds
+`/slate:work` (takes an item from the board to a commit), `/slate:arch` (maps the architecture), and the current
+branch's item as context when a session starts:
 
 ```
 /plugin marketplace add amenophis1er/slate
 /plugin install slate@slate
 ```
 
-Or register only the MCP server, at user scope so it is available in every directory:
+Use one or the other: with both, the tools are listed twice. If you already ran `claude mcp add`, undo it with
+`claude mcp remove --scope user slate`. See [plugin/README.md](plugin/README.md) for the details.
 
-```sh
-claude mcp add --scope user slate -- slate mcp
-```
+## Good to know
 
-`slate mcp` is a stdio bridge to the running server, and starts one if none is listening, so the board stays
-shared with the UI and updates live. Tools resolve the project from the directory Claude Code was started in.
-Clients that speak streamable HTTP can use `http://127.0.0.1:4848/mcp` directly. See [plugin/README.md](plugin/README.md)
-for the plugin, including how to show the current item in the status line.
+- `slate` alone runs the server in the foreground, without the service. On Windows that is the way to run it:
+  `slate service install` supports macOS and Linux only.
+- `slate mcp` is a stdio bridge to the running server, and starts one if none is listening, so every agent shares
+  the board you see.
+- Tools find the project from the directory the agent was started in.
+- Clients that speak streamable HTTP can use `http://127.0.0.1:4848/mcp` directly.
+- Data lives in `~/.slate`, unless `SLATE_HOME` points elsewhere.
 
 ## Features
 
@@ -263,6 +286,10 @@ slate arch verify [file] [--write] check agent-proposed components against the f
 - [docs/UI.md](docs/UI.md) and [docs/design/](docs/design/): the interface.
 - [plugin/README.md](plugin/README.md): the Claude Code plugin and the architecture map.
 - [CONTRIBUTING.md](CONTRIBUTING.md): running from source, tests, and releases.
+
+## Support
+
+Slate is free and open source. If it helps you, you can [support it on Ko-fi](https://ko-fi.com/amenophis).
 
 ## License
 

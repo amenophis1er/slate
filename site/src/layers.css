@@ -1,0 +1,447 @@
+/* The descent: screens as slabs of slate, over a cross-section of rock. site.css holds the shared parts. */
+:root {
+  --paper: #f6f5f0;
+  --ink: #18382f;
+  --edge-0: #176855;
+  --edge-1: #2f8069;
+  --edge-2: #81d5b5;
+  --edge-3: #bd7a24;
+  --edge-4: #6f9585;
+}
+html {
+  scroll-behavior: auto;
+}
+body {
+  overflow-x: clip;
+}
+.descent {
+  position: relative;
+  background: var(--paper);
+  color: var(--ink);
+}
+.stage .brand {
+  color: inherit;
+}
+.top {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 22px clamp(20px, 4vw, 56px);
+  transition: color 400ms;
+}
+.top .brand,
+.js .top .brand {
+  margin-right: auto;
+}
+.top a {
+  color: inherit;
+  font: var(--type-body-medium);
+}
+.top .brand span {
+  font: 650 21px/1 var(--font-sans);
+}
+.js .top .brand,
+.js .top .gh {
+  padding: 8px 12px;
+  margin-left: -12px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--paper) 86%, transparent);
+  transition: background 400ms;
+}
+.js .deep .top .brand,
+.js .deep .top .gh {
+  background: rgb(20 42 35 / 0.82);
+}
+.js .top .gh {
+  margin: 0 -10px 0 0;
+}
+.top .get {
+  padding: 9px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  color: #fff;
+}
+.depth {
+  margin: 0 0 14px;
+  font: var(--type-mono);
+}
+.caption h2,
+.bedrock h2 {
+  margin: 0 0 16px;
+  max-width: none;
+  font: 700 clamp(34px, 4.3vw, 66px) / 0.98 var(--font-sans);
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.caption p:not(.depth, .try),
+.intro p {
+  margin: 0;
+  max-width: 36ch;
+  text-wrap: pretty;
+  font: 400 clamp(16px, 1.25vw, 19px) / 1.5 var(--font-sans);
+}
+.intro h1 {
+  margin: 0 0 12px;
+  max-width: 13ch;
+  font: 700 clamp(30px, 3.5vw, 54px) / 1.02 var(--font-sans);
+  letter-spacing: -0.03em;
+}
+.slab img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* On stage */
+html .stage {
+  margin: 0;
+}
+.js .stage {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+}
+.js .word {
+  position: absolute;
+  left: 50%;
+  bottom: calc(38% - 0.15em);
+  color: var(--edge-0);
+  font: 800 min(41vw, 74vh) / 0.8 var(--font-sans);
+  letter-spacing: -0.065em;
+  white-space: nowrap;
+  will-change: transform;
+}
+.js .ground {
+  position: absolute;
+  inset: 0;
+}
+.js .rock {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  max-width: none;
+  will-change: transform;
+}
+.fossil {
+  font: 500 15px var(--font-mono);
+  letter-spacing: 0.02em;
+}
+.js .top {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 30;
+}
+.js .slabs {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+}
+.js .slab {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--w);
+  --t: 6px;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.js .slab img {
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--edge) 70%, transparent), 0 30px 70px -10px rgb(10 30 24 / 0.42);
+}
+.side {
+  display: none;
+}
+.js .side {
+  position: absolute;
+  display: block;
+  background:
+    repeating-linear-gradient(var(--dir, 180deg), transparent 0 3px, rgb(0 0 0 / 0.16) 3px 4px),
+    var(--edge);
+}
+.side.s,
+.side.n {
+  left: 0;
+  width: 100%;
+  height: var(--t);
+}
+.side.s {
+  top: 100%;
+  transform-origin: top;
+  transform: rotateX(-90deg);
+}
+.side.n {
+  bottom: 100%;
+  transform-origin: bottom;
+  transform: rotateX(90deg);
+}
+.side.w,
+.side.e {
+  top: 0;
+  height: 100%;
+  width: var(--t);
+  --dir: 90deg;
+  filter: brightness(0.72);
+}
+.side.w {
+  right: 100%;
+  transform-origin: right;
+  transform: rotateY(-90deg);
+}
+.side.e {
+  left: 100%;
+  transform-origin: left;
+  transform: rotateY(90deg);
+}
+.js .intro {
+  position: absolute;
+  left: clamp(20px, 6vw, 96px);
+  bottom: clamp(28px, 6vh, 64px);
+  z-index: 12;
+}
+.js .captions {
+  position: absolute;
+  inset: 0;
+  z-index: 14;
+  pointer-events: none;
+}
+.js .caption {
+  position: absolute;
+  left: clamp(20px, 6vw, 96px);
+  top: 50%;
+  width: min(27vw, 440px);
+  margin-top: -130px;
+  opacity: 0;
+}
+.js .caption,
+.js .top,
+.js .core {
+  color: var(--ink);
+}
+.js .deep .caption,
+.js .deep .top,
+.js .dusk .core {
+  color: #eef2eb;
+}
+.js .deep .get {
+  background: #81d5b5;
+  color: #0f2e23;
+}
+.ledges {
+  display: none;
+}
+.js .ledges {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  display: block;
+  pointer-events: none;
+}
+.ledge {
+  position: absolute;
+  display: grid;
+  width: clamp(36px, 5.4vw, 120px);
+}
+.ledge.l {
+  left: -10px;
+}
+.ledge.r {
+  right: -10px;
+  justify-items: end;
+}
+.ledge i {
+  display: block;
+  background: color-mix(in srgb, var(--tone) 45%, #14211c);
+  border-bottom: 2px solid #101a16;
+}
+.ledge.l i {
+  clip-path: polygon(0 0, 94% 0, 100% 60%, 90% 100%, 0 100%);
+}
+.ledge.r i {
+  clip-path: polygon(6% 0, 100% 0, 100% 100%, 10% 100%, 0 40%);
+}
+
+.rubble {
+  display: none;
+}
+.js .rubble {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: block;
+  pointer-events: none;
+  will-change: transform;
+}
+.rubble .ledge {
+  width: 38vw;
+}
+.rubble .ledge.l {
+  left: -7vw;
+}
+.rubble .ledge.r {
+  right: -7vw;
+}
+.rubble .ledge i {
+  border-bottom-width: 5px;
+}
+.js .word span {
+  display: inline-block;
+  transform-origin: 50% 90%;
+  will-change: transform;
+}
+.js .caption .w {
+  display: inline-block;
+  overflow: clip;
+  padding: 0.06em 0.05em 0.14em 0;
+  margin: -0.06em -0.05em -0.14em 0;
+}
+.js .caption .w > span {
+  display: inline-block;
+  transform-origin: 0 100%;
+}
+
+/* The core sample: where you are, and a way to any layer. */
+.core {
+  display: none;
+}
+.js .core {
+  position: absolute;
+  left: clamp(20px, 6vw, 96px);
+  bottom: clamp(24px, 5vh, 48px);
+  z-index: 16;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 300ms, color 400ms;
+}
+.js .under .core {
+  opacity: 1;
+  visibility: visible;
+}
+.core a {
+  padding-top: 8px;
+  min-width: 58px;
+  border-top: 5px solid color-mix(in srgb, var(--edge) 50%, transparent);
+  color: inherit;
+  font: var(--type-caption);
+  opacity: 0.72;
+}
+.core a:hover,
+.core a[aria-current] {
+  opacity: 1;
+  border-color: var(--edge);
+}
+.core a[aria-current] {
+  font-weight: 650;
+}
+
+.bedrock {
+  padding: clamp(80px, 12vw, 150px) 0;
+  background: var(--bg);
+}
+.bedrock h2,
+.bedrock .depth,
+.bedrock .sub {
+  text-align: left;
+  margin-left: 0;
+}
+.bedrock .depth {
+  color: var(--accent);
+}
+.bedrock .sub {
+  margin-bottom: 44px;
+}
+
+@media (max-width: 760px) {
+  .js .word {
+    bottom: calc(64% - 0.15em);
+  }
+  .js .caption {
+    top: 84px;
+    width: auto;
+    right: 20px;
+    margin: 0;
+  }
+  .caption .depth {
+    margin-bottom: 8px;
+  }
+  .caption h2 {
+    margin-bottom: 10px;
+  }
+  .js .core,
+  .js .ledges,
+  .fossil {
+    display: none;
+  }
+  .js .intro {
+    bottom: 24px;
+    right: 20px;
+  }
+}
+
+/* Without scripts or with reduced motion: each layer's words, then its screen, one under the other. */
+html:not(.js) .word,
+html:not(.js) .ground {
+  display: none;
+}
+html:not(.js) .stage {
+  display: grid;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 24px 80px;
+}
+html:not(.js) .slabs,
+html:not(.js) .captions {
+  display: contents;
+}
+html:not(.js) .top {
+  order: -2;
+  padding-inline: 0;
+}
+html:not(.js) .intro {
+  order: -1;
+  margin: 48px 0 0;
+}
+html:not(.js) .caption {
+  margin: 88px 0 28px;
+}
+html:not(.js) .caption:nth-child(6) {
+  order: 6;
+}
+html:not(.js) .slab:nth-child(1),
+html:not(.js) .caption:nth-child(1) {
+  order: 1;
+}
+html:not(.js) .slab:nth-child(2),
+html:not(.js) .caption:nth-child(2) {
+  order: 2;
+}
+html:not(.js) .slab:nth-child(3),
+html:not(.js) .caption:nth-child(3) {
+  order: 3;
+}
+html:not(.js) .slab:nth-child(4),
+html:not(.js) .caption:nth-child(4) {
+  order: 4;
+}
+html:not(.js) .slab:nth-child(5),
+html:not(.js) .caption:nth-child(5) {
+  order: 5;
+}
+
+.support {
+  margin: 56px 0 0;
+  color: var(--fg-muted);
+}
+.support a {
+  color: var(--accent);
+  text-underline-offset: 3px;
+}
+
+/* A key never breaks at its hyphen. */
+.nb {
+  white-space: nowrap;
+}
