@@ -1529,14 +1529,17 @@ h3 {
 .plugin .copy-line {
   margin-top: var(--space-2);
 }
-.plugin summary {
-  width: fit-content;
+.plugin .note {
+  margin: var(--space-3) 0 0;
   color: var(--fg-muted);
   font: var(--type-caption);
-  cursor: pointer;
 }
-.plugin summary:hover {
+.plugin .note strong {
   color: var(--fg);
+  font-weight: 600;
+}
+.plugin .note code {
+  font-size: 0.95em;
 }
 .say-row {
   display: grid;

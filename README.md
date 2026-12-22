@@ -22,6 +22,9 @@ claude mcp add --scope user slate -- slate mcp    # Claude Code
 codex mcp add slate -- slate mcp                  # Codex
 ```
 
+In Claude Code you can install [the plugin](#the-claude-code-plugin) instead: the same tools, plus `/slate:work`,
+`/slate:arch` and your branch's item as session context.
+
 Any other MCP client takes this in its configuration:
 
 ```json
