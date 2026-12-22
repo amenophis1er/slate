@@ -9,7 +9,8 @@ on:
       - site/**
       - packages/mcp/src/**
       - packages/cli/package.json
-      - packages/ui/src/styles/tokens.css
+      - docs/design/tokens.json
+      - packages/ui/scripts/tokens.mjs
       - packages/ui/src/vendor/strata/styles.css
       - packages/ui/public/**
       - .github/workflows/site.yml
