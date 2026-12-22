@@ -90,6 +90,7 @@ if (left) throw new Error(`site: ${left[0]} has no value`);
 rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, "fonts"), { recursive: true });
 writeFileSync(join(out, "index.html"), html);
+for (const f of ["404.html", "_headers", "og.jpg"]) cpSync(join(here, "src", f), join(out, f));
 cpSync(join(here, "src/site.css"), join(out, "site.css"));
 cpSync(join(here, "src/layers.css"), join(out, "layers.css"));
 const milestones = JSON.stringify(JSON.parse(readFileSync(join(here, "src/milestones.json"), "utf8")));

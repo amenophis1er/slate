@@ -14,3 +14,6 @@ packages/cli/package.json.orig
 
 # Excalidraw's fonts, copied from its package at build (packages/ui/scripts/excalidraw-fonts.mjs)
 packages/ui/public/excalidraw/
+
+# wrangler's local state
+.wrangler/
