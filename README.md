@@ -1,6 +1,8 @@
 # slate
 
-A local roadmap board for developers and their coding agents. One server on your machine serves a web UI, a REST API
+**[slate.amenophis.dev](https://slate.amenophis.dev)** · [Slate for Claude Code](https://slate.amenophis.dev/claude-code/) · [MCP tools](https://slate.amenophis.dev/mcp/)
+
+A local kanban and roadmap board for developers and their coding agents. One server on your machine serves a web UI, a REST API
 and an MCP server over the same SQLite database, so you and Claude Code (or any MCP client) read and move the same
 cards. Workspaces group your repositories, projects hold ordered items that move through a configurable workflow,
 items can block each other and link to their spec, and the board finds the commits that mention an item.

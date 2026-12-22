@@ -387,7 +387,8 @@ h3 {
 }
 .foot nav {
   display: flex;
-  gap: var(--space-5);
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
   font: var(--type-caption);
 }
 .foot nav a {

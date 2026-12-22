@@ -72,7 +72,45 @@ ${block(dark)}
 }
 ${appTokens}`;
 
+const ORIGIN = "https://slate.amenophis.dev";
+
+// The MCP tools on /mcp/, in plain words. The build fails when they are not exactly the tools the server registers.
+const tools = JSON.parse(readFileSync(join(here, "src/tools.json"), "utf8"));
+const listed = Object.values(tools).flatMap((group) => Object.keys(group)).sort();
+const registered = [...readFileSync(join(root, "packages/mcp/src/tools.ts"), "utf8").matchAll(/^ {2}tool\(\s*"(\w+)"/gm)].map((m) => m[1]).sort();
+const drift = [...registered.filter((t) => !listed.includes(t)).map((t) => `+${t}`), ...listed.filter((t) => !registered.includes(t)).map((t) => `-${t}`)];
+if (drift.length) throw new Error(`site: src/tools.json is not what the MCP server registers: ${drift.join(" ")}`);
+const toolsHtml = Object.entries(tools)
+  .map(([title, group]) => `<h3>${esc(title)}</h3>\n<dl>\n${Object.entries(group).map(([name, text]) => `<div><dt><code>${name}</code></dt><dd>${esc(text)}</dd></div>`).join("\n")}\n</dl>`)
+  .join("\n");
+
+// Structured data, for search engines. `<` is escaped so no value can end the script element.
+const jsonLd = (graph) => JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</g, "\\u003c");
+const software = {
+  "@type": "SoftwareApplication",
+  "@id": `${ORIGIN}/#software`,
+  name: "Slate",
+  alternateName: cli.name,
+  description: cli.description,
+  url: `${ORIGIN}/`,
+  applicationCategory: "DeveloperApplication",
+  operatingSystem: "macOS, Linux, Windows",
+  softwareVersion: cli.version,
+  softwareRequirements: "Node.js 22.13 or newer",
+  downloadUrl: `https://www.npmjs.com/package/${cli.name}`,
+  license: `https://github.com/${repo}/blob/main/LICENSE`,
+  image: `${ORIGIN}/og.jpg`,
+  isAccessibleForFree: true,
+  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  author: { "@type": "Person", name: "Amen Amouzou", url: "https://amenophis.dev" },
+  sameAs: [`https://github.com/${repo}`, `https://www.npmjs.com/package/${cli.name}`],
+};
+
 const values = {
+  ORIGIN,
+  TOOLS: toolsHtml,
+  TOOL_COUNT: String(registered.length),
+  JSONLD: jsonLd([{ "@type": "WebSite", "@id": `${ORIGIN}/#site`, name: "Slate", alternateName: cli.name, url: `${ORIGIN}/` }, software]),
   STRATA: strataSvg(),
   HORIZON: String(HORIZON),
   ...Object.fromEntries(Object.entries(commands).map(([k, v]) => [k, esc(v)])),
@@ -83,13 +121,49 @@ const values = {
   SUPPORT: `https://ko-fi.com/${/^ko_fi: (\S+)/m.exec(readFileSync(join(root, ".github/FUNDING.yml"), "utf8"))[1]}`,
 };
 
-const html = readFileSync(join(here, "src/index.html"), "utf8").replace(/\{\{([A-Z_]+)\}\}/g, (m, k) => values[k] ?? m);
-const left = html.match(/\{\{[A-Z_]+\}\}/);
-if (left) throw new Error(`site: ${left[0]} has no value`);
+const fill = (text, vals) => {
+  const done = text.replace(/\{\{([A-Z_]+)\}\}/g, (m, k) => vals[k] ?? m);
+  const left = done.match(/\{\{[A-Z_]+\}\}/);
+  if (left) throw new Error(`site: ${left[0]} has no value`);
+  return done;
+};
+const html = fill(readFileSync(join(here, "src/index.html"), "utf8"), values);
+
+// The reading pages: src/pages/<name>.html is served at /<name>/, in the shell of src/page.html. Its first lines give
+// the title and the description.
+const shell = readFileSync(join(here, "src/page.html"), "utf8");
+const pages = readdirSync(join(here, "src/pages")).sort().map((file) => {
+  const name = file.replace(/\.html$/, "");
+  const source = fill(readFileSync(join(here, "src/pages", file), "utf8"), values);
+  const meta = (key) => {
+    const found = new RegExp(`^<!-- ${key}: (.+) -->$`, "m").exec(source);
+    if (!found) throw new Error(`site: ${file} has no ${key}`);
+    return found[1];
+  };
+  const url = `${ORIGIN}/${name}/`;
+  const title = meta("title");
+  const description = meta("description");
+  const article = { "@type": "TechArticle", headline: title.split(" | ")[0], description, url, image: `${ORIGIN}/og.jpg`, author: software.author, about: { "@id": software["@id"] } };
+  const crumbs = { "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Slate", item: `${ORIGIN}/` }, { "@type": "ListItem", position: 2, name: article.headline, item: url }] };
+  const body = source.replace(/^<!-- .+ -->\n/gm, "");
+  return { name, url, title, description, html: fill(shell, { ...values, TITLE: esc(title), DESCRIPTION: esc(description), URL: url, JSONLD: jsonLd([article, crumbs, software]), BODY: body }) };
+});
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, "fonts"), { recursive: true });
 writeFileSync(join(out, "index.html"), html);
+for (const page of pages) {
+  mkdirSync(join(out, page.name));
+  writeFileSync(join(out, page.name, "index.html"), page.html);
+}
+const urls = [`${ORIGIN}/`, ...pages.map((p) => p.url)];
+writeFileSync(join(out, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${u}</loc></url>`).join("\n")}\n</urlset>\n`);
+writeFileSync(join(out, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap.xml\n`);
+writeFileSync(
+  join(out, "llms.txt"),
+  `# Slate\n\n> ${cli.description}\n\nInstall: \`${commands.INSTALL} && ${commands.SERVICE}\`\nClaude Code: \`${commands.CLAUDE}\`\nCodex: \`${commands.CODEX}\`\n\n## Pages\n\n${pages.map((p) => `- [${p.title.split(" | ")[0]}](${p.url}): ${p.description}`).join("\n")}\n- [README](https://github.com/${repo}#readme): every feature and command\n`,
+);
+cpSync(join(here, "src/pages.css"), join(out, "pages.css"));
 for (const f of ["404.html", "_headers", "og.jpg"]) cpSync(join(here, "src", f), join(out, f));
 cpSync(join(here, "src/site.css"), join(out, "site.css"));
 cpSync(join(here, "src/layers.css"), join(out, "layers.css"));

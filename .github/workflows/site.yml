@@ -13,6 +13,7 @@ on:
     paths:
       - site/**
       - packages/cli/package.json
+      - packages/mcp/src/tools.ts
       - docs/design/tokens.json
       - packages/ui/scripts/tokens.mjs
       - packages/ui/src/vendor/strata/styles.css

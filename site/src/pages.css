@@ -1,0 +1,120 @@
+/* The reading pages (/claude-code/, /mcp/): one column of text on the landing page's bedrock. */
+.page-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-top: var(--space-6);
+}
+.page-top nav {
+  display: flex;
+  gap: var(--space-5);
+  font: var(--type-label);
+}
+.page-top nav a {
+  padding: 8px 0;
+  color: var(--fg-muted);
+}
+.page-top nav a:hover {
+  color: var(--fg);
+}
+.page {
+  padding-top: clamp(48px, 8vw, 88px);
+  padding-bottom: clamp(72px, 10vw, 128px);
+  font: 400 17px/1.65 var(--font-sans);
+}
+.page h1 {
+  margin: 0 0 var(--space-5);
+  max-width: 18ch;
+  font: 650 clamp(36px, 5.4vw, 56px) / 1.06 var(--font-sans);
+}
+.page .lede {
+  font: var(--type-lede);
+}
+.page h2 {
+  margin: clamp(48px, 7vw, 72px) 0 var(--space-4);
+  font: 650 clamp(24px, 3vw, 30px) / 1.2 var(--font-sans);
+}
+.page h3 {
+  margin: var(--space-8) 0 var(--space-2);
+  font: 650 18px/1.4 var(--font-sans);
+}
+.page :is(p, li, dd) {
+  color: var(--fg-muted);
+  text-wrap: pretty;
+}
+.page :is(p, li) strong {
+  color: var(--fg);
+}
+.page :is(p, li, dd) a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.page li + li {
+  margin-top: var(--space-2);
+}
+.page :is(ol, ul) {
+  padding-left: 1.3em;
+}
+.page figure {
+  margin: var(--space-8) 0 0;
+}
+.page img {
+  max-width: 100%;
+  height: auto;
+}
+.page figure img {
+  display: block;
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.page pre {
+  margin: var(--space-4) 0;
+  padding: var(--space-4);
+  overflow-x: auto;
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--fg);
+}
+.page li code {
+  color: var(--fg);
+}
+.page blockquote {
+  width: fit-content;
+  margin: var(--space-4) 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg) var(--radius-lg) var(--radius-lg) var(--radius-xs);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+.page dl {
+  margin: 0;
+}
+.page dl > div {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: var(--space-4);
+  padding: 10px 0;
+  border-top: var(--hairline) solid var(--border);
+}
+.page dt code {
+  color: var(--fg);
+}
+.page dd {
+  margin: 0;
+  font: var(--type-body);
+}
+.page .next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+  margin-top: clamp(48px, 7vw, 72px);
+}
+@media (max-width: 600px) {
+  .page dl > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
