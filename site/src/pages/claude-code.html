@@ -1,0 +1,44 @@
+<!-- title: A local kanban board for Claude Code | Slate -->
+<!-- description: Give Claude Code a kanban board that outlives the session. Slate runs on your machine: Claude reads the next card, does the work and links its commits. -->
+<h1>A kanban board for Claude Code</h1>
+<p class="lede">Slate is a board that you and Claude Code both use. You put the cards in order. Claude takes the next one, does the work, and moves it to review with its commits attached. It runs on your machine, free, with no account.</p>
+<figure><img src="/shots/board.webp" width="1800" height="1125" alt="The Slate kanban board, with columns from Backlog to Done and one card per task" /></figure>
+
+<h2>Set it up</h2>
+<p>You need Node 22.13 or newer. Install Slate and keep it running in the background on macOS or Linux:</p>
+<pre><code>{{INSTALL}} &amp;&amp; {{SERVICE}}</code></pre>
+<p>Then connect Claude Code, for every project at once:</p>
+<pre><code>{{CLAUDE}}</code></pre>
+<p>Start a new Claude Code session in your project and ask:</p>
+<blockquote>Add the folder with my repos to slate, and break down what’s next for this one.</blockquote>
+<p>Open <code>http://127.0.0.1:4848</code> to watch the cards appear. On Windows, run <code>slate</code> in a terminal instead of installing the service.</p>
+
+<h2>How a card gets done</h2>
+<ol>
+  <li><strong>You order the backlog.</strong> Drag cards in the browser, or ask Claude to add and split them.</li>
+  <li><strong>Claude asks what’s next.</strong> It gets the first card that nothing is blocking, with its details and the files or specs attached to it.</li>
+  <li><strong>The commits find the card.</strong> A commit that ends with <code>slate: SLT-42</code> shows up on card SLT-42, even from another repository in the same workspace.</li>
+  <li><strong>You review.</strong> The card waits in the review column until you mark it done or send it back.</li>
+</ol>
+
+<h2>Use the plugin for a shorter loop</h2>
+<p>The Claude Code plugin registers the same MCP server and adds commands. Use it instead of the <code>claude mcp add</code> line, not with it:</p>
+<pre><code>{{MARKET}}
+{{PLUGIN}}</code></pre>
+<ul>
+  <li><code>/slate:work SLT-42</code> takes a card from the board to a commit. Without a key, it takes the next one.</li>
+  <li><code>/slate:arch</code> maps a TypeScript or JavaScript codebase, so the next session starts from a map of it.</li>
+  <li>On a card’s branch, each new session starts with that card already in context.</li>
+</ul>
+
+<h2>Several sessions at once</h2>
+<p>If you run Claude Code in more than one worktree, each session can claim its card. The others skip a claimed card when they ask for the next one. A claim runs out after two hours unless it’s renewed, so a session that stops doesn’t hold a card forever.</p>
+
+<h2>Questions</h2>
+<h3>Doesn’t Claude Code already keep a task list?</h3>
+<p>Its own list is for the work in front of it. Slate holds the plan for the project: what comes next, what is blocked, why, and which commits finished it. You can read and change it yourself, and other agents see the same board.</p>
+<h3>Where does my data go?</h3>
+<p>Into one SQLite file in <code>~/.slate</code>. The server listens on 127.0.0.1 only. What Claude reads from the board becomes part of your Claude conversation, like any file it opens.</p>
+<h3>Can Codex use the same board?</h3>
+<p>Yes. So can any client that speaks MCP. See <a href="/mcp/">how to connect them, and every tool they get</a>.</p>
+<p class="next"><a href="/#install">Install Slate</a><a href="https://github.com/{{REPO}}">Read the source on GitHub</a></p>

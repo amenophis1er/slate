@@ -1,0 +1,53 @@
+{
+  "Decide what to work on": {
+    "get_next": "The first card that nothing blocks and no other agent has claimed.",
+    "get_board": "The project’s columns and cards, in order.",
+    "get_overview": "Every project at once, with counts and what is next in each.",
+    "search_items": "Find cards by their text, across projects.",
+    "claim_item": "Mark a card as taken, so agents working in parallel skip it.",
+    "release_item": "Give a claimed card back."
+  },
+  "Work with cards": {
+    "add_item": "Add one card.",
+    "add_items": "Add several cards together: all of them, or none.",
+    "get_item": "A card with its details, references, links and commits.",
+    "update_item": "Change a card’s title, details, milestone, priority or tags.",
+    "move_item": "Move a card to another column, or reorder it.",
+    "delete_item": "Delete a card for good.",
+    "link_items": "Say that one card blocks another, or relates to it.",
+    "unlink_items": "Remove such a link."
+  },
+  "Connect cards to code": {
+    "get_item_commits": "The commits that belong to a card, from every repository in the workspace.",
+    "attach_ref": "Attach a file, link, commit, pull request or document to a card.",
+    "read_ref": "Read a file attached to a card.",
+    "remove_ref": "Detach a reference.",
+    "scan_todos": "List TODO and FIXME comments, and turn them into cards.",
+    "get_touched_components": "Which parts of the architecture a set of commits changed."
+  },
+  "Write documents and drawings": {
+    "create_artifact": "Make a document, sheet, drawing, design board or small web page.",
+    "update_artifact": "Change one. The open page updates at once.",
+    "read_artifact": "Read one, now or at an earlier revision.",
+    "list_artifacts": "List the project’s documents, or one card’s.",
+    "export_artifact": "Save one to a file on your machine.",
+    "move_artifact": "Move one to another project, with its revisions.",
+    "delete_artifact": "Delete one.",
+    "get_focus": "The design frame you have open right now."
+  },
+  "Set up projects": {
+    "list_workspaces": "List workspaces: folders that group your repositories.",
+    "create_workspace": "Create a workspace for a folder.",
+    "update_workspace": "Rename a workspace, or point it at a new folder.",
+    "delete_workspace": "Delete a workspace and its boards. Your files stay.",
+    "scan_workspace": "Find the git repositories in a workspace.",
+    "list_projects": "List projects.",
+    "create_project": "Add a repository as a project.",
+    "update_project": "Change a project’s name, folder, milestones or settings.",
+    "delete_project": "Delete a project’s board. Your files stay.",
+    "resolve_context": "The project, branch and card for the current folder.",
+    "set_statuses": "Change the workflow’s columns.",
+    "export_board": "The board as a markdown checklist.",
+    "import_board": "Apply an edited checklist back to the board."
+  }
+}

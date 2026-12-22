@@ -3,12 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>slate, a roadmap board for you and your coding agents</title>
-    <meta name="description" content="slate is a local roadmap board you and your coding agents share: plans, progress, thinking and what the project knows, in one place on your machine." />
+    <title>Slate: kanban and roadmap board for Claude Code and AI agents</title>
+    <meta name="description" content="A local kanban and roadmap board that you and your coding agents share. Works with Claude Code, Codex and any MCP client. Free, open source, no account." />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#f6f5f0" />
-    <meta property="og:title" content="slate, a roadmap board for you and your coding agents" />
-    <meta property="og:description" content="Plans, progress, thinking and knowledge, shared between you and your agents, live, on your machine." />
+    <meta property="og:title" content="Slate: kanban and roadmap board for Claude Code and AI agents" />
+    <meta property="og:description" content="A local kanban and roadmap board that you and your coding agents share. Works with Claude Code, Codex and any MCP client. Free, open source, no account." />
+    <meta property="og:site_name" content="Slate" />
     <meta property="og:url" content="https://slate.amenophis.dev/" />
     <meta property="og:image" content="https://slate.amenophis.dev/og.jpg" />
     <meta property="og:image:width" content="1200" />
@@ -29,6 +30,7 @@
     <script>
       if (!matchMedia("(prefers-reduced-motion: reduce)").matches) document.documentElement.classList.add("js");
     </script>
+    <script type="application/ld+json">{{JSONLD}}</script>
     <script src="live.js" defer></script>
     <script src="site.js" defer></script>
   </head>
@@ -46,7 +48,7 @@
           </header>
           <div class="intro">
             <h1>Where you and your agents work things out.</h1>
-            <p>A roadmap board that lives on your machine. Follow one card down.</p>
+            <p>A kanban and roadmap board for Claude Code, Codex and any MCP agent. It lives on your machine. Follow one card down.</p>
           </div>
           <div class="captions">
             <div class="caption" id="board"><p class="depth">01 Board</p><h2>You pick the card.</h2><p>Put <span class="nb">SLT-91</span> at the top of the backlog. An agent sees it’s next, and picks it up.</p><p class="try"><span class="mouse">Drag a card</span><span class="touch">Tap a card</span></p></div>
@@ -160,6 +162,17 @@
               </div>
             </li>
           </ol>
+          <div class="more">
+            <h2>Good to know.</h2>
+            <h3>What is Slate?</h3>
+            <p>A project board for people who work with coding agents. You use it in the browser; your agents use it through MCP. Both see the same cards, roadmap and documents, live.</p>
+            <h3>Which agents work with it?</h3>
+            <p><a href="/claude-code/">Claude Code</a>, Codex, Cursor and <a href="/mcp/">any other MCP client</a>. You can connect several at once, and each can claim its own card.</p>
+            <h3>Is it a coding agent?</h3>
+            <p>No. Slate doesn’t write code or run agents. It’s where you and the agents you already use keep the plan.</p>
+            <h3>Where is my data?</h3>
+            <p>In one SQLite file on your machine. There’s no account, and the server only listens to your own computer.</p>
+          </div>
           <p class="support">Slate is free and open source. If it helps you, you can <a href="{{SUPPORT}}">support it on Ko-fi</a>.</p>
         </div>
       </section>
@@ -172,6 +185,8 @@
           slate {{VERSION}}
         </span>
         <nav aria-label="Elsewhere">
+          <a href="/claude-code/">Claude Code</a>
+          <a href="/mcp/">MCP tools</a>
           <a href="https://github.com/{{REPO}}">GitHub</a>
           <a href="https://www.npmjs.com/package/{{NPM}}">npm</a>
           <a href="https://github.com/{{REPO}}/blob/main/LICENSE">MIT license</a>

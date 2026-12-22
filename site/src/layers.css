@@ -445,3 +445,18 @@ html:not(.js) .caption:nth-child(5) {
 .nb {
   white-space: nowrap;
 }
+
+/* The short answers under the install steps */
+.more {
+  margin-top: clamp(72px, 10vw, 112px);
+}
+.more h3 {
+  margin-top: var(--space-6);
+}
+.more p {
+  margin: var(--space-2) 0 0;
+}
+.section p a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
