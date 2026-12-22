@@ -1,6 +1,6 @@
 // Builds the landing page into site/dist: fills the template with the version, the commands and the MCP tool list
 // (read from catalog(), the same registrations the server makes, so the page can't drift from what agents get), and
-// copies its tokens, the fonts and the icons beside it. Fails if a placeholder is left unfilled.
+// copies the fonts and the icons beside it. Its tokens are the app's own, so the page always wears the app's colours. Fails if a placeholder is left unfilled.
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -59,7 +59,59 @@ const toolHtml = [...byGroup]
   )
   .join("\n        ");
 
+// The app's tokens name Strata's roles (--st-*), whose values are in the vendored stylesheet. The page needs only the
+// values, not Strata's component styles, so take the roles the tokens reach, in light and dark.
+const strata = readFileSync(join(root, "packages/ui/src/vendor/strata/styles.css"), "utf8");
+const appTokens = readFileSync(join(root, "packages/ui/src/styles/tokens.css"), "utf8");
+const roles = (selector) => {
+  const found = new Map();
+  for (let at = strata.indexOf(`${selector}{`); at >= 0; at = strata.indexOf(`${selector}{`, at + 1)) {
+    const body = strata.slice(at + selector.length + 1, strata.indexOf("}", at));
+    for (const m of body.matchAll(/(--st-[\w-]+):([^;]+)/g)) found.set(m[1], m[2].trim());
+  }
+  if (!found.size) throw new Error(`site: no ${selector} block in Strata's stylesheet`);
+  return found;
+};
+const light = roles(":where(.strata,[data-strata])");
+const dark = roles("[data-strata=dark]");
+const used = new Set();
+const reach = (css) => {
+  for (const [, name] of css.matchAll(/var\((--st-[\w-]+)/g)) {
+    if (used.has(name)) continue;
+    if (!light.has(name)) throw new Error(`site: Strata has no ${name}`);
+    used.add(name);
+    reach(light.get(name));
+    if (dark.has(name)) reach(dark.get(name));
+  }
+};
+reach(appTokens);
+const block = (map, indent = "  ") => [...map].filter(([k]) => used.has(k)).map(([k, v]) => `${indent}${k}: ${v};`).join("\n");
+const tokensCss = `/* Built by site/build.mjs from the app's tokens and Strata's roles. */
+:root {
+  color-scheme: light;
+${block(light)}
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+${block(dark, "    ")}
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+${block(dark)}
+}
+${appTokens}`;
+// A role's final value, for what can't read a variable (the browser's theme colour).
+const resolve = (name, map) => {
+  const v = map.get(name) ?? light.get(name);
+  const ref = /^var\((--st-[\w-]+)\)$/.exec(v);
+  return ref ? resolve(ref[1], map) : v;
+};
+
 const values = {
+  PAPER_LIGHT: resolve("--st-paper", light),
+  PAPER_DARK: resolve("--st-paper", dark),
   ...Object.fromEntries(Object.entries(commands).map(([k, v]) => [k, esc(v)])),
   VERSION: esc(cli.version),
   NPM: esc(cli.name),
@@ -80,7 +132,7 @@ mkdirSync(join(out, "fonts"), { recursive: true });
 writeFileSync(join(out, "index.html"), html);
 cpSync(join(here, "src/site.css"), join(out, "site.css"));
 cpSync(join(here, "src/site.js"), join(out, "site.js"));
-cpSync(join(here, "src/tokens.css"), join(out, "tokens.css"));
+writeFileSync(join(out, "tokens.css"), tokensCss);
 for (const f of ["favicon.svg", "favicon.ico", "apple-touch-icon.png", "icon-512.png"]) cpSync(join(root, "packages/ui/public", f), join(out, f));
 for (const [pkg, file] of [
   ["@fontsource-variable/atkinson-hyperlegible-next", "atkinson-hyperlegible-next-latin-wght-normal.woff2"],

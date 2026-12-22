@@ -10,6 +10,8 @@ on:
       - packages/mcp/src/**
       - packages/cli/package.json
       - packages/ui/src/styles/tokens.css
+      - packages/ui/src/vendor/strata/styles.css
+      - packages/ui/public/**
       - .github/workflows/site.yml
   workflow_dispatch:
 permissions:

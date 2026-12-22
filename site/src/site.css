@@ -16,8 +16,8 @@
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --ease-spring: cubic-bezier(0.34, 1.4, 0.5, 1);
   --page: 1120px;
-  --type-hero: 700 clamp(38px, 6.4vw, 68px) / 1.04 var(--font-sans);
-  --type-h2: 700 clamp(28px, 3.6vw, 40px) / 1.12 var(--font-sans);
+  --type-hero: 650 clamp(38px, 6.4vw, 68px) / 1.04 var(--font-sans);
+  --type-h2: 650 clamp(28px, 3.6vw, 40px) / 1.12 var(--font-sans);
   --type-lede: 400 clamp(17px, 1.6vw, 19px) / 1.55 var(--font-sans);
 }
 
@@ -485,7 +485,7 @@ h1.in .ink::after {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--border-strong);
+  background: var(--left);
 }
 .address {
   flex: 1;
@@ -540,11 +540,10 @@ h1.in .ink::after {
   gap: 6px;
   padding: 2px 4px 4px;
   font: var(--type-label);
-  color: var(--fg-muted);
+  color: var(--fg);
   white-space: nowrap;
 }
 .col-head .n {
-  margin-left: auto;
   font: var(--type-mono-sm);
   color: var(--fg-subtle);
   display: inline-block;
@@ -559,22 +558,12 @@ h1.in .ink::after {
   }
 }
 .kind {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
   flex: none;
+  color: var(--fg-muted);
 }
-.kind.left {
-  background: var(--left);
-}
-.kind.doing {
-  background: var(--doing-fill);
-}
-.kind.check {
-  background: var(--check-fill);
-}
+.kind.doing,
 .kind.done {
-  background: var(--done);
+  color: var(--accent);
 }
 .cards {
   display: flex;
@@ -583,6 +572,9 @@ h1.in .ink::after {
 }
 .card {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
   padding: 10px;
   border-radius: var(--radius-md);
   border: var(--hairline) solid var(--border);
@@ -605,10 +597,10 @@ h1.in .ink::after {
   color: var(--fg-muted);
 }
 .card-meta {
+  order: -1;
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 6px;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -731,7 +723,7 @@ h1.in .ink::after {
   font: var(--type-label);
 }
 .term-head .spark {
-  color: var(--doing-fill);
+  color: var(--check-fill);
   display: inline-block;
   animation: spin 6s linear infinite;
 }

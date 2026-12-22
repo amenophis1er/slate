@@ -6,8 +6,8 @@
     <title>slate, a roadmap board for you and your coding agents</title>
     <meta name="description" content="slate is a local roadmap board you and your coding agents share: plans, progress, thinking and what the project knows, in one place on your machine." />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#f4f6f9" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#11151b" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="{{PAPER_LIGHT}}" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="{{PAPER_DARK}}" media="(prefers-color-scheme: dark)" />
     <meta property="og:title" content="slate, a roadmap board for you and your coding agents" />
     <meta property="og:description" content="Plans, progress, thinking and knowledge, shared between you and your agents, live, on your machine." />
     <meta property="og:url" content="https://slate.amenophis.dev/" />
@@ -103,7 +103,7 @@
                     <span>You</span>
                   </div>
                   <div class="col" data-col="backlog">
-                    <div class="col-head"><span class="kind left"></span>Backlog <span class="n">3</span></div>
+                    <div class="col-head"><svg class="kind left" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.1 2.18a9.93 9.93 0 0 1 3.8 0"/><path d="M17.6 3.71a9.95 9.95 0 0 1 2.69 2.7"/><path d="M21.82 10.1a9.93 9.93 0 0 1 0 3.8"/><path d="M20.29 17.6a9.95 9.95 0 0 1-2.7 2.69"/><path d="M13.9 21.82a9.94 9.94 0 0 1-3.8 0"/><path d="M6.4 20.29a9.95 9.95 0 0 1-2.69-2.7"/><path d="M2.18 13.9a9.93 9.93 0 0 1 0-3.8"/><path d="M3.71 6.4a9.95 9.95 0 0 1 2.7-2.69"/></svg>Backlog <span class="n">3</span></div>
                     <div class="cards">
                       <div class="card">
                         <div class="card-title">Roadmap view groups by milestone</div>
@@ -120,7 +120,7 @@
                     </div>
                   </div>
                   <div class="col" data-col="doing">
-                    <div class="col-head"><span class="kind doing"></span>In motion <span class="n">1</span></div>
+                    <div class="col-head"><svg class="kind doing" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="1.5"/></svg>In motion <span class="n">1</span></div>
                     <div class="cards">
                       <div class="card">
                         <div class="card-title">Keyboard shortcuts in the drawer</div>
@@ -129,7 +129,7 @@
                     </div>
                   </div>
                   <div class="col" data-col="review">
-                    <div class="col-head"><span class="kind check"></span>To test <span class="n">1</span></div>
+                    <div class="col-head"><svg class="kind check" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6h4"/></svg>To test <span class="n">1</span></div>
                     <div class="cards">
                       <div class="card">
                         <div class="card-title">Commit discovery across repositories</div>
@@ -138,7 +138,7 @@
                     </div>
                   </div>
                   <div class="col" data-col="done">
-                    <div class="col-head"><span class="kind done"></span>Done <span class="n">2</span></div>
+                    <div class="col-head"><svg class="kind done" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m8.5 12.2 2.4 2.4 4.8-4.9"/></svg>Done <span class="n">2</span></div>
                     <div class="cards">
                       <div class="card done">
                         <div class="card-title">Readable item keys</div>
@@ -272,9 +272,9 @@
                 </div>
                 <div class="pane design" data-kind="design">
                   <div class="frames">
-                    <div class="frame"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2453c9" /><path d="M9 23 23 9" stroke="#fff" stroke-width="2.5" stroke-linecap="round" /><circle cx="9" cy="23" r="3.25" fill="#fff" /><circle cx="16" cy="16" r="3.25" fill="#fff" /><circle cx="23" cy="9" r="3.25" fill="#2453c9" stroke="#ee8420" stroke-width="2.5" /></svg><span>Path</span></div>
-                    <div class="frame"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#18202b" /><rect x="8" y="9" width="16" height="3" rx="1.5" fill="#fff" /><rect x="8" y="15" width="11" height="3" rx="1.5" fill="#fff" /><rect x="8" y="21" width="7" height="3" rx="1.5" fill="#ee8420" /></svg><span>Stack</span></div>
-                    <div class="frame"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="16" fill="#e6edfc" /><path d="M10 16h12" stroke="#2453c9" stroke-width="3" stroke-linecap="round" /><circle cx="22" cy="16" r="4" fill="#ee8420" /></svg><span>Track</span></div>
+                    <div class="frame"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#176855" /><path d="M9 23 23 9" stroke="#fff" stroke-width="2.5" stroke-linecap="round" /><circle cx="9" cy="23" r="3.25" fill="#fff" /><circle cx="16" cy="16" r="3.25" fill="#fff" /><circle cx="23" cy="9" r="3.25" fill="#176855" stroke="#bd7a24" stroke-width="2.5" /></svg><span>Path</span></div>
+                    <div class="frame"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#242e29" /><rect x="8" y="9" width="16" height="3" rx="1.5" fill="#fff" /><rect x="8" y="15" width="11" height="3" rx="1.5" fill="#fff" /><rect x="8" y="21" width="7" height="3" rx="1.5" fill="#bd7a24" /></svg><span>Stack</span></div>
+                    <div class="frame"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="16" fill="#e2f2e9" /><path d="M10 16h12" stroke="#176855" stroke-width="3" stroke-linecap="round" /><circle cx="22" cy="16" r="4" fill="#bd7a24" /></svg><span>Track</span></div>
                   </div>
                 </div>
               </div>
