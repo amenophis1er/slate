@@ -287,6 +287,10 @@ slate arch verify [file] [--write] check agent-proposed components against the f
 - [plugin/README.md](plugin/README.md): the Claude Code plugin and the architecture map.
 - [CONTRIBUTING.md](CONTRIBUTING.md): running from source, tests, and releases.
 
+## Support
+
+Slate is free and open source. If it helps you, you can [support it on Ko-fi](https://ko-fi.com/amenophis).
+
 ## License
 
 MIT, see [LICENSE](LICENSE).

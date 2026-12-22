@@ -431,3 +431,17 @@ html:not(.js) .slab:nth-child(5),
 html:not(.js) .caption:nth-child(5) {
   order: 5;
 }
+
+.support {
+  margin: 56px 0 0;
+  color: var(--fg-muted);
+}
+.support a {
+  color: var(--accent);
+  text-underline-offset: 3px;
+}
+
+/* A key never breaks at its hyphen. */
+.nb {
+  white-space: nowrap;
+}

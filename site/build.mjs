@@ -1,11 +1,10 @@
-// Builds the landing page into site/dist: fills the template with the version, the commands and the MCP tool list
-// (read from catalog(), the same registrations the server makes, so the page can't drift from what agents get), and
-// copies the fonts and the icons beside it. Its tokens are the app's own, so the page always wears the app's colours. Fails if a placeholder is left unfilled.
+// Builds the landing page into site/dist: fills the template with the version, the commands and the rock it descends
+// through, and copies the screens, the fonts and the icons beside it. Its tokens are the app's own, so the page always
+// wears the app's colours. Fails if a placeholder is left unfilled.
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { catalog } from "@slate/mcp";
 import { HORIZON, strataSvg } from "./strata.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -28,37 +27,6 @@ const commands = {
   MARKET: `/plugin marketplace add ${repo}`,
   PLUGIN: `/plugin install ${plugin}@${market.name}`,
 };
-
-// Tools, grouped by what they act on. A tool the groups don't name lands in "Board and items", so a new tool shows up
-// without anyone editing this file.
-const groups = [
-  ["Agents at work", /^(get_next|claim_item|release_item|get_focus)$/],
-  ["Artifacts", /artifact/],
-  ["References and links", /ref|link/],
-  ["Workspaces and projects", /workspace|project|overview|resolve_context|set_statuses/],
-  ["Board and items", /.*/],
-];
-const { tools, prompts } = catalog();
-const byGroup = new Map(groups.map(([name]) => [name, []]));
-for (const t of tools) byGroup.get(groups.find(([, re]) => re.test(t.name))[0]).push(t);
-const first = (d) => {
-  const s = d.split(/(?<=\.)\s/)[0];
-  return s.length > 220 ? `${s.slice(0, 217)}…` : s;
-};
-const toolHtml = [...byGroup]
-  .filter(([, list]) => list.length)
-  .map(
-    ([name, list]) => `<div class="tool-group reveal">
-          <h3 class="label">${esc(name)} <span class="count">${list.length}</span></h3>
-          <ul>${list
-            .map(
-              (t) =>
-                `<li><button type="button" class="tool${t.destructive ? " destructive" : ""}" data-desc="${esc(first(t.description))}" data-kind="${t.destructive ? "Deletes for good, asks to confirm" : t.readOnly ? "Reads only" : "Changes the board"}">${esc(t.name)}</button></li>`,
-            )
-            .join("")}</ul>
-        </div>`,
-  )
-  .join("\n        ");
 
 // The app's tokens name Strata's roles (--st-*), whose values are in the vendored stylesheet. The page needs only the
 // values, not Strata's component styles, so take the roles the tokens reach, in light and dark.
@@ -103,27 +71,16 @@ ${block(dark, "    ")}
 ${block(dark)}
 }
 ${appTokens}`;
-// A role's final value, for what can't read a variable (the browser's theme colour).
-const resolve = (name, map) => {
-  const v = map.get(name) ?? light.get(name);
-  const ref = /^var\((--st-[\w-]+)\)$/.exec(v);
-  return ref ? resolve(ref[1], map) : v;
-};
 
 const values = {
   STRATA: strataSvg(),
   HORIZON: String(HORIZON),
-  PAPER_LIGHT: resolve("--st-paper", light),
-  PAPER_DARK: resolve("--st-paper", dark),
   ...Object.fromEntries(Object.entries(commands).map(([k, v]) => [k, esc(v)])),
   VERSION: esc(cli.version),
   NPM: esc(cli.name),
   REPO: repo,
-  TOOL_COUNT: String(tools.length),
-  PROMPT_COUNT: String(prompts.length),
-  TOOLS: toolHtml,
-  FIRST_TOOL: esc(first(tools.find((t) => t.name === "get_next")?.description ?? tools[0].description)),
-  YEAR: String(new Date().getFullYear()),
+  // The same account as .github/FUNDING.yml, which gives the repository its Sponsor button.
+  SUPPORT: `https://ko-fi.com/${/^ko_fi: (\S+)/m.exec(readFileSync(join(root, ".github/FUNDING.yml"), "utf8"))[1]}`,
 };
 
 const html = readFileSync(join(here, "src/index.html"), "utf8").replace(/\{\{([A-Z_]+)\}\}/g, (m, k) => values[k] ?? m);
@@ -152,4 +109,4 @@ for (const [pkg, file] of [
 ]) {
   cpSync(join(dirname(require.resolve(`${pkg}/package.json`)), "files", file), join(out, "fonts", file));
 }
-console.log(`site: dist/index.html, ${tools.length} tools, ${cli.name}@${cli.version}`);
+console.log(`site: dist/index.html, ${cli.name}@${cli.version}`);

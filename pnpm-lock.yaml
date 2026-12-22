@@ -180,9 +180,6 @@ importers:
       '@fontsource-variable/atkinson-hyperlegible-next':
         specifier: 5.3.0
         version: 5.3.0
-      '@slate/mcp':
-        specifier: workspace:*
-        version: link:../packages/mcp
 
 packages:
 
