@@ -136,6 +136,29 @@ function whileVisible(el) {
   };
 }
 
+/* Install: one agent's setup at a time. Without scripts, every panel shows. */
+const agents = $$('.agent-tabs [role="tab"]');
+const pickAgent = (t) => {
+  for (const o of agents) {
+    const on = o === t;
+    o.setAttribute("aria-selected", String(on));
+    o.tabIndex = on ? 0 : -1;
+    document.getElementById(o.getAttribute("aria-controls")).hidden = !on;
+  }
+};
+agents.forEach((t, i) => {
+  t.addEventListener("click", () => pickAgent(t));
+  t.addEventListener("keydown", (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const next = agents[(i + step + agents.length) % agents.length];
+    pickAgent(next);
+    next.focus();
+  });
+});
+if (agents.length) pickAgent(agents[0]);
+
 /* Artifacts: the kinds take turns, each written in as it appears */
 const art = $(".art");
 if (art) {

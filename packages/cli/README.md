@@ -8,36 +8,59 @@ commits that mention an item.
 
 The full documentation is in the [repository](https://github.com/amenophis1er/slate#readme).
 
-## Install
+## Quick start
 
-Requires Node 22.13 or newer (for the built-in `node:sqlite`). The package has no dependencies.
+You need Node 22.13 or newer, on macOS or Linux.
+
+**1. Install slate and keep it running**
 
 ```sh
-npm i -g slateboard        # or: pnpm add -g slateboard
-slate service install      # run it as a user service, now and at login (or just `slate` to run it in the foreground)
+npm i -g slateboard && slate service install
 ```
 
-Open http://127.0.0.1:4848. With no workspace yet, the UI opens on settings: add a workspace for a directory that
-holds your repositories, scan it, and register the projects. Data lives in `~/.slate` unless `SLATE_HOME` points
-elsewhere.
+**2. Connect your agent**
 
-## Connect Claude Code
+```sh
+claude mcp add --scope user slate -- slate mcp    # Claude Code
+codex mcp add slate -- slate mcp                  # Codex
+```
 
-Install the plugin, which adds the MCP server, the `/slate:work` and `/slate:arch` skills, and the current
-branch's item as session context:
+Any other MCP client takes this in its configuration:
+
+```json
+{ "mcpServers": { "slate": { "command": "slate", "args": ["mcp"] } } }
+```
+
+**3. Ask, in a new session inside one of your projects**
+
+> Add the folder with my repos to slate, and break down what's next for this one.
+
+The board is at http://127.0.0.1:4848. To set it up by hand instead, open it, add the folder that holds your
+repositories, scan it and register the projects.
+
+## The Claude Code plugin
+
+In Claude Code, the plugin can replace the `claude mcp add` line in step 2. It registers the same server and adds
+`/slate:work` (takes an item from the board to a commit), `/slate:arch` (maps the architecture), and the current
+branch's item as context when a session starts:
 
 ```
 /plugin marketplace add amenophis1er/slate
 /plugin install slate@slate
 ```
 
-Or register only the MCP server:
+Use one or the other: with both, the tools are listed twice. If you already ran `claude mcp add`, undo it with
+`claude mcp remove --scope user slate`. See [plugin README](https://github.com/amenophis1er/slate/blob/main/plugin/README.md) for the details.
 
-```sh
-claude mcp add --scope user slate -- slate mcp
-```
+## Good to know
 
-Clients that speak streamable HTTP can use `http://127.0.0.1:4848/mcp` directly.
+- `slate` alone runs the server in the foreground, without the service. On Windows that is the way to run it:
+  `slate service install` supports macOS and Linux only.
+- `slate mcp` is a stdio bridge to the running server, and starts one if none is listening, so every agent shares
+  the board you see.
+- Tools find the project from the directory the agent was started in.
+- Clients that speak streamable HTTP can use `http://127.0.0.1:4848/mcp` directly.
+- Data lives in `~/.slate`, unless `SLATE_HOME` points elsewhere.
 
 ## Features
 

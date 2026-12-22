@@ -349,7 +349,7 @@
         <div class="wrap narrow">
           <p class="kicker reveal">Install</p>
           <h2 class="reveal">Two minutes, then just talk.</h2>
-          <p class="sub reveal">Node 22.13 or newer, on macOS or Linux. Any MCP client works: <code>slate mcp</code> is a stdio server.</p>
+          <p class="sub reveal">Node 22.13 or newer, on macOS or Linux. Works with any MCP client.</p>
           <ol class="install-steps">
             <li class="reveal" style="--i: 0">
               <span class="step-label">Install and run it as a service</span>
@@ -362,7 +362,22 @@
               </div>
             </li>
             <li class="reveal" style="--i: 1">
-              <span class="step-label">Connect Claude Code with the plugin</span>
+              <span class="step-label">Connect your agent</span>
+              <div class="agent-tabs" role="tablist" aria-label="Your agent">
+                <button type="button" role="tab" id="tab-claude" aria-controls="agent-claude" aria-selected="true">Claude Code</button>
+                <button type="button" role="tab" id="tab-codex" aria-controls="agent-codex" aria-selected="false" tabindex="-1">Codex</button>
+                <button type="button" role="tab" id="tab-other" aria-controls="agent-other" aria-selected="false" tabindex="-1">Other clients</button>
+              </div>
+              <div class="agent-panel" role="tabpanel" id="agent-claude" aria-labelledby="tab-claude">
+              <div class="copy-line">
+                <span class="prompt" aria-hidden="true">$</span><code>{{CLAUDE}}</code>
+                <button type="button" class="copy" data-copy="{{CLAUDE}}" aria-label="Copy the Claude Code command">
+                  <svg class="i-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
+                  <svg class="i-done" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tick" d="m5 12.5 4.5 4.5L19 7.5" pathLength="1" /></svg>
+                </button>
+              </div>
+              <details class="plugin">
+                <summary>Or use the plugin instead, for <code>/slate:work</code> and session context</summary>
               <div class="copy-line">
                 <span class="prompt" aria-hidden="true">&gt;</span><code>{{MARKET}}</code>
                 <button type="button" class="copy" data-copy="{{MARKET}}" aria-label="Copy the marketplace command">
@@ -377,12 +392,32 @@
                   <svg class="i-done" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tick" d="m5 12.5 4.5 4.5L19 7.5" pathLength="1" /></svg>
                 </button>
               </div>
+              </details>
+              </div>
+              <div class="agent-panel" role="tabpanel" id="agent-codex" aria-labelledby="tab-codex">
+              <div class="copy-line">
+                <span class="prompt" aria-hidden="true">$</span><code>{{CODEX}}</code>
+                <button type="button" class="copy" data-copy="{{CODEX}}" aria-label="Copy the Codex command">
+                  <svg class="i-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
+                  <svg class="i-done" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tick" d="m5 12.5 4.5 4.5L19 7.5" pathLength="1" /></svg>
+                </button>
+              </div>
+              </div>
+              <div class="agent-panel" role="tabpanel" id="agent-other" aria-labelledby="tab-other">
+              <div class="copy-line">
+                <code>{ "mcpServers": { "slate": { "command": "slate", "args": ["mcp"] } } }</code>
+                <button type="button" class="copy" data-copy="{ &quot;mcpServers&quot;: { &quot;slate&quot;: { &quot;command&quot;: &quot;slate&quot;, &quot;args&quot;: [&quot;mcp&quot;] } } }" aria-label="Copy the MCP configuration">
+                  <svg class="i-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
+                  <svg class="i-done" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tick" d="m5 12.5 4.5 4.5L19 7.5" pathLength="1" /></svg>
+                </button>
+              </div>
+              </div>
             </li>
             <li class="reveal" style="--i: 2">
-              <span class="step-label">Then just ask, in your project</span>
+              <span class="step-label">Then just ask, in a new session in your project</span>
               <div class="say-row">
                 <p class="bubble">Add the folder with my repos to slate, and break down what's next for this one.</p>
-                <p class="note">Or open <code>http://127.0.0.1:4848</code> and do it by hand. <code>/slate:work</code> takes the next item.</p>
+                <p class="note">Or open <code>http://127.0.0.1:4848</code> and do it by hand.</p>
               </div>
             </li>
           </ol>
