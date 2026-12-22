@@ -1,0 +1,29 @@
+{
+ "M0": [
+  "M0 Core: store, migrations, services, ordering, links, cwd resolution"
+ ],
+ "M1": [
+  "M1 MCP first: tools, resources, prompts, stdio proxy with auto-start"
+ ],
+ "M2": [
+  "M2 Server and UI: REST, SSE, board, drawer, roadmap, settings"
+ ],
+ "M3": [
+  "M3 Service and packaging: lifecycle, launchd/systemd, upgrade, doctor, single bundle"
+ ],
+ "M4": [
+  "M4 Polish: command palette, animations, workspace/project management, e2e",
+  "Connect hints: CLI startup lines, first-run panel, settings section"
+ ],
+ "v0.1 release": [
+  "Fix drawer horizontal scrollbar from long refs, links and titles",
+  "Git integration: resolve commit refs, discover commits by item id, record a commit on done",
+  "Fix board cards overflowing their column with long tags and a milestone chip",
+  "Home overview: every workspace with its projects, counts, progress and next item",
+  "Verify pnpm global-install detection against pnpm 11's real layout",
+  "Run the systemd user-service path on a real Linux machine",
+  "Prepare package.json for publishing",
+  "Publish slateboard 0.1.0 to npm",
+  "Exercise a real `slate upgrade` end to end"
+ ]
+}

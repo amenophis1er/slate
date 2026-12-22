@@ -54,7 +54,11 @@ if (agents.length) pickAgent(agents[0]);
  */
 const descent = $(".descent");
 if (descent && document.documentElement.classList.contains("js")) {
-  const STEP = 1.35;
+  const STEP = 1.15;
+  // The scroll lingers at each screen: DWELL layers' worth of it moves you only CREEP either side.
+  const DWELL = 0.75;
+  const CREEP = 0.06;
+  const live = window.slateLive;
   const slabs = $$(".slab", descent);
   const captions = $$(".caption", descent);
   const links = $$(".core a", descent);
@@ -66,6 +70,21 @@ if (descent && document.documentElement.classList.contains("js")) {
   const rubble = $(".rubble", descent);
   const n = slabs.length;
   const END = n + 1.3;
+  const toP = (s) => {
+    for (let i = 1; i <= n; i++) {
+      const from = i - CREEP + (i - 1) * (DWELL - 2 * CREEP);
+      if (s < from) return s - (i - 1) * (DWELL - 2 * CREEP);
+      if (s < from + DWELL) return i - CREEP + ((s - from) / DWELL) * 2 * CREEP;
+    }
+    return s - n * (DWELL - 2 * CREEP);
+  };
+  const LENGTH = END + n * (DWELL - 2 * CREEP);
+  // To a layer's own middle, or anywhere between two.
+  const toS = (at) => {
+    const i = Math.round(at);
+    if (i >= 1 && i <= n && Math.abs(at - i) <= CREEP) return i - CREEP + (i - 1) * (DWELL - 2 * CREEP) + ((at - i + CREEP) / (2 * CREEP)) * DWELL;
+    return at + clamp(at > i ? i : i - 1, 0, n) * (DWELL - 2 * CREEP);
+  };
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
   const ease = (v) => ((v = clamp(v)), v * v * (3 - 2 * v));
   const mix = (a, b, t) => a + (b - a) * t;
@@ -103,7 +122,7 @@ if (descent && document.documentElement.classList.contains("js")) {
     rock.style.height = `${rockH}px`;
     const size = phone ? Math.min(vw * 0.74, vh * 0.32) : Math.min(vw * 0.6, vh * 1.16);
     stage.style.setProperty("--w", `${size}px`);
-    descent.style.height = `${END * STEP * vh + vh}px`;
+    descent.style.height = `${LENGTH * STEP * vh + vh}px`;
   };
 
   let p = 0;
@@ -115,6 +134,9 @@ if (descent && document.documentElement.classList.contains("js")) {
   let quake = 0;
   let clock = 0;
   let landed = 0;
+  let near = 0;
+  let lean = 0;
+  let leaning = false;
 
   // On opening, the stack drops in from the sky, bottom slab first. `fall` is 1 up there and 0 once it has landed.
   const LAND = (i) => 0.5 + (n - 1 - i) * 0.2;
@@ -124,6 +146,7 @@ if (descent && document.documentElement.classList.contains("js")) {
   const home = (i) => clamp((p - HOME(i) + 0.42) / 0.42);
 
   const draw = () => {
+    const here = Math.round(p);
     const shake = quake * Math.sin(clock * 62) * 9;
     const horizon = Number(descent.dataset.horizon) * scale;
     const start = vh * (phone ? 0.36 : 0.62) - horizon;
@@ -171,6 +194,14 @@ if (descent && document.documentElement.classList.contains("js")) {
       rx -= out * 62;
       rz += out * 24 * side;
 
+      // Under your hand, a screen squares up to you.
+      if (here === i + 1) {
+        const hold = lean * u * (1 - out);
+        rx *= 1 - hold;
+        ry *= 1 - hold * 0.85;
+        s *= 1 + hold * 0.03;
+      }
+
       let hidden = out >= 1;
       const h = home(i);
       if (p > n + 0.1 && (last || h > 0)) {
@@ -201,14 +232,13 @@ if (descent && document.documentElement.classList.contains("js")) {
       });
       for (const e of el.querySelectorAll("p")) e.style.opacity = ease(enter * 2 - 0.9);
     });
-    const here = Math.round(p);
     links.forEach((a, i) => a.toggleAttribute("aria-current", here === i + 1));
     stage.classList.toggle("deep", p > 2.45);
     stage.classList.toggle("dusk", p > 2.25);
     stage.classList.toggle("under", p > 0.5 && p < n + 0.5);
   };
 
-  const target = () => clamp(-descent.getBoundingClientRect().top / (STEP * vh), 0, END);
+  const target = () => clamp(toP(-descent.getBoundingClientRect().top / (STEP * vh)), 0, END);
   let running = false;
   let then = 0;
   const tick = (now) => {
@@ -222,12 +252,19 @@ if (descent && document.documentElement.classList.contains("js")) {
     speed += (clamp(goal - p, -0.5, 0.5) - speed) * k(9);
     mx += (tx - mx) * k(4.5);
     my += (ty - my) * k(4.5);
+    lean += ((leaning ? 1 : 0) - lean) * k(7);
+    // Once a screen has settled, its own part begins.
+    const at = Math.round(p);
+    const settled = at >= 1 && at <= n && Math.abs(p - at) < 0.16;
+    near = settled ? near + dt : 0;
+    if (!settled) live?.show(-1);
+    else if (near > 0.2) live?.show(at - 1);
     // Each slab that lands shakes the ground.
     const down = slabs.filter((_, i) => (p < 1 ? clock > LAND(i) : p > n && home(i) >= 1)).length;
     if (down > landed) quake = 1;
     landed = down;
     quake *= Math.exp(-7 * dt);
-    const still = clock > 2 && quake < 0.004 && Math.abs(goal - p) < 0.0004 && Math.abs(speed) < 0.001 && Math.abs(tx - mx) + Math.abs(ty - my) < 0.002;
+    const still = clock > 2 && (!settled || near > 0.2) && Math.abs((leaning ? 1 : 0) - lean) < 0.002 && quake < 0.004 && Math.abs(goal - p) < 0.0004 && Math.abs(speed) < 0.001 && Math.abs(tx - mx) + Math.abs(ty - my) < 0.002;
     if (still) {
       p = goal;
       quake = speed = 0;
@@ -253,13 +290,23 @@ if (descent && document.documentElement.classList.contains("js")) {
       ty = (e.clientY / innerHeight) * 2 - 1;
       wake();
     });
-  const go = (to, behavior) => scrollTo({ top: descent.offsetTop + to * STEP * vh, behavior });
+  const screens = $(".slabs", descent);
+  const engage = (on) => {
+    leaning = on;
+    wake();
+  };
+  screens.addEventListener("pointerover", (e) => engage(!!e.target.closest(".live")));
+  screens.addEventListener("pointerleave", () => engage(false));
+  screens.addEventListener("focusin", () => engage(true));
+  screens.addEventListener("focusout", () => engage(false));
+  const go = (to, behavior) => scrollTo({ top: descent.offsetTop + toS(to) * STEP * vh, behavior });
   for (const a of links)
     a.addEventListener("click", (e) => {
       e.preventDefault();
       history.replaceState(null, "", a.hash);
       go(Number(a.dataset.to), "smooth");
     });
+  descent.go = (to) => go(to, "instant");
   measure();
   const first = links.find((a) => a.hash === location.hash);
   if (first) go(Number(first.dataset.to), "instant");

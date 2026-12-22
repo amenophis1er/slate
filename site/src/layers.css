@@ -73,7 +73,7 @@ body {
   letter-spacing: -0.035em;
   text-wrap: balance;
 }
-.caption p:last-child,
+.caption p:not(.depth, .try),
 .intro p {
   margin: 0;
   max-width: 36ch;

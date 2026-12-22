@@ -1,7 +1,7 @@
 // Builds the landing page into site/dist: fills the template with the version, the commands and the MCP tool list
 // (read from catalog(), the same registrations the server makes, so the page can't drift from what agents get), and
 // copies the fonts and the icons beside it. Its tokens are the app's own, so the page always wears the app's colours. Fails if a placeholder is left unfilled.
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -135,6 +135,13 @@ mkdirSync(join(out, "fonts"), { recursive: true });
 writeFileSync(join(out, "index.html"), html);
 cpSync(join(here, "src/site.css"), join(out, "site.css"));
 cpSync(join(here, "src/layers.css"), join(out, "layers.css"));
+const milestones = JSON.stringify(JSON.parse(readFileSync(join(here, "src/milestones.json"), "utf8")));
+writeFileSync(join(out, "live.js"), readFileSync(join(here, "src/live.js"), "utf8").replace("__MILESTONES__", () => milestones));
+cpSync(join(here, "src/live.css"), join(out, "live.css"));
+// The hand the drawing screen is lettered in, as the app's canvas has it. Its largest file holds the Latin letters.
+const hand = join(root, "packages/ui/node_modules/@excalidraw/excalidraw/dist/prod/fonts/Excalifont");
+const letters = readdirSync(hand).map((f) => readFileSync(join(hand, f))).sort((a, b) => b.length - a.length)[0];
+writeFileSync(join(out, "excalifont.woff2"), letters);
 cpSync(join(here, "src/shots"), join(out, "shots"), { recursive: true });
 cpSync(join(here, "src/site.js"), join(out, "site.js"));
 writeFileSync(join(out, "tokens.css"), tokensCss);
