@@ -1,0 +1,172 @@
+[
+[
+"e868a3f",
+"2026-12-21",
+"docs: show the plugin beside claude mcp add, not folded away"
+],
+[
+"5351ce1",
+"2026-12-14",
+"feat: move a workspace's folder, its projects with it (API, MCP, CLI); doctor and project moves point at it"
+],
+[
+"ab96c1e",
+"2026-12-07",
+"docs(architecture): redraw the views for the current code (export_artifact, Notes removed)"
+],
+[
+"83b9a6e",
+"2026-12-03",
+"fix: refs given together keep their order (same timestamp no longer sorts by random id)"
+],
+[
+"76d6da5",
+"2026-12-01",
+"feat: a page shows at desktop, tablet and phone widths"
+],
+[
+"9bc0239",
+"2026-12-01",
+"feat: an HTML frame's elements are picked and changed in place"
+],
+[
+"0dc274c",
+"2026-12-01",
+"feat: every artifact downloads as one file to hand on"
+],
+[
+"036d864",
+"2026-12-01",
+"feat(mcp): content_file: an artifact, a frame or a site's file from a file on disk"
+],
+[
+"4ab6d50",
+"2026-11-30",
+"feat(ui): edit a text's words and font in place in the frame editor"
+],
+[
+"d6914a3",
+"2026-11-30",
+"feat(ui): undo and redo in the frame editor; entities in frame names decoded"
+],
+[
+"3b3de3f",
+"2026-11-30",
+"feat: design artifacts, a board of frames to zoom in on, iterate, branch and download"
+],
+[
+"1b396d8",
+"2026-11-30",
+"fix(ui): the diagram viewer has one bar, with Copy and Download; an empty checkbox cell can be ticked"
+],
+[
+"495683d",
+"2026-11-30",
+"feat: artifacts have readable keys (SLT-A3)"
+],
+[
+"51a8199",
+"2026-11-30",
+"feat: sheet artifacts, a grid an agent and the user both write in"
+],
+[
+"086bcde",
+"2026-11-29",
+"release: slateboard 0.1.3, with TypeScript 7 as a dependency"
+],
+[
+"3e75a1b",
+"2026-11-29",
+"fix: shipped finishes from slate: lines and attached commits; hook check keeps to the project"
+],
+[
+"62683f5",
+"2026-11-29",
+"fix(plugin): the Stop hook keeps the shell's job messages off stderr"
+],
+[
+"a4ce05a",
+"2026-11-28",
+"release: slateboard 0.2.0"
+],
+[
+"e6366c2",
+"2026-11-28",
+"feat: keep a project's architecture views current from the daemon"
+],
+[
+"9155efd",
+"2026-11-28",
+"feat(arch): /slate:arch skill, and slate arch for any repository"
+],
+[
+"ddc4f5b",
+"2026-11-28",
+"feat(arch): system and package views (Mermaid) from the fact graph"
+],
+[
+"88dee69",
+"2026-11-28",
+"feat: opt-in roadmap file, kept in the board-file format by the server"
+],
+[
+"4c69955",
+"2026-11-28",
+"feat(refs): line ranges on file refs (path#L40, path#L40-80)"
+],
+[
+"6e9056d",
+"2026-11-28",
+"feat(cli): slate hooks install: a commit-msg hook adds `slate: <KEY>` on slate/<key> branches"
+],
+[
+"fc4ac1a",
+"2026-11-28",
+"feat: board payload carries each item's open blockers"
+],
+[
+"eb41b06",
+"2026-11-28",
+"feat(ui): redesign: Overview, Home, roadmap path, item panel, logo"
+],
+[
+"5a35715",
+"2026-10-01",
+"feat(mcp): export_board and import_board; the project resource is the board file"
+],
+[
+"3d6298b",
+"2026-10-01",
+"docs: working from the board, the commit-message convention and move_item with commit"
+],
+[
+"b205bdd",
+"2026-10-01",
+"feat(ui): Home overview across workspaces"
+],
+[
+"64ff30d",
+"2026-10-01",
+"docs: install the local build globally before claude mcp add; explain why"
+],
+[
+"18149b4",
+"2026-10-01",
+"feat(ui): manage workspaces and projects in settings; service status shows available updates"
+],
+[
+"dadfe94",
+"2026-10-01",
+"feat(ui): board, drawer, roadmap, workspace and settings views on the design tokens, live over SSE"
+],
+[
+"fb3e5eb",
+"2026-10-01",
+"feat(server): hono app with /health and stateless /mcp, host/origin checks, lock file"
+],
+[
+"0614f79",
+"2026-10-01",
+"docs: initial roadboard specification"
+]
+]

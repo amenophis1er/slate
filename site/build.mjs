@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { catalog } from "@slate/mcp";
+import { HORIZON, strataSvg } from "./strata.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -110,6 +111,8 @@ const resolve = (name, map) => {
 };
 
 const values = {
+  STRATA: strataSvg(),
+  HORIZON: String(HORIZON),
   PAPER_LIGHT: resolve("--st-paper", light),
   PAPER_DARK: resolve("--st-paper", dark),
   ...Object.fromEntries(Object.entries(commands).map(([k, v]) => [k, esc(v)])),
@@ -131,6 +134,8 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, "fonts"), { recursive: true });
 writeFileSync(join(out, "index.html"), html);
 cpSync(join(here, "src/site.css"), join(out, "site.css"));
+cpSync(join(here, "src/layers.css"), join(out, "layers.css"));
+cpSync(join(here, "src/shots"), join(out, "shots"), { recursive: true });
 cpSync(join(here, "src/site.js"), join(out, "site.js"));
 writeFileSync(join(out, "tokens.css"), tokensCss);
 for (const f of ["favicon.svg", "favicon.ico", "apple-touch-icon.png", "icon-512.png"]) cpSync(join(root, "packages/ui/public", f), join(out, f));
