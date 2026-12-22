@@ -1,10 +1,15 @@
-# Builds the landing page (site/) and deploys it to the Cloudflare Worker "slate-site" (site/wrangler.jsonc), served at
-# slate.amenophis.dev. Runs on main when the page or what it is built from changes. Without the CLOUDFLARE_API_TOKEN
-# secret it only builds.
+# The landing page (site/), served at slate.amenophis.dev by the Cloudflare Worker "slate-site" (site/wrangler.jsonc).
+# A merge to main that changes the page only builds it. It goes live when a tag site-v<number> is pushed on a commit of
+# main, the next number each time:
+#   git tag site-v2 origin/main && git push origin site-v2
+# These tags are apart from the v* tags that release the npm package. The Cloudflare token is in the `production`
+# environment, which only site-v* tags may use. An older tag is refused, so an old run can't put an old page back.
 name: site
 on:
   push:
     branches: [main]
+    # (`paths` applies to branches only: a tag always runs)
+    tags: ['site-v*']
     paths:
       - site/**
       - packages/cli/package.json
@@ -15,21 +20,28 @@ on:
       - .claude-plugin/marketplace.json
       - .github/FUNDING.yml
       - .github/workflows/site.yml
-  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: site
-  cancel-in-progress: true
+  group: site-${{ github.ref_type }}
+  # a deploy is never cut short by another
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: The tag is the newest, on main
+        if: github.ref_type == 'tag'
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          [[ "$tag" =~ ^site-v[1-9][0-9]*$ ]] || { echo "::error::$tag is not site-v<number>"; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$tag is not on main"; exit 1; }
+          newest="$(git tag --list 'site-v[0-9]*' --sort=-v:refname | sed -n 1p)"
+          [ "$newest" = "$tag" ] || { echo "::error::$tag is older than $newest: an old page is not put back"; exit 1; }
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -37,5 +49,44 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @slate/site... build
-      - if: env.CLOUDFLARE_API_TOKEN != ''
-        run: npx --yes wrangler@4 deploy --config site/wrangler.jsonc
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'tag'
+        with:
+          name: site
+          path: site/dist/
+          if-no-files-found: error
+
+  deploy:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: production
+      url: https://slate.amenophis.dev
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: site/dist/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Deploy
+        # The only step that sees the token.
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::The production environment has no CLOUDFLARE_API_TOKEN"; exit 1; }
+          npx --yes wrangler@4.152.0 deploy --config site/wrangler.jsonc
+      - name: The live page is this one
+        run: |
+          for _ in $(seq 12); do
+            curl -fsS -m 10 -o live.html https://slate.amenophis.dev/ && cmp -s live.html site/dist/index.html && exit 0
+            sleep 5
+          done
+          echo "::error::slate.amenophis.dev does not serve the page this run built"
+          exit 1
