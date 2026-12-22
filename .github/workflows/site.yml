@@ -1,4 +1,4 @@
-# Builds the landing page (site/) and deploys it to Cloudflare Pages, project "slate-site", served at
+# Builds the landing page (site/) and deploys it to the Cloudflare Worker "slate-site" (site/wrangler.jsonc), served at
 # slate.amenophis.dev. Runs on main when the page or what it is built from changes. Without the CLOUDFLARE_API_TOKEN
 # secret it only builds.
 name: site
@@ -38,4 +38,4 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @slate/site... build
       - if: env.CLOUDFLARE_API_TOKEN != ''
-        run: npx --yes wrangler@4 pages deploy site/dist --project-name slate-site --branch main --commit-dirty=true
+        run: npx --yes wrangler@4 deploy --config site/wrangler.jsonc

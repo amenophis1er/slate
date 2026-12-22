@@ -1,0 +1,10 @@
+{
+  // The landing page, slate.amenophis.dev: static files only, no Worker code. `pnpm --filter @slate/site... build` first.
+  // The account comes from CLOUDFLARE_ACCOUNT_ID, or wrangler asks.
+  "name": "slate-site",
+  "compatibility_date": "2026-10-01",
+  "assets": { "directory": "./dist", "not_found_handling": "404-page" },
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "slate.amenophis.dev", "custom_domain": true }]
+}
