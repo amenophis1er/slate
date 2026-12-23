@@ -106,8 +106,8 @@ export async function exportArtifactFile(port: number, cwd: string, options: Exp
     if ((err as NodeJS.ErrnoException).code === "EEXIST") throw exists(target);
     throw err;
   }
-  // A frame's name in it may hold anything, a terminal's commands too.
-  return [`wrote ${target}`, ...(file.note ? [file.note.replace(/\p{Cc}+/gu, " ")] : [])];
+  // A frame's name in it may hold anything: a terminal's commands, line breaks, and marks that turn the text after them round.
+  return [`wrote ${target}`, ...(file.note ? [file.note.replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]+/gu, " ")] : [])];
 }
 
 export interface CreateArtifactOptions {

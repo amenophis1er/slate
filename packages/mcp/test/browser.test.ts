@@ -151,9 +151,12 @@ describe.skipIf(process.platform === "win32")("driving the browser", { timeout: 
     expect(await drawPages(FAKE, [shot("HANGS once", { width: 390, scale: 0.5 })], false, short)).toEqual([hung]);
     expect(launches()).toHaveLength(1);
     // Out of the call's time rather than its own, it is tried again.
-    await drawPages(FAKE, [shot("HANGS twice")], false, { ...short, totalMs: 1_000 });
-    await drawPages(FAKE, [shot("HANGS twice")], false, { ...short, totalMs: 1_000 });
+    await drawPages(FAKE, [shot("HANGS twice")], false, { ...short, totalMs: 1_500 });
+    await drawPages(FAKE, [shot("HANGS twice")], false, { ...short, totalMs: 1_500 });
     expect(launches()).toHaveLength(3);
+    // Frames with the same page in one call: waited for once.
+    expect(await drawPages(FAKE, [shot("HANGS alike"), shot("HANGS alike", { width: 390 }), shot("HANGS alike", { height: 90 })], false, short)).toEqual([hung, hung, hung]);
+    expect(launches()).toHaveLength(4);
   });
 
   it("does not take a browser that is slow to start for a page that hangs", async () => {
@@ -167,6 +170,26 @@ describe.skipIf(process.platform === "win32")("driving the browser", { timeout: 
     }
     // Nothing is held against the page.
     expect(await drawPages(FAKE, [shot("never started")], false, QUICK)).toEqual([expect.any(Buffer)]);
+    await nothingLeft();
+  });
+
+  it("does not start the browser with next to no time left, and does not call it slow when the call's time cuts its start short", async () => {
+    const late = "no time was left for it; draw it on its own";
+    expect(await drawPages(FAKE, [shot("too late to start")], false, { ...QUICK, totalMs: 900 })).toEqual([late]);
+    expect(existsSync(log)).toBe(false);
+    process.env.FAKE_BROWSER_START_MS = "8000";
+    try {
+      expect(await drawPages(FAKE, [shot("cut short")], false, { ...QUICK, totalMs: 1_500 })).toEqual([late]);
+      expect(launches()).toHaveLength(1);
+      // Had it nearly all the time a start may take, it is slow.
+      expect(await drawPages(FAKE, [shot("cut short")], false, { ...QUICK, startMs: 1_600, totalMs: 1_500 })).toEqual(["the browser took too long to start; ask again"]);
+      // The time went on waiting for others: it says so.
+      const ahead = drawPages(FAKE, [shot("ahead of the cut")], false, { ...QUICK, startMs: 1_500 });
+      expect(await drawPages(FAKE, [shot("cut short")], false, { ...QUICK, totalMs: 3_500 })).toEqual(["the browser was busy with other pages; ask again"]);
+      await ahead;
+    } finally {
+      delete process.env.FAKE_BROWSER_START_MS;
+    }
     await nothingLeft();
   });
 
@@ -199,9 +222,14 @@ describe.skipIf(process.platform === "win32")("driving the browser", { timeout: 
     expect(drawn()).toBe(2);
     expect(await drawPages(FAKE, pages, false, QUICK, true)).toEqual([expect.any(Buffer), expect.any(Buffer)]);
     expect(drawn()).toBe(3);
-    // Done: the next PDF draws them anew.
-    await drawPages(FAKE, pages, false, QUICK, true);
-    expect(drawn()).toBe(5);
+    // The same PDF again does not start over.
+    expect(await drawPages(FAKE, pages, false, QUICK, true)).toEqual([expect.any(Buffer), expect.any(Buffer)]);
+    expect(drawn()).toBe(3);
+    // With the CDNs, one of them may have been slow just then: the next PDF draws the page anew.
+    for (const n of [4, 5]) {
+      await drawPages(FAKE, [pages[0]!], true, QUICK, true);
+      expect(drawn()).toBe(n);
+    }
   });
 
   it("keeps pictures for a retry for five minutes, and no more than 100 MB of them", () => {

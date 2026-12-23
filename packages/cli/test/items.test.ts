@@ -386,13 +386,13 @@ describe("a PDF", () => {
     let meanwhile = false;
     const server = createServer((_, res) => {
       if (meanwhile) writeFileSync(path.join(dir, "late.pdf"), "mine");
-      res.setHeader("content-disposition", 'attachment; filename="board.pdf"').setHeader("slate-note", encodeURIComponent(note.replace("Résumé", "\x1b]0;x\x07Résumé"))).end("%PDF");
+      res.setHeader("content-disposition", 'attachment; filename="board.pdf"').setHeader("slate-note", encodeURIComponent(note.replace("Résumé", "\x1b]0;x\x07Résumé\u202e\u2028👩‍💻"))).end("%PDF");
     });
     await new Promise<void>((resolve) => void server.listen(0, "127.0.0.1", resolve));
     cleanups.push(() => void server.close());
     const { port } = server.address() as AddressInfo;
     const save = (output: string) => exportArtifactFile(port, dir, { artifact: "SLT-A3", pdf: true, chosen: false, force: false, output });
-    expect(await save("board.pdf")).toEqual([`wrote ${path.join(dir, "board.pdf")}`, note.replace("Résumé", " ]0;x Résumé")]);
+    expect(await save("board.pdf")).toEqual([`wrote ${path.join(dir, "board.pdf")}`, note.replace("Résumé", " ]0;x Résumé 👩‍💻")]);
     meanwhile = true;
     await expect(save("late.pdf")).rejects.toThrow(/exists; pass --force/);
     expect(readFileSync(path.join(dir, "late.pdf"), "utf8")).toBe("mine");

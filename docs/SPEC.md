@@ -1084,13 +1084,16 @@ A design is a frame to a page, SVG frames as vectors and HTML frames as pictures
 revision, date and page number. The paper is Letter where that is used, by the system's language, else A4. A PDF is
 kept in memory by its content. Laying one out is given up after 60 s, and drawing a board's HTML frames after 90 s,
 the wait for the browser included; the error says what to do (asking again goes on from the frames already drawn, also
-those that never finish loading). All in all it takes at most 4 minutes, and the CLI waits as long. An HTML frame that
+those that never finish loading, whose pictures are kept 5 minutes; while the project allows no CDNs, the same PDF
+asked for again takes them too). All in all it takes at most 4 minutes, and the CLI waits as long. An HTML frame that
 cannot be drawn does not hold up the board: its page says why, and it is named in the tool's result (`missing`), in a
 `Slate-Note` response header (percent-encoded), and from that in the CLI's output and in the UI. A canvas that cannot
-be drawn fails the export rather than leave a gap. Without a browser, "Download PDF" opens the layout in a tab
-and its print dialog, once its pages have loaded (`GET /api/artifacts/:id/print` is what it lays out);
-the page is served under the same policy, so it loads no more there, and shows a design's HTML frames live, each from
-`/pages/<artifact>/<frame>` in its sandbox. The tool and the CLI say Chrome is needed.
+be drawn fails the export rather than leave a gap. Without a browser, "Download PDF" opens the layout in a tab and its
+print dialog, once its pages have loaded (`GET /api/artifacts/:id/print` is what it lays out); the page is served under
+the same policy, so it loads no more there, and shows a design's HTML frames live, each from
+`/pages/<artifact>/<frame>` in its sandbox. Neither address can be put in a frame by another origin (`frame-ancestors
+'self'`, on a 404 too), so another page on the machine cannot tell that way whether a frame exists. The tool and the
+CLI say Chrome is needed.
 
 A sheet's content is JSON,
 `{"columns": [name | {name, type?}], "rows": [[cell, ...]]}`: a column type is `text`,
