@@ -48,7 +48,8 @@ a well-made native utility: quiet, dense, precise, fast.
 - Board: BoardHeader (title, count, search, Blocked filter, New item), List / Kanban / Table, one lane per
   configured column in order, empty lanes kept at equal width. The board search narrows the current board only;
   the sidebar's milestones filter it. Rows and cards show the key, title, tag, milestone, high priority and
-  "Waiting on <key>" for a blocked item. Drag and drop works in List and Kanban; the drop target is a 2px
+  "Waiting on <key>" for a blocked item. An unfinished item with pull requests shows the state's glyph and the checks'
+  one, in words on hover and to screen readers; of several, the one to look at first and how many more. Drag and drop works in List and Kanban; the drop target is a 2px
   accent line. Keyboard hints run along the bottom.
 - Minimised items sit in a rail below the content, every one of them, scrolling sideways. Restore and remove
   are separate controls; removing never deletes the item.
@@ -62,7 +63,9 @@ a well-made native utility: quiet, dense, precise, fast.
   label or target in mono, click opens file viewer or external link; a commit ref shows short sha in mono,
   subject ellipsized, date in mono-sm fg-subtle at the right, author and full sha on hover, and an
   unknown sha a "not found" caption; a commit from another project's repository in the workspace shows
-  that project's name in mono-sm fg-muted before the date, and its path on hover), commits (discovered
+  that project's name in mono-sm fg-muted before the date, and its path on hover; a pull request whose status is
+  known has its state's glyph for the type icon, then "Open", "Draft", "Merged" or "Closed" and "Checks passing",
+  "failing" or "running", red only for failing checks of one still open), commits (discovered
   commits whose message mentions the item id, from every project repository in the workspace, newest
   first, same row with a "discovered" mono tag and an Attach action revealed on hover; empty: "No commits
   mention this item yet. Include its id in commit messages."), links (Blocked by / Blocks /

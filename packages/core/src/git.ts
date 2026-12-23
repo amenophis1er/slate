@@ -5,6 +5,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { type GhRepo, repoFromRemote } from "./gh.js";
 import { mentionsIn } from "./mentions.js";
 
 type Git = typeof import("isomorphic-git");
@@ -157,6 +158,32 @@ export function locateRepo(repoPath: string): Repo | null {
       if (stat?.isFile()) return fromGitFile(dotgit);
       if (path.dirname(dir) === dir) return null;
     }
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The GitHub repository a checkout's pull requests are in, from its remotes in the order gh prefers them: the one chosen with
+ * `gh repo set-default`, else `upstream` (a fork's pull requests are there), `github`, `origin`, then any other.
+ * Unlike gh, it does not pass over a remote on a host gh is not signed in to.
+ */
+export async function remoteRepo(repoPath: string): Promise<GhRepo | null> {
+  const repo = locateRepo(repoPath);
+  if (!repo) return null;
+  try {
+    const git = await lib();
+    const remotes = (await git.listRemotes({ fs, gitdir: repo.gitdir })).flatMap(({ remote, url }) => {
+      const found = repoFromRemote(url);
+      return found ? [{ remote, found }] : [];
+    });
+    for (const { remote, found } of remotes) {
+      const chosen: unknown = await git.getConfig({ fs, gitdir: repo.gitdir, path: `remote.${remote}.gh-resolved` });
+      // "base" is this remote's repository; otherwise it is "owner/name" on the same host.
+      if (chosen) return chosen === "base" ? found : repoFromRemote(`https://${found.host}/${String(chosen)}`);
+    }
+    const named = ["upstream", "github", "origin"].flatMap((name) => remotes.filter((r) => r.remote === name));
+    return (named[0] ?? remotes[0])?.found ?? null;
   } catch {
     return null;
   }

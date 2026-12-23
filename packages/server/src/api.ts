@@ -155,6 +155,8 @@ export function createApi(services: Services): Hono {
       }),
     );
   });
+  // The pull requests of the unfinished items, as far as known: GitHub is asked behind the answer, never before it.
+  api.get("/projects/:id/prs", async (c) => c.json(await services.prs.forProject(projectId(c))));
   // The Mermaid views `slate arch` writes to docs/architecture; listing one starts the watch that publishes architecture.changed.
   api.get("/projects/:id/architecture", (c) => c.json(services.architecture.list(projectId(c))));
   // Whether components.json follows facts.json; not under /architecture/, where it would shadow a view.
@@ -201,6 +203,7 @@ export function createApi(services: Services): Hono {
     const { limit } = query(c.req.query());
     return c.json(await items.commits(c.req.param("id"), limit === undefined ? {} : { limit: limit as number }));
   });
+  api.get("/items/:id/prs", async (c) => c.json(await services.prs.forItem(c.req.param("id"))));
   api.get("/items/:id/components", async (c) => c.json(await services.touch.forItem(c.req.param("id"))));
   api.patch("/items/:id", async (c) => c.json(await items.withCommits(items.update({ ...(await body(c.req)), id: c.req.param("id") }))));
   api.delete("/items/:id", (c) => {

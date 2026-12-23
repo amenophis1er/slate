@@ -3,6 +3,7 @@ import { ArrowUp, Flag, LockKeyhole, Paperclip, UserRound } from "lucide-react";
 import { type ButtonHTMLAttributes, type Ref, useState } from "react";
 import type { ItemSummary } from "../api";
 import { CommitMark, useCommitSummary } from "./Commits";
+import { PrMark, useItemPullRequests } from "./PullRequests";
 import styles from "./Card.module.css";
 
 interface FaceProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -18,11 +19,12 @@ interface FaceProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 /**
  * An item as Strata's ItemRow draws it (`st-board-item`: key, title, tag and milestone, high priority, blocker), plus
- * what Slate also shows on a card: who holds a claim, related commits and the ref count. ItemRow's markup is
+ * what Slate also shows on a card: who holds a claim, its pull request, related commits and the ref count. ItemRow's markup is
  * reproduced rather than used because it takes no ref (drag and drop needs one) and no extra content.
  */
 export function ItemFace({ item, selected = false, waitingOn, verbose = false, dragging = false, buttonRef, className = "", ...props }: FaceProps) {
   const commits = useCommitSummary(item.id);
+  const prs = useItemPullRequests(item.id);
   const [copied, setCopied] = useState(false);
   const tag = item.tags[0];
   const blockers = item.blockedBy.map((b) => b.title).join(", ");
@@ -65,7 +67,7 @@ export function ItemFace({ item, selected = false, waitingOn, verbose = false, d
         </span>
       </span>
       {item.priority >= 3 && <ArrowUp className="st-high-priority" aria-label="High priority" />}
-      {(item.claim || commits || (item.refCount > 0 && !item.blocked)) && (
+      {(item.claim || commits || prs || (item.refCount > 0 && !item.blocked)) && (
         <span className={styles.extras}>
           {item.claim && (
             <span className={styles.claim} title={`Claimed by ${item.claim.by} until ${new Date(item.claim.until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}>
@@ -73,6 +75,7 @@ export function ItemFace({ item, selected = false, waitingOn, verbose = false, d
               {item.claim.by.split(/[\\/]/).filter(Boolean).at(-1) ?? item.claim.by}
             </span>
           )}
+          <PrMark prs={prs} />
           <CommitMark summary={commits} />
           {item.refCount > 0 && (
             <span className={styles.refs} aria-label={`${item.refCount} refs`}>

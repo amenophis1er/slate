@@ -1,9 +1,10 @@
 import { ArrowUpRight, FileText, GitCommitHorizontal, GitPullRequest, Layers, Link2, Plus, X } from "lucide-react";
 import { useState } from "react";
-import { ApiError, type Ref, type RefType } from "../api";
+import { ApiError, type PrStatus, type Ref, type RefType } from "../api";
 import { fileTarget, rangeLabel } from "../refs";
 import { Button } from "../vendor/strata";
 import { CommitLine } from "./CommitList";
+import { PR_STATES, PrState } from "./PullRequests";
 import styles from "./RefList.module.css";
 
 const ICONS = { file: FileText, url: Link2, commit: GitCommitHorizontal, pr: GitPullRequest, artifact: Layers };
@@ -25,6 +26,8 @@ interface Props {
   projectId: string;
   /** The project has no repository: there is no file to point at. */
   noFiles?: boolean;
+  /** The status of the pr refs that have one, by ref id. */
+  prs: Record<string, PrStatus> | undefined;
   onOpenFile: (ref: Ref) => void;
   onAdd: (ref: NewRef) => Promise<unknown>;
   onRemove: (ref: Ref) => void;
@@ -108,7 +111,7 @@ export function RefForm({ types = TYPES, onAdd, onDone }: { types?: RefType[]; o
 }
 
 /** References: files open in the viewer, links in a new tab, commits copy their sha. */
-export function RefList({ refs, projectId, noFiles = false, onOpenFile, onAdd, onRemove }: Props) {
+export function RefList({ refs, projectId, noFiles = false, prs, onOpenFile, onAdd, onRemove }: Props) {
   const [adding, setAdding] = useState(false);
 
   const open = (ref: Ref) => {
@@ -129,7 +132,8 @@ export function RefList({ refs, projectId, noFiles = false, onOpenFile, onAdd, o
       </div>
       {adding && <RefForm types={noFiles ? TYPES.filter((t) => t !== "file") : TYPES} onAdd={onAdd} onDone={() => setAdding(false)} />}
       {refs.map((ref) => {
-        const Icon = ICONS[ref.type];
+        const pr = prs?.[ref.id];
+        const Icon = pr ? PR_STATES[pr.state].Icon : ICONS[ref.type];
         const external = externalUrl(ref);
         return (
           <div key={ref.id} className="st-link-line">
@@ -141,6 +145,7 @@ export function RefList({ refs, projectId, noFiles = false, onOpenFile, onAdd, o
                 <>
                   <RefTarget value={ref} />
                   {ref.label && <small className={styles.refLabel}>{ref.label}</small>}
+                  {pr && <PrState pr={pr} />}
                   {external && <ArrowUpRight aria-hidden="true" className={styles.out} />}
                 </>
               )}

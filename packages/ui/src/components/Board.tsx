@@ -20,13 +20,14 @@ import { type BoardView, type TableSort, TABLE_COLUMNS, blockerKeys, filterColum
 import { useFlip } from "../flip";
 import { useKeys } from "../keys";
 import { summarize } from "../overview";
-import { keys, useMoveItem } from "../queries";
+import { keys, useMoveItem, useProjectPrs } from "../queries";
 import { BoardHeader, BoardSearch, BoardViews, Button, DataTable, EmptyState, GroupedList } from "../vendor/strata";
 import styles from "./Board.module.css";
 import { ItemFace } from "./Card";
 import { Column } from "./Column";
 import { NewItem } from "./NewItem";
 import { PRIORITY_NAMES } from "./PriorityGlyph";
+import { PrIndex } from "./PullRequests";
 
 export type { BoardView } from "../board";
 
@@ -59,6 +60,7 @@ const collision: CollisionDetection = (args) => {
   return closestCorners(args);
 };
 
+const NO_PRS = {};
 const NO_MILESTONE = "\u0000none";
 
 export function Board({ board, selectedId, createPending = false, onCreateStarted, onSelect, onOpen, view: heldView, onView, milestone, onMilestone }: Props) {
@@ -80,6 +82,8 @@ export function Board({ board, selectedId, createPending = false, onCreateStarte
   useFlip(root, board);
 
   const view = heldView ?? ownView;
+  // The table has no room for them, so it does not ask.
+  const prs = useProjectPrs(view === "Table" ? null : board.project.id).data?.items;
   const changeView = (next: BoardView) => (onView ? onView(next) : setOwnView(next));
   const projectId = board.project.id;
   const all = board.columns.flatMap((c) => c.items);
@@ -298,7 +302,7 @@ export function Board({ board, selectedId, createPending = false, onCreateStarte
         </div>
       )}
       <GroupedList view={view} key={view}>
-        {body}
+        <PrIndex.Provider value={prs ?? NO_PRS}>{body}</PrIndex.Provider>
       </GroupedList>
     </section>
   );

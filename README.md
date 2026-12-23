@@ -70,6 +70,8 @@ Use one or the other: with both, the tools are listed twice. If you already ran 
 - Projects without a repository, for a trip, hiring or a client before there is code: give only a name (`slate project
   add Trip`), and set the repository's folder later if it gets one. Agents name such a project by its key.
 - Readable item keys such as `SLT-42`, accepted everywhere an item id is.
+- Pull request status: cards and drawers show whether an attached pull request is open, draft, merged or closed and how
+  its checks went, when the GitHub CLI (`gh`) is installed and signed in.
 - Commit discovery: commits whose message names an item show in its drawer, from every repository in the workspace.
 - `slate start SLT-42` makes a `slate/SLT-42-…` branch, claims the item and moves it to an active column;
   `slate hooks install` adds the `slate: SLT-42` trailer to commits on that branch.

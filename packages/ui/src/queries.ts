@@ -31,6 +31,9 @@ export const keys = {
   itemCommits: (id: string) => ["item", id, "commits"] as const,
   /** Under the board's key, so whatever refreshes the board refreshes its commits too. */
   projectCommits: (projectId: string) => ["board", projectId, "commits"] as const,
+  /** Likewise under the item's and the board's keys, so a pr ref added or an item reopened shows its status. */
+  itemPrs: (id: string) => ["item", id, "prs"] as const,
+  projectPrs: (projectId: string) => ["board", projectId, "prs"] as const,
   search: (workspaceId: string, q: string) => ["items", workspaceId, q] as const,
   workspaceStatuses: (id: string) => ["statuses", id] as const,
   health: ["health"] as const,
@@ -119,6 +122,15 @@ export const useProjectCommits = (projectId: string | null) =>
     enabled: !!projectId,
     refetchInterval: 30_000,
   });
+
+/** The server answers at once with what it knows: soon again while it is asking GitHub, else at the pace of commits. */
+const prInterval = (query: { state: { data?: { pending: boolean } } }) => (query.state.data?.pending ? 1500 : 30_000);
+
+export const useProjectPrs = (projectId: string | null) =>
+  useQuery({ queryKey: keys.projectPrs(projectId ?? ""), queryFn: () => api.projectPrs(projectId!), enabled: !!projectId, refetchInterval: prInterval });
+
+export const useItemPrs = (id: string, enabled: boolean) =>
+  useQuery({ queryKey: keys.itemPrs(id), queryFn: () => api.itemPrs(id), enabled, refetchInterval: prInterval });
 
 export const useSearch = (workspaceId: string | null, q: string) =>
   useQuery({

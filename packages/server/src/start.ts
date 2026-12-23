@@ -143,6 +143,7 @@ export async function start(options: StartOptions = {}): Promise<RunningServer |
           unsubscribe();
           archAuto?.close();
           services.architecture.close();
+          services.prs.close();
           for (const timer of pendingRoadmaps.values()) clearTimeout(timer);
           server.close(() => resolve());
           server.closeAllConnections();

@@ -118,6 +118,27 @@ export interface Ref {
    * this machine: deleted, or the ref came with a board file from another one.
    */
   artifact?: RefArtifact | null;
+  /** Pr refs only, in the item detail agents read: the pull request's status, when it is already known. */
+  pr?: PrStatus;
+}
+
+/** A pull request on GitHub; `checks` is null when it has none. */
+export interface PrStatus {
+  number: number;
+  state: "open" | "draft" | "merged" | "closed";
+  checks: "passing" | "failing" | "running" | null;
+}
+
+/** The status of an item's pr refs by ref id, only those that are known; `pending` while more are being read. */
+export interface ItemPrs {
+  refs: Record<string, PrStatus>;
+  pending: boolean;
+}
+
+/** The same for a project's unfinished items, by item id. */
+export interface ProjectPrs {
+  items: Record<string, PrStatus[]>;
+  pending: boolean;
 }
 
 /** The artifact an artifact ref points to, as a card shows it. */

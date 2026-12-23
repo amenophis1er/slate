@@ -371,7 +371,8 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     READ,
     async (a) => {
       const [item, commits] = await Promise.all([services.items.getResolved(a.item_id), services.items.commits(a.item_id)]);
-      return { ...item, discoveredCommits: commits.filter((c) => c.source === "discovered").map(({ refId: _, ...c }) => c) };
+      const refs = await services.prs.withKnown(item.refs, item.projectId);
+      return { ...item, refs, discoveredCommits: commits.filter((c) => c.source === "discovered").map(({ refId: _, ...c }) => c) };
     },
   );
 

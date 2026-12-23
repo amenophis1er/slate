@@ -5,7 +5,8 @@ import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Store, clearGitCache, createServices } from "@slate/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeGh, withRemotes } from "../../core/test/fake-gh.js";
 import { createMcpServer } from "../src/index.js";
 
 type Json = Record<string, any>;
@@ -977,3 +978,21 @@ describe("mcp git commits", () => {
   });
 });
 
+
+describe("pull request status", () => {
+  it("get_item carries it once it is known, and never asks GitHub itself", async () => {
+    const gh = fakeGh({ hosts: ["github.com"], prs: { "github.com/ada/app#7": ["MERGED", false, "SUCCESS"] } });
+    try {
+      const { project, repo } = await seed();
+      withRemotes(repo, { origin: "git@github.com:ada/app.git" });
+      const item = await call("add_item", { project_id: project.id, title: "a", refs: [{ type: "pr", target: "7" }] });
+      expect((await call("get_item", { item_id: item.id })).refs[0]).not.toHaveProperty("pr");
+      expect(gh.lines()).toEqual([]);
+      await vi.waitFor(async () => expect((await services.prs.forItem(item.id)).pending).toBe(false), { timeout: 5000 });
+      expect((await call("get_item", { item_id: item.id })).refs[0]).toMatchObject({ type: "pr", target: "7", pr: { number: 7, state: "merged", checks: "passing" } });
+    } finally {
+      services.prs.close();
+      gh.restore();
+    }
+  });
+});
