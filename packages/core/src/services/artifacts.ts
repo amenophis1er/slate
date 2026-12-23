@@ -1,6 +1,6 @@
 /**
  * Artifacts: documents made in a project, by agents over MCP and by the user in the UI, optionally attached to an item.
- * The `artifacts` row holds the current title and content; every change of either is also kept as a revision (who,
+ * The `artifacts` row holds the current kind, title and content; every change of any is also kept as a revision (who,
  * when, an optional note), so a change can be seen and undone. Only the last MAX_ARTIFACT_REVISIONS are kept.
  *
  * A write is the whole new content or a list of exact replacements (`edits`), which keeps an agent's update of a long
@@ -90,6 +90,9 @@ function summary(row: Row): ArtifactSummary {
   };
 }
 
+/** A kind in the words of the note a change of kind leaves in the history, which the user reads. */
+const KIND_NAMES: Record<string, string> = { markdown: "a document", sheet: "a sheet", html: "a web page", canvas: "a canvas", design: "a design", site: "a site" };
+
 const bytes = (text: string) => Buffer.byteLength(text, "utf8");
 
 export function createArtifactService(ctx: Ctx) {
@@ -129,7 +132,7 @@ export function createArtifactService(ctx: Ctx) {
    * Records a revision. With `burst` (a write by `ops`, or one that says it is a step of a run), the revision before it is dropped when the same author wrote
    * it, without a note, less than ARTIFACT_BURST_MS ago: the two read as one change. The first revision always stays.
    */
-  function keep(id: string, revision: number, title: string, content: string, author: ArtifactAuthor, note: string | undefined, at: string, burst = false, merge = false): void {
+  function keep(id: string, revision: number, kind: string, title: string, content: string, author: ArtifactAuthor, note: string | undefined, at: string, burst = false, merge = false): void {
     const since = new Date(Date.parse(at) - ARTIFACT_BURST_MS).toISOString();
     if (burst && note === undefined && revision > 2) {
       db.prepare("DELETE FROM artifact_revisions WHERE artifact_id = ? AND revision = ? AND author = ? AND note IS NULL AND created_at >= ?").run(id, revision - 1, author, since);
@@ -138,17 +141,24 @@ export function createArtifactService(ctx: Ctx) {
     if (merge && note !== undefined && revision > 2) {
       db.prepare("DELETE FROM artifact_revisions WHERE artifact_id = ? AND revision = ? AND author = ? AND note = ? AND created_at >= ?").run(id, revision - 1, author, note, since);
     }
-    db.prepare("INSERT INTO artifact_revisions (artifact_id, revision, title, content, author, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+    db.prepare("INSERT INTO artifact_revisions (artifact_id, revision, kind, title, content, author, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(
       id,
       revision,
+      kind,
       title,
       content,
       author,
       note ?? null,
       at,
     );
-    const kind = (db.prepare("SELECT kind FROM artifacts WHERE id = ?").get(id) as { kind: string } | undefined)?.kind;
-    db.prepare("DELETE FROM artifact_revisions WHERE artifact_id = ? AND revision <= ?").run(id, revision - (kind === "site" ? MAX_SITE_REVISIONS : MAX_ARTIFACT_REVISIONS));
+    db.prepare("DELETE FROM artifact_revisions WHERE artifact_id = ? AND revision <= ?").run(id, revision - MAX_ARTIFACT_REVISIONS);
+    // Sites are large, so fewer of them are kept; what the artifact was before it became one stays.
+    if (kind === "site") {
+      db.prepare(
+        `DELETE FROM artifact_revisions WHERE artifact_id = ?1 AND kind = 'site' AND revision NOT IN
+           (SELECT revision FROM artifact_revisions WHERE artifact_id = ?1 AND kind = 'site' ORDER BY revision DESC LIMIT ?2)`,
+      ).run(id, MAX_SITE_REVISIONS);
+    }
   }
 
   /** `content` with each edit applied in order; an `old` that is missing, or there more than once, fails and names itself. */
@@ -183,15 +193,15 @@ export function createArtifactService(ctx: Ctx) {
         now,
         now,
       );
-      keep(id, 1, parsed.title, content, parsed.author ?? "agent", parsed.note, now);
+      keep(id, 1, parsed.kind ?? "markdown", parsed.title, content, parsed.author ?? "agent", parsed.note, now);
       ctx.emit("artifact.created", { workspaceId: project.workspace_id, projectId: project.id, id, revision: 1 });
       return get(id);
     });
   }
 
   /**
-   * Change the title, the content (whole, or by `edits`) or the item it is attached to. A new title or content makes
-   * a new revision; a write that changes neither makes none.
+   * Change the title, the content (whole, or by `edits`), the kind (with content written for it) or the item it is
+   * attached to. A new title, content or kind makes a new revision; a write that changes none of them makes none.
    */
   function update(input: ArtifactUpdateInput): Artifact {
     const parsed = parse(artifactUpdateSchema, input);
@@ -202,8 +212,18 @@ export function createArtifactService(ctx: Ctx) {
           artifact: { ...summary(current), content: current.content },
         });
       }
+      if (parsed.expectedKind !== undefined && parsed.expectedKind !== current.kind) {
+        throw new SlateError("conflict", `artifact ${current.id} is ${current.kind}, not ${parsed.expectedKind}; read it again and retry`, {
+          artifact: { ...summary(current), content: current.content },
+        });
+      }
       const project = projectRow(store, current.project_id);
       const title = parsed.title ?? current.title;
+      const kind = parsed.kind ?? current.kind;
+      const rekinded = kind !== current.kind;
+      if (rekinded && parsed.content === undefined) {
+        throw invalid(`this artifact is ${current.kind}; to make it ${kind}, pass its whole new content, written as ${kind}`, { kind: current.kind });
+      }
       if (parsed.ops && !["sheet", "design", "site"].includes(current.kind)) throw invalid(`ops change a sheet, a design or a site; this artifact is ${current.kind}. Use content or edits`);
       const DESIGN_OPS = new Set(["add_frame", "update_frame", "duplicate_frame", "remove_frame", "choose_frame", "restore_iteration", "set_section", "describe_board"]);
       const kindOfOp = (op: string) => (DESIGN_OPS.has(op) ? "design" : SITE_OPS.has(op) ? "site" : "sheet");
@@ -219,20 +239,22 @@ export function createArtifactService(ctx: Ctx) {
           ? stored(current.kind, applyEdits(current.content, parsed.edits))
           : parsed.content === undefined
             ? current.content
-            : stored(current.kind, parsed.content);
+            : stored(kind, parsed.content);
       const itemId = parsed.itemId === undefined ? current.item_id : parsed.itemId === null ? null : itemIn(project.id, parsed.itemId);
-      const rewritten = title !== current.title || content !== current.content;
+      const rewritten = title !== current.title || content !== current.content || rekinded;
       if (!rewritten && itemId === current.item_id) return get(current.id);
       const now = ctx.now();
       const revision = rewritten ? current.revision + 1 : current.revision;
-      db.prepare("UPDATE artifacts SET title = ?, content = ?, item_id = ?, revision = ?, updated_at = ? WHERE id = ?").run(title, content, itemId, revision, now, current.id);
+      db.prepare("UPDATE artifacts SET kind = ?, title = ?, content = ?, item_id = ?, revision = ?, updated_at = ? WHERE id = ?").run(kind, title, content, itemId, revision, now, current.id);
       // A design's revision says which frames changed, so a change to one frame is its own revision.
       const designOps = current.kind === "design" ? (parsed.ops as DesignOp[] | undefined) : undefined;
       const quiet = !!designOps?.length && designOps.every((op) => op.op === "update_frame" && op.quiet === true);
       const frames = [...new Set(designOps?.map((op) => ("frame" in op ? String(op.frame) : "")) ?? [])];
       const siteNote = current.kind === "site" && parsed.ops ? describeSiteOps(parsed.ops as SiteOp[]) : undefined;
-      const note = parsed.note ?? siteNote ?? (quiet ? `Changed what shows in frame ${frames.join(", ")}` : designOps ? describeDesignOps(designOps) : undefined);
-      if (rewritten) keep(current.id, revision, title, content, parsed.author ?? "agent", note, now, parsed.ops !== undefined || parsed.burst === true, quiet && parsed.note === undefined);
+      const note = parsed.note ?? (rekinded ? `Changed from ${KIND_NAMES[current.kind]} to ${KIND_NAMES[kind]}` : undefined) ?? siteNote ?? (quiet ? `Changed what shows in frame ${frames.join(", ")}` : designOps ? describeDesignOps(designOps) : undefined);
+      // A change of kind is no step of a run: what it was before stays in the history.
+      const burst = !rekinded && (parsed.ops !== undefined || parsed.burst === true);
+      if (rewritten) keep(current.id, revision, kind, title, content, parsed.author ?? "agent", note, now, burst, quiet && parsed.note === undefined);
       ctx.emit("artifact.updated", { workspaceId: project.workspace_id, projectId: project.id, id: current.id, revision });
       return get(current.id);
     });
@@ -251,16 +273,16 @@ export function createArtifactService(ctx: Ctx) {
     return rows.map((r) => ({ id: r.id, key: itemKey(r.project_key, r.number), projectId: r.project_id, title: r.title, status: r.status }));
   }
 
-  /** The artifact as it is, or as it was at `revision` (its title and content then; the rest as now). */
+  /** The artifact as it is, or as it was at `revision` (its kind, title and content then; the rest as now). */
   function get(id: string, revision?: number): Artifact {
     const current = row(id);
     const artifact: Artifact = { ...summary(current), content: current.content, referencedBy: referencedBy(current) };
     if (revision === undefined || revision === current.revision) return artifact;
-    const old = db.prepare("SELECT title, content, author, created_at FROM artifact_revisions WHERE artifact_id = ? AND revision = ?").get(current.id, revision) as
-      | { title: string; content: string; author: string; created_at: string }
+    const old = db.prepare("SELECT kind, title, content, author, created_at FROM artifact_revisions WHERE artifact_id = ? AND revision = ?").get(current.id, revision) as
+      | { kind: string; title: string; content: string; author: string; created_at: string }
       | undefined;
     if (!old) throw notFound(`revision ${revision} of artifact`, id);
-    return { ...artifact, title: old.title, content: old.content, revision, author: old.author as ArtifactAuthor, size: bytes(old.content), updatedAt: old.created_at };
+    return { ...artifact, kind: old.kind as ArtifactKind, title: old.title, content: old.content, revision, author: old.author as ArtifactAuthor, size: bytes(old.content), updatedAt: old.created_at };
   }
 
   /** The project's artifacts, or one item's, most recently changed first; without their content. */
@@ -281,7 +303,7 @@ export function createArtifactService(ctx: Ctx) {
     const current = row(id);
     return db
       .prepare(
-        "SELECT revision, title, author, note, LENGTH(CAST(content AS BLOB)) AS size, created_at AS createdAt FROM artifact_revisions WHERE artifact_id = ? ORDER BY revision DESC",
+        "SELECT revision, kind, title, author, note, LENGTH(CAST(content AS BLOB)) AS size, created_at AS createdAt FROM artifact_revisions WHERE artifact_id = ? ORDER BY revision DESC",
       )
       .all(current.id) as unknown as ArtifactRevision[];
   }
@@ -291,7 +313,7 @@ export function createArtifactService(ctx: Ctx) {
     const parsed = parse(artifactRestoreSchema, input);
     return store.tx(() => {
       const old = get(parsed.id, parsed.revision);
-      return update({ id: parsed.id, title: old.title, content: old.content, author: parsed.author ?? "user", note: `Restored revision ${parsed.revision}` });
+      return update({ id: parsed.id, kind: old.kind, title: old.title, content: old.content, author: parsed.author ?? "user", note: `Restored revision ${parsed.revision}` });
     });
   }
 
@@ -370,6 +392,8 @@ export function createArtifactService(ctx: Ctx) {
       focus = null;
       return null;
     }
+    // It may have become something else since.
+    if (current.kind !== "design") return null;
     const frame = parseDesign(current.content).frames.find((f) => f.id === focus!.frame);
     if (!frame) return null;
     return {

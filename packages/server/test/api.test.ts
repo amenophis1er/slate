@@ -690,6 +690,24 @@ describe("sites", () => {
     expect((await api.app.request(`/sites/${site.key}/`, { headers: { host: HOST } })).headers.get("content-security-policy")).toContain("sandbox allow-scripts allow-downloads");
   });
 
+  it("an artifact's kind changes over REST, and an earlier revision is still served as what it was", async () => {
+    const api = setup();
+    const { a } = await seed(api);
+    const site = api.services.artifacts.create({ projectId: a.id, kind: "site", title: "App", content: JSON.stringify({ files: { "index.html": "<h1>site</h1>" } }) });
+    const get = (url: string) => api.app.request(url, { headers: { host: HOST } });
+    expect((await api.call("PATCH", `/api/artifacts/${site.key}`, { kind: "html" })).status).toBe(400);
+    const changed = await api.call("PATCH", `/api/artifacts/${site.key}`, { kind: "html", content: "<h1>page</h1>" });
+    expect(changed.data).toMatchObject({ kind: "html", key: site.key, revision: 2, author: "user" });
+    expect((await api.call("GET", `/api/artifacts/${site.key}?revision=1`)).data.kind).toBe("site");
+    expect((await api.call("GET", `/api/artifacts/${site.key}/revisions`)).data.map((r: { kind: string }) => r.kind)).toEqual(["html", "site"]);
+    expect((await get(`/pages/${site.key}`)).status).toBe(200);
+    expect((await get(`/sites/${site.key}/`)).status).toBe(404);
+    expect((await get(`/sites/${site.key}@1/`)).status).toBe(200);
+    expect((await get(`/api/artifacts/${site.key}/zip`)).status).toBe(400);
+    expect((await get(`/api/artifacts/${site.key}/zip?revision=1`)).headers.get("content-type")).toBe("application/zip");
+    expect((await api.call("POST", `/api/artifacts/${site.key}/restore`, { revision: 1 })).data).toMatchObject({ kind: "site", revision: 3 });
+  });
+
   it("serve a site's files in a sandbox of their own, readable only by the site", async () => {
     const api = setup();
     const { a } = await seed(api);

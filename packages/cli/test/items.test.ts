@@ -198,6 +198,7 @@ describe("the daily loop in a terminal", () => {
     const sheet = await make("Costs", file("s.json", JSON.stringify({ columns: [{ id: "a", name: "A" }], rows: [] })), { kind: "sheet" });
     const guide = artifactGuide("sheet").join("\n");
     expect(guide).toContain("--ops <file|->");
+    expect(guide).toContain("--kind sheet");
     expect(sheet).toMatch(/-A2$/);
     const site = await make("Site", file("site.json", JSON.stringify({ files: { "index.html": "<!doctype html><p>Hi" } })), { kind: "site" });
     writeFileSync(path.join(app, "dot.png"), Buffer.from([0x89, 0x50]));
@@ -206,9 +207,14 @@ describe("the daily loop in a terminal", () => {
     await expect(updateArtifact(port, app, "agent", { artifact: site, ops: file("bad.json", "{") })).rejects.toThrow(/--ops is not JSON/);
     await expect(updateArtifact(port, app, "agent", { artifact: site, ops: file("bad.json", "{}") })).rejects.toThrow(/--ops is a JSON list/);
     await expect(createArtifact(port, app, "agent", { title: "x", file: "missing.md", personal: false })).rejects.toThrow("missing.md does not exist");
-    expect(await make("Page", file("page.html", "<!doctype html><p>Hi"))).toMatch(/-A4$/);
+    // A note becomes a page and keeps its key; its old content stays what it was.
+    const note = await make("Note", file("note.md", "# Note\n"));
+    expect((await updateArtifact(port, app, "agent", { artifact: note, file: "page.html", kind: "html" }, async () => "<!doctype html><p>Hi"))[0]).toBe(`updated ${note}, revision 2: Note`);
+    expect(JSON.parse(await showArtifact(port, app, { artifact: note, json: true }))).toMatchObject({ key: note, kind: "html" });
+    expect(JSON.parse(await showArtifact(port, app, { artifact: note, revision: 1, json: true }))).toMatchObject({ kind: "markdown", content: "# Note\n" });
+    expect(await make("Page", file("page.html", "<!doctype html><p>Hi"))).toMatch(/-A5$/);
     const list = await json(listArtifacts(port, app, { personal: false, json: true }));
-    expect(list.map((a: { kind: string }) => a.kind).sort()).toEqual(["html", "markdown", "sheet", "site"]);
+    expect(list.map((a: { kind: string }) => a.kind).sort()).toEqual(["html", "html", "markdown", "sheet", "site"]);
     expect(list[0]).not.toHaveProperty("content");
 
     expect(await listArtifacts(port, tempDir(), { personal: true })).toEqual(["no artifacts in your personal space"]);
@@ -243,6 +249,7 @@ describe("parsing", () => {
     expect(parseCommand(["ref", "rm", "42", "docs/a.md"])).toEqual({ name: "ref-rm", item: "42", ref: "docs/a.md" });
     expect(parseCommand(["artifact", "create", "Plan", "-", "--item", "42"])).toEqual({ name: "artifact-create", title: "Plan", file: "-", item: "42", personal: false });
     expect(parseCommand(["artifact", "update", "A3", "--ops", "-", "--item", "none"])).toEqual({ name: "artifact-update", artifact: "A3", ops: "-", item: null });
+    expect(parseCommand(["artifact", "update", "A3", "page.html", "--kind", "html"])).toEqual({ name: "artifact-update", artifact: "A3", file: "page.html", kind: "html" });
     for (const [args, message] of [
       [["search"], /usage: slate search/],
       [["search", "x", "--limit", "0"], /--limit is a whole number from 1 to 500/],
@@ -258,6 +265,9 @@ describe("parsing", () => {
       [["artifact"], /slate artifact ls/],
       [["artifact", "create", "Plan"], /usage: slate artifact create/],
       [["artifact", "update", "A3", "f", "--edits", "e"], /pass one of/],
+      [["artifact", "update", "A3", "--kind", "html"], /--kind needs the whole new content/],
+      [["artifact", "update", "A3", "--edits", "e", "--kind", "html"], /--kind needs the whole new content/],
+      [["artifact", "update", "A3", "f", "--kind", "word"], /--kind is one of/],
       [["artifact", "update", "A3", "--note", "n"], /nothing to change/],
       [["artifact", "guide", "slides"], /the kind is one of/],
     ] as const) {

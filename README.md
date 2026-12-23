@@ -281,7 +281,7 @@ slate overview                     every project's counts and next item
 slate artifact ls [--item <item> | --personal]
 slate artifact show <artifact> [--revision <n>]
 slate artifact create "title" <file>|- [--kind <kind>] [--item <item> | --personal]
-slate artifact update <artifact> [<file>|- | --edits <file>|- | --ops <file>|-] [--title <t>]
+slate artifact update <artifact> [<file>|- [--kind <kind>] | --edits <file>|- | --ops <file>|-] [--title <t>]
 slate artifact guide <kind>        how to write a markdown, sheet, html, canvas, design or site artifact
 slate shipped [<ref>] [--since <ref>] [--check | --dry-run]
                                    <ref> is out (default: the newest tag): the items its commits name move to done

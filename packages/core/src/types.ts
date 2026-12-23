@@ -335,6 +335,8 @@ export interface Artifact extends ArtifactSummary {
 /** One kept revision of an artifact, without its content. */
 export interface ArtifactRevision {
   revision: number;
+  /** What it was then: an artifact's kind can change. */
+  kind: ArtifactKind;
   title: string;
   author: ArtifactAuthor;
   note: string | null;

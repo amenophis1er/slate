@@ -101,6 +101,8 @@ export interface UpdateArtifactOptions {
   artifact: string;
   /** The whole new content: a path, or `-` for stdin. */
   file?: string;
+  /** What `file` makes it, when that is another kind than it is. */
+  kind?: ArtifactKind;
   /** A JSON list of `{ old, new }`. */
   edits?: string;
   /** A JSON list of ops (a sheet's, a design's or a site's). */
@@ -140,6 +142,7 @@ export async function updateArtifact(port: number, cwd: string, author: Artifact
         });
   const itemId = options.item ? (await itemFor(port, cwd, options.item)).item.id : options.item;
   const updated = await api<Artifact>(port, "PATCH", `/artifacts/${q(await artifactRef(port, cwd, options.artifact))}`, {
+    kind: options.kind,
     content,
     edits,
     ops,
@@ -160,6 +163,7 @@ export function artifactGuide(kind: ArtifactKind): string[] {
     "In a terminal:",
     `- Create it: slate artifact create "title" <file|-> --kind ${kind}`,
     "- Replace its content: slate artifact update <key> <file|->",
+    `- Make another artifact ${kind}, with its key and history kept: slate artifact update <key> <file|-> --kind ${kind}`,
     '- update_artifact\'s edits: slate artifact update <key> --edits <file|->, a JSON list of {"old": "...", "new": "..."}; each old must occur once.',
     ...(["sheet", "design", "site"].includes(kind) ? ["- Its ops: slate artifact update <key> --ops <file|->, a JSON list; content_file is a path from where you are."] : []),
     ...(kind === "site" ? ["- A folder already built: slate site push <dir> [--to <key>]"] : []),

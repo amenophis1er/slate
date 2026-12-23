@@ -411,7 +411,7 @@ const ARTIFACT_USAGE = {
   ls: "slate artifact ls [--item <item> | --personal] [--json]",
   show: "slate artifact show <artifact> [--revision <n>] [--json]",
   create: `slate artifact create "title" <file>|- [--kind ${KINDS.join("|")}] [--item <item> | --personal] [--note <text>]`,
-  update: "slate artifact update <artifact> [<file>|- | --edits <file>|- | --ops <file>|-] [--title <t>] [--item <item>|none] [--note <text>] [--expect <revision>]",
+  update: "slate artifact update <artifact> [<file>|- [--kind <kind>] | --edits <file>|- | --ops <file>|-] [--title <t>] [--item <item>|none] [--note <text>] [--expect <revision>]",
   guide: `slate artifact guide ${KINDS.join("|")}`,
 };
 
@@ -444,7 +444,7 @@ function parseArtifact([action, ...args]: string[]): Command {
     }
     case "update": {
       const usage = ARTIFACT_USAGE.update;
-      const { values, positionals } = parse(args, { edits: text, ops: text, title: text, item: text, note: text, expect: text, ...port }, [1, 2], usage);
+      const { values, positionals } = parse(args, { kind: text, edits: text, ops: text, title: text, item: text, note: text, expect: text, ...port }, [1, 2], usage);
       const { item } = strings(values, "item");
       const changes = {
         ...(positionals[1] === undefined ? {} : { file: positionals[1] }),
@@ -452,8 +452,10 @@ function parseArtifact([action, ...args]: string[]): Command {
         ...(item ? { item: item === "none" ? null : item } : {}),
       };
       if (["file", "edits", "ops"].filter((k) => k in changes).length > 1) throw new UsageError(`pass one of a file, --edits or --ops; usage: ${usage}`);
+      const kind = str(values.kind) === undefined ? {} : { kind: oneOf(KINDS, str(values.kind)!, "--kind") };
+      if ("kind" in kind && !("file" in changes)) throw new UsageError(`--kind needs the whole new content, written for that kind: a file or -; usage: ${usage}`);
       if (Object.keys(changes).length === 0) throw new UsageError(`nothing to change; usage: ${usage}`);
-      return { name: "artifact-update", artifact: positionals[0]!, ...changes, ...strings(values, "note"), ...whole(values, "expect", 1, Number.MAX_SAFE_INTEGER), ...withPort(values) };
+      return { name: "artifact-update", artifact: positionals[0]!, ...changes, ...kind, ...strings(values, "note"), ...whole(values, "expect", 1, Number.MAX_SAFE_INTEGER), ...withPort(values) };
     }
     case "guide": {
       const { positionals } = parse(args, {}, 1, ARTIFACT_USAGE.guide);
