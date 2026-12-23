@@ -73,7 +73,7 @@ describe("mcp surface", () => {
         "list_projects", "create_project", "update_project", "delete_project", "resolve_context",
         "get_board", "export_board", "import_board", "scan_todos", "add_item", "add_items", "get_item", "get_item_commits", "get_touched_components", "update_item", "move_item", "delete_item",
         "get_next", "claim_item", "release_item", "get_overview", "attach_ref", "remove_ref", "read_ref", "link_items", "unlink_items", "search_items", "set_statuses",
-        "create_artifact", "update_artifact", "read_artifact", "export_artifact", "list_artifacts", "move_artifact", "delete_artifact", "get_focus",
+        "create_artifact", "get_artifact_guide", "update_artifact", "read_artifact", "export_artifact", "list_artifacts", "move_artifact", "delete_artifact", "get_focus",
       ].sort(),
     );
     for (const t of tools) {
@@ -87,9 +87,47 @@ describe("mcp surface", () => {
     expect(byName.move_item!.description).toMatch(/done/);
     expect(byName.delete_item!.description).toMatch(/irreversible/i);
     expect(byName.move_item!.inputSchema.properties).toHaveProperty("commit");
-    expect((byName.move_item!.inputSchema.properties as Json).commit.description).toMatch(/When moving to done, the commit sha that completed the item.*Only accepted when the destination is a done column/);
+    expect((byName.move_item!.inputSchema.properties as Json).commit.description).toMatch(/The sha that completed the item.*Only for a done column/);
     for (const name of ["get_next", "add_item", "get_item_commits"]) expect(byName[name]!.description).toContain("`slate: SLT-42`");
     expect(byName.get_item_commits!.annotations?.readOnlyHint).toBe(true);
+  });
+
+  it("lists the schemas its calls are checked against, without the generated filler", async () => {
+    const { tools } = await client.listTools();
+    expect(JSON.stringify(tools)).not.toMatch(/\$schema|9007199254740991/);
+    const byName = Object.fromEntries(tools.map((t) => [t.name, t.inputSchema as Json]));
+    // Real bounds and required fields stay.
+    expect(byName.claim_item!.properties.minutes).toMatchObject({ type: "integer", minimum: 1, maximum: 10080 });
+    expect(byName.add_item!.required).toEqual(["title"]);
+    expect((await callError("claim_item", { item_id: "x", minutes: 10081 })).code).toBe("schema");
+  });
+
+  it("get_artifact_guide covers every kind, and its examples are accepted", async () => {
+    const { project } = await seed();
+    const { tools } = await client.listTools();
+    const schema = JSON.stringify(tools.find((t) => t.name === "update_artifact")!.inputSchema);
+    const guides: Record<string, string> = {};
+    for (const kind of (tools.find((t) => t.name === "create_artifact")!.inputSchema.properties as Json).kind.enum as string[]) {
+      guides[kind] = textOf((await client.callTool({ name: "get_artifact_guide", arguments: { kind } })) as Json);
+      expect(guides[kind]).toMatch(new RegExp(`^# ${kind}: `));
+    }
+    const examples = (kind: string) => guides[kind]!.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l) as Json);
+    const contents: [string, Json][] = [
+      ["sheet", examples("sheet")[0]!],
+      ["site", examples("site")[0]!],
+      ["design", examples("design")[0]!],
+      ["canvas", { elements: [...examples("canvas"), { id: "db", type: "ellipse", x: 400, y: 0, width: 80, height: 70 }] }],
+    ];
+    for (const [kind, content] of contents) {
+      if (kind === "design") content.frames[0].content = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>';
+      if (kind === "site") content.files["logo.png"] = "data:image/png;base64,AAAA";
+      expect(await call("create_artifact", { project_id: project.id, kind, title: kind, content: JSON.stringify(content), picture: false })).toMatchObject({ kind });
+    }
+    // Every op update_artifact takes is explained in the guide of its kind.
+    const ops = [...new Set([...schema.matchAll(/"op":\{"type":"string","const":"(\w+)"/g)].map((m) => m[1]!))];
+    expect(ops.length).toBeGreaterThan(15);
+    const said = `${guides.sheet}${guides.design}${guides.site}`;
+    expect(ops.filter((op) => !new RegExp(`\\b${op}\\b`).test(said))).toEqual([]);
   });
 
   it("states the commit-message convention in the server instructions", () => {
@@ -398,6 +436,10 @@ describe("mcp tools", () => {
     expect(await titles({})).toEqual(both);
     expect(await titles({ cwd: tempDir() })).toEqual(both);
     expect(await titles({ cwd: repo, query: there.key.toLowerCase() })).toEqual(["login there"]);
+    // Shaped like a key, but no project's: still only here.
+    await call("add_item", { cwd: repo, title: "utf-8 here" });
+    await call("add_item", { cwd: other, title: "utf-8 there" });
+    expect(await titles({ cwd: repo, query: "utf-8" })).toEqual(["utf-8 here"]);
     expect((await callError("search_items", { query: "login", all_projects: true, project_id: second.id })).code).toBe("invalid_argument");
   });
 
@@ -423,10 +465,10 @@ describe("mcp tools", () => {
     expect(await size("get_board", { cwd: repo })).toBeLessThan(10_500);
     expect(await size("get_overview")).toBeLessThan(700);
     expect(await size("list_projects")).toBeLessThan(400);
-    // A client may load every definition up front. Raise this only when a tool is worth it (SLT-105 is to bring it to 40,000).
+    // A client may load every definition up front. Raise this only when a tool is worth it.
     const { tools } = await client.listTools();
     const definitions = tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
-    expect(JSON.stringify(definitions).length).toBeLessThan(61_500);
+    expect(JSON.stringify(definitions).length).toBeLessThan(40_000);
     await linked.close();
   });
 

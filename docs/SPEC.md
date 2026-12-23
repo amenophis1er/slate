@@ -893,6 +893,7 @@ tools again rather than keep the old ones until it restarts.
 | `search_items` | query, workspace_id?, project_id?, all_projects?, status?, milestone?, tag?, include_done?, limit? (50, at most 500) | { items, more }: short rows with key, title, status, what else is set, and a snippet when the match is in the details. Searches the project `cwd` is in unless told otherwise; every project when it is in none or the query is an item key. `more`: the limit cut some off |
 | `set_statuses` | project_id? or workspace_id, statuses: {key,label,kind,is_default?}[], remap? | statuses |
 | `create_artifact` | project_id?, cwd?, item_id?, kind?, title, content or content_file, note?, picture? | artifact; a site's or a design's without its content, with `site` (entry, file count, paths) or `board` (frames in short), and a design's with a picture of its frames |
+| `get_artifact_guide` | kind | markdown: that kind's content format, its ops, and how to do it well |
 | `update_artifact` | artifact_id, title?, content? or content_file? or edits?: {old,new}[] or ops?: op[] (sheets), item_id?: id \| null, expected_revision?, note?, picture? | artifact, a site or a design in short as for create (a design's with a picture of the frames it drew anew); `conflict` returns the current one |
 | `read_artifact` | artifact_id, revision?, include_revisions?, draw?: frame[] | artifact with content (and its kept revisions; with draw, a picture of those frames in the order named, all for [], and those frames in short in place of the content) |
 | `export_artifact` | artifact_id, path, revision?, overwrite? | writes the file Download gives (document `.md`, web page, sheet or design `.html`, canvas `.excalidraw`, site `.zip`) to path, a file or a folder (then `<title>.<ext>`); relative to cwd, folders made, an existing file kept unless overwrite (`conflict`); returns path, format, bytes, never the content |
@@ -1017,10 +1018,14 @@ Tool descriptions are written for an agent: each states when to use it, what the
 side effects are, that `move_item` to a `done` column marks completion, and that
 `delete_*` tools are irreversible.
 
-Commit convention. The server instructions and the `get_next`, `add_item` and
-`get_item_commits` descriptions say: "Put the item key in commit messages (a
-trailing `slate: SLT-42` line, the item's `key`) so the board discovers the
-commits automatically; the item id works too." Every tool argument that names an
+A client may load every definition into every session, so they are short and a test
+holds them to a size: what is worth saying once is in the server instructions, how to
+write each kind of artifact is in `get_artifact_guide`, and `tools/list` leaves out what
+the schema generator adds for nothing (`$schema`, the bounds of a safe integer).
+
+Commit convention. The server instructions say it in full: a trailing `slate: SLT-42`
+line, `slate: SLT-42 (part)` for one step of a longer item, `slate: none` for no item.
+The `get_next`, `add_item` and `get_item_commits` descriptions say it in short. Every tool argument that names an
 item (`item_id`, `from_id`, `to_id`, `after`, `before`, `blocked_by`) takes the id,
 the key, or a bare number when `cwd` is inside the item's project. `move_item`'s `commit` argument says: when moving
 to done, pass the commit sha that completed the item; other columns reject it. `confirm: true` on the destructive tools is a

@@ -33,39 +33,42 @@ import { z } from "zod";
 import { briefItem, briefOverview, briefProject } from "./brief.js";
 import { artifactFile } from "./export.js";
 import { Pictured, callerPath, fail, ok, withLinks } from "./format.js";
+import { ARTIFACT_GUIDES } from "./guide.js";
 import { MAX_SHEET_FRAMES, renderFrames, touchedFrames } from "./render.js";
+import { type ToolDefinition, listTrimmedTools } from "./schema.js";
 
 const cwd = z
   .string()
   .optional()
-  .describe("Absolute working directory of the caller, used to resolve the current project when project_id is omitted.");
-const projectId = idSchema.optional().describe("Project id. Optional when cwd is inside a registered project.");
-const confirm = z.literal(true).describe("Must be true. Acknowledges that this deletion is irreversible.");
+  .describe("Your absolute working directory.");
+const projectId = idSchema.optional().describe("Default: the project cwd is in.");
+const confirm = z.literal(true).describe("The deletion is irreversible.");
 const expectedRevision = z
   .int()
   .min(1)
   .optional()
-  .describe("If set and the item has changed since this revision, the call fails with 'conflict' and returns the current item.");
+  .describe("Fail with 'conflict' if the item has changed since this revision.");
 const placementShape = {
-  position: positionSchema.optional().describe("'top' or 'bottom' of the destination column."),
-  after: idSchema.optional().describe("Place directly after this item, which must already be in the destination column."),
-  before: idSchema.optional().describe("Place directly before this item, which must already be in the destination column."),
+  position: positionSchema.optional().describe("In the destination column."),
+  after: idSchema.optional().describe("After this item of the destination column."),
+  before: idSchema.optional().describe("Before this item of the destination column."),
 };
+const refType = refTypeSchema.describe("target is, by type: file, a path in the project (path#L40-80 for lines); url; commit, a sha; pr, a number or URL; artifact, a key (SLT-A3).");
 const refShape = z.object({
-  type: refTypeSchema.describe("file (path relative to the project root, optionally with lines: path#L40 or path#L40-80), url, commit (sha), pr (number or URL) or artifact (its key, SLT-A3, or A3 in the item's own project)."),
+  type: refType,
   target: z.string().min(1),
   label: z.string().optional(),
 });
 const addItemShape = {
   title: titleSchema,
-  details: detailsSchema.optional().describe("Markdown body: acceptance criteria, notes, context."),
-  status: statusKeySchema.optional().describe("Status key of the destination column. Defaults to the project's default column."),
-  milestone: milestoneSchema.optional().describe("Phase label. Unknown names are appended to the project's milestone list."),
-  priority: prioritySchema.optional().describe("0 none, 1 low, 2 medium, 3 high. Display only; does not affect get_next."),
+  details: detailsSchema.optional().describe("Markdown: context, acceptance criteria, notes."),
+  status: statusKeySchema.optional().describe("The column. Default: the project's default one."),
+  milestone: milestoneSchema.optional().describe("Phase. A new name is added to the project's list."),
+  priority: prioritySchema.optional().describe("0 none to 3 high. Does not affect get_next."),
   tags: tagsSchema.optional(),
   ...placementShape,
-  refs: z.array(refShape).optional().describe("Links to specs, plans, URLs, commits, PRs or artifacts (SLT-A3), attached atomically."),
-  blocked_by: z.array(idSchema).optional().describe("Ids of existing items that block this one."),
+  refs: z.array(refShape).optional().describe("Specs, plans and other links."),
+  blocked_by: z.array(idSchema).optional().describe("Existing items that block this one."),
 };
 
 type AddItemArgs = z.output<z.ZodObject<typeof addItemShape>>;
@@ -90,10 +93,10 @@ function itemFields(args: AddItemArgs) {
 
 /** Tool arguments that name an item: each takes an id, a key (SLT-42), or a bare number with cwd. */
 const ITEM_ARGS = ["item_id", "from_id", "to_id", "after", "before", "blocked_by"];
-const itemId = idSchema.describe("The item: its id, its key (SLT-42), or its number (42) when cwd is inside its project.");
+const itemId = idSchema.describe("Key (SLT-42), id, or number (42) with cwd.");
 
-const CONVENTION =
-  "Put the item key in commit messages (a trailing `slate: SLT-42` line, the item's `key`) so the board discovers the commits automatically; the item id works too. A commit that is only one step of a longer item says `slate: SLT-42 (part)`, so it does not finish the item; one that belongs to no item says `slate: none`.";
+/** Said in full once, in the server instructions. */
+const CONVENTION = "Commits name the item: a trailing `slate: SLT-42` line.";
 
 /** Rows search_items returns unless asked for more. */
 const SEARCH_LIMIT = 50;
@@ -103,6 +106,7 @@ const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, op
 const DESTROY: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
 
 export function registerTools(server: McpServer, services: Services, baseUrl?: string): void {
+  const definitions: ToolDefinition[] = [];
   function tool<S extends z.ZodRawShape>(
     name: string,
     description: string,
@@ -110,6 +114,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     annotations: ToolAnnotations,
     handler: (args: z.output<z.ZodObject<S & { cwd: typeof cwd }>>) => unknown,
   ): void {
+    definitions.push({ name, description, shape: { ...shape, cwd }, annotations });
     server.registerTool(name, { description, inputSchema: { ...shape, cwd }, annotations }, (async (args: never) => {
       try {
         const out = await handler(withKeys(args));
@@ -123,6 +128,17 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   const project = (args: { project_id?: string | undefined; cwd?: string | undefined }) =>
     services.projects.require({ projectId: args.project_id, cwd: args.cwd });
+
+  /** Whether the text is an item's key, now or before its project's key changed (not just shaped like one: utf-8). */
+  function isItemKey(text: string): boolean {
+    if (!/^[a-z]{2,5}-\d+$/i.test(text.trim())) return false;
+    try {
+      services.items.get(text.trim());
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   /** A bare item number (`42`) in an item argument names an item of the cwd's project: it becomes `SLT-42`. */
   function withKeys<A>(args: A): A {
@@ -140,7 +156,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "list_workspaces",
-    "List every workspace (a named root directory grouping projects) with its project count. Read-only. Use to discover ids before other calls.",
+    "List workspaces (a named root directory grouping projects) with their project counts. Read-only.",
     {},
     READ,
     () => services.workspaces.list(),
@@ -148,7 +164,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "create_workspace",
-    "Create a workspace for a root directory such as ~/Projects/personal. Gets the default statuses (backlog, planned, in_motion, to_test, done). Workspaces may not nest. Relative root_path resolves against cwd.",
+    "Create a workspace for a root directory such as ~/Projects/personal, with the default statuses (backlog, planned, in_motion, to_test, done). Workspaces may not nest.",
     { name: z.string().min(1), root_path: z.string().min(1).describe("Directory that contains the workspace's repositories.") },
     WRITE,
     (a) => services.workspaces.create({ name: a.name, rootPath: callerPath(a.root_path, a.cwd) }),
@@ -163,7 +179,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
       root_path: z
         .string()
         .optional()
-        .describe("The folder the workspace moved to (absolute, ~ or relative to cwd). It must exist and not overlap another workspace."),
+        .describe("The folder it moved to."),
     },
     WRITE,
     (a) =>
@@ -176,7 +192,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "delete_workspace",
-    "Permanently delete a workspace with all of its projects, items, refs, links and statuses. Irreversible. Files on disk are not touched. Only use when the user explicitly asks.",
+    "Permanently delete a workspace with its projects, items and columns. Irreversible. Files on disk are not touched. Only when the user explicitly asks.",
     { workspace_id: idSchema, confirm },
     DESTROY,
     (a) => {
@@ -187,7 +203,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "scan_workspace",
-    "Find git repositories (directories with a .git dir or file) up to 3 levels under the workspace root. Read-only: nothing is registered. Each candidate has registered=true if it is already a project; register others with create_project.",
+    "Find git repositories up to 3 levels under the workspace root. registered=true marks those that are projects already; register others with create_project. Read-only.",
     { workspace_id: idSchema },
     READ,
     (a) => services.workspaces.scan(a.workspace_id),
@@ -195,7 +211,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "get_overview",
-    "Summarize everything at once: every workspace with all of its projects (id, key, name; archived ones flagged archived=true), each with item counts by status kind (backlog, active, review, done), the number of open blocked items, and next, the item get_next would pick ({id, title} or null). Project paths and settings are in list_projects. Read-only. Use it to answer 'what is going on across my projects' or to choose a project before get_board.",
+    "Every workspace with its projects (archived ones flagged): item counts by status kind, open blocked items, and next, the item get_next would pick. Use it for 'what is going on across my projects' or to choose a project; list_projects has paths and settings. Read-only.",
     {},
     READ,
     () => briefOverview(services.overview()),
@@ -203,7 +219,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "list_projects",
-    "List projects, optionally within one workspace. Archived projects are hidden unless include_archived is true. A setting that is off or empty is left out, and arch_run is there only when the last run failed or was skipped. Read-only.",
+    "List projects, optionally one workspace's. A setting that is off or empty is left out; arch_run is there only when the last run failed or was skipped. Read-only.",
     { workspace_id: idSchema.optional(), include_archived: z.boolean().optional() },
     READ,
     (a) => services.projects.list({ workspaceId: a.workspace_id, includeArchived: a.include_archived }).map(briefProject),
@@ -211,7 +227,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "create_project",
-    "Register a codebase directory as a project. The path must be inside a workspace root; workspace_id is inferred when omitted. Idempotent on path: registering an existing path returns the existing project. A relative path (e.g. '.') resolves against cwd.",
+    "Register a codebase directory inside a workspace root as a project. workspace_id is inferred when omitted. Registering an existing path returns the existing project.",
     { name: z.string().min(1), path: z.string().min(1), workspace_id: idSchema.optional(), description: z.string().optional() },
     WRITE,
     (a) => services.projects.create({ name: a.name, path: callerPath(a.path, a.cwd), workspaceId: a.workspace_id, description: a.description }),
@@ -219,7 +235,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "update_project",
-    "Rename a project, point it at the folder its repository moved to (path), change its key or description, turn git-driven moves, the roadmap file or self-updating architecture views on or off, reorder or replace its milestone list, or archive/unarchive it. Removing a milestone that items still use fails with milestone_in_use unless remap maps it to another milestone (or null for unscheduled).",
+    "Change a project: name, folder, key, description, settings, milestone list, or archive/unarchive it. Removing a milestone that items still use fails with milestone_in_use unless remap maps it to another one (or null for unscheduled).",
     {
       project_id: projectId,
       name: z.string().min(1).optional(),
@@ -227,34 +243,34 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
         .string()
         .optional()
         .describe(
-          "The folder the project's repository moved to (absolute, ~ or relative to cwd). It must exist, be inside the project's workspace, be the top of its git repository if in one, and be no other project's path. Pass project_id: the old folder is gone, so cwd no longer finds the project.",
+          "The folder the repository moved to, inside the workspace. Pass project_id: cwd no longer finds the project.",
         ),
       description: z.string().nullable().optional(),
       milestones: z.array(milestoneSchema).optional().describe("Full ordered milestone list for the roadmap view."),
       remap: z.record(z.string(), milestoneSchema.nullable()).optional().describe("{ removedMilestone: newMilestone | null }"),
       archived: z.boolean().optional(),
-      key: z.string().optional().describe("The project key, 2 to 5 letters: the prefix of item keys (SLT in SLT-42). Old keys keep resolving."),
+      key: z.string().optional().describe("2 to 5 letters, the prefix of item keys (SLT). Old keys keep working."),
       roadmap_file: z
         .string()
         .nullable()
         .optional()
-        .describe("Keep the board as a markdown file in the project (e.g. docs/ROADMAP.md), rewritten after each change but never over a hand edit; null stops it."),
+        .describe("Keep the board as this markdown file in the project (docs/ROADMAP.md), rewritten after each change but never over a hand edit; null stops it."),
       arch_auto: z
         .boolean()
         .optional()
         .describe(
-          "Keep the architecture views in the repository's docs/architecture: the server regenerates facts.json and the views (as `slate arch generate`) when HEAD moves, and once now; it never commits or touches components.json. Off, they are kept in slate's own copy outside the repository.",
+          "Keep the architecture views in the repository's docs/architecture, regenerated when HEAD moves, never committed. Off, they stay outside it.",
         ),
       artifact_cdns: z
         .boolean()
         .optional()
         .describe(
-          "Let this project's web pages and designs load libraries, styles and fonts from public CDNs (cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com, fonts.googleapis.com and fonts.gstatic.com). Off by default; change it only when the user asks.",
+          "Let web pages, sites and designs load from public CDNs and Google Fonts. Change it only when the user asks.",
         ),
       git_transitions: z
         .boolean()
         .optional()
-        .describe("Move items from git activity: a related commit moves a not-started item to the first active column; on the default branch, an active item to the first review column."),
+        .describe("Move items from git: a commit to the first active column, landing on the default branch to the first review one."),
     },
     WRITE,
     (a) => {
@@ -267,7 +283,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "delete_project",
-    "Permanently delete a project and all of its items, refs and links. Irreversible. The directory on disk is not touched. Only use when the user explicitly asks; prefer update_project with archived=true.",
+    "Permanently delete a project with its items, refs and links. Irreversible. Files on disk are not touched. Only when the user explicitly asks; prefer update_project with archived=true.",
     { project_id: idSchema, confirm },
     DESTROY,
     (a) => {
@@ -278,7 +294,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "resolve_context",
-    "Find the workspace and project for a directory (cwd, its ancestors, or a git worktree's main repo), the git branch checked out there, and the item that branch names (a `slate/SLT-42-…` branch from `slate start`, else null). Returns nulls when nothing matches. Use first when unsure which project or item you are on.",
+    "Find the workspace and project cwd is in (its ancestors, or a git worktree's main repo), the branch checked out there, and the item that branch names (`slate/SLT-42-…`). Nulls when nothing matches. Use first when unsure which project or item you are on. Read-only.",
     {},
     READ,
     (a) => {
@@ -289,7 +305,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "get_board",
-    "Show the project's board: columns in workflow order, each with its ordered items (id, title, milestone, priority, tags, ref_count, blocked, and blocked_by: the open blockers as {id, title}). Done columns list only a count unless include_done is true. Read-only.",
+    "The project's board: columns in workflow order with their items, and what blocks each (blocked_by). Done columns give only a count unless include_done is true. Read-only.",
     { project_id: projectId, include_done: z.boolean().optional() },
     READ,
     (a) => services.items.board({ projectId: project(a).id, includeDone: a.include_done }),
@@ -297,7 +313,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "export_board",
-    "Return the project's board as a board file: markdown with YAML frontmatter for the columns and milestones, one '## Column' section per column, and one '- [ ] Title' checklist line per item carrying its metadata, refs and details. The same text `slate export` writes. Edit it and pass it to import_board to apply changes in bulk. Read-only.",
+    "The board as a board file, as `slate export` writes it: markdown with the columns and milestones in frontmatter, a section per column and a checklist line per item with its metadata, refs and details. Edit it and pass it to import_board to change many items. Read-only.",
     { project_id: projectId },
     READ,
     (a) => services.export.project(project(a).id),
@@ -305,7 +321,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "import_board",
-    "Apply a board file (the export_board format) to the project in one transaction. Items with an id comment are updated, moved and reordered to match; lines without one ('- [ ] New title') create items; ticking a box moves the item to the first done column. Items the file lacks are kept unless prune is true. An item changed on the board since the file was exported is reported under conflicts and skipped unless force is true. Use dry_run first to see the plan.",
+    "Apply a board file (export_board's format) in one transaction. Items with an id comment are updated, moved and reordered to match; lines without one ('- [ ] New title') create items; ticking a box moves the item to the first done column. Items the file lacks are kept unless prune. An item changed since the export is reported under conflicts and skipped unless force. Use dry_run first to see the plan.",
     {
       project_id: projectId,
       markdown: z.string().min(1).describe("The board file's full text."),
@@ -319,7 +335,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "scan_todos",
-    "List the TODO and FIXME comments in the project's files (git-ignored, binary, node_modules and .git files skipped), each with path, line, kind, text, its file ref target (path#L<line>) and the item that already tracks it (same file ref, or same title and path), or null. Read-only unless add is true: then each untracked comment becomes a backlog item titled from the comment, tagged todo or fixme, with that file ref. Running it again creates no duplicates.",
+    "List the TODO and FIXME comments in the project's files (git-ignored files skipped), each with path, line, text and the item that tracks it, or null. With add, each untracked one becomes a backlog item tagged todo or fixme, with a file ref; running it again creates no duplicates.",
     { project_id: projectId, add: z.boolean().optional().describe("Create backlog items for the comments no item tracks yet.") },
     WRITE,
     async (a) => services.todos.scan({ projectId: project(a).id, add: a.add }),
@@ -327,7 +343,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "add_item",
-    `Add one roadmap item (feature or task) to a project. Lands at the bottom of its column unless position/after/before is given (pass at most one). Use refs to attach its spec or plan and blocked_by to record dependencies. To add several related items, prefer add_items. ${CONVENTION}`,
+    `Add one item to a project, at the bottom of its column unless position, after or before is given (at most one). For several related items, use add_items. ${CONVENTION}`,
     { project_id: projectId, ...addItemShape },
     WRITE,
     (a) => services.items.create({ projectId: project(a).id, ...itemFields(a) }),
@@ -335,7 +351,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "add_items",
-    "Add several items to one project in a single transaction: all are created or none. They are appended in the given order. Link them afterwards with link_items when they depend on each other.",
+    "Add several items to one project, in order: all are created or none. Fields are add_item's. Link them afterwards with link_items when they depend on each other.",
     { project_id: projectId, items: z.array(z.object(addItemShape)).min(1) },
     WRITE,
     (a) => services.items.createMany({ projectId: project(a).id, items: a.items.map(itemFields) }),
@@ -343,7 +359,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "get_item",
-    "Get one item with its details, refs, links (blocked_by, blocks, relates) and derived blocked flag. Commit refs carry commit ({sha, short_sha, subject, author, date, project_id, project_name, project_path}, or null when no repository of the workspace has the sha). discovered_commits lists commits whose message mentions the item id but are not attached yet, from every project repository in the workspace. Read-only.",
+    "One item with its details, refs, links (blocked_by, blocks, relates), blocked flag, and discovered_commits: commits in the workspace's repositories that name it and are not attached yet. Read-only.",
     { item_id: itemId },
     READ,
     async (a) => {
@@ -354,19 +370,19 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "get_item_commits",
-    `List the commits related to an item, newest first: attached commit refs that exist in a git repository of the workspace (source 'ref', with ref_id) and commits reachable from HEAD whose message mentions the item id (source 'discovered'), searched in every project repository of the workspace, so a planning board finds commits made in sibling repositories. Each has sha, short_sha, subject, author, date and the project it came from (project_id, project_name, project_path). Walks at most limit commits back from each repository's HEAD (default 500). Read-only; git is read in-process, nothing is run. ${CONVENTION}`,
-    { item_id: itemId, limit: z.int().min(1).max(5000).optional().describe("How many commits to walk back from HEAD, per repository. Default 500.") },
+    `An item's commits, newest first, from every project repository in the workspace: attached refs (source 'ref') and commits whose message names it (source 'discovered'). Read-only. ${CONVENTION}`,
+    { item_id: itemId, limit: z.int().min(1).max(5000).optional().describe("Commits to walk back from HEAD, per repository. Default 500.") },
     READ,
     (a) => services.items.commits(a.item_id, a.limit === undefined ? {} : { limit: a.limit }),
   );
 
   tool(
     "get_touched_components",
-    "Map commits to the architecture model in the project's docs/architecture: components.json components (by file glob) when it has them, else the packages of facts.json (longest directory prefix); files neither claims count as Other. With item_id, the components the item's commits changed, each with files, commits and up to 20 paths. Without it, the aggregate for the project's items in milestone (null: items without one; omitted: every item), each component with items, files and commits. model is null when the project has no architecture model (run `slate arch`). Only commits in the project's own repository count; diffs are against the first parent. Read-only.",
+    "Which parts of the architecture (docs/architecture: components.json, else the packages of facts.json) commits changed. With item_id, for that item's commits, with files; without it, for the project's items in milestone, with counts. Files in no component are Other. model is null when the project has no architecture model (run `slate arch`). Only commits in the project's own repository count. Read-only.",
     {
       item_id: itemId.optional(),
       project_id: projectId,
-      milestone: milestoneSchema.nullable().optional().describe("Without item_id: only items in this milestone; null for items without one. Omit for every item."),
+      milestone: milestoneSchema.nullable().optional().describe("Without item_id: only this milestone; null for items without one."),
     },
     READ,
     (a) => (a.item_id ? services.touch.forItem(a.item_id) : services.touch.forMilestone(project(a).id, a.milestone)),
@@ -399,7 +415,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "move_item",
-    "Move an item to another column (status) and/or reorder it. Changing status without placement puts it at the bottom of the new column. Moving into a done column marks the item complete (sets completed_at) and unblocks items it blocks; moving out of done clears completion. Use this when you start work (an active column), finish it (review or done), or reprioritize. When moving into a done column, pass the commit sha that completed the item as commit (any other column rejects it): it is looked up in the item's project repository, then the other project repositories of the workspace, and attached as a commit ref in the same step.",
+    "Move an item to another column (status), to the bottom unless placed, or reorder it. Use it when you start work (an active column), finish it (review or done), or reprioritize. A done column completes the item and unblocks what it blocks: pass the commit that completed it, which is attached as a ref (any other column rejects commit).",
     {
       item_id: itemId,
       status: statusKeySchema.optional(),
@@ -408,7 +424,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
       commit: commitShaSchema
         .optional()
         .describe(
-          "When moving to done, the commit sha that completed the item (full or abbreviated). Only accepted when the destination is a done column; fails with invalid_argument if no repository of the workspace has the sha. Attaching the same commit twice is a no-op.",
+          "The sha that completed the item, in a repository of the workspace. Only for a done column.",
         ),
     },
     WRITE,
@@ -418,7 +434,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "delete_item",
-    "Permanently delete an item with its refs and links. Irreversible. Requires confirm: true. To finish an item, move it to a done column instead; only delete when the user explicitly asks.",
+    "Permanently delete an item with its refs and links. Irreversible. To finish an item, move it to a done column; delete only when the user explicitly asks.",
     { item_id: itemId, confirm },
     DESTROY,
     (a) => {
@@ -429,14 +445,14 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "get_next",
-    `Pick what to work on next: the first unblocked item walking active columns in order, then backlog columns, each by board order. Priority is ignored. Pass milestone to stay inside one phase (null: only items without a milestone). Items another agent has claimed (claim_item) are skipped too; your own claims (claimant, default: cwd) are not. Returns the item with its refs and blockers (or null), skipped_blocked and skipped_claimed, so you can explain what was passed over. Read-only. ${CONVENTION}`,
+    `What to work on next: the first unblocked item in the active columns, then the backlog ones, by board order (not priority). Skips items another agent has claimed. Returns the item with its refs, or null, and how many were skipped as blocked or claimed. Read-only. ${CONVENTION}`,
     {
       project_id: projectId,
-      claimant: z.string().optional().describe("Whose claims count as yours (a worktree path or session id). Default: cwd."),
+      claimant: z.string().optional().describe("Whose claims are yours. Default: cwd."),
       milestone: milestoneSchema
         .nullable()
         .optional()
-        .describe("Only consider items in this milestone; null for items without one. An unknown milestone returns item null, not an error."),
+        .describe("Only this milestone; null for items without one."),
     },
     READ,
     (a) => {
@@ -447,7 +463,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "claim_item",
-    "Claim an item while you work on it, so other agents running in parallel (get_next) skip it. The claim names you (by, default: cwd, which identifies your worktree) and expires after minutes (default 120); claiming again renews it. Fails with code claimed when someone else holds a live claim, unless force.",
+    "Claim an item while you work on it, so get_next skips it for agents running in parallel. The claim expires; claiming again renews it. Fails with 'claimed' when someone else holds it, unless force.",
     {
       item_id: itemId,
       by: z.string().optional().describe("Who claims: a worktree path or session id. Default: cwd."),
@@ -464,7 +480,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "release_item",
-    "Drop your claim on an item (when you stop working on it or hand it over). Only the holder (by, default: cwd) may, unless force. Moving an item to done does not release it; it no longer matters there.",
+    "Drop your claim on an item when you stop working on it or hand it over. Only the holder may, unless force. No need to after moving it to done.",
     { item_id: itemId, by: z.string().optional().describe("Default: cwd."), force: z.boolean().optional() },
     WRITE,
     (a) => services.items.release({ id: a.item_id, by: a.by ?? a.cwd, force: a.force }),
@@ -472,8 +488,8 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "attach_ref",
-    "Attach a reference to an item: file (path relative to the project root, must stay inside it; add #L40 or #L40-80 to point at lines), url, commit sha, pr number/URL, or artifact (its key, SLT-A3, or A3 in the item's own project). Use it to link the spec, the design or the implementation plan. An artifact can be pointed to from any number of cards, unlike the one item it is attached to; get_item returns it with its key, kind and title, and read_artifact reads it.",
-    { item_id: itemId, type: refTypeSchema, target: z.string().min(1), label: z.string().optional() },
+    "Attach a reference to an item, such as its spec, design or plan. An artifact can be attached to any number of items this way; read_artifact reads it.",
+    { item_id: itemId, type: refType, target: z.string().min(1), label: z.string().optional() },
     WRITE,
     (a) => services.refs.add({ itemId: a.item_id, type: a.type, target: a.target, label: a.label }),
   );
@@ -485,7 +501,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "read_ref",
-    "Read the content of a file ref, sandboxed to the project root and capped at 256 KB. state is 'ok' (with content), 'missing' or 'binary'; files over the cap fail with too_large. A ref with a line range (path#L40 or path#L40-80) returns only those lines, and lines: {start, end, total} says which (total is the file's line count). Read-only.",
+    "Read a file ref's content (at most 256 KB, inside the project). state is 'ok', 'missing' or 'binary'. A ref with a line range returns those lines, and lines {start, end, total}. Read-only.",
     { ref_id: idSchema },
     READ,
     (a) => services.refs.read(a.ref_id),
@@ -493,13 +509,13 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "link_items",
-    "Link two items in the same workspace. kind 'blocks': from_id blocks to_id until from_id is done; blocked items are skipped by get_next; cycles are rejected. kind 'relates': informational, symmetric.",
+    "Link two items in the same workspace. 'blocks': from_id blocks to_id until from_id is done, and get_next skips to_id; cycles are rejected. 'relates': informational, symmetric.",
     { from_id: itemId, to_id: itemId, kind: linkKindSchema },
     WRITE,
     (a) => services.links.add({ fromId: a.from_id, toId: a.to_id, kind: a.kind }),
   );
 
-  tool("unlink_items", "Remove a link between two items. Removing the last unfinished blocks link unblocks the target item.", { from_id: itemId, to_id: itemId, kind: linkKindSchema }, WRITE, (a) => {
+  tool("unlink_items", "Remove a link between two items.", { from_id: itemId, to_id: itemId, kind: linkKindSchema }, WRITE, (a) => {
     services.links.remove({ fromId: a.from_id, toId: a.to_id, kind: a.kind });
     return { ok: true };
   });
@@ -508,7 +524,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
    * The project an artifact tool works in: the user's personal space with `personal`, else the given or cwd's project.
    * With neither, the error says the personal space is there. `make`: create the personal space if it is not yet.
    */
-  const personal = z.boolean().optional().describe("The user's personal space, for artifacts that belong to no repository (their key is ME-A1). Use it when the user asks for one there, or when cwd is in no project.");
+  const personal = z.boolean().optional().describe("The user's personal space (keys ME-A1), for what belongs to no repository or when cwd is in no project.");
   function artifactProject(a: { personal?: boolean | undefined; project_id?: string | undefined; cwd?: string | undefined }, make: boolean) {
     if (a.personal) return make ? services.personal.ensure() : services.personal.find();
     try {
@@ -521,7 +537,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     }
   }
 
-  const picture = z.boolean().optional().describe("Designs: false to leave out the picture of the frames. Default true.");
+  const picture = z.boolean().optional().describe("Designs: false leaves out the picture.");
   /**
    * A design's result with a picture of these frames, and which they are, so the agent sees what slate shows. Other
    * kinds, or no frames, as they are.
@@ -586,7 +602,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
   const contentFile = z
     .string()
     .min(1)
-    .describe("A file on this machine to take the content from (absolute, or relative to cwd), instead of pasting it: an SVG or HTML page you wrote to disk.");
+    .describe("A file on this machine to read the content from, instead of pasting it.");
   function readContent(file: string, cwd: string | undefined, asSite = false): string {
     const at = expandHome(callerPath(file, cwd));
     let size: number;
@@ -619,20 +635,20 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
   }
 
   /** Tool arguments that name an artifact take its id or its key. */
-  const artifactId = idSchema.describe("The artifact: its id, or its key (SLT-A3), which is how the user names it.");
+  const artifactId = idSchema.describe("Key (SLT-A3) or id.");
 
   tool(
     "create_artifact",
-    "Make an artifact (its key, such as SLT-A3, is the name to give the user): a document the user sees in the project's Artifacts tab the moment it is written, and again each time you update it. Use it for what is worth reading on its own page (a plan, a report, a comparison, research notes) rather than an item's details. kind is 'markdown' (GitHub-flavored; raw HTML is shown as text), 'html', 'site', 'sheet', 'canvas' or 'design'. 'site' is a static web site of several files (a built app, pages with their scripts, styles and images), for what does not fit one HTML file: its content is JSON, {\"entry\": \"index.html\", \"files\": {\"index.html\": \"...\", \"assets/app.js\": \"...\", \"logo.png\": \"data:image/png;base64,...\"}} (text files as text, binary ones as base64 data: URIs), up to 5 MB; slate serves it at /sites/<key>/ in a sandbox that may load and fetch only its own files (and the CDNs when artifact_cdns is on). Link between its files with relative paths (a Vite build needs --base ./; src=\"/assets/...\" breaks). Change it with ops {op:'put_file', path, content}, {op:'remove_file', path}, {op:'set_entry', path}. put_file takes content_file to send one file from disk; to upload a folder, run `slate site push <dir>` (with --to <key> to replace a site, --personal for the personal space). 'design' is a board of frames for logos, icons, cards and page mockups: its content is JSON, {\"frames\": [{\"name\": \"Roaster's seal\", \"content\": \"<svg ...>...</svg>\", \"note\": \"the idea in one line\"}]}, where a frame's content is an SVG (its size taken from width/height or viewBox) or a self-contained HTML page with width and height (a desktop page 1280x900); the user views a page at desktop, tablet and phone widths (1280, 820, 390), so make one page that adapts to all three with media queries, its menu collapsing on a phone, rather than a separate frame per screen; an HTML frame opens as a working page, so make it a prototype the user can use, not a picture of one: its navigation switches between views in the page, menus and dialogs open, tabs, toggles and forms respond (scripts and styles inline); write the text people see into the HTML itself and let scripts only show, hide and toggle it, not build it from data, so the user can edit every word in place; frames render in a sandbox with no network, so fonts are system ones, unless the project has artifact_cdns on: then an SVG may load a Google Font with <style>@import url('https://fonts.googleapis.com/css2?family=...');</style> (give a system fallback in font-family, which PNG downloads use). Make one frame per idea, so the user can open one, iterate on it and branch from it. Build a board of more than a few frames step by step rather than in one call: create it with the first frame or two, then add each next one with update_artifact's add_frame op (and the result shows you each as it lands). Rather than pasting a long SVG, write it to a file and pass content_file: add_frame and update_frame take it in place of content. The result carries a picture of the frames as slate draws them (SVG frames, with the fonts slate has), and update_artifact's a picture of the frames it drew anew: look at it to check your work, rather than rendering the SVGs yourself first, and fix what looks wrong. In an SVG frame, give the shapes a person would change a data-name (or id): it names them in the user's layers panel, where they can also reorder, rename and hide them. The content may also carry \"note\" (a line on the whole board) and \"sections\": [{\"name\": \"Round 1\", \"note\": \"...\"}], with each frame's \"section\" naming one. 'canvas' is a drawing the user can edit (Excalidraw): its content is JSON, {\"elements\": [...]}, where an element may be Excalidraw's short form, for example {\"id\": \"api\", \"type\": \"rectangle\", \"x\": 0, \"y\": 0, \"width\": 180, \"height\": 70, \"label\": {\"text\": \"API\"}}, {\"type\": \"text\", \"x\": 0, \"y\": -40, \"text\": \"Title\"}, or an arrow between two elements by id, {\"type\": \"arrow\", \"x\": 180, \"y\": 35, \"start\": {\"id\": \"api\"}, \"end\": {\"id\": \"db\"}, \"label\": {\"text\": \"reads\"}}; types are rectangle, ellipse, diamond, arrow, line, text, and optional strokeColor and backgroundColor are CSS colors. Give every element an id and lay elements out on a grid with room between them (x and y are pixels). Once the user has edited it the elements come back in Excalidraw's full form. 'html' is a web page shown in a sandboxed frame: it must be self-contained, with its CSS and JavaScript inline and its images as data: URIs, because the frame has no network access (no fetch, no storage, no way to reach slate), unless the project has artifact_cdns on (see list_projects): then <script src>, stylesheets, images and fonts may come from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com and Google Fonts, and nothing else (no fetch still). With it off, inline what the page needs, or ask the user to turn on 'load from public CDNs' for the project; give it a light background of its own. 'sheet' is a table the user can edit: its content is JSON, {\"columns\": [\"Name\", {\"name\": \"Price\", \"type\": \"number\"}], \"rows\": [[\"Tea\", 4.5]]}, where a column type is text, number or checkbox (inferred when left out) and a cell is text, a number, true, false or null. Pass item_id to attach it to the item it belongs to. Instead of content, content_file reads it from a file on this machine. Content is at most 1 MB (a site's 5 MB). For a site or a design the result says what it holds rather than echoing the content.",
+    "Make an artifact: something the user reads or uses on its own page in the project's Artifacts tab (a plan, a report, a comparison, a mockup) rather than in an item's details. The page updates as you change it. Its key (SLT-A3) is the name to give the user. Kinds: 'markdown' a document (GitHub-flavored; raw HTML shows as text); 'sheet' an editable table; 'canvas' an editable Excalidraw drawing, for diagrams; 'design' a board of SVG or HTML frames, for logos, icons and page mockups; 'html' one self-contained web page, with no network access; 'site' a static site of several files. Markdown is plain content; for any other kind, call get_artifact_guide first: it gives the content's format and how to do it well. Content is at most 1 MB (a site's 5 MB). A site's or design's result says what it holds rather than echoing it; a design's comes with a picture of its frames: look at it to check your work.",
     {
       project_id: projectId,
       personal,
-      item_id: itemId.optional(),
+      item_id: itemId.optional().describe("Attach it to this item."),
       kind: artifactKindSchema.optional().describe("Default: markdown."),
       title: titleSchema,
-      content: z.string().optional().describe("The content; or content_file."),
+      content: z.string().optional().describe("Or content_file."),
       content_file: contentFile.optional(),
-      note: z.string().optional().describe("One line on this revision, shown in its history."),
+      note: z.string().optional().describe("One line on this revision, for its history."),
       picture,
     },
     WRITE,
@@ -645,21 +661,29 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
   );
 
   tool(
+    "get_artifact_guide",
+    "How to write an artifact of a kind: its content's format, the ops that change it, and how to do it well. Call it before you make or change your first sheet, canvas, design, html or site in a session. Read-only.",
+    { kind: artifactKindSchema },
+    READ,
+    (a) => ARTIFACT_GUIDES[a.kind],
+  );
+
+  tool(
     "update_artifact",
-    "Change an artifact; the open page updates at once. Pass edits to change parts of a long document: each replaces one exact piece of the current text (old must occur once; include enough of its surroundings), applied in order, and nothing is written if one fails. Or pass content to replace everything. For a design, pass ops on one frame at a time: {op:'add_frame', name, content, kind?, width?, height?, parent?, note?} (parent makes it a variant of that frame), {op:'update_frame', frame, content?, change?, name?, width?, height?, note?, section?, quiet?} (the old content is kept as an iteration the user can step back to; change says in a few words what this change does, and note replaces the frame's one-line idea), {op:'duplicate_frame', frame, name?, iteration?}, {op:'remove_frame', frame}, {op:'choose_frame', frame}, {op:'restore_iteration', frame, iteration}, {op:'set_section', name, note?, rename?, at?}, {op:'describe_board', note}; a frame is named by its id or its name. Present the work as a designer would: a board note, sections for each round ('Round 1: six directions', 'Round 2: B and F, refined', 'Chosen: B2, tuned') each with a line on what it is, frames of one round at the same size, and a section (add_frame's section) for each new round rather than appending to the first. When the user says 'this one', 'it' or 'make it rounder' about a design, call get_focus first. For a site, pass ops on its files: {op:'put_file', path, content}, {op:'remove_file', path}, {op:'set_entry', path}. For a sheet, pass ops to change cells, rows and columns without resending it (rows and columns are numbered from 1; a column may be given by name): {op:'set', row, column, value}, {op:'append', rows}, {op:'insert', at, rows}, {op:'remove_rows', rows:[n]}, {op:'add_column', name, type?, at?}, {op:'remove_column', column}, {op:'rename_column', column, name?, type?}. Ops land beside the user's own cell edits, so prefer them to replacing the content. Every change of title or content is kept as a revision. For a site or a design the result says what it now holds (its files; its frames in short) rather than echoing the content; read_artifact gives that. The user can edit artifacts too: read it first when it may have changed, and pass expected_revision to fail with 'conflict' (which returns the current artifact) rather than overwrite their edit.",
+    "Change an artifact; the open page updates at once and the old content is kept as a revision. Documents: edits, each replacing one exact piece of the text (old must occur once). Sheets, designs and sites: ops, which change cells, frames or files without resending the rest and land beside the user's own edits; get_artifact_guide explains them. Or content, to replace everything. Edits and ops apply in order, and nothing is written if one fails. The user can edit artifacts too: read it first when it may have changed, and pass expected_revision to fail with 'conflict' (which returns the current artifact) rather than overwrite their edit. When the user says 'this one' or 'it' about a design, call get_focus first. A site's or design's result is in short, a design's with a picture of the frames it drew anew.",
     {
       artifact_id: artifactId,
       title: titleSchema.optional(),
-      content: z.string().optional().describe("The whole new content. Not with edits."),
-      content_file: contentFile.optional().describe("A file on this machine whose text replaces the whole content (absolute, or relative to cwd)."),
-      edits: z.array(z.object({ old: z.string().min(1), new: z.string() })).optional().describe("Exact replacements, applied in order."),
+      content: z.string().optional().describe("The whole new content."),
+      content_file: contentFile.optional().describe("A file whose text is the whole new content."),
+      edits: z.array(z.object({ old: z.string().min(1), new: z.string() })).optional().describe("Exact replacements."),
       ops: z
         .array(opInput)
         .optional()
-        .describe("Sheets: changes to cells, rows and columns. Designs: changes to frames. Sites: changes to files. Applied in order; nothing is written if one fails. add_frame, update_frame and put_file may take content_file (a path on this machine) in place of content."),
-      item_id: itemId.nullable().optional().describe("Attach it to this item (id, key, or number with cwd), or null to detach it."),
+        .describe("Sheet, design or site changes. add_frame, update_frame and put_file may take content_file in place of content."),
+      item_id: itemId.nullable().optional().describe("Attach it to this item; null detaches it."),
       expected_revision: z.int().min(1).optional(),
-      note: z.string().optional().describe("One line on this revision, shown in its history."),
+      note: z.string().optional().describe("One line on this revision, for its history."),
       picture,
     },
     WRITE,
@@ -676,7 +700,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "read_artifact",
-    "Read an artifact with its content, as it is now or as it was at an earlier revision. For a design, draw gives a picture of frames as slate draws them. author is who wrote that revision ('agent' or 'user'). With include_revisions, also the kept revisions (number, author, note, size, time), newest first. With draw, the result is the picture and those frames in short (ids, names, sizes), without the SVGs. Read-only.",
+    "Read an artifact with its content, now or at an earlier revision. author is who wrote that revision ('agent' or 'user'). include_revisions adds the kept revisions, newest first. For a design, draw returns a picture of frames as slate draws them, with those frames in short instead of their SVGs. Read-only.",
     {
       artifact_id: artifactId,
       revision: z.int().min(1).optional(),
@@ -708,10 +732,10 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "export_artifact",
-    "Save an artifact to a file on this machine, the file the user's Download button gives: a document as Markdown (.md), a web page as .html, a sheet or a design as a page of its own (.html), a canvas as an Excalidraw file (.excalidraw), a site's files as a .zip. slate writes the file itself, so the content does not pass through you: use it when the user asks to save, export or download an artifact, rather than read_artifact and writing the content out. path is the file to write, or a folder (an existing one, or ending in /) to write <title>.<ext> into; without an extension the artifact's is added. A relative path resolves against cwd; missing folders are made. It refuses to replace a file that exists unless overwrite is true. revision exports an earlier revision. Returns the path written, the format and the size in bytes.",
+    "Save an artifact to a file on this machine, the one the user's Download button gives: a document as .md, a web page, sheet or design as .html, a canvas as .excalidraw, a site as .zip. slate writes the file itself, so prefer this to read_artifact when the user asks to save, export or download one. Missing folders are made. Returns the path, format and size.",
     {
       artifact_id: artifactId,
-      path: z.string().min(1).describe("The file to write, or a folder to write <title>.<ext> into."),
+      path: z.string().min(1).describe("The file to write, or a folder (it exists, or ends in /) to write <title>.<ext> into. The extension is added if left out."),
       revision: z.int().min(1).optional(),
       overwrite: z.boolean().optional().describe("Replace the file if it exists. Default false."),
     },
@@ -734,7 +758,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "list_artifacts",
-    "List a project's artifacts, or one item's with item_id, most recently changed first: id, key, title, kind, item, revision, author of the last change, size. Without content; use read_artifact for that. Read-only.",
+    "List a project's artifacts, or one item's, most recently changed first, without their content. Read-only.",
     { project_id: projectId, personal, item_id: itemId.optional() },
     READ,
     (a) => {
@@ -745,7 +769,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "get_focus",
-    "The design frame the user has open on its own in slate right now, if any: the artifact (key, title), the frame (id, name, kind, size, how many earlier iterations it has), the shape or element selected in it if any (selection: its path, the indices of element children from the root <svg> in an SVG frame, from <body> in an HTML frame, such as /1/1; its name, its element and its markup) and since when. With nothing selected now, last_selection is the shape last selected in that frame and when (it is let go by a click elsewhere or Esc): take it as 'the selected shape', and say which one you changed. Call it when the user refers to 'this', 'it', 'this shape' or 'the one I'm looking at' about a design. With a selection, change that shape only: read the frame's content, edit that element, and write it back with update_frame. Null when no frame is open. Read-only.",
+    "The design frame the user has open in slate now, or null: its artifact, the frame, and the selected shape if any (selection: its path as child indices from the root <svg>, or from <body> in an HTML frame, its name and its markup). With nothing selected, last_selection is the shape selected last: take it as 'the selected shape', and say which one you changed. Call it when the user says 'this', 'it' or 'this shape' about a design. With a selection, change that shape only: read the frame's content, edit that element, and write it back with update_frame. Read-only.",
     {},
     READ,
     () => ({ focus: services.artifacts.focused() }),
@@ -753,11 +777,11 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "move_artifact",
-    "Move an artifact to another project, with all its revisions: work begun in the personal space (ME-A2) that now belongs to a repository's project. It takes that project's next key (SLT-A7); the old key still opens it, but give the user the new key and url. The target is project_id, or the project cwd is in. item_id attaches it to an item of that project. Within its own project, item_id alone attaches it (null detaches).",
+    "Move an artifact, with its revisions, to another project (project_id, or the one cwd is in): for example from the personal space to the repository it now belongs to. It gets that project's next key; the old key still opens it, but give the user the new key and url. item_id attaches it to an item there, and within its own project item_id alone attaches it.",
     {
       artifact_id: artifactId,
-      project_id: idSchema.optional().describe("The project to move it to. Optional when cwd is inside it."),
-      item_id: itemId.nullable().optional().describe("Attach it to this item of the target project (id, key, or number), or null for none."),
+      project_id: idSchema.optional().describe("Default: the project cwd is in."),
+      item_id: itemId.nullable().optional().describe("Attach it to this item of that project; null for none."),
     },
     WRITE,
     (a) => {
@@ -766,14 +790,14 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     },
   );
 
-  tool("delete_artifact", "Permanently delete an artifact and its revisions. Irreversible. Requires confirm: true. Only when the user explicitly asks.", { artifact_id: artifactId, confirm }, DESTROY, (a) => {
+  tool("delete_artifact", "Permanently delete an artifact and its revisions. Irreversible. Only when the user explicitly asks.", { artifact_id: artifactId, confirm }, DESTROY, (a) => {
     services.artifacts.remove(a.artifact_id);
     return { ok: true };
   });
 
   tool(
     "search_items",
-    "Search items by text in title and details (case-insensitive). Searches the project cwd is in; pass project_id or workspace_id for another, or all_projects for every one (also what happens when cwd is in no project, or the query is an item key). Returns { items, more }: short rows, most recently updated first, and whether limit cut some off. A row has key, title, status and what else is set, with a snippet when the match is in the details; get_item has the full item. Done items are excluded unless include_done is true or status is given. Read-only.",
+    "Search items by text in title and details (case-insensitive), in the project cwd is in; pass project_id, workspace_id or all_projects to search elsewhere (an item key, or a cwd in no project, searches everywhere). Returns { items, more }: short rows, most recently updated first, with a snippet when the match is in the details, and whether limit cut some off; get_item has the full item. Done items are left out unless include_done or status is given. Read-only.",
     {
       query: z.string().min(1),
       workspace_id: idSchema.optional(),
@@ -790,7 +814,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
       const scoped = a.project_id !== undefined || a.workspace_id !== undefined;
       if (a.all_projects && scoped) throw new SlateError("invalid_argument", "pass all_projects, or project_id / workspace_id, not both");
       // A key names one item wherever it is, so cwd does not narrow it.
-      const anywhere = scoped || a.all_projects || /^[a-z]{2,5}-\d+$/i.test(a.query.trim());
+      const anywhere = scoped || a.all_projects || isItemKey(a.query);
       const limit = a.limit ?? SEARCH_LIMIT;
       const here = !anywhere && a.cwd ? services.projects.resolve(a.cwd).project?.id : undefined;
       const hits = services.items.list({
@@ -810,7 +834,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "set_statuses",
-    "Replace the workflow columns of a workspace (workspace_id) or one project (project_id or cwd). The list order is the column order; exactly one entry needs is_default=true. Items in a removed status must be moved with remap { oldKey: newKey } or the call fails with status_in_use. An empty list for a project means inherit the workspace's columns.",
+    "Replace the workflow columns of a workspace (workspace_id) or one project. List order is column order; exactly one entry needs is_default=true. Items in a removed status must be moved with remap { oldKey: newKey }, or it fails with status_in_use. An empty list for a project means inherit the workspace's columns.",
     {
       project_id: projectId,
       workspace_id: idSchema.optional(),
@@ -825,4 +849,6 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
         remap: a.remap,
       }),
   );
+
+  listTrimmedTools(server, definitions);
 }

@@ -27,6 +27,7 @@ export function catalog(): { tools: ToolEntry[]; prompts: PromptEntry[] } {
   const tools: ToolEntry[] = [];
   const prompts: PromptEntry[] = [];
   const recorder = {
+    server: { setRequestHandler() {} },
     registerTool(name: string, config: { description?: string; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }) {
       tools.push({ name, description: config.description ?? "", readOnly: config.annotations?.readOnlyHint === true, destructive: config.annotations?.destructiveHint === true });
     },

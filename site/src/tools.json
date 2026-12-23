@@ -27,6 +27,7 @@
   },
   "Write documents and drawings": {
     "create_artifact": "Make a document, sheet, drawing, design board or small web page.",
+    "get_artifact_guide": "How to write each kind well, for the agent to read first.",
     "update_artifact": "Change one. The open page updates at once.",
     "read_artifact": "Read one, now or at an earlier revision.",
     "list_artifacts": "List the project’s documents, or one card’s.",
