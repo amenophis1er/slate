@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { type Artifact, api, ApiError, type Sheet, type SheetOp } from "./api";
 import { SaveQueue } from "./inOrder";
+import { readSheet, withOps } from "./sheet";
 
 /** What an artifact's page shows of its saves. */
 interface Shown {
@@ -38,6 +39,10 @@ export function became(err: unknown): Artifact | null {
 
 /** A write of an artifact, as `ArtifactSaves.write` sends it: of the whole content, or of `ops`. */
 interface Write<Op = unknown> {
+  /** Its number, as `begin` gave it. */
+  n: number;
+  /** It writes the title too; without this, `made` is of the content alone. */
+  titled?: true;
   ops?: Op[];
   /** Sends it, against a revision if one is given; with `ops`, those still to be made. */
   send: (expectedRevision: number | undefined, ops: Op[]) => Promise<Artifact>;
@@ -115,6 +120,15 @@ class ArtifactSaves {
    * user's too, from another tab, and is to stay in the history.
    */
   made = 0;
+  /** The number of the last save asked for. */
+  asked = 0;
+  /**
+   * The last revision known to hold only what this page showed and sent, and the save that made it; and whether `base` is
+   * such a one: an answer to changes of a sheet or a board may bring what an agent wrote before them.
+   */
+  private own = { revision: 0, n: 0, base: true };
+  /** Those of a text written in the editor: they hold what no other text does. */
+  readonly texts = new Set<number>();
   /** The artifact is no more. */
   gone = false;
   /** The edits not answered yet, by what they are made to. */
@@ -163,20 +177,59 @@ class ArtifactSaves {
   quiet(): void {
     if (this.shown.lost === null) this.set({ error: null });
   }
-  /** Before a save is asked for: `served` is the artifact on show. */
-  begin(served: Artifact | undefined): void {
-    if (!this.queue.busy) this.rebased(served ?? null);
+  /** Before a save is asked for: `served` is the artifact on show. Gives the save its number. */
+  begin(served: Artifact | undefined): number {
+    if (!this.queue.busy) {
+      // Of one given up on, whose answer never came, it is known by now.
+      const by = served && this.maker(served);
+      if (by) this.own = { revision: served.revision, n: by.write.n, base: true };
+      this.next(served ?? null);
+      this.own.base = true;
+    }
+    return ++this.asked;
   }
-  /** The answer to a save. */
-  answered(now: Artifact): void {
+  /** The answer to save `n`: of the `whole`, or of changes to what there was. */
+  answered(now: Artifact, whole: boolean, n: number): void {
     this.made = now.revision;
-    this.rebased(now);
+    this.own.base = whole || (this.own.base && now.revision <= (this.base?.revision ?? 0) + 1);
+    if (this.own.base) Object.assign(this.own, { revision: now.revision, n });
+    this.next(now);
   }
   /** What is to be saved next is made to `now`. */
-  rebased(now: Artifact | null): void {
+  private next(now: Artifact | null): void {
     this.base = now;
     this.unsure = [];
     this.done = [];
+  }
+  /** What is to be saved next is made to `now`, which someone else wrote. */
+  rebased(now: Artifact): void {
+    this.next(now);
+    if (this.own.revision === now.revision) this.own.revision = 0;
+    this.own.base = false;
+  }
+  /** Before a write that does not go through `write` is sent, to know it by if its answer does not come. */
+  sending(write: Pick<Write, "n" | "made" | "titled" | "ops">): void {
+    if (!this.unsure.some((s) => s.write.n === write.n)) this.unsure = [...this.unsure, { write: { ...write, send: () => Promise.reject(new Error("not sent here")) }, ops: [] }];
+  }
+  /**
+   * Whether an artifact the page has read is of its own saves alone, and the last of them one of `held`: the answer to
+   * one, or what one on its way, or whose answer did not come, makes. If not, someone else wrote, in another tab of the
+   * user's too.
+   */
+  ours(now: Artifact, held: (n: number) => boolean = () => true): boolean {
+    return (now.revision === this.own.revision && held(this.own.n)) || this.unanswered(now, held);
+  }
+  /** Whether it is what a save of `held` without an answer makes. */
+  unanswered(now: Artifact, held: (n: number) => boolean = () => true): boolean {
+    const by = this.maker(now);
+    return by !== undefined && held(by.write.n);
+  }
+  private maker(now: Artifact): Sent | undefined {
+    const { base } = this;
+    if (!base || now.author !== "user" || now.revision <= base.revision) return undefined;
+    // Changes made to what someone else wrote after `base` leave that in it.
+    const alone = this.own.base && now.revision === base.revision + 1;
+    return this.unsure.findLast(({ write, ops }) => (alone || !write.ops) && (write.titled || now.title === base.title) && write.made(now, base, ops));
   }
 
   /**
@@ -191,7 +244,7 @@ class ArtifactSaves {
     // Sent once more, it is the same one still.
     if (!unsure.some((s) => same(s, sent))) this.unsure = [...unsure, sent];
     const written = this.queue.away && base ? await this.against(sent, base, unsure) : await write.send(undefined, sent.ops);
-    this.answered(written);
+    this.answered(written, !write.ops, write.n);
     return written;
   }
 
@@ -227,7 +280,7 @@ class ArtifactSaves {
           base = landed.at;
           sent = { write, ops: after(landed.sent.ops, sent.ops) };
           before = [];
-          this.answered(base);
+          this.answered(base, !write.ops, landed.sent.write.n);
           this.done = done;
           this.unsure = [sent];
         }
@@ -294,18 +347,22 @@ class ArtifactSaves {
    * Sends edits of a sheet, with those before them not known to be made. The server makes each where its row is by then,
    * once, or refuses them; its answer says what the numbers of the next ones mean there.
    */
-  async writeSheet(sent: SheetEdit[], signal: AbortSignal): Promise<Artifact> {
+  async writeSheet(sent: SheetEdit[], signal: AbortSignal, n: number): Promise<Artifact> {
     const run = this.sheetRun;
     for (;;) {
       const { base, view, edits } = run;
       const left = edits.slice(0, edits.indexOf(sent.at(-1)!) + 1);
       const all = left.slice(0, MAX_OPS);
+      const ops = all.map((e) => e.op);
+      // To tell it from someone else's, should it be read before its answer comes.
+      const made = (now: Artifact, from: Artifact) => !view && JSON.stringify(readSheet(now.content)) === JSON.stringify(withOps(readSheet((base ?? from).content), ops));
+      this.sending({ n, made, ops });
       const written = await api.updateArtifact(
         this.id,
-        { expectedKind: "sheet", ops: all.map((e) => e.op), burst: this.made || false, ...(base ? { madeTo: base.revision, opIds: all.map((e) => e.id), ...(view ? { view } : {}) } : {}) },
+        { expectedKind: "sheet", ops, burst: this.made || false, ...(base ? { madeTo: base.revision, opIds: all.map((e) => e.id), ...(view ? { view } : {}) } : {}) },
         signal,
       );
-      this.answered(written);
+      this.answered(written, false, n);
       // Those of edits answered before are told already.
       const over = (written.over ?? []).filter((o) => sent.some((e) => e.id === o.opId));
       if (over.length > 0) this.set({ overCells: [...this.shown.overCells, ...over] });

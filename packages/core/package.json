@@ -13,6 +13,11 @@
       "@slate/source": "./src/client-name.ts",
       "types": "./dist/client-name.d.ts",
       "default": "./dist/client-name.js"
+    },
+    "./content": {
+      "@slate/source": "./src/content.ts",
+      "types": "./dist/content.d.ts",
+      "default": "./dist/content.js"
     }
   },
   "files": [

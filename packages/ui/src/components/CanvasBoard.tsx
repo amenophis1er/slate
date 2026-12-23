@@ -1,6 +1,6 @@
 import { Excalidraw, getSceneVersion } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type MutableRefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isSkeleton, readScene, wording, writeScene } from "../canvas";
 import { type Elements, drawn } from "../canvasdraw";
 import styles from "./CanvasBoard.module.css";
@@ -31,6 +31,8 @@ interface Props {
   readOnly: boolean;
   /** Saves the scene, a moment after the user stops drawing. Gives the content as the server keeps it; null when it was not saved. */
   onSave: (content: string) => Promise<string | null>;
+  /** Given a function that saves now what waits for the user to stop drawing. */
+  flushing: MutableRefObject<(() => void) | null>;
 }
 
 /**
@@ -38,7 +40,7 @@ interface Props {
  * (an agent's) replaces the scene. A change on the canvas is the user's when it moves the scene's version, the sum of
  * its elements' versions; content that arrives is the user's own when it is what their last save held.
  */
-export default function CanvasBoard({ content, title, readOnly, onSave }: Props) {
+export default function CanvasBoard({ content, title, readOnly, onSave, flushing }: Props) {
   const api = useRef<Api | null>(null);
   const [ready, setReady] = useState(false);
   const scene = useMemo(() => readScene(content), [content]);
@@ -79,10 +81,12 @@ export default function CanvasBoard({ content, title, readOnly, onSave }: Props)
   // listeners, so this save takes the place of one still waiting). As a layout effect: a plain one is cleaned up when
   // Excalidraw is gone already, and would save an empty drawing over the user's.
   useLayoutEffect(() => {
+    flushing.current = flush;
     for (const type of ["beforeunload", "pagehide"]) window.addEventListener(type, flush, true);
     return () => {
       for (const type of ["beforeunload", "pagehide"]) window.removeEventListener(type, flush, true);
       flush();
+      flushing.current = null;
     };
   }, []);
 

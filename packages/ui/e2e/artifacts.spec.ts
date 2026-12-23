@@ -4,7 +4,7 @@
  */
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { createServer as createHttp } from "node:http";
+import { createServer as createHttp, request as httpRequest } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -2315,8 +2315,9 @@ test("a text saved in the editor while an edit made in the page waits is not rep
   expect(await api("GET", `/artifacts/${made.id}`)).toMatchObject({ content: "<h1>From the source</h1>", revision: 3 });
 });
 
-test("a text saved in the editor as the page is left does not replace an agent's revision that has shown", async ({ page }) => {
-  // The edit made in the page never reaches the server, so the Save behind it still waits when the page is left.
+test("a text saved in the editor as the page is left is put on this page's own edits, not on a revision of someone else's that has shown", async ({ page }) => {
+  // The edit made in the page is never answered, so the Save behind it still waits when the page is left. It is lost on
+  // its way, or it lands.
   await page.addInitScript(() => {
     if (window.top !== window) return;
     const real = window.fetch;
@@ -2324,37 +2325,242 @@ test("a text saved in the editor as the page is left does not replace an agent's
       if (init?.method !== "PATCH") return real(url, init);
       const sent = JSON.parse(localStorage.sent ?? "[]") as unknown[];
       localStorage.sent = JSON.stringify([...sent, JSON.parse(String(init.body)).expectedRevision ?? null]);
-      return sent.length === 0 ? new Promise<Response>(() => {}) : real(url, init);
+      if (sent.length > 0) return real(url, init);
+      if (localStorage.first === "lands") void real(url, { ...init, signal: null });
+      return new Promise<Response>(() => {});
     };
   });
   const sent = () => page.evaluate(() => JSON.parse(localStorage.sent ?? "[]") as (number | null)[]);
-  for (const agent of [true, false]) {
-    const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "html", title: `Left at Save ${agent}`, content: "<h1>Welcome</h1><p>Body</p>" });
+  for (const other of ["agent", "another tab", "lands", null] as const) {
+    const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "html", title: `Left at Save ${other}`, content: "<h1>Welcome</h1><p>Body</p>" });
     await page.goto(`${base}/?project=${projectId}`);
-    await page.evaluate(() => localStorage.removeItem("sent"));
+    await page.evaluate((first) => {
+      localStorage.removeItem("sent");
+      localStorage.first = first;
+    }, other === "lands" ? "lands" : "lost");
     await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
     await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
     await page.frameLocator('[data-testid="html-page"]').locator("h1").dblclick();
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.type("In place");
+    const landed = other === "lands" ? page.waitForResponse((r) => r.request().method() === "GET" && r.url().endsWith(`/api/artifacts/${made.id}`)) : null;
     await page.keyboard.press("Enter");
+    await landed;
     await expect.poll(sent).toEqual([null]);
     await page.getByRole("button", { name: "More actions" }).click();
     await page.getByRole("menuitem", { name: "Edit source" }).click();
     await page.getByRole("textbox", { name: "Content" }).fill("<h1>From the source</h1>");
     await page.getByRole("button", { name: /^Save/ }).click();
-    if (agent) {
+    if (other === "agent" || other === "another tab") {
       const read = page.waitForResponse((r) => r.request().method() === "GET" && r.url().endsWith(`/api/artifacts/${made.id}`));
-      await mcp("update_artifact", { artifact_id: made.id, content: "<h1>By the agent</h1>" });
+      if (other === "agent") await mcp("update_artifact", { artifact_id: made.id, content: "<h1>By another</h1>" });
+      else await api("PATCH", `/artifacts/${made.id}`, { content: "<h1>By another</h1>" });
       await (await read).finished();
       await page.waitForTimeout(200);
     }
     await page.goto(`${base}/?project=${projectId}`);
-    expect((await sent()).slice(1).sort()).toEqual(agent ? [1] : [1, 2]);
+    expect((await sent()).slice(1).sort()).toEqual(other === null ? [1, 2] : other === "lands" ? [2] : [1]);
     await expect
       .poll(async () => (await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content)
-      .toBe(agent ? "<h1>By the agent</h1>" : "<h1>From the source</h1>");
+      .toBe(other === null || other === "lands" ? "<h1>From the source</h1>" : "<h1>By another</h1>");
   }
+});
+
+/**
+ * Another address of slate, which keeps each save from it until `let` is called; or, with `late`, its answer. Unlike a route of Playwright's, which
+ * stops a request before the browser's cache has a part in it.
+ */
+async function slowSaves(late = false) {
+  const held: (() => void)[] = [];
+  const proxy = createHttp((req, res) => {
+    const saves = req.method === "PATCH" || req.url!.endsWith("/restore");
+    const pass = () => {
+      const on = httpRequest(`${base}${req.url}`, { method: req.method, headers: { ...req.headers, host: new URL(base).host, ...(req.headers.origin ? { origin: base } : {}) } }, (answer) => {
+        const give = () => {
+          res.writeHead(answer.statusCode!, answer.headers);
+          answer.pipe(res);
+        };
+        if (late && saves) held.push(give);
+        else give();
+      });
+      on.on("error", () => res.destroy());
+      res.on("close", () => on.destroy());
+      req.pipe(on);
+    };
+    if (saves && !late) held.push(pass);
+    else pass();
+  }).listen(0, "127.0.0.1");
+  await new Promise((r) => proxy.once("listening", r));
+  return {
+    url: `http://127.0.0.1:${(proxy.address() as { port: number }).port}`,
+    held: () => held.length,
+    let: () => held.splice(0).forEach((pass) => pass()),
+    close: () => {
+      proxy.close();
+      proxy.closeAllConnections();
+    },
+  };
+}
+
+test("a newer revision is heard of while a save has no answer, and the text editor says so", async ({ page }) => {
+  const slow = await slowSaves();
+  try {
+    const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "html", title: "Heard of", content: "<h1>Welcome</h1><p>Body</p>" });
+    await page.goto(`${slow.url}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+    const doc = page.getByRole("article", { name: "Heard of" });
+    await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
+    await page.frameLocator('[data-testid="html-page"]').locator("h1").dblclick();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("In place");
+    await page.keyboard.press("Enter");
+    await expect.poll(slow.held).toBe(1);
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Edit source" }).click();
+    const text = page.getByRole("textbox", { name: "Content" });
+    await expect(text).toHaveValue("<h1>In place</h1><p>Body</p>");
+    await text.fill("<h1>From the source</h1>");
+    const read = page.waitForResponse((r) => r.request().method() === "GET" && r.url().endsWith(`/api/artifacts/${made.id}`), { timeout: 5000 });
+    await mcp("update_artifact", { artifact_id: made.id, content: "<h1>By the agent</h1>" });
+    await read;
+    await expect(doc.getByRole("status").filter({ hasText: "Rewritten by an agent while you were editing: it is now at revision 2" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save over revision 2" })).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    slow.let();
+
+    // The page's own edits, saved one after the other while the text is written, are no one else's.
+    const own = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "html", title: "Its own", content: "<h1>Welcome</h1><p>Body</p>" });
+    await page.goto(`${slow.url}/?project=${projectId}&view=artifacts&artifact=${own.id}`);
+    await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
+    for (const [selector, words] of [["h1", "One"], ["p", "Two"]] as const) {
+      const el = page.frameLocator('[data-testid="html-page"]').locator(selector);
+      await el.dblclick();
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.type(words);
+      await page.keyboard.press("Enter");
+      await expect(el).toHaveText(words);
+    }
+    await expect.poll(slow.held).toBe(1);
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Edit source" }).click();
+    await expect(text).toHaveValue("<h1>One</h1><p>Two</p>");
+    slow.let();
+    await expect.poll(slow.held).toBe(1);
+    await expect(page.getByTitle("Show or hide the history")).toContainText("Revision 2");
+    await page.waitForTimeout(500);
+    await expect(page.getByText("while you were editing")).toHaveCount(0);
+    slow.let();
+    await expect(page.getByTitle("Show or hide the history")).toContainText("Revision 3");
+    await expect(page.getByText("while you were editing")).toHaveCount(0);
+  } finally {
+    slow.close();
+  }
+});
+
+test("the text editor tells of a revision it does not hold, also of the page's own, and not of its own Save", async ({ page }) => {
+  const slow = await slowSaves();
+  const late = await slowSaves(true);
+  const rewritten = page.getByText("while you were editing");
+  const text = page.getByRole("textbox", { name: "Content" });
+  const get = (id: string) => api<{ revision: number; title: string; content: string }>("GET", `/artifacts/${id}`);
+  const open = (at: string, id: string) => page.goto(`${at}/?project=${projectId}&view=artifacts&artifact=${id}`);
+  try {
+    // Renamed while an edit made in the page is on its way: that one lands with the new title, which Save would put back.
+    const html = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "html", title: "Old title", content: "<h1>Welcome</h1><p>Body</p>" });
+    await open(slow.url, html.id);
+    await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
+    await page.frameLocator('[data-testid="html-page"]').locator("h1").dblclick();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("In place");
+    await page.keyboard.press("Enter");
+    await expect.poll(slow.held).toBe(1);
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Edit source" }).click();
+    await expect(text).toHaveValue("<h1>In place</h1><p>Body</p>");
+    await api("PATCH", `/artifacts/${html.id}`, { title: "New title" });
+    await expect(rewritten).toBeVisible();
+    slow.let();
+    await expect.poll(async () => (await get(html.id)).revision).toBe(3);
+    await expect(page.getByRole("button", { name: "Save over revision 3" })).toBeVisible();
+    await page.waitForTimeout(400);
+    await expect(rewritten).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+
+    // A revision being restored, and the text it is restored over opened meanwhile.
+    const doc = await mcp<{ id: string }>("create_artifact", { project_id: projectId, title: "Restored late", content: "First\n" });
+    await mcp("update_artifact", { artifact_id: doc.id, content: "Second\n" });
+    await open(slow.url, doc.id);
+    await page.getByTitle("Show or hide the history").click();
+    await page.getByRole("complementary", { name: "History" }).getByRole("listitem").last().getByRole("button").click();
+    await page.getByRole("button", { name: "Restore this revision" }).click();
+    await expect.poll(slow.held).toBe(1);
+    await page.getByRole("button", { name: "Back to current" }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(text).toHaveValue("Second\n");
+    slow.let();
+    await expect(page.getByRole("button", { name: "Save over revision 3" })).toBeVisible();
+    await expect(rewritten).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+
+    // A Save called off that lands all the same: the text opened again meanwhile does not have it.
+    const off = await mcp<{ id: string }>("create_artifact", { project_id: projectId, title: "Called off", content: "First\n" });
+    await open(slow.url, off.id);
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await text.fill("Second\n");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect.poll(slow.held).toBe(1);
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(text).toHaveValue("First\n");
+    slow.let();
+    await expect(page.getByRole("button", { name: "Save over revision 2" })).toBeVisible();
+    await expect(rewritten).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+
+    // Its own Save, which has landed and is not answered.
+    await open(late.url, doc.id);
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await text.fill("Mine\n");
+    const read = page.waitForResponse((r) => r.request().method() === "GET" && r.url().endsWith(`/api/artifacts/${doc.id}`));
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await (await read).finished();
+    await page.waitForTimeout(400);
+    await expect(rewritten).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Save over/ })).toHaveCount(0);
+    late.let();
+    await expect(text).toHaveCount(0);
+    expect(await get(doc.id)).toMatchObject({ content: "Mine\n", revision: 4 });
+  } finally {
+    slow.close();
+    late.close();
+  }
+});
+
+test("a stroke drawn just before Edit as text is in the text", async ({ page }) => {
+  const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "canvas", title: "Quick canvas", content: JSON.stringify({ elements: [] }) });
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+  const surface = page.locator(".excalidraw canvas.interactive");
+  await expect(surface).toBeVisible();
+  await page.waitForTimeout(700);
+  const box = (await surface.boundingBox())!;
+  await surface.click({ position: { x: 700, y: 300 } });
+  await page.keyboard.press("r");
+  await page.mouse.move(box.x + 330, box.y + 400);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 380, box.y + 450, { steps: 4 });
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Edit as text" }).click();
+  const count = (content: string) => (JSON.parse(content) as { elements: unknown[] }).elements.length;
+  const text = page.getByRole("textbox", { name: "Content" });
+  expect(count(await text.inputValue())).toBe(1);
+  await expect.poll(async () => (await api<{ revision: number }>("GET", `/artifacts/${made.id}`)).revision).toBe(2);
+  await page.waitForTimeout(400);
+  await expect(page.getByText("while you were editing")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Save over/ })).toHaveCount(0);
+  expect(count((await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content)).toBe(1);
+  // Nothing was typed: there is nothing to save, and leaving does not ask.
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Back to artifacts" }).click();
+  await expect(text).toHaveCount(0);
 });
 
 test("a drawing left and opened again keeps a stroke whose save then failed, and the next save holds it", async ({ page }) => {

@@ -135,7 +135,8 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
 
 async function answer<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const text = body === undefined ? null : JSON.stringify(body);
-  const res = await send(`/api${path}`, { method, headers: text === null ? {} : { "content-type": "application/json" }, body: text, signal: signal ?? null }, text);
+  // Past the browser's cache, which makes a read wait for a write of the same address to be answered.
+  const res = await send(`/api${path}`, { method, headers: text === null ? {} : { "content-type": "application/json" }, body: text, signal: signal ?? null, cache: "no-store" }, text);
   const data = res.headers.get("content-type")?.includes("json") ? await res.json() : await res.text();
   if (!res.ok) {
     const error = (data as { error?: { code: string; message: string; data?: unknown } }).error;

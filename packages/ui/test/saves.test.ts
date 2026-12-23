@@ -46,9 +46,10 @@ function sheet() {
     return written;
   };
   const insert = (...ops: SheetOp[]) => {
-    saves.begin(kept.at(-1));
+    const n = saves.begin(kept.at(-1));
     return saves.queue.ops(ops, (all: SheetOp[]) =>
       saves.write({
+        n,
         ops: all,
         send: (expected, left) => send(expected, (now) => withOps(readSheet(now.content), left).rows.map((r) => r[0] as string)),
         made: (now, before, sent) => JSON.stringify(readSheet(now.content)) === JSON.stringify(withOps(readSheet(before.content), sent)),
@@ -106,8 +107,9 @@ describe("ArtifactSaves.write", () => {
     for (const lost of [false, true]) {
       const s = sheet();
       s.at.fate = "away";
-      s.saves.begin(s.kept.at(-1));
+      const n = s.saves.begin(s.kept.at(-1));
       const write = {
+        n,
         made: (now: Artifact) => s.rowsOf(now)[0] === "mine",
         send: async (expected: number | undefined) => s.send(expected, () => ["mine"]),
       };
@@ -151,9 +153,9 @@ describe("ArtifactSaves.write", () => {
       s.at.history = history;
       s.at.fate = "away";
       const add = (name: string) => {
-        s.saves.begin(s.kept.at(-1));
+        const n = s.saves.begin(s.kept.at(-1));
         return s.saves.queue
-          .ops([name], (all: string[]) => s.saves.write({ ops: all, send: (expected, left) => s.send(expected, (now) => [...s.rowsOf(now), ...left]), made: () => false, adds: () => adds }))
+          .ops([name], (all: string[]) => s.saves.write({ n, ops: all, send: (expected, left) => s.send(expected, (now) => [...s.rowsOf(now), ...left]), made: () => false, adds: () => adds }))
           .then((a) => a?.revision, (err: Error) => err.message);
       };
       const [one, two] = [add("one"), add("two")];
@@ -224,7 +226,7 @@ describe("edits of a sheet", () => {
     const insert = (name: string) => {
       saves.beginSheet(sheetOf(["a"], 1));
       saves.sheetRun.unanswered++;
-      return saves.queue.ops(saves.sheetEdits([row(name)]), (all: SheetEdit[], signal) => saves.writeSheet(all, signal)).finally(() => {
+      return saves.queue.ops(saves.sheetEdits([row(name)]), (all: SheetEdit[], signal) => saves.writeSheet(all, signal, saves.asked)).finally(() => {
         saves.sheetRun.unanswered--;
         saves.endSheet();
       });
@@ -245,10 +247,46 @@ describe("edits of a sheet", () => {
     const saves = useSaves("sheet-many");
     saves.beginSheet({ id: "s", kind: "sheet", revision: 1, content: "{}" } as Artifact);
     const edits = saves.sheetEdits(Array.from({ length: 4500 }, () => ({ op: "set", row: 1, column: 1, value: "x" })));
-    const write = () => saves.writeSheet(edits, new AbortController().signal);
+    const write = () => saves.writeSheet(edits, new AbortController().signal, 1);
     await expect(write()).rejects.toThrow("away");
     await write();
     expect(sent.map(([madeTo, n, id]) => [madeTo, n, id === edits[2000]!.id])).toEqual([[1, 2000, false], [3, 2000, true], [3, 2000, true], [5, 500, false]]);
     expect(saves.sheetRun).toMatchObject({ edits: [], base: { revision: 7 } });
+  });
+});
+
+describe("whose a revision is", () => {
+  const at = (revision: number, content: string, author: "user" | "agent" = "user", title = "Page") => ({ id: "w", kind: "html", title, content, revision, author }) as Artifact;
+  const send = (saves: ReturnType<typeof useSaves>, content: string, answer: Promise<Artifact>, ops?: unknown[]) => {
+    const n = saves.begin(at(1, "a"));
+    return saves.queue.whole(() => saves.write({ n, send: () => answer, made: (now) => now.content === content, ...(ops ? { ops } : {}) }));
+  };
+  const never = new Promise<never>(() => {});
+
+  it("is the page's own when it answers a save, or holds what one on its way makes", async () => {
+    const saves = useSaves("whose-1");
+    const first = send(saves, "b", Promise.resolve(at(2, "b")));
+    void send(saves, "c", never);
+    await first;
+    await Promise.resolve();
+    expect(saves.ours(at(2, "b"))).toBe(true);
+    expect([saves.ours(at(3, "c")), saves.unanswered(at(3, "c"))]).toEqual([true, true]);
+    expect(saves.unanswered(at(2, "b"))).toBe(false);
+    expect(saves.ours(at(3, "c", "agent"))).toBe(false);
+    expect(saves.ours(at(3, "of another tab"))).toBe(false);
+    // Renamed by someone else before it.
+    expect(saves.ours(at(4, "c", "user", "Renamed"))).toBe(false);
+    // Of the saves asked for until some moment, only.
+    expect([saves.ours(at(2, "b"), (n) => n <= 1), saves.ours(at(3, "c"), (n) => n <= 1), saves.ours(at(3, "c"), (n) => n <= 2)]).toEqual([true, false, true]);
+  });
+
+  it("is not when changes were made to what someone else had written", async () => {
+    const saves = useSaves("whose-2");
+    const first = send(saves, "b", Promise.resolve(at(3, "b, and an agent's")), [1]);
+    void send(saves, "c", never, [2]);
+    await first;
+    await Promise.resolve();
+    expect(saves.ours(at(3, "b, and an agent's"))).toBe(false);
+    expect(saves.ours(at(4, "c"))).toBe(false);
   });
 });

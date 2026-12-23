@@ -24,7 +24,7 @@ import {
   idSchema,
 } from "../schemas.js";
 import type { Artifact, ArtifactAuthor, ArtifactKind, ArtifactRevision, ArtifactSummary } from "../types.js";
-import { parseCanvas, serializeCanvas } from "../canvas.js";
+import { canonical } from "../content.js";
 import { type DesignOp, applyDesignOps, describeDesignOps, parseDesign, serializeDesign } from "../design.js";
 import { MAX_SITE_BYTES, MAX_SITE_REVISIONS, SITE_OPS, type SiteOp, applySiteOps, describeSiteOps, parseSite, serializeSite } from "../site.js";
 import type { Sheet, SheetOp } from "../sheet.js";
@@ -120,11 +120,7 @@ export function createArtifactService(ctx: Ctx) {
 
   /** The content as it is stored for its kind: a sheet or a canvas is checked and written in its canonical form. */
   function stored(kind: string, content: string): string {
-    if (kind === "sheet") return sized(serializeSheet(parseSheet(content)));
-    if (kind === "canvas") return sized(serializeCanvas(parseCanvas(content)));
-    if (kind === "design") return sized(serializeDesign(parseDesign(content)));
-    if (kind === "site") return sized(serializeSite(parseSite(content)), MAX_SITE_BYTES);
-    return sized(content);
+    return sized(canonical(kind, content), kind === "site" ? MAX_SITE_BYTES : undefined);
   }
 
   /** The item an artifact is attached to must be in the artifact's project. */
