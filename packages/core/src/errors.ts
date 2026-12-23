@@ -11,6 +11,7 @@ export const ERROR_CODES = [
   "no_project",
   "no_context",
   "sandbox",
+  "browser",
   "too_large",
   "schema_too_new",
 ] as const;

@@ -1,12 +1,14 @@
 import { execFile, execFileSync, spawn } from "node:child_process";
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { artifactKindSchema, refTypeSchema } from "@slate/core";
 import { start } from "@slate/server";
 import { describe, expect, it } from "vitest";
 import { KINDS, REF_TYPES, parseCommand, UsageError } from "../src/args.js";
-import { artifactGuide, createArtifact, listArtifacts, showArtifact, updateArtifact } from "../src/artifact.js";
+import { artifactGuide, createArtifact, exportArtifactFile, listArtifacts, showArtifact, updateArtifact } from "../src/artifact.js";
 import { addItem, currentItem, doneItem, exportProject, importProject, itemFor, listItems, moveItem, nextItem, projectAdd, projectNamed, showItem, wsAdd, wsScan } from "../src/client.js";
 import { addRef, claimItem, editItem, linkItems, overview, refTypeOf, releaseItem, removeRef, searchItems } from "../src/items.js";
 import { cleanups, freePort, tempDir } from "./helpers.js";
@@ -271,6 +273,18 @@ describe("the daily loop in a terminal", () => {
     expect(JSON.parse(await showArtifact(port, app, { artifact: short, json: true }))).toMatchObject({ key: doc, revision: 2, author: "agent", content: "# Plan\n\nSecond.\n", item: { key } });
     expect(await showArtifact(port, app, { artifact: doc, revision: 1 })).toBe("# Plan\n\nFirst.\n");
     await expect(updateArtifact(port, app, "agent", { artifact: doc, file: "plan.md", expect: 1 })).rejects.toThrow(/revision|changed/i);
+    const save = (options: { output?: string; revision?: number; force?: boolean }) => exportArtifactFile(port, app, { artifact: short, pdf: false, chosen: false, force: false, ...options });
+    expect(await save({})).toEqual([`wrote ${path.join(app, "the-plan.md")}`]);
+    await expect(save({})).rejects.toThrow(/exists; pass --force/);
+    await save({ output: "the-plan.md", revision: 1, force: true });
+    expect(readFileSync(path.join(app, "the-plan.md"), "utf8")).toBe("# Plan\n\nFirst.\n");
+    expect(await save({ output: "out/" })).toEqual([`wrote ${path.join(app, "out/the-plan.md")}`]);
+    expect(await save({ output: "bare" })).toEqual([`wrote ${path.join(app, "bare.md")}`]);
+    // A PDF, asked for by its name, needs a browser: these tests have none.
+    await expect(save({ output: "plan.pdf" })).rejects.toThrow(/install Chrome/);
+    await expect(exportArtifactFile(port, app, { artifact: short, pdf: true, chosen: false, force: false, output: "plan.md" })).rejects.toThrow(/not a PDF's name/);
+    writeFileSync(path.join(app, "there.pdf"), "");
+    await expect(save({ output: "there.pdf" })).rejects.toThrow(/exists; pass --force/);
     await updateArtifact(port, lib, "user", { artifact: doc, item: null });
     expect(await listArtifacts(port, app, { item: key, personal: false })).toEqual([`no artifacts on ${key}`]);
 
@@ -362,6 +376,26 @@ describe("parsing", () => {
   it("knows the kinds and ref types core does", () => {
     expect([...KINDS].sort()).toEqual([...artifactKindSchema.options].sort());
     expect([...REF_TYPES].sort()).toEqual([...refTypeSchema.options].sort());
+  });
+});
+
+describe("a PDF", () => {
+  it("is written with a word on the frames it misses, and not over a file that came meanwhile", async () => {
+    const dir = tempDir();
+    const note = "The PDF is missing 1 frame that could not be drawn: Résumé. Its page says why.";
+    let meanwhile = false;
+    const server = createServer((_, res) => {
+      if (meanwhile) writeFileSync(path.join(dir, "late.pdf"), "mine");
+      res.setHeader("content-disposition", 'attachment; filename="board.pdf"').setHeader("slate-note", encodeURIComponent(note.replace("Résumé", "\x1b]0;x\x07Résumé"))).end("%PDF");
+    });
+    await new Promise<void>((resolve) => void server.listen(0, "127.0.0.1", resolve));
+    cleanups.push(() => void server.close());
+    const { port } = server.address() as AddressInfo;
+    const save = (output: string) => exportArtifactFile(port, dir, { artifact: "SLT-A3", pdf: true, chosen: false, force: false, output });
+    expect(await save("board.pdf")).toEqual([`wrote ${path.join(dir, "board.pdf")}`, note.replace("Résumé", " ]0;x Résumé")]);
+    meanwhile = true;
+    await expect(save("late.pdf")).rejects.toThrow(/exists; pass --force/);
+    expect(readFileSync(path.join(dir, "late.pdf"), "utf8")).toBe("mine");
   });
 });
 

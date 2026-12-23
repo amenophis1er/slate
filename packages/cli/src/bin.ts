@@ -56,6 +56,9 @@ Usage:
   slate artifact ls [--item <item>] [--project <project>] | [--personal]
   slate artifact show <artifact> [--revision <n>]
                                      its content, exactly
+  slate artifact export <artifact> [-o <file or folder>] [--pdf [--chosen]] [--revision <n>] [--force]
+                                     to a file: what Download gives, or a PDF (not of a web page or site), of a
+                                     design's chosen frames with --chosen; it needs Chrome or another Chromium
   slate artifact create "title" <file>|- [--kind <kind>] [--note <text>]
                         [--item <item>] [--project <project>] | [--personal]
                                      kinds: markdown (the default; html for an .html file), sheet, html, canvas, design, site
@@ -308,6 +311,8 @@ async function execute(cmd: Command): Promise<number> {
     case "artifact-show":
       process.stdout.write(await (await artifacts()).showArtifact(port, process.cwd(), cmd));
       return 0;
+    case "artifact-export":
+      return print(await (await artifacts()).exportArtifactFile(port, process.cwd(), cmd));
     case "artifact-create":
       return print(await (await artifacts()).createArtifact(port, process.cwd(), author, cmd));
     case "artifact-update":

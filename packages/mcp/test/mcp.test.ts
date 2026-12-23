@@ -40,10 +40,16 @@ async function callError(name: string, args: Json = {}): Promise<{ code: string;
   return text.startsWith("{") ? JSON.parse(text).error : { code: "schema", message: text };
 }
 
+let pdfsMade = 0;
 beforeEach(async () => {
   store = Store.open({ memory: true });
   services = createServices(store, { projectsRoot: path.join(tempDir(), "projects") });
-  const server = createMcpServer(services, { version: "test" });
+  pdfsMade = 0;
+  const server = createMcpServer(services, { version: "test", pdf: async (a, { chosen }) => {
+    pdfsMade++;
+    if (a.title === "Meanwhile") writeFileSync(path.join(a.content, "x.pdf"), "the user's");
+    return { body: Buffer.from(`${a.title} ${a.revision} ${chosen}`), missing: chosen ? ["Home"] : [] };
+  } });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
   client = new Client({ name: "test", version: "0" });
@@ -765,6 +771,26 @@ describe("mcp git commits", () => {
     // An existing folder without the slash is a folder too: the same file, so it is kept.
     expect((await callError("export_artifact", { artifact_id: doc.key, path: path.join(repo, "notes") })).data).toEqual({ path: path.join(repo, "notes/launch-plan.md") });
     expect((await call("export_artifact", { artifact_id: doc.key, path: "bare", cwd: repo })).path).toBe(path.join(repo, "bare.md"));
+
+    // A PDF, by its format or its path, is what the server makes of it.
+    const pdf = await call("export_artifact", { artifact_id: doc.key, path: `${repo}/x.pdf`, revision: 1 });
+    expect(pdf).toMatchObject({ path: path.join(repo, "x.pdf"), format: "pdf" });
+    expect(readFileSync(pdf.path, "utf8")).toBe("Launch plan 1 false");
+    const named = await call("export_artifact", { artifact_id: doc.key, path: repo, format: "pdf", frames: "chosen" });
+    expect(named).toMatchObject({ path: path.join(repo, "launch-plan.pdf"), missing: ["Home"] });
+    expect(pdf).not.toHaveProperty("missing");
+    expect(readFileSync(named.path, "utf8")).toBe("Launch plan 2 true");
+    expect(await callError("export_artifact", { artifact_id: doc.key, path: `${repo}/x.md`, format: "pdf" })).toMatchObject({ code: "invalid_argument", message: expect.stringContaining("not a PDF's name") });
+    expect(await callError("export_artifact", { artifact_id: doc.key, path: `${repo}/y.md`, frames: "chosen" })).toMatchObject({ code: "invalid_argument" });
+    // One that is there is refused before a PDF is made for nothing.
+    expect((await callError("export_artifact", { artifact_id: doc.key, path: pdf.path })).code).toBe("conflict");
+    expect(pdfsMade).toBe(2);
+    // One that comes while the PDF is made is not replaced either.
+    const late = path.join(repo, "late");
+    mkdirSync(late);
+    const slow = services.artifacts.create({ projectId: doc.project_id, title: "Meanwhile", content: late, author: "agent" });
+    expect(await callError("export_artifact", { artifact_id: slow.key, path: `${late}/x.pdf` })).toMatchObject({ code: "conflict", message: expect.stringContaining("exists; pass overwrite") });
+    expect(readFileSync(path.join(late, "x.pdf"), "utf8")).toBe("the user's");
 
     // Each kind as Download gives it.
     const sheet = await call("create_artifact", { project_id: project.id, kind: "sheet", title: "Prices", content: JSON.stringify({ columns: ["Name"], rows: [["Tea"]] }) });

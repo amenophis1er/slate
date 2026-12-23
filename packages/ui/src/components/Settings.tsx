@@ -241,7 +241,7 @@ export function Settings({ workspaces, workspaceId, project, onWorkspace, onProj
                   </div>
                   {health.data.browser !== undefined && (
                     <div className="st-pref-line">
-                      Draws HTML frames
+                      Draws HTML frames and PDFs
                       {health.data.browser ? <code title={health.data.browser.path}>{health.data.browser.name}</code> : <span>None found</span>}
                     </div>
                   )}
@@ -254,7 +254,7 @@ export function Settings({ workspaces, workspaceId, project, onWorkspace, onProj
               )}
               {health.data?.browser === null && !health.data.browserSetTo && (
                 <p className="st-artifact-note">
-                  Install Chrome, or another Chromium browser, so that agents can see the pages they make. One in an unusual place is set with <code>SLATE_BROWSER</code>, or <code>browser</code> in slate’s <code>config.json</code>.
+                  Install Chrome, or another Chromium browser, so that agents can see the pages they make and artifacts can be saved as PDFs. One in an unusual place is set with <code>SLATE_BROWSER</code>, or <code>browser</code> in slate’s <code>config.json</code>.
                 </p>
               )}
               {health.error && <p role="alert">The server is not answering.</p>}

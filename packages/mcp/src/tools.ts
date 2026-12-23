@@ -32,7 +32,7 @@ import {
 } from "@slate/core";
 import { z } from "zod";
 import { briefItem, briefOverview, briefProject, said } from "./brief.js";
-import { artifactFile } from "./export.js";
+import { artifactFile, artifactFileName } from "./export.js";
 import { Pictured, callerPath, fail, ok, withLinks } from "./format.js";
 import { ARTIFACT_GUIDES } from "./guide.js";
 import { MAX_SHEET_FRAMES, renderFrames, touchedFrames } from "./render.js";
@@ -109,7 +109,10 @@ const READ: ToolAnnotations = { readOnlyHint: true, openWorldHint: false };
 const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 const DESTROY: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
 
-export function registerTools(server: McpServer, services: Services, baseUrl?: string): void {
+/** An artifact as a PDF; for a design, all its frames or only the chosen ones. */
+export type PdfMaker = (artifact: Artifact, options: { chosen: boolean }) => Promise<{ body: Uint8Array; missing: string[] }>;
+
+export function registerTools(server: McpServer, services: Services, baseUrl?: string, pdf?: PdfMaker): void {
   const definitions: ToolDefinition[] = [];
   function tool<S extends z.ZodRawShape>(
     name: string,
@@ -758,28 +761,43 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "export_artifact",
-    "Save an artifact to a file on this machine, the one the user's Download button gives: a document as .md, a web page, sheet or design as .html, a canvas as .excalidraw, a site as .zip. slate writes the file itself, so prefer this to read_artifact when the user asks to save, export or download one. Missing folders are made.",
+    "Save an artifact to a file on this machine: a document as .md, a web page, sheet or design as .html, a canvas as .excalidraw, a site as .zip; or, but for pages and sites, as a PDF. Use it, not read_artifact, to save, export or download one.",
     {
       artifact_id: artifactId,
-      path: z.string().min(1).describe("The file to write, or a folder (it exists, or ends in /) to write <title>.<ext> into. The extension is added if left out."),
+      path: z.string().min(1).describe("The file, or a folder (existing, or ending in /) for <title>.<ext>. The extension may be left out."),
+      format: z.literal("pdf").optional(),
+      frames: z.enum(["all", "chosen"]).optional(),
       revision: z.int().min(1).optional(),
       overwrite: z.boolean().optional().describe("Replace the file if it exists. Default false."),
     },
     WRITE,
-    (a) => {
+    async (a) => {
       const artifact = services.artifacts.get(a.artifact_id, a.revision);
       const now = services.artifacts.get(a.artifact_id);
-      const file = artifactFile(artifact);
+      // A path that ends in .pdf asks for one too.
+      const asPdf = a.format === "pdf" || /\.pdf$/i.test(a.path);
+      if (asPdf && !pdf) throw new SlateError("browser", "this server makes no PDFs");
+      if (a.frames && !asPdf) throw new SlateError("invalid_argument", "frames is for a design's PDF; pass format: pdf too, or a path that ends in .pdf");
+      const given = asPdf ? null : artifactFile(artifact);
+      const file = given ?? { name: artifactFileName(artifact), ext: "pdf" };
       const asked = path.resolve(expandHome(callerPath(a.path, a.cwd)));
       const folder = /[\\/]$/.test(a.path) || (existsSync(asked) && statSync(asked).isDirectory());
       const target = folder ? path.join(asked, `${file.name}.${file.ext}`) : path.extname(asked) ? asked : `${asked}.${file.ext}`;
-      if (existsSync(target) && !a.overwrite) {
-        throw new SlateError("conflict", `${target} exists; pass overwrite: true to replace it, or another path`, { path: target });
-      }
+      if (asPdf && !/\.pdf$/i.test(target)) throw new SlateError("invalid_argument", `${target} is not a PDF's name; end it in .pdf, or leave its extension out`);
+      // Before the PDF is made, which takes a while.
+      const exists = () => new SlateError("conflict", `${target} exists; pass overwrite: true to replace it, or another path`, { path: target });
+      if (existsSync(target) && !a.overwrite) throw exists();
+      const { body: made, missing } = given ? { body: given.body, missing: [] } : await pdf!(artifact, { chosen: a.frames === "chosen" });
       mkdirSync(path.dirname(target), { recursive: true });
-      const body = typeof file.body === "string" ? Buffer.from(file.body, "utf8") : file.body;
-      writeFileSync(target, body);
-      return { path: target, key: artifact.key, kind: artifact.kind, revision: artifact.revision, ...(now.kind === artifact.kind ? {} : { currentKind: now.kind }), format: file.ext, bytes: body.byteLength };
+      const body = typeof made === "string" ? Buffer.from(made, "utf8") : made;
+      try {
+        // One may have come meanwhile.
+        writeFileSync(target, body, { flag: a.overwrite ? "w" : "wx" });
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "EEXIST") throw exists();
+        throw err;
+      }
+      return { path: target, key: artifact.key, kind: artifact.kind, revision: artifact.revision, ...(now.kind === artifact.kind ? {} : { currentKind: now.kind }), format: file.ext, bytes: body.byteLength, ...(missing.length > 0 ? { missing } : {}) };
     },
   );
 

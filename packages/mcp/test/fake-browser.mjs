@@ -40,6 +40,11 @@ function answer({ id, method, params, sessionId }) {
       if (page.includes("HANGS")) return;
       log({ drew: page });
       return reply({ data: PNG });
+    case "Runtime.evaluate":
+      return reply({ result: {} });
+    case "Page.printToPDF":
+      log({ printed: params });
+      return reply({ data: Buffer.from("%PDF-1.4 fake").toString("base64") });
     default:
       return reply({});
   }

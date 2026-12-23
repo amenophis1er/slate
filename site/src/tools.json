@@ -31,7 +31,7 @@
     "update_artifact": "Change one. The open page updates at once.",
     "read_artifact": "Read one, now or at an earlier revision.",
     "list_artifacts": "List the project’s documents, or one card’s.",
-    "export_artifact": "Save one to a file on your machine.",
+    "export_artifact": "Save one to a file on your machine, as a PDF if you like.",
     "move_artifact": "Move one to another project, with its revisions.",
     "delete_artifact": "Delete one.",
     "get_focus": "The design frame you have open right now."

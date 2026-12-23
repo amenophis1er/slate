@@ -1,27 +1,14 @@
 import { Check, Copy } from "lucide-react";
 import { type ReactNode, createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
-import rehypeHighlight from "rehype-highlight";
-import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
-import remarkGfm from "remark-gfm";
-import { type OutlineEntry, firstLine, looksLikeMermaid, outlineOf, remarkCallouts, slug } from "../doc";
+import { type OutlineEntry, firstLine, looksLikeMermaid, outlineOf, slug } from "../doc";
+import { CALLOUT_NAME, DOC_PLUGINS, codeLanguage, textOf } from "../docrender";
 import styles from "./ArtifactDoc.module.css";
 import { Diagram } from "./Diagram";
-import { PROSE, keyLink, remarkHtmlAsText, remarkKeys } from "./Markdown";
-
-/** What the default sanitizing allows, plus a callout's mark on its quote. Highlighting runs after it, on clean text. */
-const SCHEMA = { ...defaultSchema, attributes: { ...defaultSchema.attributes, blockquote: [...(defaultSchema.attributes?.blockquote ?? []), "dataCallout"] } };
-const CALLOUT_NAME: Record<string, string> = { note: "Note", tip: "Tip", important: "Important", warning: "Warning", caution: "Caution" };
+import { PROSE, keyLink } from "./Markdown";
 
 /** The source line of the task item a checkbox belongs to. */
 const TaskLine = createContext<number | null>(null);
-
-function textOf(node: unknown): string {
-  const n = node as { value?: string; children?: unknown[] } | undefined;
-  if (!n) return "";
-  if (typeof n.value === "string") return n.value;
-  return (n.children ?? []).map(textOf).join("");
-}
 
 /** A code block with its language and a button to copy it. */
 function Code({ lang, text, children }: { lang: string | null; text: string; children: ReactNode }) {
@@ -103,9 +90,8 @@ export default function ArtifactDoc({ content, title, onToggleTask }: Props) {
       },
       h1: ({ node, children, ...props }) => (node?.position?.start.line === opening && textOf(node).trim().toLowerCase() === title.trim().toLowerCase() ? null : <h1 {...props}>{children}</h1>),
       pre: ({ node, children, ...props }) => {
-        const code = node?.children[0] as { tagName?: string; properties?: { className?: unknown } } | undefined;
-        const classes = code?.tagName === "code" && Array.isArray(code.properties?.className) ? (code.properties.className as string[]) : [];
-        const lang = classes.find((c) => c.startsWith("language-"))?.slice("language-".length) ?? null;
+        const code = node?.children[0];
+        const lang = codeLanguage(code);
         if (lang === "mermaid" || (lang === null && looksLikeMermaid(textOf(code)))) return <Diagram source={textOf(code)} onLink={() => false} light />;
         return (
           <Code lang={lang} text={textOf(code)}>
@@ -186,7 +172,7 @@ export default function ArtifactDoc({ content, title, onToggleTask }: Props) {
       <div className={styles.layout} data-outline={outline.length >= 3 || undefined}>
         <div className={`slate-artwork ${styles.paper}`} ref={paper}>
           <div className={`${PROSE} ${styles.doc}`}>
-            <ReactMarkdown remarkPlugins={[remarkGfm, remarkHtmlAsText, remarkCallouts, remarkKeys]} rehypePlugins={[[rehypeSanitize, SCHEMA], [rehypeHighlight, { plainText: ["mermaid"] }]]} components={components}>
+            <ReactMarkdown {...DOC_PLUGINS} components={components}>
               {content}
             </ReactMarkdown>
           </div>

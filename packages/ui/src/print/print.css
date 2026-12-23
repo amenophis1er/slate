@@ -1,0 +1,444 @@
+/* An artifact on paper: dark ink on white, whatever slate's theme. What each rule keeps together is said where it is not plain. */
+:root {
+  --ink: #23211d;
+  --quiet: #6b675f;
+  --line: #d9d5cd;
+  --tint: #f5f3ef;
+  --green: #176855;
+  --font-sans: "Atkinson Hyperlegible Next Variable", system-ui, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --font-mono: "Atkinson Hyperlegible Mono Variable", ui-monospace, Menlo, Consolas, "Noto Sans Mono", monospace;
+  /* The names Mermaid's colours are read from (../mermaid.ts). */
+  --bg-elevated: #fff;
+  --bg-subtle: var(--tint);
+  --border: var(--line);
+  --border-strong: #8f8a80;
+  --fg: var(--ink);
+  --fg-muted: #4a463f;
+  --fg-subtle: var(--quiet);
+  --accent: var(--green);
+  --accent-subtle: #e3f1ec;
+  color-scheme: light;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+body {
+  margin: 0;
+  background: #fff;
+  color: var(--ink);
+  font: 400 10.5pt/1.5 var(--font-sans);
+}
+/* Seen in a window (a browser that prints it itself), it stands clear of the edges. */
+@media screen {
+  body {
+    padding: 32px;
+  }
+}
+main {
+  margin: 0;
+}
+[data-sideways] {
+  page: sideways;
+}
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  line-height: 1.25;
+  font-weight: 650;
+  text-wrap: balance;
+  break-after: avoid;
+  break-inside: avoid;
+}
+p {
+  margin: 0;
+  orphans: 3;
+  widows: 3;
+}
+.title {
+  margin: 0 0 14pt;
+  font-size: 21pt;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.facts {
+  color: var(--quiet);
+  font-size: 9pt;
+  white-space: pre-wrap;
+  break-after: avoid;
+}
+.empty {
+  color: var(--quiet);
+}
+
+/* A document. */
+.doc {
+  overflow-wrap: break-word;
+}
+.doc h1:not(.title),
+.doc h2,
+.doc h3,
+.doc h4,
+.doc h5,
+.doc h6 {
+  margin: 1.5em 0 0.45em;
+}
+.doc h1:not(.title) {
+  font-size: 17pt;
+}
+.doc h2 {
+  font-size: 14.5pt;
+}
+.doc h3 {
+  font-size: 12pt;
+}
+.doc :is(h4, h5, h6) {
+  font-size: 10.5pt;
+}
+.doc p,
+.doc ul,
+.doc ol,
+.doc blockquote {
+  margin: 0 0 8pt;
+}
+/* What a list or a block is announced by stays with it. */
+.doc p:has(+ ul, + ol, + pre, + .table, + .figure) {
+  break-after: avoid;
+}
+.doc ul,
+.doc ol {
+  padding-left: 18pt;
+}
+.doc li {
+  orphans: 2;
+  widows: 2;
+}
+.doc li + li {
+  margin-top: 2pt;
+}
+.doc li > :is(ul, ol) {
+  margin: 2pt 0 0;
+}
+.doc li > p {
+  margin-bottom: 4pt;
+}
+.doc a {
+  color: var(--green);
+  text-decoration-thickness: 0.5pt;
+  text-underline-offset: 1.5pt;
+}
+.doc blockquote {
+  padding-left: 10pt;
+  border-left: 2pt solid var(--line);
+  color: #4a463f;
+}
+.doc hr {
+  margin: 14pt 0;
+  border: 0;
+  border-top: 0.5pt solid var(--line);
+}
+.doc img {
+  max-width: 100%;
+  max-height: 200mm;
+  break-inside: avoid;
+}
+.missing {
+  display: inline-block;
+  max-width: 100%;
+  padding: 6pt 9pt;
+  border: 0.75pt dashed #b9b4aa;
+  color: var(--quiet);
+}
+.missing small {
+  display: block;
+  font-size: 8pt;
+  overflow-wrap: anywhere;
+}
+.doc .contains-task-list {
+  padding-left: 2pt;
+  list-style: none;
+}
+.doc .contains-task-list .contains-task-list {
+  padding-left: 18pt;
+}
+/* The browser's own boxes print grey when they cannot be ticked. */
+.doc input[type="checkbox"] {
+  appearance: none;
+  width: 9pt;
+  height: 9pt;
+  margin: 0 5pt 0 0;
+  border: 0.75pt solid #8f8a80;
+  border-radius: 1.5pt;
+  vertical-align: -1pt;
+}
+.doc input[type="checkbox"]:checked {
+  border-color: var(--green);
+  background: var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.3 5 8.7l4.5-5' fill='none' stroke='white' stroke-width='1.7'/%3E%3C/svg%3E");
+}
+.doc code {
+  padding: 0.5pt 3pt;
+  border-radius: 2pt;
+  background: var(--tint);
+  font: 0.9em/1.4 var(--font-mono);
+}
+.doc .code {
+  margin: 0 0 10pt;
+  padding: 7pt 9pt;
+  border: 0.5pt solid var(--line);
+  border-radius: 3pt;
+  background: var(--tint);
+  font: 8.5pt/1.5 var(--font-mono);
+  /* A long line goes on below rather than off the paper. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  orphans: 4;
+  widows: 4;
+  /* Cut by a page's end, each piece has its own border and padding. */
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.doc .code[data-whole] {
+  break-inside: avoid;
+}
+.doc .code code {
+  padding: 0;
+  background: none;
+  font: inherit;
+}
+.code :is(.hljs-keyword, .hljs-selector-tag, .hljs-built_in, .hljs-type, .hljs-meta) {
+  color: var(--green);
+}
+.code :is(.hljs-string, .hljs-regexp, .hljs-attr, .hljs-attribute, .hljs-symbol) {
+  color: #8a5514;
+}
+.code :is(.hljs-number, .hljs-literal, .hljs-variable, .hljs-template-variable) {
+  color: #a33a2c;
+}
+.code :is(.hljs-comment, .hljs-quote) {
+  color: var(--quiet);
+  font-style: italic;
+}
+.code :is(.hljs-title, .hljs-section, .hljs-name) {
+  font-weight: 600;
+}
+.code .hljs-addition {
+  background: #e3f1ec;
+}
+.code .hljs-deletion {
+  background: #f8e6e2;
+}
+.doc .table {
+  margin: 0 0 10pt;
+}
+table {
+  border-collapse: collapse;
+}
+thead {
+  display: table-header-group;
+}
+tr {
+  break-inside: avoid;
+}
+/* The head is never alone at a page's end. */
+thead,
+tbody tr:first-child {
+  break-after: avoid;
+}
+.doc table {
+  font-size: 9pt;
+  line-height: 1.4;
+}
+.doc table[data-tight] {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.doc :is(th, td) {
+  padding: 4pt 7pt;
+  border: 0.5pt solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.doc :is(th, td)[style*="right"] {
+  text-align: right;
+}
+.doc :is(th, td)[style*="center"] {
+  text-align: center;
+}
+.doc th {
+  background: var(--tint);
+  font-weight: 650;
+}
+.doc .figure {
+  margin: 4pt auto 12pt;
+  break-inside: avoid;
+}
+.figure svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none !important;
+}
+.doc .callout {
+  margin: 0 0 10pt;
+  padding: 7pt 10pt;
+  border-left: 2pt solid var(--quiet);
+  background: var(--tint);
+  break-inside: avoid;
+}
+.doc .callout:is([data-callout="tip"], [data-callout="important"]) {
+  border-color: var(--green);
+  background: #e3f1ec;
+}
+.doc .callout[data-callout="warning"] {
+  border-color: #b7791f;
+  background: #faf1de;
+}
+.doc .callout[data-callout="caution"] {
+  border-color: #a33a2c;
+  background: #f8e6e2;
+}
+.doc .callout > .calloutName {
+  margin: 0 0 2pt;
+  font-size: 9pt;
+  font-weight: 650;
+  break-after: avoid;
+}
+.doc .callout > :last-child {
+  margin-bottom: 0;
+}
+
+/* A sheet. */
+.sheetPages .title {
+  margin-bottom: 4pt;
+}
+.sheetPages section + section {
+  break-before: page;
+}
+.sheetPages .facts {
+  margin-bottom: 8pt;
+}
+.sheetPages .sheet {
+  min-width: 100%;
+}
+.sheet {
+  font-size: 9pt;
+  line-height: 1.4;
+}
+.sheet :is(th, td) {
+  max-width: 78mm;
+  padding: 4pt 7pt;
+  border-bottom: 0.5pt solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.sheet th {
+  border-bottom: 1pt solid #8f8a80;
+  font-weight: 650;
+  vertical-align: bottom;
+  /* A name breaks between its words, not inside one. */
+  overflow-wrap: break-word;
+}
+.sheet [data-type="number"] {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.sheet [data-type="checkbox"] {
+  text-align: center;
+}
+.sheet td[data-lead] {
+  font-weight: 550;
+}
+
+/* A drawing. */
+.canvas .title {
+  height: 40px;
+  margin: 0 0 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drawing {
+  display: flex;
+  justify-content: center;
+}
+
+/* A board: a frame to a page. */
+.frame {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  break-inside: avoid;
+  overflow: hidden;
+}
+.frame + .frame {
+  break-before: page;
+}
+.frame header {
+  flex: none;
+  align-self: stretch;
+}
+.frame h1 {
+  display: flex;
+  align-items: baseline;
+  gap: 9pt;
+  margin: 2pt 0 0;
+  font-size: 14pt;
+  white-space: nowrap;
+}
+.frame .facts,
+.frame .name,
+.frame .note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.frame .note {
+  margin-top: 1pt;
+  color: #4a463f;
+}
+.frame .intro {
+  display: -webkit-box;
+  max-width: 170mm;
+  margin: 3pt 0 6pt;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.frame .size {
+  margin-left: auto;
+  color: var(--quiet);
+  font-size: 9pt;
+  font-weight: 400;
+}
+.frame .chosen {
+  padding: 1pt 6pt;
+  border-radius: 9pt;
+  background: #e3f1ec;
+  color: var(--green);
+  font-size: 8.5pt;
+}
+.stage {
+  display: block;
+  flex: none;
+  /* Not a border, which would take from the picture. */
+  outline: 0.5pt solid var(--line);
+  outline-offset: -0.5pt;
+  overflow: hidden;
+}
+.stage iframe {
+  display: block;
+  border: 0;
+  background: #fff;
+  transform-origin: 0 0;
+}

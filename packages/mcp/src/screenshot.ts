@@ -8,6 +8,8 @@ export interface Shot {
   width: number;
   height: number;
   scale: number;
+  /** For paper: a photo of a page is far smaller as a JPEG, and a PDF takes it as it is. Default PNG. */
+  jpeg?: boolean;
 }
 
 export interface ShotLimits {
@@ -71,7 +73,8 @@ const CACHE_BYTES = 48 * 1024 * 1024;
 const cache = new Map<string, Buffer>();
 let cached = 0;
 
-function remember(key: string, png: Buffer): void {
+/** Keeps a picture, or a PDF, by its content, up to a total size. */
+export function remember(key: string, png: Buffer): void {
   if (png.length > CACHE_BYTES / 4 || cache.has(key)) return;
   cache.set(key, png);
   cached += png.length;
@@ -82,7 +85,7 @@ function remember(key: string, png: Buffer): void {
   }
 }
 
-function recall(key: string): Buffer | undefined {
+export function recall(key: string): Buffer | undefined {
   const png = cache.get(key);
   if (png) {
     // The last used is the last to go.
@@ -96,7 +99,6 @@ function recall(key: string): Buffer | undefined {
 const hung = new Map<string, number>();
 const HUNG_MS = 5 * 60_000;
 const HUNG = "the page did not finish loading";
-const NOT_STARTED = "the browser took too long to start; ask again";
 
 function hangs(key: string): string | undefined {
   const until = hung.get(key);
@@ -106,18 +108,56 @@ function hangs(key: string): string | undefined {
   return undefined;
 }
 
-/** These pages as PNGs, in order; for one that could not be drawn, why. Drawn before, a page is not drawn again. */
-export async function drawPages(browser: BrowserInfo, shots: Shot[], cdns: boolean, limits: ShotLimits = SHOT_LIMITS): Promise<(Buffer | string)[]> {
-  const keys = shots.map((s) => createHash("sha256").update(JSON.stringify([browser.path, cdns, s.width, s.height, s.scale, s.content])).digest("hex"));
+/** Pictures of pages that had not all loaded, kept for the next go at the same job only: nobody else may take them as final. */
+const partial = new Map<string, { png: Buffer; timer: NodeJS.Timeout }>();
+const PARTIAL_MS = 5 * 60_000;
+const PARTIAL_BYTES = 100 * 1024 * 1024;
+let partials = 0;
+
+function drop(key: string): void {
+  const had = partial.get(key);
+  if (!had) return;
+  clearTimeout(had.timer);
+  partial.delete(key);
+  partials -= had.png.length;
+}
+
+/** Keeps one for `PARTIAL_MS` from now; past the total size the oldest go. */
+export function keepForRetry(key: string, png: Buffer): void {
+  drop(key);
+  partial.set(key, { png, timer: setTimeout(() => drop(key), PARTIAL_MS).unref() });
+  partials += png.length;
+  for (const oldest of partial.keys()) {
+    if (partials <= PARTIAL_BYTES) break;
+    drop(oldest);
+  }
+}
+
+/** What is kept for retries, for tests. */
+export const keptForRetry = (): { pictures: number; bytes: number } => ({ pictures: partial.size, bytes: partials });
+
+const NO_TIME = "no time was left for it; draw it on its own";
+export const BUSY = "the browser was busy with other pages; ask again";
+export const NOT_STARTED = "the browser took too long to start; ask again";
+/** Whether a page was not drawn for want of time, not for what it is: it may be on the next call. */
+export const outOfTime = (answer: Buffer | string): boolean => answer === NO_TIME || answer === BUSY || answer === NOT_STARTED;
+
+/**
+ * These pages as pictures, in order; for one that could not be drawn, why. Drawn before, a page is not drawn again.
+ * With `goesOn`, a job too long for one call goes on in the next, also past pages that never finish loading: their
+ * pictures are kept too, until all are there.
+ */
+export async function drawPages(browser: BrowserInfo, shots: Shot[], cdns: boolean, limits: ShotLimits = SHOT_LIMITS, goesOn = false): Promise<(Buffer | string)[]> {
+  const keys = shots.map((s) => createHash("sha256").update(JSON.stringify([browser.path, cdns, s.width, s.height, s.scale, s.jpeg ?? false, s.content])).digest("hex"));
   const hungKeys = shots.map((s) => createHash("sha256").update(JSON.stringify([browser.path, cdns, s.content])).digest("hex"));
-  const found = (): (Buffer | string | undefined)[] => keys.map((key, i) => recall(key) ?? hangs(hungKeys[i]!));
+  const found = (): (Buffer | string | undefined)[] => keys.map((key, i) => recall(key) ?? (goesOn ? partial.get(key)?.png : undefined) ?? hangs(hungKeys[i]!));
   const before = found();
   if (before.every((b) => b !== undefined)) return before as (Buffer | string)[];
   const asked = Date.now();
   let end = asked + limits.totalMs;
   const draw = async () => {
     // What the time went on, for a page it did not suffice for.
-    const late = Date.now() - asked > 1_000 ? "the browser was busy with other pages; ask again" : "no time was left for it; draw it on its own";
+    const late = Date.now() - asked > 1_000 ? BUSY : NO_TIME;
     // Another call may have drawn them while this one waited.
     const out = found();
     let run: Browser | null = null;
@@ -138,6 +178,7 @@ export async function drawPages(browser: BrowserInfo, shots: Shot[], cdns: boole
           const { png, whole } = await within(Math.min(left, limits.pageMs), HUNG, Promise.race([drawPage(run, shot, cdns, limits.settleMs), run.ended]));
           // Without a font or an image that failed to come this time, or not yet done, it is worth another try.
           if (whole) remember(keys[i]!, png);
+          else if (goesOn) keepForRetry(keys[i]!, png);
           out[i] = png;
         } catch (err) {
           out[i] = err instanceof BrowserError ? err.message : "the browser failed";
@@ -155,16 +196,24 @@ export async function drawPages(browser: BrowserInfo, shots: Shot[], cdns: boole
     }
     return out as (Buffer | string)[];
   };
-  return oneAtATime(draw, limits.totalMs).catch((err: unknown) => {
+  const out = await oneAtATime(draw, limits.totalMs).catch((err: unknown) => {
     if (!(err instanceof BrowserBusy)) throw err;
-    return found().map((f) => f ?? err.message);
+    return found().map((f) => f ?? BUSY);
   });
+  if (goesOn) {
+    for (const key of keys) {
+      const kept = partial.get(key);
+      if (!out.some(outOfTime)) drop(key);
+      else if (kept) keepForRetry(key, kept.png);
+    }
+  }
+  return out;
 }
 
 async function drawPage(run: Browser, shot: Shot, cdns: boolean, settleMs: number): Promise<{ png: Buffer; whole: boolean }> {
   const page = await run.open(PAGE_URL, shot, shotAnswer(shot.content, cdns));
   const settled = await settle(page, settleMs);
-  const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: shot.width, height: shot.height, scale: shot.scale } });
+  const { data } = await page.send("Page.captureScreenshot", { ...(shot.jpeg ? { format: "jpeg", quality: 88 } : { format: "png" }), clip: { x: 0, y: 0, width: shot.width, height: shot.height, scale: shot.scale } });
   await page.close();
   return { png: Buffer.from(data, "base64"), whole: settled && !page.missed };
 }

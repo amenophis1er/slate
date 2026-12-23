@@ -2335,3 +2335,136 @@ test("a site of several files runs from its own path, sandboxed: its module scri
   expect(await tab.evaluate(() => { try { return localStorage.length; } catch { return "denied"; } })).toBe("denied");
   await tab.close();
 });
+
+test("an artifact downloads as a PDF, a design's chosen frames apart; without a browser on the machine, its layout is printed from a tab", async ({ page, context }) => {
+  const plan = await mcp<{ key: string }>("create_artifact", { project_id: projectId, title: "Paper plan", content: PLAN });
+  const frame = (name: string, chosen: boolean) => ({ name, chosen, content: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 20"><rect width="40" height="20" fill="#176855"/></svg>' });
+  const board = await mcp<{ key: string }>("create_artifact", { project_id: projectId, kind: "design", title: "Paper marks", picture: false, content: JSON.stringify({ frames: [frame("One", true), frame("Two", false)] }) });
+  let browser: unknown = { name: "Google Chrome", path: "/x" };
+  await page.route("**/api/health", async (route) => {
+    const health = (await (await route.fetch()).json()) as object;
+    await route.fulfill({ json: { ...health, browser } });
+  });
+  const asked: string[] = [];
+  let answer: Parameters<Parameters<Parameters<typeof page.route>[1]>[0]["fulfill"]>[0] = { contentType: "application/pdf", headers: { "content-disposition": 'attachment; filename="paper-marks.pdf"' }, body: "%PDF" };
+  await page.route("**/api/artifacts/*/pdf*", async (route) => {
+    asked.push(new URL(route.request().url()).search);
+    await route.fulfill(answer);
+  });
+  const more = async (item: string) => {
+    await page.getByRole("button", { name: "More actions" }).click();
+    return page.getByRole("menuitem", { name: item, exact: true });
+  };
+
+  await page.goto(`${base}/${board.key.split("-")[0]}/artifacts/${board.key}`);
+  const [download] = await Promise.all([page.waitForEvent("download"), more("PDF, all frames").then((m) => m.click())]);
+  expect(download.suggestedFilename()).toBe("paper-marks.pdf");
+  await Promise.all([page.waitForEvent("download"), more("PDF, chosen frames").then((m) => m.click())]);
+  expect(asked).toEqual(["", "?frames=chosen"]);
+
+  await page.goto(`${base}/${plan.key.split("-")[0]}/artifacts/${plan.key}`);
+  await more("Download PDF");
+  for (const scheme of SHOTS ? (["light", "dark"] as const) : []) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.screenshot({ path: path.join(SHOTS!, `pdf-menu-${scheme}.png`) });
+  }
+  await page.keyboard.press("Escape");
+  // A frame is missing from it: it downloads, and that is said.
+  const note = "The PDF is missing 1 frame that could not be drawn: Résumé. Its page says why.";
+  answer = { contentType: "application/pdf", headers: { "content-disposition": 'attachment; filename="paper-marks.pdf"', "slate-note": encodeURIComponent(note) }, body: "%PDF" };
+  await Promise.all([page.waitForEvent("download"), more("Download PDF").then((m) => m.click())]);
+  const missing = page.getByRole("alert").filter({ hasText: note });
+  await expect(missing.getByRole("link")).toHaveCount(0);
+  for (const scheme of SHOTS ? (["light", "dark"] as const) : []) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.screenshot({ path: path.join(SHOTS!, `pdf-missing-${scheme}.png`) });
+  }
+  await missing.getByRole("button", { name: "Dismiss" }).click();
+  // It fails: said in place, with the way to print it from here.
+  answer = { status: 503, json: { error: { code: "browser", message: "Google Chrome could not make the PDF: it took too long" } } };
+  await (await more("Download PDF")).click();
+  const notice = page.getByRole("alert").filter({ hasText: "it took too long" });
+  await expect(notice.getByRole("link", { name: "Print it from this browser" })).toHaveAttribute("href", `/print.html?artifact=${plan.key}&print`);
+  await notice.getByRole("button", { name: "Dismiss" }).click();
+  await expect(notice).toBeHidden();
+
+  // None at all: the menu opens the layout, which opens the print dialog.
+  browser = null;
+  await page.reload();
+  await context.addInitScript(() => {
+    window.print = () => void (document.documentElement.dataset.asked = "yes");
+  });
+  const [tab] = await Promise.all([context.waitForEvent("page"), more("Download PDF").then((m) => m.click())]);
+  await expect(tab.locator("html")).toHaveAttribute("data-asked", "yes");
+  await expect(tab.getByRole("heading", { name: "Launch plan", exact: true })).toBeVisible();
+  await expect(tab.locator(".figure svg")).toHaveCount(2);
+  await expect(tab).toHaveTitle("Paper plan");
+});
+
+test("a design printed from a tab waits for its pages: their pictures and fonts are in when the print dialog opens", async ({ page, context }) => {
+  await api("PATCH", `/projects/${projectId}`, { artifactCdns: true });
+  try {
+    const html = `<style>@font-face{font-family:Slow;src:url(https://unpkg.com/slow.woff2)}p{font-family:Slow}</style><p>Words</p><img src="https://unpkg.com/slow.png" width="40" height="40">`;
+    const board = await mcp<{ key: string }>("create_artifact", { project_id: projectId, kind: "design", title: "Paper pages", picture: false, content: JSON.stringify({ frames: [{ name: "Home", kind: "html", width: 300, height: 200, content: html }] }) });
+    const answered: string[] = [];
+    await context.route("https://unpkg.com/**", async (route) => {
+      const url = route.request().url();
+      // The font is asked for once the page has loaded its words, and takes longest.
+      await new Promise((r) => setTimeout(r, url.endsWith("woff2") ? 1_200 : 400));
+      answered.push(url);
+      await route.fulfill({ status: 404, body: "" });
+    });
+    let printed: string[] | null = null;
+    await page.exposeFunction("printed", () => void (printed ??= [...answered]));
+    await page.addInitScript(() => {
+      window.print = () => (window as unknown as { printed: () => void }).printed();
+    });
+    await page.goto(`${base}/print.html?artifact=${board.key}&print`);
+    await expect.poll(() => printed, { timeout: 15_000 }).not.toBeNull();
+    expect([...printed!].sort()).toEqual(["https://unpkg.com/slow.png", "https://unpkg.com/slow.woff2"]);
+  } finally {
+    await api("PATCH", `/projects/${projectId}`, { artifactCdns: false });
+  }
+});
+
+test("a layout printed from a tab loads nothing its project does not allow, and is whole: drawings, diagrams, fonts and live pages", async ({ page, context }) => {
+  const make = (kind: string, title: string, content: unknown) => mcp<{ key: string }>("create_artifact", { project_id: projectId, kind, title, picture: false, content: typeof content === "string" ? content : JSON.stringify(content) });
+  const outside: string[] = [];
+  await context.route((url) => url.origin !== base, async (route) => {
+    outside.push(route.request().url());
+    await route.fulfill({ status: 404, body: "" });
+  });
+  const refused: string[] = [];
+  page.on("console", (m) => /Content Security Policy/.test(m.text()) && refused.push(m.text()));
+  await page.addInitScript(() => {
+    window.print = () => void (document.documentElement.dataset.asked = "yes");
+  });
+  const open = async (key: string) => {
+    await page.goto(`${base}/print.html?artifact=${key}&print`);
+    await expect(page.locator("html")).toHaveAttribute("data-asked", "yes", { timeout: 9_000 });
+  };
+
+  await open((await make("canvas", "Paper drawing", { elements: [{ type: "rectangle", x: 0, y: 0, width: 300, height: 100, label: { text: "Shop" } }] })).key);
+  await expect(page.locator("svg").first()).toBeVisible();
+  // Its letters are slate's own copy of the font, in the drawing; the copy on Excalidraw's CDN, named as well, is refused.
+  expect(await page.locator("svg").first().locator("style").evaluateAll((all) => all.some((s) => /font-family: Excalifont[^}]*url\(data:font/.test(s.textContent ?? "")))).toBe(true);
+  expect(await page.evaluate(() => [...document.fonts].some((f) => f.family === "Excalifont" && f.status === "loaded"))).toBe(true);
+  refused.length = 0;
+
+  // Its page runs its own script, in an origin that is nobody's.
+  const html = `<p id="p">Still</p><script>document.getElementById("p").textContent = "Ran as " + origin;</script>`;
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 20"><rect width="40" height="20" fill="#176855"/></svg>';
+  await open((await make("design", "Paper live", { frames: [{ name: "Home / 1?", kind: "html", width: 300, height: 200, content: html }, { name: "Mark", content: svg }] })).key);
+  await expect(page.frameLocator('iframe[title="Home / 1?"]').getByText("Ran as null")).toBeVisible();
+  expect(await page.locator('img[alt="Mark"]').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+
+  await open((await make("markdown", "Paper words", "# Words\n\n```mermaid\nflowchart LR\n  A --> B\n```\n")).key);
+  await expect(page.locator(".figure svg")).toBeVisible();
+  expect(await page.evaluate(() => [...document.fonts].some((f) => f.status === "loaded" && /Atkinson/.test(f.family)))).toBe(true);
+  expect(refused).toEqual([]);
+
+  await open((await make("markdown", "Paper spy", "Words.\n\n![Tracker](https://example.com/spy.png)\n")).key);
+  await expect(page.locator(".missing", { hasText: "Tracker" })).toBeVisible();
+  expect(refused.some((r) => r.includes("https://example.com/spy.png"))).toBe(true);
+  expect(outside).toEqual([]);
+});

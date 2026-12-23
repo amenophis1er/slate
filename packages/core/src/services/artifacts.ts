@@ -44,6 +44,8 @@ export interface FocusSelection {
 
 /** Revisions kept per artifact; older ones are dropped as new ones are written. */
 export const MAX_ARTIFACT_REVISIONS = 50;
+/** The longest the server takes over a PDF, its turn at the browser included: a client waits as long. */
+export const PDF_LIMIT_MS = 240_000;
 /** A sheet filled in cell by cell would be a revision per cell: one author's `ops` this close together are kept as one. */
 export const ARTIFACT_BURST_MS = 2 * 60 * 1000;
 
