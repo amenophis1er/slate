@@ -75,6 +75,23 @@ export interface Status {
   isDefault: boolean;
 }
 
+/** Who moved an item: the user in slate's page, an agent over MCP, or slate itself, following git. */
+export type Mover = "user" | "agent" | "slate";
+
+/** One change of an item's column. `from` is null for the column it was made in. */
+export interface ItemMove {
+  itemId: string;
+  projectId: string;
+  /** The columns as they were then. `from`'s label and kind are null when its column was not on the board. */
+  from: { key: string; label: string | null; kind: StatusKind | null } | null;
+  to: { key: string; label: string; kind: StatusKind };
+  /** Null when slate was not told, as by the CLI or another client of the HTTP API. */
+  by: Mover | null;
+  /** The program an agent moved it with, by the name that program gives itself ("claude-code"). Null when it gave none. */
+  client: string | null;
+  at: string;
+}
+
 /** Someone working on an item, until `until` (ISO); expired claims are reported as null. */
 export interface Claim {
   by: string;

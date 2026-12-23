@@ -55,7 +55,7 @@ describe("stdio proxy", () => {
     const proxy = createProxyServer(upstream, { cwd: repo, version: "test" });
     const [a, b] = InMemoryTransport.createLinkedPair();
     await proxy.connect(a);
-    const client = new Client({ name: "agent", version: "0" });
+    const client = new Client({ name: "some-agent", version: "0" });
     await client.connect(b);
     cleanups.push(() => client.close());
 
@@ -71,6 +71,12 @@ describe("stdio proxy", () => {
     const next = text(await client.callTool({ name: "get_next", arguments: {} }));
     expect(next).toMatchObject({ item: { id: item.id }, skipped_blocked: 0 });
 
+    // The daemon is told which program moved it; a call without the name, as an older proxy sends, works as before.
+    await client.callTool({ name: "move_item", arguments: { item_id: item.id, status: "in_motion" }, _meta: { theirs: 1 } });
+    await upstream.callTool({ name: "move_item", arguments: { item_id: item.id, status: "to_test" } });
+    const moves = (await (await fetch(`http://127.0.0.1:${port}/api/items/${item.id}/moves`)).json()) as { by: string; client: string | null }[];
+    expect(moves.map((m) => [m.by, m.client])).toEqual([["agent", "some-agent"], ["agent", "some-agent"], ["agent", null]]);
+
     const elsewhere = await client.callTool({ name: "get_board", arguments: { cwd: tempDir() } });
     expect(elsewhere.isError).toBe(true);
     expect(text(elsewhere).error.code).toBe("no_context");
@@ -81,6 +87,23 @@ describe("stdio proxy", () => {
     expect((await client.listPrompts()).prompts.map((p) => p.name).sort()).toEqual(["plan_phase", "status_report"]);
     const prompt = await client.getPrompt({ name: "plan_phase", arguments: { project_id: project.id, milestone: "v1" } });
     expect(JSON.stringify(prompt.messages)).toContain("From the agent");
+  });
+});
+
+describe("the client's name", () => {
+  it("is cut before it is sent, however long, and left out when there is none", async () => {
+    const sent: unknown[] = [];
+    const upstream = { callTool: async (params: { _meta?: Record<string, unknown> }) => (sent.push(params._meta), { content: [] }), getServerVersion: () => undefined, getServerCapabilities: () => ({ tools: {}, resources: {}, prompts: {} }), getInstructions: () => undefined };
+    for (const name of ["x".repeat(8 * 1024 * 1024), " \n"]) {
+      const proxy = createProxyServer(upstream as never, { cwd: "/", version: "test" });
+      const [a, b] = InMemoryTransport.createLinkedPair();
+      await proxy.connect(a);
+      const client = new Client({ name, version: "0" });
+      await client.connect(b);
+      cleanups.push(() => client.close());
+      await client.callTool({ name: "get_board", arguments: {} });
+    }
+    expect(sent).toEqual([{ "slateboard/client": "x".repeat(100) }, undefined]);
   });
 });
 

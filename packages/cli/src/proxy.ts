@@ -10,6 +10,7 @@ import {
   ListToolsRequestSchema,
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
+import { CLIENT_META, clientName } from "@slate/core/client-name"; // not @slate/core: scripts/build.mjs checks
 import { baseUrl } from "./local.js";
 
 export async function connectUpstream(port: number, version: string): Promise<Client> {
@@ -21,7 +22,8 @@ export async function connectUpstream(port: number, version: string): Promise<Cl
 /**
  * An MCP server that forwards every request to the upstream client. Tool calls
  * without a cwd get this process's cwd, so the board resolves the project the
- * agent was launched in.
+ * agent was launched in, and carry the client's name: the daemon serves each request
+ * on its own, so what the client said when it connected is known only here.
  */
 export function createProxyServer(upstream: Client, options: { cwd: string; version: string }): Server {
   const info = upstream.getServerVersion();
@@ -36,7 +38,10 @@ export function createProxyServer(upstream: Client, options: { cwd: string; vers
   server.setRequestHandler(CallToolRequestSchema, (req) => {
     const args = { ...req.params.arguments };
     if (args.cwd === undefined) args.cwd = options.cwd;
-    return upstream.callTool({ ...req.params, arguments: args });
+    const client = clientName(server.getClientVersion()?.name);
+    // In _meta, which a daemon that does not know the field ignores.
+    const meta = client ? { _meta: { ...req.params._meta, [CLIENT_META]: client } } : {};
+    return upstream.callTool({ ...req.params, arguments: args, ...meta });
   });
   server.setRequestHandler(ListResourcesRequestSchema, (req) => upstream.listResources(req.params));
   server.setRequestHandler(ListResourceTemplatesRequestSchema, (req) => upstream.listResourceTemplates(req.params));

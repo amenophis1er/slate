@@ -769,3 +769,43 @@ describe("sites", () => {
     expect((await get(`/sites/${doc.key}/`)).status).toBe(404);
   });
 });
+
+describe("moves", () => {
+  it("reads an item's and a project's, each with who made it when that is known", async () => {
+    const api = setup();
+    const { a, b } = await seed(api);
+    const page = (method: string, url: string, body: unknown) =>
+      api.app.request(url, { method, headers: { host: HOST, origin: `http://${HOST}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+    const item = await (await page("POST", "/api/items", { projectId: a.id, title: "one" })).json() as { id: string };
+    await api.call("POST", "/api/items", { projectId: b.id, title: "other" });
+    const mcp = await api.app.request("/mcp", {
+      method: "POST",
+      headers: { host: HOST, "content-type": "application/json", accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "move_item", arguments: { item_id: item.id, status: "in_motion" } } }),
+    });
+    expect(mcp.status).toBe(200);
+    await api.call("POST", `/api/items/${item.id}/move`, { status: "to_test" });
+    await page("PUT", `/api/projects/${a.id}/statuses`, {
+      statuses: [{ key: "todo", label: "Todo", kind: "backlog", isDefault: true }, { key: "done", label: "Done", kind: "done" }],
+      remap: { to_test: "done" },
+    });
+
+    const moves = await api.call("GET", `/api/items/${item.id}/moves`);
+    expect(moves.status).toBe(200);
+    expect(moves.data.map((m: any) => [m.from?.key ?? null, m.to.key, m.by])).toEqual([
+      [null, "backlog", "user"],
+      ["backlog", "in_motion", "agent"],
+      ["in_motion", "to_test", null],
+      ["to_test", "done", "user"],
+    ]);
+    expect(moves.data[3].from).toEqual({ key: "to_test", label: "To test", kind: "review" });
+
+    expect((await api.call("GET", `/api/projects/${a.key}/moves`)).data).toEqual(moves.data);
+    expect((await api.call("GET", `/api/projects/${a.id}/moves?since=2020-01-01&until=2020-02-01`)).data).toEqual([]);
+    expect((await api.call("GET", `/api/projects/${a.id}/moves?since=2020-01-01&until=`)).data).toHaveLength(4);
+    for (const zone of ["+02:00", "%2B02:00"]) expect((await api.call("GET", `/api/projects/${a.id}/moves?since=2020-01-01T00:00:00${zone}`)).data).toHaveLength(4);
+    expect((await api.call("GET", `/api/projects/${a.id}/moves?since=2020-01-01%2009:00`)).status).toBe(400);
+    expect((await api.call("GET", `/api/projects/${a.id}/moves?since=soon`)).status).toBe(400);
+    expect((await api.call("GET", "/api/items/nope/moves")).status).toBe(404);
+  });
+});
