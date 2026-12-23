@@ -12,7 +12,8 @@ import type { ItemDetail, Status } from "../types.js";
 export const BOARD_FORMAT_VERSION = 1;
 
 const PRIORITY = ["", "low", "medium", "high"] as const;
-const REF_LINE = /^- (file|url|commit|pr) (.*)$/;
+// From the schema, so a ref type that can be exported can always be read back.
+const REF_LINE = new RegExp(`^- (${refTypeSchema.options.join("|")}) (.*)$`);
 const ITEM_LINE = /^- \[([ xX])\] (.*)$/;
 const ITEM_ANCHOR = /\s*<!--\s*slate\s+id:(\S+)\s+rev:(\d+)\s*-->\s*$/;
 const DETAILS_OPEN = /^ {2}<details>\s*(<summary>.*<\/summary>)?\s*$/;
@@ -27,6 +28,7 @@ export interface BoardFileColumn {
 }
 
 export interface BoardFileRef {
+  line: number;
   type: RefType;
   target: string;
   label: string | null;
@@ -285,13 +287,13 @@ function applyMeta(item: BoardFileItem, text: string, line: number): void {
 
 function parseRef(type: string, rest: string, line: number): BoardFileRef {
   const span = readCodeSpan(rest, 0);
-  if (!span) fail(line, `a ${type} ref's target is a code span, for example: - ${type} \`target\``);
+  if (!span) fail(line, `${type === "artifact" ? "an" : "a"} ${type} ref's target is a code span, for example: - ${type} \`target\``);
   const label = rest
     .slice(span.end)
     .trim()
     .replace(/^(—|--|-)\s*/, "")
     .trim();
-  return { type: refTypeSchema.parse(type), target: span.value, label: label || null };
+  return { line, type: refTypeSchema.parse(type), target: span.value, label: label || null };
 }
 
 function parseFrontmatter(lines: string[]): { meta: z.output<typeof frontmatterSchema>; next: number } {

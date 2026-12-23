@@ -553,7 +553,10 @@ milestones: [v1, v2]
   spaces or punctuation), `blocked by` and `relates` with item ids, and
   `done YYYY-MM-DD` for done items. Link ids are listed in board order.
   Only the blocked item lists a blocks link; `relates` appears on both ends.
-- **Ref sub-bullets:** `- <type> <code span target>`, then ` — label`.
+- **Ref sub-bullets:** `- <type> <code span target>`, then ` — label`. An artifact is
+  written by id, which its project's key and a move do not change; a hand edit may
+  give its key, which is looked up on the machine that imports the file. The artifact
+  itself is not in the file.
 - **Details** go in `<details>` indented two spaces, exactly as stored. Lines are
   de-indented on read; the last indented `</details>` before the next
   unindented line closes them, so details may contain the format's own syntax.
@@ -583,7 +586,10 @@ transaction, and a malformed file fails it with `invalid_argument` and the line 
 - Links follow `blocked by` for the blocked item and `relates` for either end.
   Links touching a conflicted item are left alone. A link to an id not on this
   machine is skipped with a warning; a cycle fails the import.
-- Refs are replaced in file order when they differ.
+- Refs are replaced in file order when they differ. A ref to an artifact not on this
+  machine (never here, or deleted) is kept without its artifact, with a warning, so
+  that a file which goes to another machine and back loses nothing. A key that names
+  no artifact is skipped with a warning.
 - Reordering moves the fewest items (the longest run already in order stays).
 - Items, columns and milestones the file lacks are kept, unless `prune`.
 - `dryRun` runs the import and rolls it back, returning the same report
@@ -1035,8 +1041,8 @@ again, so an old key names no other artifact. The page's address carries it (`/S
 cards may point to it with an `artifact` ref: `attach_ref`, `add_item`'s and `add_items`' `refs`, and `POST
 /items/:id/refs` take `{ type: "artifact", target }` with its key (`SLT-A3`), id, or `A3` for one of the item's own
 project, and store its id, so a move does not break it. Pointing to the same artifact again returns the ref there
-is. An item's refs carry `artifact: { id, key, projectId, kind, title }`, or null once it is deleted (the ref
-stays, shown as a deleted artifact, until removed). An artifact read (`GET /artifacts/:id`, `read_artifact`) carries
+is. An item's refs carry `artifact: { id, key, projectId, kind, title }`, or null when it is not on this machine: deleted,
+or never here, the ref having come in a board file (the ref stays, shown as not on this machine, until removed). An artifact read (`GET /artifacts/:id`, `read_artifact`) carries
 `referencedBy`: the cards pointing to it other than its home item, oldest ref first (`refs_artifact` indexes them).
 
 An artifact is a document worth its own page (a plan, a report, research), shown in

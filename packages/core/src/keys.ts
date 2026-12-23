@@ -111,6 +111,11 @@ export function resolveArtifactId(store: Store, ref: string): string {
   return row.id;
 }
 
+/** Whether a text is shaped like an artifact's id (see newId), not like a key (`SLT-A3`, or `A3` in its project). */
+export function isArtifactId(text: string): boolean {
+  return /^[A-Za-z0-9_-]{10}$/.test(text) && !ARTIFACT_KEY.test(text) && !/^[Aa]\d+$/.test(text);
+}
+
 /** The next item number for a project, taken in the caller's transaction. */
 export function takeItemNumber(store: Store, projectId: string): number {
   const row = store.db.prepare("UPDATE projects SET next_number = next_number + 1 WHERE id = ? RETURNING next_number - 1 AS n").get(projectId) as

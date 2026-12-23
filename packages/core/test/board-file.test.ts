@@ -120,6 +120,155 @@ describe("board file format", () => {
   });
 });
 
+describe("artifact refs in a board file", () => {
+  const LABELS = ["the plan", "a `tick`, a comma — and a dash", "— starts with a dash", "- `x` · #tag (`file`)", "`all code`"];
+
+  /** Items with artifact refs among the other types, and labels that look like the format. */
+  function boardWithArtifacts() {
+    const s = setup();
+    const { services, project, add } = s;
+    const plan = services.artifacts.create({ projectId: project.id, title: "Plan, `v1` — draft", content: "# Plan" });
+    const page = services.artifacts.create({ projectId: project.id, title: "Page", content: "# Page" });
+    const items = LABELS.map((label, i) =>
+      add(`Item ${i}, \`code\` — and more`, {
+        refs: [
+          { type: "file", target: "docs/a`b.md#L4-8", label },
+          { type: "artifact", target: plan.key!, label },
+          { type: "url", target: "https://example.com/?q=a,b", label },
+          { type: "artifact", target: page.id },
+          { type: "commit", target: "abc1234", label },
+          { type: "pr", target: "https://example.com/pull/7", label },
+        ],
+      }),
+    );
+    return { ...s, plan, page, items };
+  }
+  const refsOf = (s: ReturnType<typeof setup>, id: string) => s.services.items.get(id).refs.map((r) => [r.type, r.target, r.label]);
+
+  it("reads every ref type back into the same project, changing nothing", () => {
+    const s = boardWithArtifacts();
+    const { services, project, plan } = s;
+    const md = services.export.project(project.id);
+    expect(md).toContain(`  - artifact \`${plan.id}\` — the plan\n`);
+    expect(services.import.project(project.id, md)).toMatchObject({ created: [], updated: [], conflicts: [], warnings: [] });
+    expect(services.export.project(project.id)).toBe(md);
+  });
+
+  it("puts them back on items deleted since, in order", () => {
+    const s = boardWithArtifacts();
+    const { services, project, items } = s;
+    const md = services.export.project(project.id);
+    const before = items.map((i) => refsOf(s, i.id));
+    for (const item of items) services.items.remove(item.id);
+    expect(services.import.project(project.id, md)).toMatchObject({ created: LABELS.map(() => ({})), warnings: [] });
+    expect(items.map((i) => refsOf(s, i.id))).toEqual(before);
+    expect(services.export.project(project.id)).toBe(md);
+  });
+
+  it("keeps the ref without its artifact on a machine that lacks it, and says so", () => {
+    const { services, project, plan, page, items } = boardWithArtifacts();
+    const md = services.export.project(project.id);
+    const other = emptyTarget();
+    const dry = other.services.import.project(other.project.id, md, { dryRun: true });
+    const result = other.services.import.project(other.project.id, md);
+    expect(result.created).toHaveLength(LABELS.length);
+    expect(result.warnings).toHaveLength(2 * LABELS.length);
+    expect(result.warnings).toEqual(dry.warnings);
+    const line = (id: string) => md.split("\n").findIndex((l) => l.startsWith(`  - artifact \`${id}\``)) + 1;
+    expect(result.warnings.slice(0, 2)).toEqual([
+      `line ${line(plan.id)}: artifact ${plan.id} (the plan) is not on this machine; ref kept without its artifact`,
+      `line ${line(page.id)}: artifact ${page.id} is not on this machine; ref kept without its artifact`,
+    ]);
+    expect(refsOf(other, items[1]!.id)).toEqual(refsOf({ ...other, services }, items[1]!.id));
+    const [, kept] = other.services.items.get(items[0]!.id).refs;
+    expect(kept).toMatchObject({ target: plan.id, artifact: null });
+    expect(errorOf(() => other.services.refs.read(kept!.id)).message).toContain("is an artifact ref; only file refs can be read");
+    expect(other.services.export.project(other.project.id)).toBe(md);
+    expect(other.services.import.project(other.project.id, md)).toMatchObject({ created: [], updated: [], conflicts: [] });
+
+    // Should that artifact be here one day, the ref has it.
+    other.store.db
+      .prepare("INSERT INTO artifacts (id, number, project_id, kind, title, content, revision, created_at, updated_at) VALUES (?, 1, ?, 'markdown', 'Plan', '# Plan', 1, 'now', 'now')")
+      .run(plan.id, other.project.id);
+    expect(other.services.items.get(items[0]!.id).refs[1]!.artifact).toMatchObject({ id: plan.id, title: "Plan" });
+    expect(other.services.artifacts.get(plan.id).referencedBy).toHaveLength(LABELS.length);
+    expect(other.services.import.project(other.project.id, md).updated).toEqual([]);
+  });
+
+  it("loses no ref on the way to another machine and back", () => {
+    const a = boardWithArtifacts();
+    const [first] = a.items;
+    const before = a.items.map((i) => refsOf(a, i.id));
+    const b = emptyTarget();
+    b.services.import.project(b.project.id, a.services.export.project(a.project.id));
+    b.services.items.update({ id: first!.id, title: "Renamed there" });
+    const result = a.services.import.project(a.project.id, b.services.export.project(b.project.id));
+    expect(result).toMatchObject({ updated: [{ id: first!.id, fields: ["title"] }], conflicts: [], warnings: [] });
+    expect(a.items.map((i) => refsOf(a, i.id))).toEqual(before);
+  });
+
+  it("keeps the ref to an artifact deleted since, also when the item's other refs change", () => {
+    const s = boardWithArtifacts();
+    const { services, project, plan, items } = s;
+    const [first] = items;
+    services.artifacts.remove(plan.id);
+    const md = services.export.project(project.id);
+    const same = services.import.project(project.id, md);
+    expect(same.updated).toEqual([]);
+    expect(same.warnings[0]).toContain(`artifact ${plan.id} (the plan) is not on this machine; ref kept without its artifact`);
+    const edited = md.replace("  - commit `abc1234` — the plan\n", "");
+    expect(services.import.project(project.id, edited)).toMatchObject({ updated: [{ id: first!.id, fields: ["refs"] }] });
+    expect(refsOf(s, first!.id).map((r) => r[0])).toEqual(["file", "artifact", "url", "artifact", "pr"]);
+    expect(services.export.project(project.id)).toBe(edited);
+  });
+
+  it("keeps a target the item already has, whatever its shape, and warns once of one listed twice", () => {
+    const s = setup();
+    const { services, project, store } = s;
+    const item = s.add("Card");
+    const at = "2026-01-01T00:00:00.000Z";
+    for (const [id, type, target] of [["r1", "artifact", "old-style"], ["r2", "file", "a.md"]] as const) {
+      store.db.prepare("INSERT INTO refs (id, item_id, type, target, created_at) VALUES (?, ?, ?, ?, ?)").run(id, item.id, type, target, at);
+    }
+    const md = services.export.project(project.id);
+    expect(services.import.project(project.id, md)).toMatchObject({ updated: [], warnings: [expect.stringContaining("artifact old-style is not on this machine; ref kept without its artifact")] });
+    const twice = md.replace("  - artifact `old-style`\n", "  - artifact `old-style`\n  - artifact `old-style`\n");
+    expect(twice).not.toBe(md);
+    expect(services.import.project(project.id, twice)).toMatchObject({ updated: [], warnings: [expect.stringContaining("old-style")] });
+    expect(services.export.project(project.id)).toBe(md);
+  });
+
+  it("skips a key that names no artifact, and what is no id", () => {
+    const { services, project, add } = setup();
+    const item = add("Card");
+    const anchor = `<!-- slate id:${item.id} rev:1 -->`;
+    const typed = ["ZZ-A9", "A9", "ABCDE-A123", "A123456789", "the plan"];
+    const md = services.export.project(project.id).replace(anchor, `${anchor}\n${typed.map((t) => `  - artifact \`${t}\``).join("\n")}`);
+    const result = services.import.project(project.id, md);
+    expect(result.warnings).toEqual(typed.map((t) => expect.stringContaining(`artifact ${t} is not on this machine; ref skipped`)));
+    expect(result.updated).toEqual([]);
+    expect(services.items.get(item.id).refs).toEqual([]);
+  });
+
+  it("does not take a blank label for a change", () => {
+    const { services, project, add } = setup();
+    add("Card", { refs: [{ type: "pr", target: "7", label: " " }] });
+    expect(services.import.project(project.id, services.export.project(project.id)).updated).toEqual([]);
+  });
+
+  it("takes a key written by hand, and the same artifact twice as once", () => {
+    const s = setup();
+    const { services, project, add } = s;
+    const plan = services.artifacts.create({ projectId: project.id, title: "Plan", content: "# Plan" });
+    const item = add("Card");
+    const anchor = `<!-- slate id:${item.id} rev:1 -->`;
+    const md = services.export.project(project.id).replace(anchor, `${anchor}\n  - artifact \`${plan.key}\` — plan\n  - artifact \`${plan.id}\``);
+    expect(services.import.project(project.id, md)).toMatchObject({ updated: [{ id: item.id, fields: ["refs"] }], warnings: [] });
+    expect(refsOf(s, item.id)).toEqual([["artifact", plan.id, "plan"]]);
+    expect(services.import.project(project.id, md).updated).toEqual([]);
+  });
+});
+
 describe("import", () => {
   function board() {
     const s = setup();

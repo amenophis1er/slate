@@ -124,15 +124,18 @@ export function createRefService(ctx: Ctx) {
     return { item, project };
   }
 
-  /** `createdAt` orders refs added in one go (refs list in creation order); it defaults to now. */
-  function add(input: RefAddInput, createdAt?: string): Ref {
+  /**
+   * `restored` is for a ref out of a board file: `createdAt` orders those added in one go (refs list in creation order;
+   * it defaults to now), and an artifact need not be on this machine, as after it is deleted.
+   */
+  function add(input: RefAddInput, restored?: { createdAt: string }): Ref {
     const { itemId: ref, type, label, ...rest } = parse(refAddSchema, input);
     let target = rest.target;
     return store.tx(() => {
       const { item, project } = owner(ref);
       const itemId = item.id;
       if (type === "artifact") {
-        const artifactId = artifactTarget(target, project.key);
+        const artifactId = restored ? (findArtifact(target, project) ?? target) : artifactTarget(target, project.key);
         // Pointing to it again is pointing to it once.
         const same = db.prepare("SELECT id FROM refs WHERE item_id = ? AND type = 'artifact' AND target = ?").get(itemId, artifactId) as { id: string } | undefined;
         if (same) return withArtifact(toRef(refRow(store, same.id)));
@@ -148,7 +151,7 @@ export function createRefService(ctx: Ctx) {
         type,
         normalizeTarget(type, target, project.path),
         label ?? null,
-        createdAt ?? ctx.now(),
+        restored?.createdAt ?? ctx.now(),
       );
       ctx.emit("ref.added", { workspaceId: project.workspace_id, projectId: project.id, id });
       return withArtifact(toRef(refRow(store, id)));
@@ -174,7 +177,17 @@ export function createRefService(ctx: Ctx) {
     return resolveArtifactId(store, bare && projectKey ? `${projectKey}-A${bare[1]}` : target.trim());
   }
 
-  /** An artifact ref with the artifact it points to (null once deleted); any other ref as it is. */
+  /** The artifact id an artifact ref on an item of `project` would point to, or null when there is no such artifact here. */
+  function findArtifact(target: string, project: { key: string | null }): string | null {
+    try {
+      return artifactTarget(target, project.key);
+    } catch (err) {
+      if (err instanceof SlateError && err.code === "not_found") return null;
+      throw err;
+    }
+  }
+
+  /** An artifact ref with the artifact it points to (null when it is not on this machine, or no longer); any other ref as it is. */
   function withArtifact(ref: Ref): Ref {
     if (ref.type !== "artifact") return ref;
     const row = db
@@ -248,7 +261,7 @@ export function createRefService(ctx: Ctx) {
    */
   function read(refId: string, options: { full?: boolean } = {}): RefContent {
     const ref = toRef(refRow(store, parse(idSchema, refId)));
-    if (ref.type !== "file") throw invalid(`ref ${refId} is a ${ref.type} ref; only file refs can be read`);
+    if (ref.type !== "file") throw invalid(`ref ${refId} is ${ref.type === "artifact" ? "an" : "a"} ${ref.type} ref; only file refs can be read`);
     const { project } = owner(ref.itemId);
     const target = splitFileTarget(ref.target);
     const abs = resolveInside(project.path, target.path);
@@ -271,7 +284,7 @@ export function createRefService(ctx: Ctx) {
     return { ref, path: abs, state: "ok", size: buf.length, content: all.slice(lines.start - 1, lines.end).join(""), lines };
   }
 
-  return { add, remove, read, forItem, resolveForItem, resolve, commitSources, sourcesForItem, findCommit };
+  return { add, remove, findArtifact, read, forItem, resolveForItem, resolve, commitSources, sourcesForItem, findCommit };
 }
 
 export type RefService = ReturnType<typeof createRefService>;

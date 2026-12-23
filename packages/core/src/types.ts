@@ -114,8 +114,8 @@ export interface Ref {
    */
   commit?: ProjectCommit | null;
   /**
-   * Artifact refs only: the artifact the ref points to (its target is the artifact's id), or null when it has been
-   * deleted.
+   * Artifact refs only: the artifact the ref points to (its target is the artifact's id), or null when it is not on
+   * this machine: deleted, or the ref came with a board file from another one.
    */
   artifact?: RefArtifact | null;
 }
