@@ -115,6 +115,7 @@ describe("the committed views of this repository", () => {
   it.each([SYSTEM, PACKAGES])("%s is sound against the committed facts.json", (file) => {
     const text = readFileSync(join(root, file), "utf8");
     expect(validateView(text, file, committed, root)).toEqual([]);
-    expect(parseMermaid(text)!.nodes.length).toBeLessThanOrEqual(15);
+    // The limits of .slate/arch.json: one box per directory takes 16 here.
+    expect(parseMermaid(text)!.nodes.length).toBeLessThanOrEqual(file === PACKAGES ? 16 : 15);
   });
 });
