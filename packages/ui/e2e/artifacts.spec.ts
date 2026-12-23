@@ -753,6 +753,106 @@ test("edits to a sheet are applied in the order they were made, however long eac
   await expect.poll(async () => (JSON.parse((await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content) as { rows: unknown[][] }).rows).toEqual([["First", true], ["After", true], ["Second", true]]);
 });
 
+test("an edit to a sheet goes to the row it was made to when an agent adds or removes rows at the same moment", async ({ page }) => {
+  const title = "Rows on the move";
+  const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "sheet", title, content: JSON.stringify({ columns: ["Name"], rows: [["a"], ["b"], ["c"], ["d"]] }) });
+  const agent = (...ops: unknown[]) => mcp("update_artifact", { artifact_id: made.id, ops });
+  const rows = async () => (JSON.parse((await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content) as { rows: unknown[][] }).rows.map((r) => r[0]);
+  /** What the agent does just before the next save arrives. */
+  let before: (() => Promise<unknown>) | null = null;
+  await page.route(`**/api/artifacts/${made.id}`, async (route) => {
+    if (route.request().method() === "PATCH" && before) {
+      const run = before;
+      before = null;
+      await run();
+      await new Promise((r) => setTimeout(r, 600));
+    }
+    await route.continue();
+  });
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+  const doc = page.getByRole("article", { name: title });
+  const cell = (row: number) => doc.locator(`[data-cell="${row}:0"]`);
+  const type = async (row: number, text: string) => {
+    await cell(row).click();
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+  };
+
+  // Several edits, all made to the sheet on show; the cell stays the active one where its row went.
+  before = () => agent({ op: "insert", at: 1, rows: [["x"], ["y"]] });
+  await type(1, "B");
+  await type(2, "C");
+  await expect.poll(rows).toEqual(["x", "y", "a", "B", "C", "d"]);
+  await expect(cell(3)).toHaveText("B");
+  await expect(cell(5)).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  // While a cell is typed in, the sheet stays as it is on show.
+  await cell(2).dblclick();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("A");
+  await agent({ op: "remove_rows", rows: [1] });
+  await expect(doc.getByTitle("Show or hide the history")).toContainText("Revision 5");
+  await expect(cell(0)).toHaveText("x");
+  await page.keyboard.type("A");
+  await page.keyboard.press("Enter");
+  await expect.poll(rows).toEqual(["y", "AA", "B", "C", "d"]);
+  await expect(cell(0)).toHaveText("y");
+
+  // Its row taken out, the edit is not made to another, and the sheet as it is now shows.
+  before = () => agent({ op: "remove_rows", rows: [2] });
+  await type(1, "Nowhere");
+  await expect(page.getByRole("alert")).toContainText("it is not certain where your last change belongs now, so it was not saved.");
+  await expect(doc.getByRole("row")).toHaveCount(5);
+  expect(await rows()).toEqual(["y", "B", "C", "d"]);
+  await type(1, "Bee");
+  await expect.poll(rows).toEqual(["y", "Bee", "C", "d"]);
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  // One blank row among others stays active when an agent appends far away, and takes what is typed.
+  await agent({ op: "append", rows: [[null], [null], [null], [null]] });
+  await expect(doc.getByRole("row")).toHaveCount(9);
+  await cell(5).click();
+  await agent({ op: "append", rows: [["far"]] });
+  await expect(doc.getByRole("row")).toHaveCount(10);
+  await page.keyboard.type("Mine");
+  await page.keyboard.press("Enter");
+  await expect.poll(rows).toEqual(["y", "Bee", "C", "d", null, "Mine", null, null, "far"]);
+
+  // The active cell goes with its row through a sheet written whole in another order; without a certain one there is
+  // none, and the next key goes nowhere.
+  const whole = (columns: string[], rows: string[][]) => mcp("update_artifact", { artifact_id: made.id, content: JSON.stringify({ columns, rows }) });
+  await cell(1).click();
+  await whole(["Key", "Name"], [["4", "d"], ["3", "C"], ["2", "Bee"], ["1", "y"]]);
+  await expect(doc.locator('[data-cell="2:1"]')).toHaveAttribute("aria-selected", "true");
+  await whole(["Key", "Name"], [["5", "e"], ["6", "f"], ["7", "g"], ["8", "h"]]);
+  await expect(cell(2)).toHaveText("7");
+  await expect(doc.locator("td[aria-selected]")).toHaveCount(0);
+  await page.keyboard.press("Delete");
+  await page.keyboard.type("z?");
+  await page.waitForTimeout(400);
+  expect(await rows()).toEqual(["5", "6", "7", "8"]);
+  await expect(doc.locator("td[aria-selected]")).toHaveCount(0);
+  // The box shows that the sheet has the focus: its own ring would be cut off.
+  await expect(doc.locator("div:has(> table:focus-visible)")).toHaveCSS("outline-style", "solid");
+  // Nor to the app's shortcuts, also when the row it was on is no more.
+  await expect(doc).toBeVisible();
+  await cell(3).click();
+  await agent({ op: "remove_rows", rows: [4] });
+  await expect(doc.getByRole("row")).toHaveCount(4);
+  await page.keyboard.type("?");
+  await page.waitForTimeout(400);
+  await expect(doc).toBeVisible();
+  // Its row moved up from the end: the keys go with it.
+  await cell(2).click();
+  await agent({ op: "remove_rows", rows: [1] });
+  await expect(doc.getByRole("row")).toHaveCount(3);
+  await page.keyboard.type("8");
+  await page.keyboard.press("Enter");
+  await expect.poll(rows).toEqual(["6", "8"]);
+});
+
 test("a web page artifact runs in a frame that cannot reach slate, the network or the browser's storage", async ({ page }) => {
   // A page that tries everything and writes down what happened. Its own policy asks for more; a second policy can only narrow the first.
   const probe = `<!doctype html>
@@ -2138,8 +2238,9 @@ test("what waits when the page is left goes as one save, whether or not the one 
     await sheet.doc.locator('[data-cell="0:0"]').click();
     await sheet.doc.getByRole("button", { name: "Row", exact: true }).click();
     await type(1, "New");
-    expect((await leave()).map((s) => s.ops!.length)).toEqual([2]);
-    await expect.poll(async () => JSON.parse(await content(sheet.id)).rows).toEqual([["a"], ["New"], ["b"], [first === "landed" ? "C" : "c"]]);
+    // With the one on its way, which says what the others are numbered on and is made once.
+    expect((await leave()).map((s) => s.ops!.length)).toEqual([3]);
+    await expect.poll(async () => JSON.parse(await content(sheet.id)).rows).toEqual([["a"], ["New"], ["b"], ["C"]]);
 
     // Each save of a page is the whole of it, and a browser has no room for two of these.
     const web = await open("html", `<h1>Welcome</h1><p>Body</p><!-- ${filler} -->`);

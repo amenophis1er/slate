@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { designOpSchema } from "./design.js";
 import { MAX_SITE_BYTES, siteOpSchema } from "./site.js";
-import { sheetOpSchema } from "./sheet.js";
+import { MAX_SHEET_ROWS, sheetOpSchema } from "./sheet.js";
 
 export const MAX_LIST_LIMIT = 1000;
 export const DEFAULT_LIST_LIMIT = 200;
@@ -230,6 +230,15 @@ export const artifactCreateSchema = z.object({
   author: artifactAuthorSchema.optional(),
   note: artifactNoteSchema.optional(),
 });
+/** Of a row or a column. The columns an author still sees may be more than a sheet has, with those others took out. */
+const place = z.int().min(0).max(MAX_SHEET_ROWS);
+const movedSchema = z.object({ of: place, to: place, runs: z.array(z.tuple([place, place, z.int().min(1)])) });
+const sheetViewSchema = z.object({
+  rows: movedSchema.optional(),
+  columns: movedSchema.optional(),
+  gone: z.object({ rows: z.array(place), columns: z.array(place) }).optional(),
+  cells: z.array(z.tuple([place, place, z.int().min(1), artifactAuthorSchema])).optional(),
+});
 export const artifactUpdateSchema = z
   .object({
     id: idSchema,
@@ -244,6 +253,15 @@ export const artifactUpdateSchema = z
     /** Attach it to another item, or null to detach it. */
     itemId: idSchema.nullable().optional(),
     expectedRevision: z.int().min(1).optional(),
+    /**
+     * Sheets only: the revision `ops` number rows and columns on. When others wrote since, they are made where those are
+     * now, and refused when that is not certain.
+     */
+    madeTo: z.int().min(1).optional(),
+    /** With `madeTo`: an id for each of `ops`, so that one sent again, its answer lost, is made once. */
+    opIds: z.array(z.string().min(1).max(64)).optional(),
+    /** With `madeTo`: the `view` the answer that made that revision gave, when `ops` go on from the sheet it answered. */
+    view: sheetViewSchema.optional(),
     /** Refused when it is another kind by now: a save the page makes by itself is of the kind it was drawn as, and never converts. */
     expectedKind: artifactKindSchema.optional(),
     author: artifactAuthorSchema.optional(),
@@ -254,7 +272,10 @@ export const artifactUpdateSchema = z
      */
     burst: z.union([z.boolean(), z.int().min(1)]).optional(),
   })
-  .refine((u) => [u.content, u.edits, u.ops].filter((x) => x !== undefined).length <= 1, { message: "pass one of content, edits or ops" });
+  .refine((u) => [u.content, u.edits, u.ops].filter((x) => x !== undefined).length <= 1, { message: "pass one of content, edits or ops" })
+  .refine((u) => u.madeTo === undefined || u.ops !== undefined, { message: "madeTo goes with ops" })
+  .refine((u) => u.view === undefined || u.madeTo !== undefined, { message: "view goes with madeTo" })
+  .refine((u) => u.opIds === undefined || (u.madeTo !== undefined && u.opIds.length === u.ops?.length), { message: "opIds goes with madeTo, an id for each op" });
 export const artifactListSchema = z.object({ projectId: idSchema, itemId: idSchema.optional() });
 export const artifactRestoreSchema = z.object({ id: idSchema, revision: z.int().min(1), author: artifactAuthorSchema.optional() });
 /** To another project, keeping its revisions; it takes that project's next key. itemId attaches it to an item there. */

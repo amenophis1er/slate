@@ -4,7 +4,8 @@
  * when, an optional note), so a change can be seen and undone. Only the last MAX_ARTIFACT_REVISIONS are kept.
  *
  * A write is the whole new content or a list of exact replacements (`edits`), which keeps an agent's update of a long
- * document small; a sheet also takes `ops` on its cells, rows and columns. `expectedRevision` makes a write fail with `conflict` when someone else wrote in between.
+ * document small; a sheet also takes `ops` on its cells, rows and columns. `expectedRevision` makes a write fail with `conflict` when someone else wrote in between;
+ * `madeTo` has a sheet's `ops`, numbered on an earlier revision, made where their rows and columns are now (sheet-moves.ts).
  */
 import { SlateError, invalid, notFound } from "../errors.js";
 import { artifactKey, itemKey, resolveArtifactId, resolveItemId, takeArtifactNumber } from "../keys.js";
@@ -26,8 +27,9 @@ import type { Artifact, ArtifactAuthor, ArtifactKind, ArtifactRevision, Artifact
 import { parseCanvas, serializeCanvas } from "../canvas.js";
 import { type DesignOp, applyDesignOps, describeDesignOps, parseDesign, serializeDesign } from "../design.js";
 import { MAX_SITE_BYTES, MAX_SITE_REVISIONS, SITE_OPS, type SiteOp, applySiteOps, describeSiteOps, parseSite, serializeSite } from "../site.js";
-import type { SheetOp } from "../sheet.js";
-import { applySheetOps, parseSheet, serializeSheet } from "../sheet.js";
+import type { Sheet, SheetOp } from "../sheet.js";
+import { parseSheet, serializeSheet } from "../sheet.js";
+import { type Over, type SheetMoves, type SheetView, applyWithMoves, movesBetween, renumber } from "../sheet-moves.js";
 import { type Ctx, parse } from "./context.js";
 import { itemRow, projectRow } from "./rows.js";
 
@@ -44,6 +46,8 @@ export interface FocusSelection {
 
 /** Revisions kept per artifact; older ones are dropped as new ones are written. */
 export const MAX_ARTIFACT_REVISIONS = 50;
+/** Writes of a sheet back to which an edit's row is followed; an agent may fill one in cell by cell while a user types. */
+const MAX_SHEET_CHANGES = 500;
 /** The longest the server takes over a PDF, its turn at the browser included: a client waits as long. */
 export const PDF_LIMIT_MS = 240_000;
 /** A sheet filled in cell by cell would be a revision per cell: one author's `ops` this close together are kept as one. */
@@ -204,7 +208,8 @@ export function createArtifactService(ctx: Ctx) {
 
   /**
    * Change the title, the content (whole, or by `edits`), the kind (with content written for it) or the item it is
-   * attached to. A new title, content or kind makes a new revision; a write that changes none of them makes none.
+   * attached to. A new title, content or kind makes a new revision; a write that changes none of them makes none (but for a
+   * sheet whose rows were taken out and put back alike: they are others).
    */
   function update(input: ArtifactUpdateInput): Artifact {
     const parsed = parse(artifactUpdateSchema, input);
@@ -232,23 +237,69 @@ export function createArtifactService(ctx: Ctx) {
       const kindOfOp = (op: string) => (DESIGN_OPS.has(op) ? "design" : SITE_OPS.has(op) ? "site" : "sheet");
       const misplaced = parsed.ops?.find((op) => kindOfOp(op.op) !== current.kind);
       if (misplaced) throw invalid(`the op '${misplaced.op}' does not apply to a ${current.kind}`);
+      let over: Over[] = [];
+      let view: SheetView | null | undefined;
+      const answer = (): Artifact => {
+        const told = over.length > 0 ? overwritten(current, over, parsed) : [];
+        return { ...get(current.id), ...(told.length > 0 ? { over: told } : {}), ...(view === undefined ? {} : { view }) };
+      };
+      let edits: { ops: SheetOp[]; ids: string[]; view?: SheetView | null | undefined } = { ops: (parsed.ops ?? []) as SheetOp[], ids: parsed.opIds ?? [] };
+      if (parsed.madeTo !== undefined) {
+        if (current.kind !== "sheet") throw invalid(`madeTo is for the ops of a sheet; this artifact is ${current.kind}`);
+        if (edits.ops.some((op) => "column" in op && typeof op.column === "string")) throw invalid("ops with madeTo name columns by number");
+        const renumbered = renumbering(current, parsed.madeTo, { ...edits, view: parsed.view });
+        if (!renumbered) {
+          throw new SlateError("conflict", `artifact ${current.id} changed since revision ${parsed.madeTo}, and where these ops go now is not certain; read it again and retry`, {
+            artifact: { ...summary(current), content: current.content },
+          });
+        }
+        edits = renumbered;
+        ({ over, view } = renumbered);
+      }
+      let moves: SheetMoves | null = null;
+      const byOps = () => {
+        const changed = applyWithMoves(parseSheet(current.content), edits.ops);
+        moves = changed.moves;
+        return changed.sheet;
+      };
       const content = parsed.ops
         ? current.kind === "design"
           ? sized(serializeDesign(applyDesignOps(parseDesign(current.content), parsed.ops as DesignOp[], ctx.now())))
           : current.kind === "site"
             ? sized(serializeSite(applySiteOps(parseSite(current.content), parsed.ops as SiteOp[])), MAX_SITE_BYTES)
-            : sized(serializeSheet(applySheetOps(parseSheet(current.content), parsed.ops as SheetOp[])))
+            : // All made already: what else is asked for is done all the same.
+              edits.ops.length === 0
+              ? current.content
+              : sized(serializeSheet(byOps()))
         : parsed.edits
           ? stored(current.kind, applyEdits(current.content, parsed.edits))
           : parsed.content === undefined
             ? current.content
             : stored(kind, parsed.content);
+      if (current.kind === "sheet" && kind === "sheet") moves ??= content === current.content ? {} : movesBetween(parseSheet(current.content), parseSheet(content));
       const itemId = parsed.itemId === undefined ? current.item_id : parsed.itemId === null ? null : itemIn(project.id, parsed.itemId);
-      const rewritten = title !== current.title || content !== current.content || rekinded;
-      if (!rewritten && itemId === current.item_id) return get(current.id);
+      // Rows taken out and put back alike are others, though the text is the same.
+      const rewritten = title !== current.title || content !== current.content || rekinded || !!moves?.rows || !!moves?.columns;
+      const step = (revision: number) => {
+        db.prepare("INSERT INTO sheet_changes (artifact_id, revision, made, author, moves, op_ids) VALUES (?, ?, ?, ?, ?, ?)").run(
+          current.id,
+          revision,
+          rewritten ? 1 : 0,
+          parsed.author ?? "agent",
+          JSON.stringify(moves ?? {}),
+          JSON.stringify(edits.ids),
+        );
+        // By how many there are: those that changed nothing take no revision. An edit made before one that is dropped is
+        // refused; one that changed nothing and is sent again that late is told of what it goes over.
+        db.prepare("DELETE FROM sheet_changes WHERE artifact_id = ?1 AND seq <= (SELECT seq FROM sheet_changes WHERE artifact_id = ?1 ORDER BY seq DESC LIMIT 1 OFFSET ?2)").run(current.id, MAX_SHEET_CHANGES);
+      };
+      // Made all the same: sent again, it is not to go over what is written after it.
+      if (!rewritten && edits.ids.length > 0) step(current.revision);
+      if (!rewritten && itemId === current.item_id) return answer();
       const now = ctx.now();
       const revision = rewritten ? current.revision + 1 : current.revision;
       db.prepare("UPDATE artifacts SET kind = ?, title = ?, content = ?, item_id = ?, revision = ?, updated_at = ? WHERE id = ?").run(kind, title, content, itemId, revision, now, current.id);
+      if (rewritten && moves) step(revision);
       // A design's revision says which frames changed, so a change to one frame is its own revision.
       const designOps = current.kind === "design" ? (parsed.ops as DesignOp[] | undefined) : undefined;
       const quiet = !!designOps?.length && designOps.every((op) => op.op === "update_frame" && op.quiet === true);
@@ -257,11 +308,46 @@ export function createArtifactService(ctx: Ctx) {
       const note = parsed.note ?? (rekinded ? `Changed from ${KIND_NAMES[current.kind]} to ${KIND_NAMES[kind]}` : undefined) ?? siteNote ?? (quiet ? `Changed what shows in frame ${frames.join(", ")}` : designOps ? describeDesignOps(designOps) : undefined);
       // A change of kind is no step of a run: what it was before stays in the history.
       // Nor is one that says which revision it goes on with, when another was written since: that one stays too.
+      // Nor is one over a value of someone else: that may be the same user's, from another tab.
       const goesOn = typeof parsed.burst === "number" ? parsed.burst === current.revision : (parsed.burst ?? parsed.ops !== undefined);
-      const burst = !rekinded && goesOn;
+      const burst = !rekinded && goesOn && !over.some((o) => o.revision === current.revision);
       if (rewritten) keep(current.id, revision, kind, title, content, parsed.author ?? "agent", note, now, burst, quiet && parsed.note === undefined && goesOn);
       ctx.emit("artifact.updated", { workspaceId: project.workspace_id, projectId: project.id, id: current.id, revision });
-      return get(current.id);
+      return answer();
+    });
+  }
+
+  /** Edits numbered on revision `madeTo` of a sheet, as they are to be made to it now; null when that is not certain. */
+  function renumbering(current: Row, madeTo: number, edits: Parameters<typeof renumber>[0]): ReturnType<typeof renumber> {
+    const steps = db
+      .prepare("SELECT revision, made, author, moves, op_ids FROM sheet_changes WHERE artifact_id = ? AND (revision > ? OR (revision = ? AND made = 0)) ORDER BY seq")
+      .all(current.id, madeTo, madeTo) as { revision: number; made: number; author: ArtifactAuthor; moves: string; op_ids: string }[];
+    // One is missing where it was another kind for a while, or before slate kept them.
+    if (steps.filter((s) => s.made).length !== current.revision - madeTo) return null;
+    return renumber(
+      edits,
+      steps.map((s) => ({ revision: s.revision, made: s.made === 1, author: s.author, moves: JSON.parse(s.moves) as SheetMoves, ids: JSON.parse(s.op_ids) as string[] })),
+      parseSheet(current.content),
+      current.revision,
+    );
+  }
+
+  /** What edits of a sheet went over, as its page tells: only values that were others. */
+  function overwritten(before: Row, over: Over[], { ops, opIds }: { ops?: unknown[] | undefined; opIds?: string[] | undefined }): NonNullable<Artifact["over"]> {
+    const sheets = new Map<number, Sheet | null>();
+    const at = (revision: number) => {
+      if (!sheets.has(revision)) {
+        const content = revision === before.revision ? before.content : (db.prepare("SELECT content FROM artifact_revisions WHERE artifact_id = ? AND revision = ?").get(before.id, revision) as { content: string } | undefined)?.content;
+        sheets.set(revision, content === undefined ? null : parseSheet(content));
+      }
+      return sheets.get(revision);
+    };
+    const { columns } = parseSheet(row(before.id).content);
+    return over.flatMap((o) => {
+      const value = at(o.revision)?.rows[o.was.row]?.[o.was.column];
+      const op = ops?.[o.edit] as Extract<SheetOp, { op: "set" }>;
+      if (value !== undefined && String(value ?? "") === String(op.value ?? "")) return [];
+      return [{ ...(opIds ? { opId: opIds[o.edit]! } : {}), row: o.now.row + 1, column: columns[o.now.column]!.name, author: o.author, ...(value === undefined ? {} : { value }) }];
     });
   }
 
