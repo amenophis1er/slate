@@ -1,5 +1,5 @@
 import path from "node:path";
-import { SlateError } from "@slate/core";
+import { type ItemIssue, SlateError } from "@slate/core";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 function snakeKey(key: string): string {
@@ -18,11 +18,12 @@ export function toSnake(value: unknown): unknown {
 /** A record is one of these when it has their shape. */
 const ITEM_KEY = /^([A-Z]{2,5})-\d+$/;
 const ARTIFACT_KEY = /^([A-Z]{2,5})-A\d+$/;
+const ISSUE_KEY = /^([A-Z]{2,5})-I\d+$/;
 const PROJECT_KEY = /^[A-Z]{2,5}$/;
 
 /**
- * The result with a `url` on each project, item and artifact in it, where the UI shows that thing: `/SLT`,
- * `/SLT/board?item=SLT-42`, `/SLT/artifacts/SLT-A3`; a focus gets its frame's (`/ME/artifacts/ME-A6/drop-coal`).
+ * The result with a `url` on each project, item, issue and artifact in it, where the UI shows that thing: `/SLT`,
+ * `/SLT/board?item=SLT-42`, `/SLT/issues/SLT-I3`, `/SLT/artifacts/SLT-A3`; a focus gets its frame's (`/ME/artifacts/ME-A6/drop-coal`).
  * Records are told apart by their shape. Agents give these to the user rather than build addresses themselves.
  */
 export function withLinks(value: unknown, base: string, depth = 0): unknown {
@@ -35,6 +36,7 @@ export function withLinks(value: unknown, base: string, depth = 0): unknown {
   let url: string | null = null;
   if (key && ARTIFACT_KEY.test(key) && "kind" in record) url = `${base}/${ARTIFACT_KEY.exec(key)![1]}/artifacts/${key}`;
   else if (key && ITEM_KEY.test(key) && "status" in record && "title" in record) url = `${base}/${ITEM_KEY.exec(key)![1]}/board?item=${key}`;
+  else if (key && ISSUE_KEY.test(key) && "state" in record) url = `${base}/${ISSUE_KEY.exec(key)![1]}/issues/${key}`;
   else if (key && PROJECT_KEY.test(key) && ((("path" in record || "noRepository" in record) && "workspaceId" in record) || "counts" in record)) url = `${base}/${key}`;
   if (url && !("url" in record)) out.url = url;
   // An earlier revision, when the artifact is another kind by now: what the current one is served as has no such pages.
@@ -62,6 +64,23 @@ export function withLinks(value: unknown, base: string, depth = 0): unknown {
   const frame = record.frame as { id?: string } | undefined;
   if (artifact?.url && frame?.id && "since" in record) out.url = `${artifact.url}/${encodeURIComponent(frame.id)}`;
   return out;
+}
+
+/** Issues an item shows in a result; it says how many there are. */
+const ITEM_ISSUES = 10;
+
+/**
+ * The result with each item's `issues` in short: the last seen ones, and `issueCount`. Who reported them is a program's
+ * own text, which has no place in an item an agent works from; triage_issues has it, marked as such.
+ */
+export function briefItemIssues(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(briefItemIssues);
+  if (value === null || typeof value !== "object" || Object.getPrototypeOf(value) !== Object.prototype) return value;
+  const out = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, briefItemIssues(v)]));
+  if (!("blocked" in out) || !("links" in out) || !Array.isArray(out.issues)) return out;
+  const all = out.issues as ItemIssue[];
+  const latest = [...all].sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt)).slice(0, ITEM_ISSUES);
+  return { ...out, issueCount: all.length, issues: latest.map(({ reporter: _, ...issue }) => issue) };
 }
 
 /** Tool results are snake_case JSON, compact because an agent pays for every character; a string result (a document such as a board file) is returned as is. */

@@ -286,3 +286,55 @@ export type ArtifactUpdateInput = z.input<typeof artifactUpdateSchema>;
 export type ArtifactListInput = z.input<typeof artifactListSchema>;
 export type ArtifactRestoreInput = z.input<typeof artifactRestoreSchema>;
 export type ArtifactMoveInput = z.input<typeof artifactMoveSchema>;
+
+/** An issue's texts come from any program on the machine, so they are bounded well below an item's. */
+export const MAX_ISSUE_DETAILS = 20_000;
+/** Control characters and line separators: they can drive a terminal, or make one line of text two. */
+const CONTROL = /[\p{Cc}\p{Zl}\p{Zp}]/u;
+/** What joins letters and emoji, or picks an emoji's form: invisible by itself, but text needs it. */
+const JOINERS = "\\u200C\\u200D\\uFE0E\\uFE0F";
+/** Characters nobody sees (zero-width, tags, fillers, those that turn text around): an agent would read what the user cannot. */
+const UNSEEN = new RegExp(`(?![${JOINERS}])[\\p{Cf}\\p{Default_Ignorable_Code_Point}]`, "gu");
+const seen = (text: string) => text.replace(/\p{Cs}/gu, "\uFFFD").replace(UNSEEN, "");
+/** One line of plain text, whatever was sent: a title, a name, a path as it is shown. Empty when there is nothing to see in it. */
+export const plainLine = (text: string) =>
+  seen(text).replace(new RegExp(`(?:${CONTROL.source}|\\s)+`, "gu"), " ").trim().replace(new RegExp(`^[${JOINERS}\\s]+$`, "u"), "");
+const plainText = (text: string) => seen(text.replace(/\r\n?|[\u2028\u2029]/g, "\n")).replace(new RegExp(`(?![\\n\\t])${CONTROL.source}`, "gu"), "");
+const issueLine = (max: number) => z.string().transform(plainLine).pipe(z.string().min(1).max(max));
+
+export const ISSUE_STATES = ["open", "accepted", "duplicate", "dismissed"] as const;
+export const issueStateSchema = z.enum(ISSUE_STATES);
+export const issueActionSchema = z.enum(["accept", "duplicate", "dismiss", "reopen"]);
+export const issueFileSchema = z
+  .object({
+    projectId: idSchema,
+    title: issueLine(500),
+    details: z.string().transform(plainText).pipe(z.string().max(MAX_ISSUE_DETAILS)).nullable().optional(),
+    /** Who files it: an agent's or an app's name. */
+    reporter: issueLine(200),
+    /** The absolute directory it was filed from; the project it is in is recorded with it. */
+    cwd: pathSchema.max(4096).optional(),
+    /** The same one again is the same issue, whoever files it. */
+    fingerprint: issueLine(200).optional(),
+  })
+  .strict();
+export const issueListSchema = z.object({ projectId: idSchema, state: z.enum(["open", "closed", "all"]).optional() });
+export const issueTriageSchema = z
+  .object({
+    id: idSchema,
+    action: issueActionSchema,
+    /** duplicate: the item it repeats. */
+    itemId: idSchema.optional(),
+    /** accept: where the item goes. */
+    status: statusKeySchema.optional(),
+    placement: placementSchema.optional(),
+  })
+  .strict()
+  .refine((t) => (t.action === "duplicate") === (t.itemId !== undefined), { message: "duplicate needs the item it repeats, and no other action takes one" })
+  .refine((t) => t.action === "accept" || (t.status === undefined && t.placement === undefined), { message: "only accept takes a column and a place in it" });
+
+export type IssueState = z.infer<typeof issueStateSchema>;
+export type IssueAction = z.infer<typeof issueActionSchema>;
+export type IssueFileInput = z.input<typeof issueFileSchema>;
+export type IssueListInput = z.input<typeof issueListSchema>;
+export type IssueTriageInput = z.input<typeof issueTriageSchema>;

@@ -116,6 +116,37 @@ export function isArtifactId(text: string): boolean {
   return /^[A-Za-z0-9_-]{10}$/.test(text) && !ARTIFACT_KEY.test(text) && !/^[Aa]\d+$/.test(text);
 }
 
+/** An issue key as people type it: `SLT-I3`. Neither an item key nor an artifact key reads this way. */
+const ISSUE_KEY = /^([A-Za-z]{2,5})-[Ii](\d{1,9})$/;
+
+/** An issue's key: its project's key, `-I`, and its number. Null while the project has no key. */
+export function issueKey(projectKey: string | null, number: number): string | null {
+  return projectKey ? `${projectKey}-I${number}` : null;
+}
+
+/** The next issue number for a project, taken in the caller's transaction. */
+export function takeIssueNumber(store: Store, projectId: string): number {
+  const row = store.db.prepare("UPDATE projects SET next_issue_number = next_issue_number + 1 WHERE id = ? RETURNING next_issue_number - 1 AS n").get(projectId) as
+    | { n: number }
+    | undefined;
+  if (!row) throw notFound("project", projectId);
+  return row.n;
+}
+
+/** The issue id for a reference: the id itself, or a key (`SLT-I3`, any case, a project's current or old key). Unknown → not_found. */
+export function resolveIssueId(store: Store, ref: string): string {
+  const exact = store.db.prepare("SELECT id FROM issues WHERE id = ?").get(ref) as { id: string } | undefined;
+  if (exact) return exact.id;
+  const keyed = ISSUE_KEY.exec(ref.trim());
+  const row = keyed
+    ? (store.db.prepare("SELECT s.id FROM issues s JOIN project_keys k ON k.project_id = s.project_id WHERE k.key = ? AND s.number = ?").get(keyed[1]!.toUpperCase(), Number(keyed[2])) as
+        | { id: string }
+        | undefined)
+    : undefined;
+  if (!row) throw notFound("issue", ref);
+  return row.id;
+}
+
 /** The next item number for a project, taken in the caller's transaction. */
 export function takeItemNumber(store: Store, projectId: string): number {
   const row = store.db.prepare("UPDATE projects SET next_number = next_number + 1 WHERE id = ? RETURNING next_number - 1 AS n").get(projectId) as

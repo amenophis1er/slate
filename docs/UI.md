@@ -39,7 +39,7 @@ a well-made native utility: quiet, dense, precise, fast.
 
 - Shell: IndexRoot > IndexScreen with the sidebar (242px) and the content column. The sidebar holds the brand
   (Home), the theme toggle and collapse, Search (⌘K), All projects, the workspace and project switchers, the
-  project's pages (Overview, Board, Roadmap, Architecture and Artifacts when available), the board's milestones,
+  project's pages (Overview, Board, Roadmap, Issues with its open count, Architecture and Artifacts when available), the board's milestones,
   then Workspace, Settings and Shortcuts. A workspace of one project shows no project switcher. On phones
   (≤ 800px) the sidebar is a sheet behind a menu bar. The project switcher shows each project's workload:
   open items, preceded by the count in motion when it is > 0 (`24`, `2·24`).
@@ -76,6 +76,10 @@ a well-made native utility: quiet, dense, precise, fast.
   in the current milestone, Blocked items, Recent commits, and a side column with progress and milestones.
 - Roadmap: milestones in the project's order, the first unfinished one current, each with counts, a bar, its
   open items and its finished ones folded; a milestone's board button opens the board filtered to it.
+- Issues: a planning page with Open / Closed tabs and one row per report: key, title, ×count, then reporter, origin and
+  last seen in muted text. A row opens in place, one at a time, to its details, facts and actions (Accept…, Duplicate of…,
+  Dismiss; Reopen when closed). Accept and Duplicate ask in place, Esc backs out to the button. After a decision a line
+  above the list says what became of it, takes the focus and offers the next step (open the card, or undo).
 - Workspace view: the workspace's items in motion and to test, across projects.
 - Settings: sections Project, Workspace, Appearance, Agents & MCP, Shortcuts and About (the service, and the
   browser that draws HTML frames and makes PDFs, or how to get one). Statuses editor (drag to

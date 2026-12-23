@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import { SlateError, notFound } from "../errors.js";
-import type { StatusKind } from "../schemas.js";
-import { itemKey, resolveItemId } from "../keys.js";
+import type { IssueState, StatusKind } from "../schemas.js";
+import { issueKey, itemKey, resolveItemId } from "../keys.js";
 import type { Store } from "../store.js";
-import type { ArchRunState, Claim, Item, Project, Ref, Status, Workspace } from "../types.js";
+import type { ArchRunState, Claim, Item, ItemIssue, Project, Ref, Status, Workspace } from "../types.js";
 
 export interface WorkspaceRow {
   id: string;
@@ -217,4 +217,12 @@ export function isBlocked(store: Store, itemId: string): boolean {
       )
       .get(itemId) !== undefined
   );
+}
+
+/** The issues that name the item (see ItemDetail.issues), oldest first. */
+export function itemIssues(store: Store, itemId: string): ItemIssue[] {
+  const rows = store.db
+    .prepare("SELECT s.id, s.number, s.state, s.reporter, s.count, s.last_seen_at, p.key FROM issues s JOIN projects p ON p.id = s.project_id WHERE s.item_id = ? ORDER BY s.created_at, s.number")
+    .all(itemId) as { id: string; number: number; state: IssueState; reporter: string; count: number; last_seen_at: string; key: string | null }[];
+  return rows.map((r) => ({ id: r.id, key: issueKey(r.key, r.number), state: r.state, reporter: r.reporter, count: r.count, lastSeenAt: r.last_seen_at }));
 }

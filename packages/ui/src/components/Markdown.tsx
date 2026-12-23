@@ -15,10 +15,10 @@ interface MdNode {
 
 /** How a key link stands in the markdown until it is drawn: `#key:SLT-42`. */
 export const KEY_LINK = "#key:";
-const KEY = /\b([A-Z]{2,5}-A?\d{1,9})\b/g;
+const KEY = /\b([A-Z]{2,5}-[AI]?\d{1,9})\b/g;
 
 /**
- * Item keys (`SLT-42`) and artifact keys (`SLT-A3`) in text become links, when their project is one the page knows.
+ * Item keys (`SLT-42`), artifact keys (`SLT-A3`) and issue keys (`SLT-I3`) in text become links, when their project is one the page knows.
  * Text already in a link, and code, is left alone.
  */
 export function remarkKeys() {
@@ -46,7 +46,7 @@ export function remarkKeys() {
 }
 
 /**
- * A key link as drawn: it opens the item or the artifact in the page (a new tab with a modifier key, as any link).
+ * A key link as drawn: it opens the item, the artifact or the issue in the page (a new tab with a modifier key, as any link).
  * Null for an `href` that is not one, so an `a` renderer can fall back to its own.
  */
 export function keyLink(href: string | undefined, children: ReactNode): ReactNode | null {
@@ -57,7 +57,7 @@ export function keyLink(href: string | undefined, children: ReactNode): ReactNod
   return (
     <a
       href={hrefOf(target)}
-      title={key.includes("-A") ? `Open the artifact ${key}` : `Open ${key}`}
+      title={key.includes("-A") ? `Open the artifact ${key}` : key.includes("-I") ? `Open the issue ${key}` : `Open ${key}`}
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
         e.preventDefault();

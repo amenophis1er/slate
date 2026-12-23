@@ -17,6 +17,10 @@
     "link_items": "Say that one card blocks another, or relates to it.",
     "unlink_items": "Remove such a link."
   },
+  "Report problems": {
+    "file_issue": "Report a problem to any project. It waits in that project’s inbox, and a repeat only adds to its count.",
+    "triage_issues": "Read a project’s inbox. Accept a report as a card, close it as a duplicate, or dismiss it."
+  },
   "Connect cards to code": {
     "get_item_commits": "The commits that belong to a card, from every repository in the workspace.",
     "attach_ref": "Attach a file, link, commit, pull request or document to a card.",

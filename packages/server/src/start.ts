@@ -127,6 +127,8 @@ export async function start(options: StartOptions = {}): Promise<RunningServer |
       pendingRoadmaps.set(projectId, timer);
     };
     const unsubscribe = services.events.subscribe((event) => {
+      // An issue is not on the board, so the file does not change with it.
+      if (event.type.startsWith("issue.")) return;
       if (event.projectId && services.roadmapFile.enabled().includes(event.projectId)) writeRoadmap(event.projectId);
     });
     for (const id of services.roadmapFile.enabled()) writeRoadmap(id);

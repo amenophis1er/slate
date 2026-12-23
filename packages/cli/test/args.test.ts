@@ -122,6 +122,14 @@ describe("parseCommand", () => {
     expect(() => parseCommand(["import"])).toThrow(UsageError);
   });
 
+  it("parses issue", () => {
+    expect(parseCommand(["issue", "It broke", "--project", "../lib", "--by", "cron", "--fingerprint", "x1", "--details", "d"])).toEqual({
+      name: "issue", title: "It broke", project: "../lib", by: "cron", fingerprint: "x1", details: "d",
+    });
+    expect(() => parseCommand(["issue"])).toThrow(/usage: slate issue "title"/);
+    expect(() => parseCommand(["issue", "x", "--by", ""])).toThrow(/--by cannot be empty/);
+  });
+
   it("knows version and help, rejects unknown commands", () => {
     expect(parseCommand(["--version"])).toEqual({ name: "version" });
     expect(parseCommand(["-h"])).toEqual({ name: "help" });

@@ -47,3 +47,8 @@ export function ancestors(p: string): string[] {
     current = parent;
   }
 }
+
+/** Whether a reference to a project is written as a path (`/src/app`, `~/app`, `../app`, `.`), not as its key, name or id. */
+export function isPathRef(ref: string): boolean {
+  return path.isAbsolute(ref) || /^(~|\.\.?)([\\/]|$)/.test(ref);
+}

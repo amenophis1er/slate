@@ -11,6 +11,7 @@ import { KINDS, REF_TYPES, parseCommand, UsageError } from "../src/args.js";
 import { artifactGuide, createArtifact, exportArtifactFile, listArtifacts, showArtifact, updateArtifact } from "../src/artifact.js";
 import { addItem, currentItem, doneItem, exportProject, importProject, itemFor, listItems, moveItem, nextItem, projectAdd, projectNamed, showItem, wsAdd, wsScan } from "../src/client.js";
 import { addRef, claimItem, editItem, linkItems, overview, refTypeOf, releaseItem, removeRef, searchItems } from "../src/items.js";
+import { fileIssue } from "../src/issues.js";
 import { cleanups, freePort, tempDir } from "./helpers.js";
 
 const git = (cwd: string, ...args: string[]) =>
@@ -332,6 +333,20 @@ describe("the daily loop in a terminal", () => {
     git(app, "switch", "-qc", `slate/${key}-a`);
     expect(await json(currentItem(port, app, true))).toMatchObject({ key, title: "A" });
     expect((await itemFor(port, app)).item.key).toBe(key);
+  });
+});
+
+describe("slate issue", () => {
+  it("files into this project, one named, or the one a path is in, and counts a repeat", async () => {
+    const { port, app, lib } = await setup();
+    expect((await fileIssue(port, app, { title: "Here", by: "me" }))[0]).toMatch(/^filed \S+-I1 in app: Here$/);
+    const filed = await fileIssue(port, app, { title: "Bad \u001b[2Jtitle", by: "me", project: "../lib", fingerprint: "bad" });
+    expect(filed[0]).toMatch(/^filed (\S+)-I1 in lib: Bad \[2Jtitle$/);
+    expect(filed[1]).toMatch(/^ {2}http:\/\/127\.0\.0\.1:\d+\/\S+\/issues\/\S+-I1$/);
+    expect((await fileIssue(port, lib, { title: "Again", by: "you", project: "LIB", fingerprint: "bad" }))[0]).toMatch(/^counted \S+-I1 in lib, reported 2 times, still open: Bad/);
+    await expect(fileIssue(port, app, { title: "x", by: "me", project: "nowhere" })).rejects.toThrow("no project named");
+    await expect(fileIssue(port, app, { title: "x", by: "me", project: tempDir() })).rejects.toThrow("not inside a registered project");
+    await expect(fileIssue(port, tempDir(), { title: "x", by: "me" })).rejects.toThrow("--project");
   });
 });
 

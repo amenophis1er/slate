@@ -82,6 +82,9 @@ is installed; if slate was added before it, undo that with `claude mcp remove --
 - Optional git-driven moves: a first commit moves an item to active, landing on the default branch moves it to review.
 - `slate shipped` after a release moves the items its commits name to done; `slate hooks install --require`
   refuses a commit that names no item.
+- Issues: an inbox in front of each board. An agent or a script reports a problem to any project (`file_issue`,
+  `slate issue`, or a POST); repeats add to its count, and nothing reaches the board until you accept it as a card,
+  close it as a duplicate or dismiss it.
 - Artifacts: documents, sheets, drawings, design boards and small web pages an agent writes into the project (a plan,
   a comparison table, a diagram, logo ideas, a dashboard), shown on their own page and updated there as the agent rewrites them. You can edit
   them too, and every revision is kept. Artifacts that belong to no repository go in your personal space (`ME-A1`),
@@ -277,6 +280,8 @@ slate project path <project> [<folder>]
 slate ws scan <name> [--register]  find git repositories; --register adds them as projects
 slate add "title" [--details <text> | --details-file <file>|-] [--status <key>] [--milestone <name>]
           [--priority 0-3] [--tags a,b] [--blocked-by <item>]... [--project <project>]
+slate issue "title" [--details <text> | --details-file <file>|-] [--project <project or path>] [--by <who>] [--fingerprint <id>]
+                                   report a problem to a project's Issues tab; the same one again only counts
 slate edit [item] [--title <t>] [--details <text> | --details-file <file>|-] [--milestone <m>|none]
            [--priority 0-3] [--tags a,b] [--expect <revision>]
                                    change only the fields given

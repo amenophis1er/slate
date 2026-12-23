@@ -40,6 +40,16 @@ describe("roadmap file on the running server", () => {
     expect(await call("GET", `/projects/${project.id}/roadmap-file`)).toMatchObject({ state: "current", file: "docs/ROADMAP.md" });
   });
 
+  it("is left as it is by an issue", async () => {
+    const { call, project, file } = await running();
+    await expect.poll(() => existsSync(file), { timeout: 4000 }).toBe(true);
+    rmSync(file);
+    const issue = await call("POST", `/projects/${project.id}/issues`, { title: "Broken", reporter: "watcher" });
+    await call("POST", `/issues/${issue.id}/triage`, { action: "dismiss" });
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(existsSync(file)).toBe(false);
+  });
+
   it.each(["REST", "MCP"])("is settled by an import over %s, also when the board changes at once", async (over) => {
     const { call, port, project, file } = await running();
     await call("POST", "/items", { projectId: project.id, title: "First" });

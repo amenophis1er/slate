@@ -809,3 +809,66 @@ describe("moves", () => {
     expect((await api.call("GET", "/api/items/nope/moves")).status).toBe(404);
   });
 });
+
+describe("issues", () => {
+  it("files, counts, lists and triages over REST", async () => {
+    const api = setup();
+    const { a, b, alpha } = await seed(api);
+    const report = { title: "Login fails", reporter: "watcher", fingerprint: "login", cwd: alpha };
+    // Sent together: one issue, counted twice.
+    const both = await Promise.all([api.call("POST", `/api/projects/${b.key}/issues`, report), api.call("POST", `/api/projects/${b.key}/issues`, report)]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 201]);
+    const list = (await api.call("GET", `/api/projects/${b.key}/issues`)).data;
+    expect(list).toMatchObject({ open: 1, closed: 0, issues: [{ key: `${b.key}-I1`, count: 2, from: { cwd: alpha, project: { id: a.id } } }] });
+    expect((await api.call("GET", `/api/issues/${b.key}-I1`)).data).toMatchObject({ details: null, state: "open" });
+
+    const both2 = await Promise.all([1, 2].map(() => api.call("POST", `/api/issues/${b.key}-I1/triage`, { action: "accept", status: "planned", position: "top" })));
+    expect(both2.map((r) => r.status)).toEqual([200, 200]);
+    expect(both2[0]!.data.item.id).toBe(both2[1]!.data.item.id);
+    expect((await api.call("GET", `/api/items?projectId=${b.id}`)).data).toHaveLength(1);
+    expect((await api.call("GET", `/api/projects/${b.key}/issues?state=closed`)).data.issues[0]).toMatchObject({ state: "accepted", item: { status: "planned" } });
+
+    expect((await api.call("POST", `/api/issues/${b.key}-I1/triage`, { action: "dismiss" })).status).toBe(409);
+    expect((await api.call("POST", `/api/projects/nope/issues`, report)).status).toBe(404);
+    expect((await api.call("POST", `/api/projects/${b.key}/issues`, { title: "no reporter" })).status).toBe(400);
+  });
+
+  it("takes none from another web page", async () => {
+    const api = setup();
+    const { b } = await seed(api);
+    for (const origin of ["http://evil.com", "null", "http://localhost:5173"]) {
+      // text/plain is what a page may send to another origin without asking first.
+      const res = await api.app.request(`/api/projects/${b.key}/issues`, { method: "POST", headers: { host: HOST, origin, "content-type": "text/plain" }, body: JSON.stringify({ title: "x", reporter: "page" }) });
+      expect(res.status).toBe(403);
+    }
+    expect((await api.call("GET", `/api/projects/${b.key}/issues`)).data.open).toBe(0);
+  });
+
+  it("records the column a card starts in, by who accepted its issue", async () => {
+    const api = setup();
+    const { b } = await seed(api);
+    for (const title of ["from the page", "from an agent"]) await api.call("POST", `/api/projects/${b.key}/issues`, { title, reporter: "watcher" });
+    const page = await api.app.request(`/api/issues/${b.key}-I1/triage`, {
+      method: "POST",
+      headers: { host: HOST, origin: `http://${HOST}`, "content-type": "application/json" },
+      body: JSON.stringify({ action: "accept", status: "planned" }),
+    });
+    expect(page.status).toBe(200);
+    const mcp = await api.app.request("/mcp", {
+      method: "POST",
+      headers: { host: HOST, "content-type": "application/json", accept: "application/json, text/event-stream" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "triage_issues", arguments: { issue_id: `${b.key}-I2`, action: "accept" }, _meta: { "slateboard/client": "claude-code" } },
+      }),
+    });
+    expect(mcp.status).toBe(200);
+    const moves = (await api.call("GET", `/api/projects/${b.id}/moves`)).data;
+    expect(moves.map((m: any) => [m.from, m.to.key, m.by, m.client])).toEqual([
+      [null, "planned", "user", null],
+      [null, "backlog", "agent", "claude-code"],
+    ]);
+  });
+});

@@ -9,13 +9,13 @@ export interface ToolDefinition {
   annotations: ToolAnnotations;
 }
 
-/** A JSON schema without what tells an agent nothing: the dialect, and the bound every z.int() gets. */
+/** A JSON schema without what tells an agent nothing: the dialect, the bound every z.int() gets, and that a text it gives is not empty. */
 function trimmed(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(trimmed);
   if (value === null || typeof value !== "object") return value;
   return Object.fromEntries(
     Object.entries(value)
-      .filter(([k, v]) => !(k === "$schema" && typeof v === "string") && !(k === "maximum" && v === Number.MAX_SAFE_INTEGER) && !(k === "minimum" && v === Number.MIN_SAFE_INTEGER))
+      .filter(([k, v]) => !(k === "$schema" && typeof v === "string") && !(k === "maximum" && v === Number.MAX_SAFE_INTEGER) && !(k === "minimum" && v === Number.MIN_SAFE_INTEGER) && !(k === "minLength" && v === 1))
       .map(([k, v]) => [k, trimmed(v)]),
   );
 }
