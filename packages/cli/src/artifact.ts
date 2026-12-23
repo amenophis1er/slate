@@ -1,0 +1,168 @@
+import { readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { type Artifact, type ArtifactAuthor, type ArtifactKind, type ArtifactSummary, MAX_SITE_BYTES, type Project, expandHome, siteFileContent } from "@slate/core";
+import { ARTIFACT_GUIDES } from "@slate/mcp/guide";
+import { said } from "@slate/mcp/brief";
+import { api } from "./http.js";
+import { contextOrNone, fullArtifactKey, itemFor, label } from "./client.js";
+
+const q = encodeURIComponent;
+
+/** The text of a file (from `cwd`), or of stdin for `-`. */
+export async function readInput(file: string, cwd: string, stdin: AsyncIterable<Uint8Array> = process.stdin): Promise<string> {
+  if (file !== "-") return readBytes(file, cwd).toString("utf8");
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of stdin) chunks.push(chunk);
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+/** The text, unless there is none: what was piped in failed, more often than somebody meant to empty it. */
+export function someText(text: string, message: string): string {
+  if (text.trim() === "") throw new Error(message);
+  return text;
+}
+
+function readBytes(file: string, cwd: string): Buffer {
+  const at = path.resolve(cwd, file);
+  const stat = statSync(at, { throwIfNoEntry: false });
+  if (!stat) throw new Error(`${file} does not exist`);
+  if (!stat.isFile()) throw new Error(`${file} is not a file`);
+  if (stat.size > MAX_SITE_BYTES) throw new Error(`${file} is ${stat.size} bytes; at most ${MAX_SITE_BYTES}`);
+  return readFileSync(at);
+}
+
+/** An artifact as it is named: `A3` is the cwd's project's. */
+async function artifactRef(port: number, cwd: string, ref: string): Promise<string> {
+  return /^a\d{1,9}$/i.test(ref.trim()) ? fullArtifactKey(ref, (await contextOrNone(port, cwd))?.project?.key) : ref.trim();
+}
+
+/** The project the cwd is in, or what to do when it is in none. */
+async function projectHere(port: number, cwd: string): Promise<Project> {
+  const project = (await contextOrNone(port, cwd))?.project;
+  if (!project) throw new Error(`${cwd} is not inside a registered project; pass --personal for your personal space`);
+  return project;
+}
+
+const keyOf = (a: ArtifactSummary) => a.key ?? a.id;
+const where = (port: number, a: ArtifactSummary) => (a.key ? `  http://127.0.0.1:${port}/${a.key.replace(/-A\d+$/, "")}/artifacts/${a.key}` : "");
+
+/** `slate artifact ls`: the project's, or only those attached to one item. */
+export async function listArtifacts(port: number, cwd: string, options: { item?: string; personal: boolean; json?: boolean }): Promise<string[]> {
+  let project: Pick<Project, "id" | "name"> | null;
+  let item: string | undefined;
+  if (options.item) {
+    const found = await itemFor(port, cwd, options.item);
+    project = found.project;
+    item = found.item.id;
+  } else project = options.personal ? (await api<{ project: Project | null }>(port, "GET", "/personal")).project : await projectHere(port, cwd);
+  const list = project ? await api<ArtifactSummary[]>(port, "GET", `/projects/${q(project.id)}/artifacts${item ? `?itemId=${q(item)}` : ""}`) : [];
+  if (options.json) {
+    return [JSON.stringify(list.map((a) => ({ key: a.key, id: a.id, kind: a.kind, title: a.title, revision: a.revision, author: a.author, size: a.size, updatedAt: a.updatedAt, ...(a.item ? { item: a.item.key ?? a.item.id } : {}) })))];
+  }
+  if (list.length === 0) return [`no artifacts ${options.item ? `on ${options.item}` : `in ${project?.name ?? "your personal space"}`}`];
+  return list.map((a) => `${keyOf(a).padEnd(9)} ${a.title}  [${a.kind} · revision ${a.revision} · ${a.updatedAt.slice(0, 10)}${a.item ? ` · ${a.item.key ?? a.item.id}` : ""}]`);
+}
+
+/** `slate artifact show <artifact>`: its content exactly, so it can go to a file and come back; with `json`, all there is to know. */
+export async function showArtifact(port: number, cwd: string, options: { artifact: string; revision?: number; json?: boolean }): Promise<string> {
+  const artifact = await api<Artifact>(port, "GET", `/artifacts/${q(await artifactRef(port, cwd, options.artifact))}${options.revision ? `?revision=${options.revision}` : ""}`);
+  return options.json ? `${JSON.stringify(said(artifact))}\n` : artifact.content;
+}
+
+export interface CreateArtifactOptions {
+  title: string;
+  /** A path, or `-` for stdin. */
+  file: string;
+  /** Default: html for an .html file, else markdown. */
+  kind?: ArtifactKind;
+  item?: string;
+  personal: boolean;
+  note?: string;
+}
+
+/** `slate artifact create "title" <file|->`, in the cwd's project (or its item's), or the personal space. */
+export async function createArtifact(port: number, cwd: string, author: ArtifactAuthor, options: CreateArtifactOptions, read = readInput): Promise<string[]> {
+  const content = await read(options.file, cwd);
+  const on = options.item ? await itemFor(port, cwd, options.item) : null;
+  const project = on?.project ?? (options.personal ? (await api<{ project: Project }>(port, "POST", "/personal")).project : await projectHere(port, cwd));
+  const kind = options.kind ?? (/\.html?$/i.test(options.file) ? "html" : "markdown");
+  const made = await api<Artifact>(port, "POST", `/projects/${q(project.id)}/artifacts`, {
+    kind,
+    title: options.title,
+    content,
+    author,
+    ...(on ? { itemId: on.item.id } : {}),
+    ...(options.note ? { note: options.note } : {}),
+  });
+  return [`created ${keyOf(made)} (${made.kind}) in ${project.name}${on ? ` on ${label(on.item)}` : ""}: ${made.title}`, where(port, made)].filter(Boolean);
+}
+
+export interface UpdateArtifactOptions {
+  artifact: string;
+  /** The whole new content: a path, or `-` for stdin. */
+  file?: string;
+  /** A JSON list of `{ old, new }`. */
+  edits?: string;
+  /** A JSON list of ops (a sheet's, a design's or a site's). */
+  ops?: string;
+  title?: string;
+  /** `null` detaches it. */
+  item?: string | null;
+  note?: string;
+  expect?: number;
+}
+
+async function jsonList(file: string, cwd: string, what: string, read: typeof readInput): Promise<Record<string, unknown>[]> {
+  let list: unknown;
+  try {
+    list = JSON.parse(await read(file, cwd));
+  } catch (err) {
+    if (err instanceof SyntaxError) throw new Error(`${what} is not JSON: ${err.message}`);
+    throw err;
+  }
+  if (!Array.isArray(list) || list.some((x) => x === null || typeof x !== "object" || Array.isArray(x))) throw new Error(`${what} is a JSON list of objects; see slate artifact guide <kind>`);
+  return list as Record<string, unknown>[];
+}
+
+/** `slate artifact update <artifact>`: new content, edits or ops, a title, the item it is on; the old content is kept as a revision. */
+export async function updateArtifact(port: number, cwd: string, author: ArtifactAuthor, options: UpdateArtifactOptions, read = readInput): Promise<string[]> {
+  const content = options.file === undefined ? undefined : someText(await read(options.file, cwd), "nothing was read, so the content is left as it is");
+  const edits = options.edits === undefined ? undefined : await jsonList(options.edits, cwd, "--edits", read);
+  // As over MCP, an op's content may come from a file.
+  const ops =
+    options.ops === undefined
+      ? undefined
+      : (await jsonList(options.ops, cwd, "--ops", read)).map((given) => {
+          const { content_file: file, ...op } = given;
+          if (typeof file !== "string" || !["add_frame", "update_frame", "put_file"].includes(String(op.op))) return given;
+          const bytes = readBytes(expandHome(file), cwd);
+          return { ...op, content: op.op === "put_file" ? siteFileContent(path.basename(file), bytes) : bytes.toString("utf8") };
+        });
+  const itemId = options.item ? (await itemFor(port, cwd, options.item)).item.id : options.item;
+  const updated = await api<Artifact>(port, "PATCH", `/artifacts/${q(await artifactRef(port, cwd, options.artifact))}`, {
+    content,
+    edits,
+    ops,
+    itemId,
+    author,
+    title: options.title,
+    note: options.note,
+    expectedRevision: options.expect,
+  });
+  return [`updated ${keyOf(updated)}, revision ${updated.revision}: ${updated.title}`, where(port, updated)].filter(Boolean);
+}
+
+/** `slate artifact guide <kind>`: what get_artifact_guide says, and how its tools are called here. */
+export function artifactGuide(kind: ArtifactKind): string[] {
+  return [
+    ARTIFACT_GUIDES[kind],
+    "",
+    "In a terminal:",
+    `- Create it: slate artifact create "title" <file|-> --kind ${kind}`,
+    "- Replace its content: slate artifact update <key> <file|->",
+    '- update_artifact\'s edits: slate artifact update <key> --edits <file|->, a JSON list of {"old": "...", "new": "..."}; each old must occur once.',
+    ...(["sheet", "design", "site"].includes(kind) ? ["- Its ops: slate artifact update <key> --ops <file|->, a JSON list; content_file is a path from where you are."] : []),
+    ...(kind === "site" ? ["- A folder already built: slate site push <dir> [--to <key>]"] : []),
+    ...(kind === "design" ? ["- No picture comes back here: open the address the command prints to see the frames."] : []),
+  ];
+}

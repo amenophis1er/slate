@@ -41,6 +41,9 @@ importers:
       '@slate/core':
         specifier: workspace:*
         version: link:../core
+      '@slate/mcp':
+        specifier: workspace:*
+        version: link:../mcp
       '@slate/server':
         specifier: workspace:*
         version: link:../server

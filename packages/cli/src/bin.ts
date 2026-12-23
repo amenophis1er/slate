@@ -19,15 +19,41 @@ Usage:
   slate ws path <workspace> [<folder>]
                                      the workspace's folder moved: point it at <folder> (default: here); its projects follow
   slate ws scan <name> [--register]  find git repositories; --register adds them as projects
-  slate add "title" [--status <key>] [--milestone <name>] [--blocked-by <id>]...
+  slate add "title" [--details <text> | --details-file <file>|-] [--status <key>] [--milestone <name>]
+            [--priority 0-3] [--tags a,b] [--blocked-by <item>]...
+  slate edit [item] [--title <t>] [--details <text> | --details-file <file>|-] [--milestone <m>|none]
+             [--priority 0-3] [--tags a,b] [--expect <revision>]
+                                     change only the fields given; an empty --details or --tags clears them;
+                                     --expect refuses when the item is no longer at that revision
+  slate search <text> [--all] [--all-projects] [--status <col>] [--milestone <m>] [--tag <t>] [--limit <n>]
+                                     items of this directory's project with the text in their title or details;
+                                     --all includes done ones, --all-projects looks everywhere
   slate start <item>                 branch slate/<key>-<title> for an item (key, number or id), checked
                                      out, and the item moved to the first active column
   slate current                      the item the current branch names
+  slate claim [item] [--minutes <n>] [--by <who>] [--force]
+                                     mark it as worked on here (120 minutes), so slate next elsewhere skips it
+  slate release [item] [--by <who>] [--force]
+                                     drop the claim
+  slate link|unlink <item> blocks|blocked-by|relates <item>
+  slate ref add [item] <target> [--type file|url|commit|pr|artifact] [--label <text>]
+                                     attach a file (path#L40-80 for lines), URL, commit, PR or artifact to an item
+  slate ref rm [item] <target>       detach it
   slate ls [--all] [--status <col>] [--milestone <m>]
                                      the project's items by column (done columns only with --all)
   slate show [item]                  an item in full, with its commits (default: the branch's item)
   slate mv <item> <column> [--top]   move an item to a column (key or label)
   slate done [item] [--commit HEAD]  to the first done column; --commit attaches the sha (HEAD works)
+  slate overview                     every project: how many items in each kind of column, and the next one
+  slate artifact ls [--item <item> | --personal]
+  slate artifact show <artifact> [--revision <n>]
+                                     its content, exactly
+  slate artifact create "title" <file>|- [--kind <kind>] [--item <item> | --personal] [--note <text>]
+                                     kinds: markdown (the default; html for an .html file), sheet, html, canvas, design, site
+  slate artifact update <artifact> [<file>|- | --edits <file>|- | --ops <file>|-] [--title <t>]
+                        [--item <item>|none] [--note <text>] [--expect <revision>]
+                                     new content, exact replacements or ops; the old content is kept
+  slate artifact guide <kind>        how to write that kind, its edits and its ops
   slate shipped [<ref>] [--since <ref>] [--check|--dry-run]
                                      <ref> is out (default: the newest tag): the items its commits since the
                                      tag before name on a "slate: <key>" line, or are attached to, move to
@@ -56,6 +82,9 @@ Usage:
   slate arch verify [file] [--write] check agent-proposed components.json against facts.json; --write drops
                                      unsupported edges and writes components.json and components.md
 
+An <item> is a key (SLT-42), a number in this project (42) or an id; left out, the branch's item. "-" reads stdin.
+ls, show, next, current, search, overview, artifact ls and artifact show take --json: one line, empty fields left out.
+
 Every command that talks to the server takes --port <n> (default 4848, or SLATE_PORT).
 Data lives in $SLATE_HOME (default ~/.slate). With SLATE_NO_START=1, commands fail instead of
 starting a server when none is running.
@@ -73,6 +102,10 @@ async function execute(cmd: Command): Promise<number> {
   if (cmd.name === "arch") {
     // Local to the repository: no server, no slate home.
     return (await import("./arch.js")).archCommand(cmd);
+  }
+  if (cmd.name === "artifact-guide") {
+    for (const line of (await import("./artifact.js")).artifactGuide(cmd.kind)) console.log(line);
+    return 0;
   }
   const { resolvePort, home, health } = await import("./local.js");
   const { serviceFor } = await import("./service.js");
@@ -202,7 +235,13 @@ async function execute(cmd: Command): Promise<number> {
 
   // The rest talk to the server, starting one like `slate mcp` does, unless SLATE_NO_START is set
   // (the Claude Code plugin's hook and status line must never launch a daemon).
-  const [{ ensureServer }, client] = await Promise.all([import("./commands.js"), import("./client.js")]);
+  const [{ ensureServer }, client, items] = await Promise.all([import("./commands.js"), import("./client.js"), import("./items.js")]);
+  // Only when it is needed: `slate current` runs on every status line.
+  const artifacts = () => import("./artifact.js");
+  const withDetails = async <C extends { details?: string; detailsFile?: string }>(c: C): Promise<C> =>
+    c.detailsFile === undefined ? c : { ...c, details: await artifacts().then(async (a) => a.someText(await a.readInput(c.detailsFile!, process.cwd()), `no text in ${c.detailsFile === "-" ? "stdin" : c.detailsFile}, so nothing was changed; --details "" clears the details`)) };
+  // Someone at a terminal is the user; output that goes to a program is an agent's (or a script's).
+  const author = process.stdout.isTTY ? "user" : "agent";
   if (process.env.SLATE_NO_START) {
     if (!(await health(port))) throw new Error(`no slate server on port ${port} (SLATE_NO_START is set)`);
   } else await ensureServer(port);
@@ -216,15 +255,42 @@ async function execute(cmd: Command): Promise<number> {
     case "ws-scan":
       return print(await client.wsScan(port, cmd.workspace, cmd.register));
     case "add":
-      return print(await client.addItem(port, process.cwd(), cmd));
+      return print(await client.addItem(port, process.cwd(), await withDetails(cmd)));
+    case "edit": {
+      const { name: _, port: __, detailsFile: ___, ...edit } = await withDetails(cmd);
+      return print(await items.editItem(port, process.cwd(), edit));
+    }
+    case "search":
+      return print(await items.searchItems(port, process.cwd(), cmd));
+    case "claim":
+      return print(await items.claimItem(port, process.cwd(), cmd));
+    case "release":
+      return print(await items.releaseItem(port, process.cwd(), cmd));
+    case "link":
+      return print(await items.linkItems(port, process.cwd(), cmd));
+    case "ref-add":
+      return print(await items.addRef(port, process.cwd(), cmd));
+    case "ref-rm":
+      return print(await items.removeRef(port, process.cwd(), cmd));
+    case "overview":
+      return print(await items.overview(port, cmd.json));
+    case "artifact-ls":
+      return print(await (await artifacts()).listArtifacts(port, process.cwd(), cmd));
+    case "artifact-show":
+      process.stdout.write(await (await artifacts()).showArtifact(port, process.cwd(), cmd));
+      return 0;
+    case "artifact-create":
+      return print(await (await artifacts()).createArtifact(port, process.cwd(), author, cmd));
+    case "artifact-update":
+      return print(await (await artifacts()).updateArtifact(port, process.cwd(), author, cmd));
     case "next":
-      return print(await client.nextItem(port, process.cwd(), cmd.milestone));
+      return print(await client.nextItem(port, process.cwd(), cmd.milestone, cmd.json));
     case "scan-todos":
       return print(await client.scanTodos(port, process.cwd(), cmd.add));
     case "ls":
       return print(await client.listItems(port, process.cwd(), cmd));
     case "show":
-      return print(await client.showItem(port, process.cwd(), cmd.item));
+      return print(await client.showItem(port, process.cwd(), cmd.item, cmd.json));
     case "mv":
       return print(await client.moveItem(port, process.cwd(), cmd.item, cmd.column, cmd.top));
     case "done":
@@ -242,9 +308,9 @@ async function execute(cmd: Command): Promise<number> {
     case "start-item":
       return print(await client.startItem(port, process.cwd(), cmd.item));
     case "current": {
-      const lines = await client.currentItem(port, process.cwd());
+      const lines = await client.currentItem(port, process.cwd(), cmd.json);
       print(lines);
-      return lines[0]?.startsWith("no current item") ? 1 : 0;
+      return lines[0] === "null" || lines[0]?.startsWith("no current item") ? 1 : 0;
     }
     case "import": {
       const { readFileSync } = await import("node:fs");
@@ -270,7 +336,8 @@ async function main(argv: string[]): Promise<number> {
 }
 
 main(process.argv.slice(2)).then(
-  (code) => process.exit(code),
+  // Once what was written is out: a pipe still holds what its reader has not taken, and exit would drop it.
+  (code) => process.stdout.write("", () => process.exit(code)),
   (err: unknown) => {
     console.error(`slate: ${err instanceof Error ? err.message : String(err)}`);
     process.exit(1);
