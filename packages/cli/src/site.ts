@@ -61,7 +61,7 @@ export async function sitePush(port: number, cwd: string, options: SitePushOptio
   if (options.to) {
     const current = await api<Artifact>(port, "GET", `/artifacts/${encodeURIComponent(options.to)}`);
     if (current.kind !== "site") throw new Error(`${options.to} is a ${current.kind}, not a site`);
-    artifact = await api<Artifact>(port, "PATCH", `/artifacts/${encodeURIComponent(current.id)}`, { content, note, ...(options.title ? { title: options.title } : {}) });
+    artifact = await api<Artifact>(port, "PATCH", `/artifacts/${encodeURIComponent(current.id)}`, { expectedKind: "site", content, note, ...(options.title ? { title: options.title } : {}) });
   } else {
     const project = options.personal
       ? (await api<{ project: Project }>(port, "POST", "/personal")).project

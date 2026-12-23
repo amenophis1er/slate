@@ -226,6 +226,8 @@ export const artifactUpdateSchema = z
   .object({
     id: idSchema,
     title: titleSchema.optional(),
+    /** Another kind than it has needs `content`, written for that kind. */
+    kind: artifactKindSchema.optional(),
     /** The whole new content; or `edits`, not both. */
     content: artifactContentSchema.optional(),
     edits: z.array(artifactEditSchema).min(1).max(200).optional(),
@@ -234,6 +236,8 @@ export const artifactUpdateSchema = z
     /** Attach it to another item, or null to detach it. */
     itemId: idSchema.nullable().optional(),
     expectedRevision: z.int().min(1).optional(),
+    /** Refused when it is another kind by now: a save the page makes by itself is of the kind it was drawn as, and never converts. */
+    expectedKind: artifactKindSchema.optional(),
     author: artifactAuthorSchema.optional(),
     note: artifactNoteSchema.optional(),
     /** One step of a run of saves (a drawing saved as it is drawn): kept with the author's last revision when that is recent. */

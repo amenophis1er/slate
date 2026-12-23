@@ -292,7 +292,8 @@ export function createApi(services: Services): Hono {
   };
   api.get("/artifacts/:id/download", download);
   api.get("/artifacts/:id/zip", (c) => {
-    const artifact = services.artifacts.get(c.req.param("id"));
+    const revision = c.req.query("revision");
+    const artifact = services.artifacts.get(c.req.param("id"), revision ? Number(revision) : undefined);
     if (artifact.kind !== "site") throw new SlateError("invalid_argument", `${artifact.key ?? artifact.id} is a ${artifact.kind}; only a site downloads as a zip`);
     return download(c);
   });

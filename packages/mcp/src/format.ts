@@ -37,8 +37,10 @@ export function withLinks(value: unknown, base: string, depth = 0): unknown {
   else if (key && ITEM_KEY.test(key) && "status" in record && "title" in record) url = `${base}/${ITEM_KEY.exec(key)![1]}/board?item=${key}`;
   else if (key && PROJECT_KEY.test(key) && (("path" in record && "workspaceId" in record) || "counts" in record)) url = `${base}/${key}`;
   if (url && !("url" in record)) out.url = url;
+  // An earlier revision, when the artifact is another kind by now: what the current one is served as has no such pages.
+  const past = record.currentKind !== undefined;
   // A site: where its pages are served.
-  if (url && record.kind === "site" && key) out.site_url = `${base}/sites/${key}/`;
+  if (url && record.kind === "site" && key) out.site_url = `${base}/sites/${key}${past ? `@${String(record.revision)}` : ""}/`;
   // A design: a link to each frame, so an agent can point at one without making it up.
   const board = record.board as { frames?: unknown } | undefined;
   if (url && record.kind === "design" && (typeof record.content === "string" || Array.isArray(board?.frames))) {
@@ -47,9 +49,9 @@ export function withLinks(value: unknown, base: string, depth = 0): unknown {
       const frames = ((typeof record.content === "string" ? JSON.parse(record.content) : board) as { frames?: { id?: unknown; name?: unknown }[] }).frames ?? [];
       const links = frames.filter((f) => typeof f.id === "string").map((f) => ({ id: f.id as string, name: f.name, url: `${url}/${encodeURIComponent(f.id as string)}` }));
       if (links.length > 0) {
-        out.frame_urls = links;
+        if (!past) out.frame_urls = links;
         // Its frames as files to hand on: SVG, and PNG at 1x and 2x (?frames=chosen for the chosen ones).
-        out.kit_url = `${base}/api/artifacts/${key}/kit`;
+        out.kit_url = `${base}/api/artifacts/${key}/kit${past ? `?revision=${String(record.revision)}` : ""}`;
       }
     } catch {
       // Not readable: no frame links.

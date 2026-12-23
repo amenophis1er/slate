@@ -338,6 +338,127 @@ test("an artifact's history shows what each revision changed, restores one, and 
   }
 });
 
+test("a note an agent makes a web page keeps its history: each revision shows, compares and restores as what it was", async ({ page }) => {
+  const made = await mcp<{ id: string; key: string }>("create_artifact", { project_id: projectId, title: "How it fits", content: "# How it fits\n\nin words\n" });
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+  const doc = page.getByRole("article", { name: "How it fits" });
+  await expect(doc).toContainText("in words");
+  // The open page follows the change.
+  await mcp("update_artifact", { artifact_id: made.id, kind: "html", content: "<!doctype html><body><h1>As a page</h1></body>", note: "Interactive now" });
+  await expect(doc.getByRole("link", { name: "Open in a tab" })).toBeVisible();
+  await expect(doc.locator("iframe").first().contentFrame().getByRole("heading", { name: "As a page" })).toBeVisible();
+
+  await doc.getByRole("button", { name: "Revision 2" }).click();
+  const kept = doc.getByRole("complementary", { name: "History" }).getByRole("listitem");
+  await expect(kept.first()).toContainText("Web page");
+  await expect(kept.first()).toContainText("by an agent: Interactive now");
+  await expect(kept.nth(1)).toContainText("Markdown");
+  await doc.getByRole("radio", { name: "Changes" }).click();
+  await expect(doc).toContainText("Kind: Markdown became Web page.");
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "artifacts-kind-changes.png") });
+
+  await doc.getByRole("radio", { name: "Document" }).click();
+  await kept.nth(1).getByRole("button").click();
+  await expect(doc).toContainText("This is revision 1.");
+  await expect(doc.locator("p", { hasText: "in words" })).toBeVisible();
+  await expect(doc.locator("iframe")).toHaveCount(0);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "artifacts-kind-history.png") });
+  await doc.getByRole("button", { name: "Restore this revision" }).click();
+  await expect(kept).toHaveCount(3);
+  await expect(doc.getByRole("button", { name: "Edit" })).toBeEnabled();
+  expect(await api("GET", `/artifacts/${made.id}`)).toMatchObject({ key: made.key, kind: "markdown", revision: 3 });
+
+  // A draft begun on the document stays one when the artifact becomes a page meanwhile.
+  await page.keyboard.press("Escape");
+  await doc.getByRole("button", { name: "Edit" }).click();
+  await doc.getByRole("textbox", { name: "Content" }).fill("# How it fits\n\nin my words\n");
+  await mcp("update_artifact", { artifact_id: made.id, kind: "html", content: "<h1>Again</h1>" });
+  await expect(doc).toContainText("it is now at revision 4, and a web page.");
+  await doc.getByRole("button", { name: "Save over revision 4" }).click();
+  await expect(doc.locator("p", { hasText: "in my words" })).toBeVisible();
+  expect(await api("GET", `/artifacts/${made.id}`)).toMatchObject({ kind: "markdown", revision: 5, content: "# How it fits\n\nin my words\n" });
+});
+
+test("a change the page was saving when an agent made the artifact another kind is dropped, and the page says so", async ({ page }) => {
+  const NOTE = "# Now a document\n\nwritten by the agent\n";
+  const open = async (kind: string, title: string, content: string) => {
+    const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind, title, content });
+    await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+    return { id: made.id, doc: page.getByRole("article", { name: title }) };
+  };
+  const becomesNote = (id: string) => mcp("update_artifact", { artifact_id: id, kind: "markdown", content: NOTE });
+  const dropped = async (id: string, doc: ReturnType<typeof page.getByRole>) => {
+    await expect(doc.getByRole("alert")).toContainText("This became a document while you were changing it, so your last change was not saved.");
+    await expect(doc.locator("p", { hasText: "written by the agent" })).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(await api("GET", `/artifacts/${id}`)).toMatchObject({ kind: "markdown", content: NOTE, revision: 2, author: "agent" });
+  };
+  /** Holds the page's first save until `release`, so the artifact changes while it is on its way. */
+  const held = async (id: string) => {
+    let release!: () => void;
+    let arrived!: () => void;
+    const go = new Promise<void>((r) => (release = r));
+    const sent = new Promise<void>((r) => (arrived = r));
+    await page.route(`**/api/artifacts/${id}`, async (route) => {
+      if (route.request().method() === "PATCH") {
+        arrived();
+        await go;
+      }
+      await route.continue();
+    });
+    return { release, sent };
+  };
+
+  // A canvas saves a moment after the last stroke, or as it leaves the page, which the change of kind makes it do.
+  const canvas = await open("canvas", "Drawn on", JSON.stringify({ elements: [{ id: "a", type: "rectangle", x: 0, y: 0, width: 80, height: 40 }] }));
+  const surface = canvas.doc.locator("canvas.interactive");
+  await expect(surface).toBeVisible();
+  await page.waitForTimeout(1500);
+  const box = (await surface.boundingBox())!;
+  await canvas.doc.locator('[data-testid="toolbar-rectangle"]').click({ force: true });
+  await page.mouse.move(box.x + 360, box.y + box.height - 150);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 480, box.y + box.height - 90, { steps: 6 });
+  await page.mouse.up();
+  await becomesNote(canvas.id);
+  await dropped(canvas.id, canvas.doc);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "artifacts-kind-dropped.png") });
+
+  const web = await open("html", "Edited page", "<h1>Welcome</h1>");
+  const frame = page.frameLocator('[data-testid="html-page"]');
+  await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
+  const page1 = await held(web.id);
+  await frame.locator("h1").dblclick();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Hello there");
+  await page.keyboard.press("Enter");
+  await page1.sent;
+  await becomesNote(web.id);
+  // The document is shown as it is, not with the page's text over it.
+  await expect(web.doc.locator("p", { hasText: "written by the agent" })).toBeVisible();
+  page1.release();
+  await dropped(web.id, web.doc);
+
+  const sheet = await open("sheet", "Filled in", JSON.stringify({ columns: ["Name"], rows: [["First"]] }));
+  const grid = await held(sheet.id);
+  await sheet.doc.locator('[data-cell="0:0"]').click();
+  await page.keyboard.type("Typed");
+  await page.keyboard.press("Enter");
+  await grid.sent;
+  await becomesNote(sheet.id);
+  grid.release();
+  await dropped(sheet.id, sheet.doc);
+
+  const board = await open("design", "Boarded", JSON.stringify({ frames: [{ id: "seal", name: "Seal", content: "<svg viewBox='0 0 9 9'></svg>" }] }));
+  await board.doc.locator('[data-frame="seal"]').getByRole("button", { name: /open on its own$/ }).click();
+  const frames = await held(board.id);
+  await board.doc.getByTitle("A variant of this frame, beside it on the board").click();
+  await frames.sent;
+  await becomesNote(board.id);
+  frames.release();
+  await dropped(board.id, board.doc);
+});
+
 test("a sheet artifact is a grid an agent and the user both write in", async ({ page }) => {
   const made = await mcp<{ id: string }>("create_artifact", {
     project_id: projectId,

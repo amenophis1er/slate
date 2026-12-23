@@ -50,9 +50,10 @@ Usage:
                                      its content, exactly
   slate artifact create "title" <file>|- [--kind <kind>] [--item <item> | --personal] [--note <text>]
                                      kinds: markdown (the default; html for an .html file), sheet, html, canvas, design, site
-  slate artifact update <artifact> [<file>|- | --edits <file>|- | --ops <file>|-] [--title <t>]
+  slate artifact update <artifact> [<file>|- [--kind <kind>] | --edits <file>|- | --ops <file>|-] [--title <t>]
                         [--item <item>|none] [--note <text>] [--expect <revision>]
-                                     new content, exact replacements or ops; the old content is kept
+                                     new content (as another kind, with --kind), exact replacements or ops; the
+                                     old content is kept
   slate artifact guide <kind>        how to write that kind, its edits and its ops
   slate shipped [<ref>] [--since <ref>] [--check|--dry-run]
                                      <ref> is out (default: the newest tag): the items its commits since the

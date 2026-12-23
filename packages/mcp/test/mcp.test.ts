@@ -669,6 +669,41 @@ describe("mcp git commits", () => {
     expect((await callError("read_artifact", { artifact_id: made.id })).code).toBe("not_found");
   });
 
+  it("update_artifact makes a note a web page and back, with the same key and its history", async () => {
+    const { project, repo } = await seed();
+    const item = await call("add_item", { cwd: repo, title: "Launch" });
+    const note = await call("create_artifact", { cwd: repo, item_id: item.key, title: "Architecture", content: "# Parts" });
+    expect(note).not.toHaveProperty("note");
+    const page = await call("update_artifact", { artifact_id: note.key, kind: "html", content: "<h1>Parts</h1>" });
+    expect(page).toMatchObject({ id: note.id, key: note.key, kind: "html", revision: 2, item: { id: item.id } });
+    const back = await call("update_artifact", { artifact_id: note.key, kind: "markdown", content: "# Parts\n\n```mermaid\nflowchart LR\n  a --> b\n```" });
+    expect(back).toMatchObject({ key: note.key, kind: "markdown", revision: 3 });
+    expect(await call("read_artifact", { artifact_id: note.key, revision: 2, include_revisions: true })).toMatchObject({
+      kind: "html",
+      content: "<h1>Parts</h1>",
+      revisions: [{ kind: "markdown", note: "Changed from a web page to a document" }, { kind: "html", note: "Changed from a document to a web page" }, { kind: "markdown" }],
+    });
+    expect((await call("export_artifact", { artifact_id: note.key, path: `${repo}/out/`, revision: 2 })).path).toBe(path.join(repo, "out/architecture.html"));
+    expect((await callError("update_artifact", { artifact_id: note.key, kind: "html" })).code).toBe("invalid_argument");
+    expect((await callError("update_artifact", { artifact_id: note.key, kind: "design", content: "# Parts" })).code).toBe("invalid_argument");
+    // Made into a board, its frames are drawn like a new board's.
+    const board = await call("update_artifact", { artifact_id: note.key, kind: "design", content: JSON.stringify({ frames: [{ name: "Seal", content: '<svg viewBox="0 0 9 9"><rect width="9" height="9"/></svg>' }] }) });
+    expect(board).toMatchObject({ kind: "design", picture: { frames: ["seal"] } });
+    expect(await call("list_artifacts", { project_id: project.id })).toHaveLength(1);
+  });
+
+  it("create_artifact names an artifact of a similar title that is already on the item", async () => {
+    const { repo } = await seed();
+    const item = await call("add_item", { cwd: repo, title: "Launch" });
+    const first = await call("create_artifact", { cwd: repo, item_id: item.key, title: "Architecture", content: "x" });
+    const second = await call("create_artifact", { cwd: repo, item_id: item.key, kind: "html", title: "The architecture diagram", content: "x" });
+    expect(second.note).toContain(first.key);
+    expect(second.key).not.toBe(first.key);
+    expect(await call("create_artifact", { cwd: repo, item_id: item.key, title: "Launch budget", content: "x" })).not.toHaveProperty("note");
+    // Elsewhere, or on no item, the same title is another document.
+    expect(await call("create_artifact", { cwd: repo, title: "Architecture", content: "x" })).not.toHaveProperty("note");
+  });
+
   it("export_artifact writes the file Download gives, without the content in its reply, and keeps a file that exists", async () => {
     const { project, repo } = await seed();
     const doc = await call("create_artifact", { project_id: project.id, title: "Launch plan", content: "# Launch\n\nfirst\n" });
@@ -888,6 +923,14 @@ describe("mcp git commits", () => {
     expect(site.site_url).toBe(`http://127.0.0.1:4848/sites/${site.key}/`);
     const changed = await ask("update_artifact", { artifact_id: site.key, ops: [{ op: "put_file", path: "a.js", content: "1" }] });
     expect(changed.revision).toBe(2);
+    // An earlier revision of another kind: links to that revision, and none to what the artifact no longer has.
+    await ask("update_artifact", { artifact_id: site.key, kind: "design", content: JSON.stringify({ frames: [{ name: "Drop coal", content: svg }] }) });
+    await ask("update_artifact", { artifact_id: site.key, kind: "markdown", content: "# App" });
+    expect(await ask("read_artifact", { artifact_id: site.key, revision: 1 })).toMatchObject({ kind: "site", current_kind: "markdown", site_url: `http://127.0.0.1:4848/sites/${site.key}@1/` });
+    const drawn = await ask("read_artifact", { artifact_id: site.key, revision: 3 });
+    expect(drawn.kit_url).toBe(`http://127.0.0.1:4848/api/artifacts/${site.key}/kit?revision=3`);
+    expect(drawn).not.toHaveProperty("frame_urls");
+    expect(await ask("read_artifact", { artifact_id: site.key })).not.toHaveProperty("current_kind");
     expect((await ask("list_artifacts", { project_id: project.id })).find((a: { key: string }) => a.key === design.key).url).toBe(design.url);
     services.artifacts.setFocus(design.key, "drop-coal");
     expect((await ask("get_focus")).focus.url).toBe(`${design.url}/drop-coal`);

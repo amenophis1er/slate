@@ -163,9 +163,10 @@ CREATE TABLE artifacts (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
-CREATE TABLE artifact_revisions (     -- every change of title or content; the last 50 are kept
+CREATE TABLE artifact_revisions (     -- every change of kind, title or content; the last 50 are kept
   artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
   revision INTEGER NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'markdown', -- what its content is: the artifact's kind may have changed since
   title TEXT NOT NULL,
   content TEXT NOT NULL,
   author TEXT NOT NULL,               -- 'agent' (MCP) or 'user' (the UI and the HTTP API by default)
@@ -800,11 +801,11 @@ GET    /projects/:id/architecture/:name   that view's markdown; only a .md file 
 GET    /projects/:id/architecture-status   { components, source, supported, running, run }: components.json against facts.json, where the views come from, the cached copy's last run
 GET    /projects/:id/artifacts         ?itemId -> the project's artifacts (or one item's), most recently changed first, without content
 POST   /projects/:id/artifacts         { title, content, kind?, itemId?, note?, author? } -> artifact (201)
-GET    /artifacts/:id                  ?revision -> the artifact with its content, now or at a kept revision
-PATCH  /artifacts/:id                  { title?, content? | edits?: [{ old, new }] | ops?: [op] (sheets), itemId?: id | null, expectedRevision?, note?, author? } -> artifact; 409 `conflict` with the current artifact on a stale expectedRevision
+GET    /artifacts/:id                  ?revision -> the artifact with its kind and content, now or at a kept revision
+PATCH  /artifacts/:id                  { title?, kind? (another one needs content), content? | edits?: [{ old, new }] | ops?: [op] (sheets), itemId?: id | null, expectedRevision?, expectedKind?, note?, author? } -> artifact; 409 `conflict` with the current artifact on a stale expectedRevision, or when it is not of expectedKind
 DELETE /artifacts/:id                  -> ok
-GET    /artifacts/:id/revisions        [{ revision, title, author, note, size, createdAt }], newest first
-POST   /artifacts/:id/restore          { revision } -> artifact, with that revision's title and content as a new revision
+GET    /artifacts/:id/revisions        [{ revision, kind, title, author, note, size, createdAt }], newest first
+POST   /artifacts/:id/restore          { revision } -> artifact, with that revision's kind, title and content as a new revision
 POST   /projects/:id/architecture-generate   generate the views now (202 with the status; 409 when not TypeScript or JavaScript)
 POST   /projects/:id/import           { markdown, dryRun?, prune?, force? } -> import report
 POST   /projects/:id/scan-todos       { add? } (body optional) -> { todos, files, created, truncated }
@@ -895,9 +896,9 @@ tools again rather than keep the old ones until it restarts.
 | `unlink_items` | from_id, to_id, kind | ok |
 | `search_items` | query, workspace_id?, project_id?, all_projects?, status?, milestone?, tag?, include_done?, limit? (50, at most 500) | { items, more }: short rows with key, title, status, what else is set, and a snippet when the match is in the details. Searches the project `cwd` is in unless told otherwise; every project when it is in none or the query is an item key. `more`: the limit cut some off |
 | `set_statuses` | project_id? or workspace_id, statuses: {key,label,kind,is_default?}[], remap? | statuses |
-| `create_artifact` | project_id?, cwd?, item_id?, kind?, title, content or content_file, note?, picture? | artifact; a site's or a design's without its content, with `site` (entry, file count, paths) or `board` (frames in short), and a design's with a picture of its frames |
+| `create_artifact` | project_id?, cwd?, item_id?, kind?, title, content or content_file, note?, picture? | artifact; a site's or a design's without its content, with `site` (entry, file count, paths) or `board` (frames in short), and a design's with a picture of its frames; with item_id, a `note` naming an artifact of a similar title already on the item |
 | `get_artifact_guide` | kind | markdown: that kind's content format, its ops, and how to do it well |
-| `update_artifact` | artifact_id, title?, content? or content_file? or edits?: {old,new}[] or ops?: op[] (sheets), item_id?: id \| null, expected_revision?, note?, picture? | artifact, a site or a design in short as for create (a design's with a picture of the frames it drew anew); `conflict` returns the current one |
+| `update_artifact` | artifact_id, title?, kind? (with content), content? or content_file? or edits?: {old,new}[] or ops?: op[] (sheets), item_id?: id \| null, expected_revision?, note?, picture? | artifact, a site or a design in short as for create (a design's with a picture of the frames it drew anew); `conflict` returns the current one |
 | `read_artifact` | artifact_id, revision?, include_revisions?, draw?: frame[] | artifact with content (and its kept revisions; with draw, a picture of those frames in the order named, all for [], and those frames in short in place of the content) |
 | `export_artifact` | artifact_id, path, revision?, overwrite? | writes the file Download gives (document `.md`, web page, sheet or design `.html`, canvas `.excalidraw`, site `.zip`) to path, a file or a folder (then `<title>.<ext>`); relative to cwd, folders made, an existing file kept unless overwrite (`conflict`); returns path, format, bytes, never the content |
 | `list_artifacts` | project_id?, cwd?, item_id? | artifacts without content |
@@ -977,7 +978,10 @@ sheet, applied in order with rows and columns numbered from 1 (a column also by 
 `rename_column {column, name?, type?}`. Ops carry no expected revision by default, so
 a cell the user types and a row an agent appends both land. One author's ops less than
 two minutes apart are kept as a single revision (unless one carries a note); so is a
-write with `burst: true`, which the page sends as it saves a canvas being drawn.
+write with `burst: true`, which the page sends as it saves a canvas being drawn. What
+the page saves by itself (a drawing, a cell, a frame, a web page's text) also carries
+`expectedKind`: when an agent has made the artifact another kind meanwhile, that save is
+refused rather than turning it back, and the page says the change was not saved.
 
 **The personal space** holds artifacts that belong to no repository. It is an ordinary
 workspace and project marked `personal` (schema 9), kept by slate in
@@ -1007,8 +1011,15 @@ stays, shown as a deleted artifact, until removed). An artifact read (`GET /arti
 An artifact is a document worth its own page (a plan, a report, research), shown in
 the Artifacts view and refetched there on every write. `edits` replaces exact pieces
 of the current content, in order: each `old` must occur once, and nothing is written
-if one fails. A write that changes the title or the content makes a revision;
+if one fails. A write that changes the kind, the title or the content makes a revision;
 attaching it to another item does not.
+
+An artifact's kind can change, so a note that becomes a web page keeps its key, its
+item, the refs to it and its history. It needs the whole new content (not `edits` or
+`ops`), checked as the new kind's: a sheet, canvas, design or site that does not parse
+is refused and nothing is written. Each revision holds its own kind, so an earlier one
+is shown, compared, downloaded and restored as what it was; the revision of a change
+says "Changed from markdown to html" unless the write has a note.
 
 `get_next` rule: walk the project's effective columns in position order,
 `active` kinds first, then `backlog` kinds. Within each column walk items by
@@ -1151,7 +1162,8 @@ an absolute base, since pages are no longer all at the root.
   **History** (or the revision in the bar) opens the kept revisions in a panel on the
   right: one on show at a time, as Document or as Changes, the lines it added and
   removed against the revision before it (Myers' diff by line, long unchanged stretches
-  folded). An earlier revision can be restored, which makes a new revision. **Edit**
+  folded). A revision that made the artifact another kind is marked with it, and Changes
+  says from what; an earlier one shows as the kind it was. An earlier revision can be restored, which makes a new revision. **Edit**
   turns the title and the text into fields, with the document or page it makes shown
   beside the text as it is typed; Save writes a revision by the user. If
   the artifact is rewritten meanwhile the page says so, and saving then goes over that
@@ -1346,7 +1358,7 @@ slate overview                     every project's counts and next item
 slate artifact ls [--item <item>|--personal]
 slate artifact show <artifact> [--revision <n>]   its content, byte for byte
 slate artifact create "title" <file>|- [--kind <k>] [--item <item>|--personal] [--note <text>]   kind: html for an .html file, else markdown
-slate artifact update <artifact> [<file>|-|--edits <file>|-|--ops <file>|-] [--title] [--item <item>|none] [--note] [--expect <revision>]   edits and ops as update_artifact takes them, in a JSON list
+slate artifact update <artifact> [<file>|- [--kind <kind>]|--edits <file>|-|--ops <file>|-] [--title] [--item <item>|none] [--note] [--expect <revision>]   edits and ops as update_artifact takes them, in a JSON list; --kind makes it another kind, with a file written for it
 slate artifact guide <kind>        get_artifact_guide, with the commands to use here; no server involved
 slate shipped [<ref>] [--since <ref>] [--check|--dry-run]   <ref> is out (default: the newest tag): the items its commits name on a `slate:` line, or are attached to, move to done; --check exits 3 when items are left
 slate hooks install [--require] [--shipped-check]|uninstall|status   the commit-msg hook that adds `slate: <KEY>` on slate/<key> branches, and the repository's hook policies

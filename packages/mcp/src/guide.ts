@@ -12,7 +12,9 @@ export const ARTIFACT_GUIDES: Record<ArtifactKind, string> = {
 
 Content is GitHub-flavored markdown. Raw HTML is shown as text. At most 1 MB.
 
-Change part of a long one with update_artifact's edits rather than resending it.`,
+A fenced block marked mermaid is drawn as a diagram the user can zoom, pan and open full screen: flowchart, sequenceDiagram, stateDiagram-v2, erDiagram, architecture-beta, gantt and Mermaid's other types. To show how something is built or flows in a note, add such a block to it; do not make a separate html artifact.
+
+Change part of a long one with update_artifact's edits rather than resending it. When it must become something else (a web page), pass update_artifact the new kind with the whole new content, rather than making a second artifact: its key, links and history stay.`,
 
   html: `# html: one web page
 

@@ -33,6 +33,8 @@ const CanvasBoard = lazy(() => import("./CanvasBoard"));
 const ArtifactDoc = lazy(() => import("./ArtifactDoc"));
 
 const KIND: Record<ArtifactSummary["kind"], string> = { markdown: "Markdown", sheet: "Sheet", html: "Web page", canvas: "Canvas", design: "Design", site: "Site" };
+/** The same, in a sentence. */
+const A_KIND: Record<ArtifactSummary["kind"], string> = { markdown: "a document", sheet: "a sheet", html: "a web page", canvas: "a canvas", design: "a design", site: "a site" };
 const ICON: Record<ArtifactSummary["kind"], LucideIcon> = { markdown: FileText, sheet: Table2, html: AppWindow, canvas: Shapes, design: LayoutGrid, site: Globe };
 /** What Copy copies, by kind. */
 /** What Download gives, to send to someone without slate. A site has its own, as a zip. */
@@ -326,6 +328,8 @@ function useJustUpdated(artifact: Artifact | undefined): boolean {
 /** The user's edit in progress, and the revision it started from. */
 interface Draft {
   base: number;
+  /** What the text was written as: the artifact may become another kind meanwhile. */
+  kind: Artifact["kind"];
   title: string;
   content: string;
 }
@@ -353,7 +357,7 @@ function ArtifactPage({
    * before the last, still tell of the page as it was.
    */
   const [pageNow, setPageNow] = useState<string | null>(null);
-  const artifact = useMemo(() => (served && pageNow !== null ? { ...served, content: pageNow } : served), [served, pageNow]);
+  const artifact = useMemo(() => (served?.kind === "html" && pageNow !== null ? { ...served, content: pageNow } : served), [served, pageNow]);
   const fresh = useJustUpdated(artifact);
   const [history, setHistory] = useState(false);
   /** An earlier revision on show; null is the current one. */
@@ -375,7 +379,7 @@ function ArtifactPage({
   useEffect(() => {
     if (!artifact || !editOnOpen.has(artifact.id)) return;
     editOnOpen.delete(artifact.id);
-    setDraft({ base: artifact.revision, title: artifact.title, content: artifact.content });
+    setDraft({ base: artifact.revision, kind: artifact.kind, title: artifact.title, content: artifact.content });
   }, [artifact]);
 
   // The list's row is there before the content is, and after a write it is the newer of the two.
@@ -384,6 +388,9 @@ function ArtifactPage({
   const past = useArtifactAt(summary.id, viewing);
   const doc = viewing === null ? artifact : past.data;
   const shown = viewing === null ? latest : (past.data ?? { ...latest, revision: viewing });
+  // The kind of the content on show: a kind can change, so an earlier revision may be another one, and a list newer than
+  // the content may already say the next.
+  const kind = (doc ?? latest).kind;
   // What a revision is compared with: the one kept before it, which is not always the number before.
   const earlier = revisions?.find((r) => r.revision < shown.revision)?.revision ?? null;
   const before = useArtifactAt(summary.id, mode === "changes" ? earlier : null);
@@ -397,16 +404,29 @@ function ArtifactPage({
     setViewing(null);
     setMode("document");
   };
-  const isSheet = latest.kind === "sheet";
+  const isSheet = kind === "sheet";
   const sheet = useMemo(() => (isSheet && doc ? readSheet(doc.content) : null), [isSheet, doc]);
   const copy = () => doc && void navigator.clipboard?.writeText(sheet ? toTsv(sheet) : doc.content).then(() => setCopied(true), () => {});
   const failed = (err: unknown) => setError(err instanceof Error ? err.message : String(err));
+  /**
+   * A change the page saves by itself says what kind it was made to, and is refused when the artifact is another by then:
+   * it never turns back what an agent has just made something else. True when that is why `err` refused it.
+   */
+  const otherKind = (err: unknown): boolean => {
+    if (!(err instanceof ApiError && err.code === "conflict")) return false;
+    const now = (err.data as { artifact?: Artifact } | undefined)?.artifact;
+    if (!now) return false;
+    setError(`This became ${A_KIND[now.kind]} while you were changing it, so your last change was not saved.`);
+    void qc.invalidateQueries({ queryKey: keys.artifact(summary.id) });
+    return true;
+  };
+  const unsaved = (err: unknown) => void (otherKind(err) || failed(err));
   const restore = () => {
     if (viewing === null) return;
     void api.restoreArtifact(summary.id, viewing).then(() => setViewing(null), failed);
   };
 
-  const design = useMemo(() => (latest.kind === "design" && doc ? readDesign(doc.content) : null), [latest.kind, doc]);
+  const design = useMemo(() => (kind === "design" && doc ? readDesign(doc.content) : null), [kind, doc]);
   // The frame open on its own, while it is on the board and the current revision is on show.
   const focused = design && viewing === null && frame && design.frames.some((f) => f.id === frame) ? frame : null;
   // In an earlier revision the open frame stays open, as it was then, beside the frame as it is now.
@@ -419,7 +439,7 @@ function ArtifactPage({
   // The page tells it again when it comes back into view (the daemon may have restarted since), with the selection.
   const selectionRef = useRef<Parameters<typeof api.focusFrame>[2]>(null);
   useEffect(() => {
-    if (latest.kind !== "design") return;
+    if (kind !== "design") return;
     selectionRef.current = null;
     void api.focusFrame(summary.id, focused).catch(() => {});
     if (!focused) return;
@@ -436,10 +456,10 @@ function ArtifactPage({
       window.removeEventListener("pagehide", gone);
       void api.focusFrame(summary.id, null).catch(() => {});
     };
-  }, [latest.kind, summary.id, focused]);
+  }, [kind, summary.id, focused]);
   const sendDesignOps = (ops: DesignOp[]) => {
     setError(null);
-    api.updateArtifact(summary.id, { ops }).then((written) => {
+    api.updateArtifact(summary.id, { expectedKind: "design", ops }).then((written) => {
       qc.setQueryData(keys.artifact(summary.id), written);
       // A branch opens the new frame.
       if (ops.some((op) => op.op === "duplicate_frame") && design) {
@@ -447,7 +467,7 @@ function ArtifactPage({
         const added = readDesign(written.content).frames.find((f) => !before.has(f.id));
         if (added) onFrame(added.id);
       }
-    }, failed);
+    }, unsaved);
   };
 
   const sendOps = (ops: SheetOp[]) => {
@@ -465,10 +485,10 @@ function ArtifactPage({
           return;
         }
         try {
-          qc.setQueryData(keys.artifact(summary.id), await api.updateArtifact(summary.id, { ops }));
+          qc.setQueryData(keys.artifact(summary.id), await api.updateArtifact(summary.id, { expectedKind: "sheet", ops }));
         } catch (err) {
           edits.refused = true;
-          failed(err);
+          unsaved(err);
         }
       })
       .finally(() => {
@@ -479,10 +499,12 @@ function ArtifactPage({
       });
   };
 
-  /** A canvas saves itself as it is drawn: each save is a step of one revision, and the last write wins. */
+  /**
+   * A canvas saves itself as it is drawn: each save is a step of one revision, and the last write wins.
+   */
   const saveCanvas = (content: string) => {
     setError(null);
-    api.updateArtifact(summary.id, { content, burst: true }).then((written) => qc.setQueryData(keys.artifact(summary.id), written), failed);
+    api.updateArtifact(summary.id, { expectedKind: "canvas", content, burst: true }).then((written) => qc.setQueryData(keys.artifact(summary.id), written), unsaved);
   };
 
   /** A web page edited in place: shown at once, saved as a step of the user's revision. */
@@ -498,10 +520,11 @@ function ArtifactPage({
     pageSaves.current++;
     // In the order made: each save is the whole page, so an earlier one arriving last would bring the old page back.
     void pagesInTurn
-      .current(() => api.updateArtifact(summary.id, { content, burst: true }))
+      .current(() => api.updateArtifact(summary.id, { expectedKind: "html", content, burst: true }))
       .then(
         (written) => qc.setQueryData(keys.artifact(summary.id), written),
         (err: unknown) => {
+          if (otherKind(err)) return;
           failed(err);
           // The page keeps what was not saved, and the next edit saves it too.
           if (pageSaves.current === 1) qc.setQueryData<Artifact>(keys.artifact(summary.id), (a) => a && { ...a, content });
@@ -519,7 +542,7 @@ function ArtifactPage({
   const pageRedo = useRef<string[]>([]);
   const pageWritten = useRef<string | null>(null);
   useEffect(() => {
-    if (!artifact || latest.kind !== "html") return;
+    if (!artifact) return;
     if (pageWritten.current !== null && artifact.content !== pageWritten.current) {
       pageUndo.current = [];
       pageRedo.current = [];
@@ -534,7 +557,7 @@ function ArtifactPage({
     writePage(content);
   };
   useEffect(() => {
-    if (latest.kind !== "html" || viewing !== null || mode !== "document" || draft !== null) return;
+    if (kind !== "html" || viewing !== null || mode !== "document" || draft !== null) return;
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.defaultPrevented || !artifact) return;
       const t = e.target as HTMLElement | null;
@@ -577,7 +600,7 @@ function ArtifactPage({
     setSaving(true);
     setError(null);
     // Against the revision on the page: saving over a newer one is the user's choice, made with it in view.
-    api.updateArtifact(summary.id, { title: draft.title.trim(), content: draft.content, expectedRevision: artifact.revision }).then(
+    api.updateArtifact(summary.id, { title: draft.title.trim(), kind: draft.kind, content: draft.content, expectedRevision: artifact.revision }).then(
       () => setDraft(null),
       (err: unknown) => {
         // Rewritten in the moment between: the page is about to show that revision, and says so.
@@ -605,28 +628,28 @@ function ArtifactPage({
     return () => clearTimeout(timer);
   }, [previewed]);
 
-  const editLabel = latest.kind === "markdown" ? "Edit" : latest.kind === "html" ? "Edit source" : "Edit as text";
+  const editLabel = kind === "markdown" ? "Edit" : kind === "html" ? "Edit source" : "Edit as text";
   const edit = () => {
     if (!artifact) return;
     closeHistory();
-    setDraft({ base: artifact.revision, title: artifact.title, content: artifact.content });
+    setDraft({ base: artifact.revision, kind: artifact.kind, title: artifact.title, content: artifact.content });
   };
   const [moving, setMoving] = useState(false);
   const atRevision = viewing === null ? "" : `?revision=${viewing}`;
   const pageHref = `/pages/${encodeURIComponent(summary.key ?? summary.id)}${atRevision}`;
   const kitHref = `/api/artifacts/${encodeURIComponent(summary.id)}/kit${atRevision}`;
-  const hasKit = latest.kind === "design" && !!design && design.frames.length > 0;
+  const hasKit = kind === "design" && !!design && design.frames.length > 0;
   /** The one action the bar shows for this kind; the rest are under ⋯. */
   const primary: "edit" | "open" | "copy" | "kit" | null =
-    latest.kind === "markdown" || latest.kind === "canvas" ? "edit" : latest.kind === "html" ? "open" : latest.kind === "sheet" ? "copy" : latest.kind === "design" ? (hasKit ? "kit" : "edit") : null;
+    kind === "markdown" || kind === "canvas" ? "edit" : kind === "html" ? "open" : kind === "sheet" ? "copy" : kind === "design" ? (hasKit ? "kit" : "edit") : null;
   const more: Action[] = [
     ...(primary !== "edit"
       ? [{ label: editLabel, icon: Pencil, onSelect: edit, disabled: !artifact || viewing !== null, title: viewing !== null ? "Go back to the current revision to edit" : undefined }]
       : []),
-    ...(latest.kind === "html" && primary !== "open" ? [{ label: "Open in a tab", icon: ExternalLink, href: pageHref, external: true }] : []),
-    ...(primary !== "copy" ? [{ label: copied ? "Copied" : COPY[latest.kind], icon: copied ? Check : Copy, onSelect: copy, disabled: !doc, stay: true }] : []),
-    ...(latest.kind !== "site"
-      ? [{ label: latest.kind === "design" ? "Board page" : "Download", icon: Download, href: `/api/artifacts/${encodeURIComponent(summary.id)}/download${atRevision}`, download: true, title: DOWNLOAD[latest.kind] }]
+    ...(kind === "html" && primary !== "open" ? [{ label: "Open in a tab", icon: ExternalLink, href: pageHref, external: true }] : []),
+    ...(primary !== "copy" ? [{ label: copied ? "Copied" : COPY[kind], icon: copied ? Check : Copy, onSelect: copy, disabled: !doc, stay: true }] : []),
+    ...(kind !== "site"
+      ? [{ label: kind === "design" ? "Board page" : "Download", icon: Download, href: `/api/artifacts/${encodeURIComponent(summary.id)}/download${atRevision}`, download: true, title: DOWNLOAD[kind] }]
       : []),
     ...(hasKit && primary !== "kit" ? [{ label: "Kit", icon: Package, href: `${kitHref}${atRevision ? "&" : "?"}frames=all`, download: true }] : []),
     { label: "Move…", icon: FolderInput, onSelect: () => setMoving(true), title: "Move it to another project, or attach it to an item" },
@@ -638,10 +661,10 @@ function ArtifactPage({
     ...(artifact?.referencedBy ?? []).map((i) => ({ id: i.id, key: i.key, title: i.title, attached: false })),
   ];
   /** Text that renders is edited beside its result. */
-  const split = draft !== null && (latest.kind === "markdown" || latest.kind === "html");
+  const split = draft !== null && (draft.kind === "markdown" || draft.kind === "html");
 
   return (
-    <article className={styles.page} aria-label={latest.title} data-kind={latest.kind}>
+    <article className={styles.page} aria-label={latest.title} data-kind={kind}>
       <div className={styles.top}>
         <button type="button" className={`st-art-back ${styles.back}`} aria-label="Back to artifacts" title="Back to artifacts (Esc)" onClick={back}>
           <ArrowLeft aria-hidden="true" />
@@ -655,7 +678,7 @@ function ArtifactPage({
           )}
           <p className={styles.facts}>
             <ItemKey value={latest.key} />
-            <span>{KIND[shown.kind]}</span>
+            <span>{KIND[kind]}</span>
             <button
               type="button"
               className={styles.revision}
@@ -704,7 +727,7 @@ function ArtifactPage({
                 <span>History</span>
               </Button>
               {primary === "edit" && (
-                <Button tone={latest.kind === "markdown" ? "primary" : "outline"} disabled={!artifact || viewing !== null} title={viewing !== null ? "Go back to the current revision to edit" : undefined} onClick={edit}>
+                <Button tone={kind === "markdown" ? "primary" : "outline"} disabled={!artifact || viewing !== null} title={viewing !== null ? "Go back to the current revision to edit" : undefined} onClick={edit}>
                   <Pencil aria-hidden="true" />
                   <span>{editLabel}</span>
                 </Button>
@@ -718,7 +741,7 @@ function ArtifactPage({
               {primary === "copy" && (
                 <Button onClick={copy} disabled={!doc}>
                   {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-                  <span>{copied ? "Copied" : COPY[latest.kind]}</span>
+                  <span>{copied ? "Copied" : COPY[kind]}</span>
                 </Button>
               )}
               {primary === "kit" && design && (
@@ -768,7 +791,8 @@ function ArtifactPage({
       {stale && artifact && (
         <p className={styles.notice} role="status">
           <span>
-            Rewritten by {by(artifact)} while you were editing: it is now at revision {artifact.revision}. Saving replaces that text with yours; it stays in the history.
+            Rewritten by {by(artifact)} while you were editing: it is now at revision {artifact.revision}
+            {artifact.kind === draft?.kind ? "" : `, and ${A_KIND[artifact.kind]}`}. Saving replaces that text with yours; it stays in the history.
           </span>
         </p>
       )}
@@ -808,7 +832,7 @@ function ArtifactPage({
             />
             {split && (
               <div className={styles.preview} aria-label="Preview">
-                {latest.kind === "html" ? (
+                {draft.kind === "html" ? (
                   <HtmlFrame content={framed} title={`${draft.title}, preview`} />
                 ) : (
                   <Suspense fallback={null}>
@@ -840,7 +864,7 @@ function ArtifactPage({
             if (focused) void api.focusFrame(summary.id, focused, selection).catch(() => {});
           }}
         />
-      ) : latest.kind === "canvas" && mode === "document" ? (
+      ) : kind === "canvas" && mode === "document" ? (
           doc ? (
             <Suspense fallback={<div className={styles.fill} />}>
               <CanvasBoard key={viewing ?? "current"} content={doc.content} title={shown.title} readOnly={viewing !== null} onSave={saveCanvas} />
@@ -848,9 +872,9 @@ function ArtifactPage({
           ) : (
             <div className={styles.fill} />
           )
-        ) : latest.kind === "site" && mode === "document" ? (
+        ) : kind === "site" && mode === "document" ? (
           doc ? <SiteView id={summary.key ?? summary.id} revision={shown.revision} latest={viewing === null} content={doc.content} title={shown.title} /> : <div className={styles.fill} />
-        ) : latest.kind === "html" && mode === "document" ? (
+        ) : kind === "html" && mode === "document" ? (
           doc ? (
             <div style={{ height: "100%" }}>
               <HtmlEditor
@@ -924,12 +948,13 @@ function History({
           </button>
         </div>
         <ol className={styles.revisions}>
-          {revisions?.map((r) => (
+          {revisions?.map((r, i) => (
             <li key={r.revision}>
               <button type="button" className={`st-linked ${styles.rev}`} aria-current={r.revision === shown || undefined} onClick={() => onShow(r.revision)}>
                 <span className={styles.revName}>
                   Revision {r.revision}
                   {r.revision === current && <small>Current</small>}
+                  {(revisions[i + 1] ?? revisions[i - 1] ?? r).kind !== r.kind && <small>{KIND[r.kind]}</small>}
                 </span>
                 <span className={styles.revWhen} title={new Date(r.createdAt).toLocaleString()}>
                   {since(r.createdAt)}
@@ -953,7 +978,9 @@ function History({
 function Changes({ doc, before }: { doc: Artifact; before: Artifact | "first" | "gone" | undefined }) {
   // A design's changes are drawn, frame by frame; its text stays a click away.
   const [source, setSource] = useState(false);
-  if (doc.kind === "design" && before !== "gone" && before !== undefined && !source) {
+  // Only against another board: what it was before it became a design has no frames to draw.
+  const drawn = doc.kind === "design" && (before === "first" || (typeof before === "object" && before.kind === "design"));
+  if (drawn && !source) {
     return (
       <>
         <div className={styles.sourceBar}>
@@ -967,7 +994,7 @@ function Changes({ doc, before }: { doc: Artifact; before: Artifact | "first" | 
   }
   return (
     <>
-      {doc.kind === "design" && source && (
+      {drawn && source && (
         <div className={styles.sourceBar}>
           <button type="button" className="btn" onClick={() => setSource(false)}>
             Show the frames
@@ -985,6 +1012,7 @@ function TextChanges({ doc, before }: { doc: Artifact; before: Artifact | "first
   if (before === "gone") return <p className={styles.quiet}>The revision before this one is no longer kept, so there is nothing to compare it with.</p>;
   if (!diff) return null;
   const { added, removed } = diffCounts(diff);
+  const rekinded = typeof before === "object" && before.kind !== doc.kind ? before.kind : null;
   const retitled = typeof before === "object" && before.title !== doc.title ? before.title : null;
   return (
     <div className={styles.changes}>
@@ -992,13 +1020,18 @@ function TextChanges({ doc, before }: { doc: Artifact; before: Artifact | "first
         {before === "first" ? (
           `The first revision: ${lines(added)}.`
         ) : added + removed === 0 ? (
-          retitled === null ? "Nothing changed." : "The text is the same."
+          retitled === null && rekinded === null ? "Nothing changed." : "The text is the same."
         ) : (
           <>
             <span className={styles.plus}>{lines(added)} added</span>, <span className={styles.minus}>{lines(removed)} removed</span>, against revision {typeof before === "object" ? before.revision : doc.revision - 1}.
           </>
         )}
       </p>
+      {rekinded !== null && (
+        <p className={styles.tally}>
+          Kind: <span className={styles.minus}>{KIND[rekinded]}</span> became <span className={styles.plus}>{KIND[doc.kind]}</span>.
+        </p>
+      )}
       {retitled !== null && (
         <p className={styles.tally}>
           Title: <span className={styles.minus}>{retitled}</span> became <span className={styles.plus}>{doc.title}</span>.

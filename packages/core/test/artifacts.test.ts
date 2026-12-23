@@ -1,6 +1,10 @@
+import { copyFileSync, readdirSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { MAX_ARTIFACT_BYTES, MAX_ARTIFACT_REVISIONS } from "../src/index.js";
-import { codeOf, gitRepo, mkdirs, setup } from "./helpers.js";
+import { MAX_ARTIFACT_BYTES, MAX_ARTIFACT_REVISIONS, MAX_SITE_REVISIONS, Store, createServices } from "../src/index.js";
+import { codeOf, gitRepo, mkdirs, setup, tempDir } from "./helpers.js";
+
+const MIGRATIONS = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "migrations");
 
 describe("artifacts", () => {
   it("are made in a project, optionally on an item, and listed without their content", () => {
@@ -125,6 +129,127 @@ describe("artifacts", () => {
     const gone = services.artifacts.create({ projectId: other.id, title: "With lib", content: "x" });
     services.projects.remove(other.id);
     expect(codeOf(() => services.artifacts.get(gone.id))).toBe("not_found");
+  });
+
+  it("change kind with content written for it, each revision keeping its own", () => {
+    const { services, project, add, events } = setup();
+    const item = add("Plan");
+    const other = add("Other");
+    const a = services.artifacts.create({ projectId: project.id, itemId: item.id, title: "Plan", content: "# Plan" });
+    services.refs.add({ itemId: other.id, type: "artifact", target: a.id });
+    events.length = 0;
+
+    const page = services.artifacts.update({ id: a.id, kind: "html", content: "<h1>Plan</h1>" });
+    expect(page).toMatchObject({ id: a.id, key: a.key, kind: "html", content: "<h1>Plan</h1>", revision: 2, item: { id: item.id } });
+    expect(page.referencedBy.map((i) => i.id)).toEqual([other.id]);
+    expect(events.map((e) => [e.type, e.revision])).toEqual([["artifact.updated", 2]]);
+    const back = services.artifacts.update({ id: a.id, kind: "markdown", content: "# Plan, again", note: "Easier to edit" });
+    expect(back).toMatchObject({ kind: "markdown", key: a.key, revision: 3 });
+    expect(services.artifacts.revisions(a.id)).toMatchObject([
+      { revision: 3, kind: "markdown", note: "Easier to edit" },
+      { revision: 2, kind: "html", note: "Changed from a document to a web page" },
+      { revision: 1, kind: "markdown", note: null },
+    ]);
+    expect(services.artifacts.get(a.id, 2)).toMatchObject({ kind: "html", content: "<h1>Plan</h1>" });
+    expect(services.artifacts.restore({ id: a.id, revision: 2 })).toMatchObject({ kind: "html", content: "<h1>Plan</h1>", revision: 4 });
+    expect(services.artifacts.list({ projectId: project.id })[0]!.kind).toBe("html");
+
+    // The same text as another kind is a revision too; the kind it has already is no change.
+    expect(services.artifacts.update({ id: a.id, kind: "markdown", content: "<h1>Plan</h1>" })).toMatchObject({ kind: "markdown", revision: 5 });
+    expect(services.artifacts.update({ id: a.id, kind: "markdown", edits: [{ old: "Plan", new: "The plan" }] })).toMatchObject({ revision: 6 });
+    expect(services.artifacts.update({ id: a.id, kind: "markdown" }).revision).toBe(6);
+  });
+
+  it("refuse another kind without content, or with content that is not that kind's", () => {
+    const { services, project } = setup();
+    const a = services.artifacts.create({ projectId: project.id, title: "Plan", content: "# Plan" });
+    expect(codeOf(() => services.artifacts.update({ id: a.id, kind: "html" }))).toBe("invalid_argument");
+    expect(codeOf(() => services.artifacts.update({ id: a.id, kind: "html", edits: [{ old: "#", new: "x" }] }))).toBe("invalid_argument");
+    expect(codeOf(() => services.artifacts.update({ id: a.id, kind: "sheet", ops: [{ op: "append", rows: [["x"]] }] }))).toBe("invalid_argument");
+    for (const kind of ["sheet", "canvas", "design", "site"] as const) expect(codeOf(() => services.artifacts.update({ id: a.id, kind, content: "# Plan" }))).toBe("invalid_argument");
+    expect(services.artifacts.get(a.id)).toMatchObject({ kind: "markdown", content: "# Plan", revision: 1 });
+
+    const sheet = services.artifacts.update({ id: a.id, kind: "sheet", content: JSON.stringify({ columns: ["Name"], rows: [["Tea"]] }) });
+    expect(sheet.kind).toBe("sheet");
+    expect(services.artifacts.update({ id: a.id, ops: [{ op: "append", rows: [["Milk"]] }] }).content).toContain("Milk");
+    expect(services.artifacts.restore({ id: a.id, revision: 1 })).toMatchObject({ kind: "markdown", content: "# Plan" });
+  });
+
+  it("refuse a write meant for another kind than they are by now", () => {
+    const { services, project } = setup();
+    const a = services.artifacts.create({ projectId: project.id, title: "Flow", kind: "canvas", content: '{"elements":[]}' });
+    const drawn = '{"elements":[{"id":"a","type":"rectangle"}]}';
+    expect(services.artifacts.update({ id: a.id, expectedKind: "canvas", content: drawn, burst: true })).toMatchObject({ kind: "canvas", revision: 2 });
+    services.artifacts.update({ id: a.id, kind: "markdown", content: "# Flow" });
+    expect(() => services.artifacts.update({ id: a.id, expectedKind: "canvas", content: drawn, burst: true })).toThrow(expect.objectContaining({ code: "conflict", data: { artifact: expect.objectContaining({ kind: "markdown", content: "# Flow", revision: 3 }) } }));
+    expect(codeOf(() => services.artifacts.update({ id: a.id, expectedKind: "sheet", ops: [{ op: "append", rows: [["x"]] }] }))).toBe("conflict");
+    expect(services.artifacts.get(a.id)).toMatchObject({ kind: "markdown", content: "# Flow", revision: 3 });
+  });
+
+  it("keep what they were before a change of kind made in a run of saves, or into a site", () => {
+    const { services, project } = setup();
+    const a = services.artifacts.create({ projectId: project.id, title: "Plan", content: "0", author: "user" });
+    for (let i = 1; i <= 20; i++) services.artifacts.update({ id: a.id, content: String(i), author: "user" });
+    services.artifacts.update({ id: a.id, kind: "html", content: "<p>21</p>", author: "user", burst: true });
+    expect(services.artifacts.get(a.id, 21)).toMatchObject({ kind: "markdown", content: "20" });
+    for (let i = 0; i < MAX_SITE_REVISIONS + 3; i++) {
+      services.artifacts.update({ id: a.id, kind: "site", content: JSON.stringify({ files: { "index.html": `<p>${i}</p>` } }), note: `site ${i}` });
+    }
+    const kinds = services.artifacts.revisions(a.id).map((r) => r.kind);
+    expect(kinds.filter((k) => k === "site")).toHaveLength(MAX_SITE_REVISIONS);
+    expect(kinds.filter((k) => k === "markdown")).toHaveLength(21);
+    // Only a site kept makes room among the sites.
+    services.artifacts.update({ id: a.id, kind: "markdown", content: "after" });
+    expect(services.artifacts.revisions(a.id).filter((r) => r.kind === "site")).toHaveLength(MAX_SITE_REVISIONS);
+  });
+
+  it("have no focused frame once they are no longer a design", () => {
+    const { services, project } = setup();
+    const a = services.artifacts.create({ projectId: project.id, kind: "design", title: "Logo", content: JSON.stringify({ frames: [{ name: "Seal", content: "<svg viewBox='0 0 9 9'></svg>" }] }) });
+    services.artifacts.setFocus(a.id, "seal");
+    expect(services.artifacts.focused()?.frame.id).toBe("seal");
+    services.artifacts.update({ id: a.id, kind: "markdown", content: "# Logo" });
+    expect(services.artifacts.focused()).toBeNull();
+  });
+
+  it("get their revisions' kinds when a store from before is opened, losing nothing", () => {
+    const home = tempDir();
+    const before = tempDir();
+    for (const f of readdirSync(MIGRATIONS).filter((f) => f < "0013")) copyFileSync(path.join(MIGRATIONS, f), path.join(before, f));
+    const old = Store.open({ home, migrationsDir: before });
+    const root = tempDir();
+    createServices(old).workspaces.create({ name: "w", rootPath: root });
+    const project = createServices(old).projects.create({ name: "app", path: mkdirs(root, "app") });
+    // Rows as that store holds them (the services now expect the column).
+    const now = "2026-01-01T00:00:00.000Z";
+    const contents = { markdown: "# Plan", html: "<h1>Plan</h1>", sheet: '{"columns":["Name"],"rows":[]}' };
+    Object.entries(contents).forEach(([kind, content], i) => {
+      old.db
+        .prepare("INSERT INTO artifacts (id, number, project_id, kind, title, content, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 2, ?, ?)")
+        .run(kind, i + 1, project.id, kind, kind, content, now, now);
+      for (const revision of [1, 2]) {
+        old.db
+          .prepare("INSERT INTO artifact_revisions (artifact_id, revision, title, content, author, note, created_at) VALUES (?, ?, ?, ?, 'user', 'kept', ?)")
+          .run(kind, revision, kind, content, now);
+      }
+    });
+    // A revision left without its artifact does not stop the store from opening.
+    old.db.exec("PRAGMA foreign_keys = OFF");
+    old.db.prepare("INSERT INTO artifact_revisions (artifact_id, revision, title, content, author, created_at) VALUES ('gone', 1, 't', 'c', 'user', ?)").run(now);
+    old.db.exec("PRAGMA foreign_keys = ON");
+    expect(old.schemaVersion).toBe(12);
+    old.close();
+
+    const store = Store.open({ home });
+    const { artifacts } = createServices(store);
+    for (const [kind, content] of Object.entries(contents)) {
+      expect(artifacts.revisions(kind)).toMatchObject([2, 1].map((revision) => ({ revision, kind, title: kind, author: "user", note: "kept", createdAt: now })));
+      expect(artifacts.get(kind, 1)).toMatchObject({ kind, content });
+    }
+    expect(artifacts.update({ id: "markdown", kind: "html", content: "<h1>Plan</h1>" })).toMatchObject({ kind: "html", revision: 3 });
+    expect(artifacts.restore({ id: "markdown", revision: 1 })).toMatchObject({ kind: "markdown", content: "# Plan" });
+    expect(store.db.prepare("SELECT kind FROM artifact_revisions WHERE artifact_id = 'gone'").get()).toEqual({ kind: "markdown" });
+    store.close();
   });
 
   it("keep only the last revisions", () => {

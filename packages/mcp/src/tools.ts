@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import path from "node:path";
 import {
   type Artifact,
+  type ArtifactSummary,
   type ArtifactUpdateInput,
   MAX_SITE_BYTES,
   expandHome,
@@ -544,8 +545,8 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
    * A design's result with a picture of these frames, and which they are, so the agent sees what slate shows. Other
    * kinds, or no frames, as they are.
    */
-  async function pictured(artifact: Artifact, frames: DesignFrame[] | null, wanted: boolean | undefined): Promise<unknown> {
-    const value = summarized(artifact) as Record<string, unknown>;
+  async function pictured(artifact: Artifact, frames: DesignFrame[] | null, wanted: boolean | undefined, hint?: { note: string }): Promise<unknown> {
+    const value = { ...(summarized(artifact) as Record<string, unknown>), ...hint };
     if (artifact.kind !== "design" || wanted === false || !frames || frames.length === 0) return value;
     const cdns = services.projects.get(artifact.projectId).artifactCdns;
     const image = await renderFrames(frames, cdns);
@@ -636,12 +637,24 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     return a.content_file !== undefined ? readContent(a.content_file, a.cwd) : a.content;
   }
 
+  /** An artifact on the item whose title says much the same: one's words are all in the other's, or most are shared. */
+  function similarOn(item: string, title: string): ArtifactSummary | undefined {
+    const words = (text: string) => new Set((text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => !["a", "an", "and", "for", "in", "of", "on", "the", "to", "with"].includes(w)));
+    const wanted = words(title);
+    const target = services.items.get(item);
+    return services.artifacts.list({ projectId: target.projectId, itemId: target.id }).find((a) => {
+      const has = words(a.title);
+      const shared = [...wanted].filter((w) => has.has(w)).length;
+      return shared > 0 && (shared === Math.min(has.size, wanted.size) || shared * 2 >= has.size + wanted.size - shared);
+    });
+  }
+
   /** Tool arguments that name an artifact take its id or its key. */
   const artifactId = idSchema.describe("Key (SLT-A3) or id.");
 
   tool(
     "create_artifact",
-    "Make an artifact: something the user reads or uses on its own page in the project's Artifacts tab (a plan, a report, a comparison, a mockup) rather than in an item's details. The page updates as you change it. Its key (SLT-A3) is the name to give the user. Kinds: 'markdown' a document (GitHub-flavored; raw HTML shows as text); 'sheet' an editable table; 'canvas' an editable Excalidraw drawing, for diagrams; 'design' a board of SVG or HTML frames, for logos, icons and page mockups; 'html' one self-contained web page, with no network access; 'site' a static site of several files. Markdown is plain content; for any other kind, call get_artifact_guide first: it gives the content's format and how to do it well. Content is at most 1 MB (a site's 5 MB). A site's or design's result says what it holds rather than echoing it; a design's comes with a picture of its frames: look at it to check your work.",
+    "Make an artifact: something the user reads or uses on its own page in the project's Artifacts tab (a plan, a report, a comparison, a mockup) rather than in an item's details. The page updates as you change it; its key (SLT-A3) is its name to the user. Kinds: 'markdown' a document (GitHub-flavored; ```mermaid blocks are drawn, so a note's diagrams need no html; raw HTML shows as text); 'sheet' an editable table; 'canvas' an editable Excalidraw drawing; 'design' a board of SVG or HTML frames, for logos, icons and page mockups; 'html' one self-contained web page, with no network access; 'site' a static site of several files. For any kind but markdown, call get_artifact_guide first: the content's format, and how to do it well. Content is at most 1 MB (a site's 5 MB). A site's or design's result is in short, a design's with a picture of its frames: look at it to check your work.",
     {
       project_id: projectId,
       personal,
@@ -657,8 +670,11 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     (a) => {
       const content = oneContent(a);
       if (content === undefined) throw new SlateError("invalid_argument", "pass content, or content_file to take it from a file");
+      const kin = a.item_id === undefined ? undefined : similarOn(a.item_id, a.title);
       const made = services.artifacts.create({ projectId: artifactProject(a, true)!.id, itemId: a.item_id, kind: a.kind, title: a.title, content, note: a.note, author: "agent" });
-      return pictured(made, designOf(made)?.frames ?? null, a.picture);
+      // The agent reads this right after making a second one, while it can still put it in the first.
+      const hint = kin && { note: `${kin.key ?? kin.id} ('${kin.title}', ${kin.kind}) is on this item already. If this is a new version of it, update that one instead (update_artifact also changes its kind) and offer to delete this one.` };
+      return pictured(made, designOf(made)?.frames ?? null, a.picture, hint);
     },
   );
 
@@ -672,17 +688,18 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "update_artifact",
-    "Change an artifact; the open page updates at once and the old content is kept as a revision. Documents: edits, each replacing one exact piece of the text (old must occur once). Sheets, designs and sites: ops, which change cells, frames or files without resending the rest and land beside the user's own edits; get_artifact_guide explains them. Or content, to replace everything. Edits and ops apply in order, and nothing is written if one fails. The user can edit artifacts too: read it first when it may have changed, and pass expected_revision to fail with 'conflict' (which returns the current artifact) rather than overwrite their edit. When the user says 'this one' or 'it' about a design, call get_focus first. A site's or design's result is in short, a design's with a picture of the frames it drew anew.",
+    "Change an artifact; the open page updates at once and the old content is kept as a revision. Documents: edits, each replacing one exact piece of the text (old must occur once); a diagram is a ```mermaid block in markdown. Sheets, designs and sites: ops, which change cells, frames or files without resending the rest and land beside the user's edits (see get_artifact_guide). Or content, to replace everything, and with it kind, to turn a note into a page or back: key, links and history stay. Edits and ops apply in order, and nothing is written if one fails. The user edits too: read it first when it may have changed, and pass expected_revision to fail with 'conflict' (which returns the current one) rather than overwrite them. When the user says 'this one' or 'it' about a design, call get_focus first. A site's or design's result is in short, a design's with a picture of the frames it drew anew.",
     {
       artifact_id: artifactId,
       title: titleSchema.optional(),
+      kind: artifactKindSchema.optional().describe("Another kind; needs content."),
       content: z.string().optional().describe("The whole new content."),
-      content_file: contentFile.optional().describe("A file whose text is the whole new content."),
+      content_file: contentFile.optional().describe("Or a file holding it."),
       edits: z.array(z.object({ old: z.string().min(1), new: z.string() })).optional().describe("Exact replacements."),
       ops: z
         .array(opInput)
         .optional()
-        .describe("Sheet, design or site changes. add_frame, update_frame and put_file may take content_file in place of content."),
+        .describe("Sheet, design or site changes."),
       item_id: itemId.nullable().optional().describe("Attach it to this item; null detaches it."),
       expected_revision: z.int().min(1).optional(),
       note: z.string().optional().describe("One line on this revision, for its history."),
@@ -694,8 +711,8 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
       const ops = withFiles(a.ops, a.cwd);
       const draws = a.picture !== false && (ops !== undefined || content !== undefined || a.edits !== undefined);
       const before = draws ? designOf(services.artifacts.get(a.artifact_id)) : null;
-      const after = services.artifacts.update({ id: a.artifact_id, title: a.title, content, edits: a.edits, ops, itemId: a.item_id, expectedRevision: a.expected_revision, note: a.note, author: "agent" });
-      const design = draws && before ? designOf(after) : null;
+      const after = services.artifacts.update({ id: a.artifact_id, title: a.title, kind: a.kind, content, edits: a.edits, ops, itemId: a.item_id, expectedRevision: a.expected_revision, note: a.note, author: "agent" });
+      const design = draws ? designOf(after) : null;
       return pictured(after, design ? touchedFrames(before, design, ops as { op: string; frame?: unknown }[] | undefined) : null, a.picture);
     },
   );
@@ -715,7 +732,8 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     READ,
     async (a) => {
       const found = services.artifacts.get(a.artifact_id, a.revision);
-      const read = { ...found, ...(a.include_revisions ? { revisions: services.artifacts.revisions(a.artifact_id) } : {}) };
+      const now = a.revision === undefined ? found : services.artifacts.get(a.artifact_id);
+      const read = { ...found, ...(now.kind === found.kind ? {} : { currentKind: now.kind }), ...(a.include_revisions ? { revisions: services.artifacts.revisions(a.artifact_id) } : {}) };
       const design = a.draw ? designOf(found) : null;
       if (!design) return read;
       const names = a.draw!;
