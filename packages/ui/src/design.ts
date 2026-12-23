@@ -1,4 +1,4 @@
-import type { Design, DesignFrame } from "./api";
+import type { Design, DesignFrame, DesignOp } from "./api";
 
 const EMPTY: Design = { note: null, sections: [], frames: [] };
 
@@ -11,6 +11,30 @@ export function readDesign(content: string): Design {
   } catch {
     return EMPTY;
   }
+}
+
+/** The board with other content in some of its frames, by their ids. */
+export function withFrames(design: Design, contents: Record<string, string>): Design {
+  if (Object.keys(contents).length === 0) return design;
+  return { ...design, frames: design.frames.map((f) => ({ ...f, content: contents[f.id] ?? f.content })) };
+}
+
+/** The content each frame is given by `ops`, by frame: written, or an earlier iteration kept. */
+export function framesWritten(design: Design, ops: DesignOp[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const op of ops) {
+    const content = op.op === "update_frame" ? op.content : op.op === "restore_iteration" ? design.frames.find((f) => f.id === op.frame)?.iterations[op.iteration - 1]?.content : undefined;
+    if (content !== undefined) out[(op as { frame: string }).frame] = content;
+  }
+  return out;
+}
+
+/** `ops` without the edits of a frame that the next op on the board writes over: each holds the whole frame, and together they may be large. */
+export function newestEdits(ops: DesignOp[]): DesignOp[] {
+  return ops.filter((op, i) => {
+    const next = ops[i + 1];
+    return !(op.op === "update_frame" && next?.op === "update_frame" && next.frame === op.frame && next.content !== undefined);
+  });
 }
 
 /** The page a frame's content makes: an SVG fills it, an HTML frame is its own page. */

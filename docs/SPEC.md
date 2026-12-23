@@ -1254,7 +1254,8 @@ an absolute base, since pages are no longer all at the root.
   right: one on show at a time, as Document or as Changes, the lines it added and
   removed against the revision before it (Myers' diff by line, long unchanged stretches
   folded). A revision that made the artifact another kind is marked with it, and Changes
-  says from what; an earlier one shows as the kind it was. An earlier revision can be restored, which makes a new revision. **Edit**
+  says from what; an earlier one shows as the kind it was. An earlier revision can be
+  restored, which makes a new revision, after the changes the page is still saving. **Edit**
   turns the title and the text into fields, with the document or page it makes shown
   beside the text as it is typed; Save writes a revision by the user. If
   the artifact is rewritten meanwhile the page says so, and saving then goes over that
@@ -1266,8 +1267,9 @@ an absolute base, since pages are no longer all at the root.
   adding rows as needed. The bar above adds a row or a column, sets the active column's
   type, and deletes the active row or column; a double click on a header renames it.
   Each edit is shown at once and sent as ops, one after the other in the order made; if
-  one is refused, those made right after it are dropped with it, and the page says so. Copy table copies tab-separated text;
-  Edit as text opens the JSON. An earlier revision is read-only.
+  one is refused, those made right after it are dropped with it, and the page says so.
+  Copy table copies tab-separated text; Edit as text opens the JSON. An earlier revision
+  is read-only.
   A **web page** (`html`) runs in a frame in the document's place, as wide as the
   page and on a light background whatever the theme. A new revision replaces the page.
   Edit source opens its HTML; Copy HTML copies it.
@@ -1275,9 +1277,10 @@ an absolute base, since pages are no longer all at the root.
   fonts served by slate). An agent's short elements are completed for drawing, and an
   arrow that only names its two shapes is drawn between their edges; looking at a canvas
   writes nothing. What the user draws is saved 0.7 s after the last stroke, as steps of
-  one revision. A revision from elsewhere replaces the scene, told from the user's own
-  by the scene's version. An earlier revision opens in view mode. Keys typed on the
-  canvas are Excalidraw's, not slate's shortcuts.
+  one revision, one save at a time: of those waiting only the newest is sent. A revision
+  from elsewhere replaces the scene; the user's own, told by what their last save held,
+  does not, as they may have drawn since. An earlier revision opens in view mode. Keys
+  typed on the canvas are Excalidraw's, not slate's shortcuts.
   A **design** shows as a board laid out as a designer presents rounds: the board's
   note, then its sections in order (the untitled one first), each with its title and
   note, then its frames at one height (three sizes to choose), each captioned above
@@ -1361,7 +1364,19 @@ an absolute base, since pages are no longer all at the root.
   ⌘Z / Ctrl+Z undoes the edits made in this visit,
   ⇧⌘Z / Ctrl+Y redoes them (also buttons beside the iterations); each writes the
   earlier content back as a new iteration ("Undid: Changed the fill of coal"), and a
-  change from elsewhere ends both. HTML entities in a frame's name or note are decoded.
+  change from elsewhere ends both. An edit shows at once, and changes to a board are sent
+  one after the other in the order made; so is Save in the text editor, and Restore.
+  Edits of a sheet, canvas, web page or board, and ticked tasks, still waiting when slate
+  is closed or left are sent then, as one save. That is not guaranteed to arrive: a
+  browser lets about 64 KB outlive its page, so a larger save may be lost, and a save
+  already on its way that does not reach the server is not sent again (a drawing, a web
+  page and a document's ticks hold it in the next one; edits of a sheet made after a row
+  it added are then a row off). Ticks and a Save waiting then never replace an agent's
+  revision the page has seen; one it has not heard of yet stays in the history. Those waiting behind a save
+  refused because the artifact became another kind are dropped. Edits still waiting are
+  there when the user leaves the artifact and comes back, and so is a stroke or a page's
+  edit whose save failed, until the next save or revision. A save not answered within 30
+  seconds counts as failed. HTML entities in a frame's name or note are decoded.
 - **Workspace view**: all `active` and `review` items across the workspace's
   projects, blocked items flagged.
 - **Item layouts**: an open item shows as a sidebar beside the page (the default), a modal

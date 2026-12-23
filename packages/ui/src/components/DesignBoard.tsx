@@ -148,6 +148,13 @@ export function DesignBoard({ design, readOnly, focus, now, fonts, pageUrl, onFo
   );
 }
 
+/** An edit to undo or redo: the content to go back to, and what the edit did. */
+interface Step {
+  content: string;
+  change: string;
+  quiet?: boolean | undefined;
+}
+
 /** One frame on its own: its iterations, its family, and what can be done with it. */
 function FocusView({
   frame,
@@ -198,37 +205,38 @@ function FocusView({
    * Undo and redo of the edits made here, in this visit: each step is the content before it and what it did. Undoing
    * writes the earlier content back (a new iteration, so nothing is lost); a change from elsewhere (an agent) ends both.
    */
-  const [undo, setUndo] = useState<{ content: string; change: string; quiet?: boolean }[]>([]);
-  const [redo, setRedo] = useState<{ content: string; change: string; quiet?: boolean }[]>([]);
-  const ours = useRef<string | null>(null);
+  const steps = useRef<{ undo: Step[]; redo: Step[] }>({ undo: [], redo: [] });
+  const { undo, redo } = steps.current;
+  /** Draws the buttons again: the steps are read by keys that may come before the last one's change is drawn. */
+  const [, redraw] = useState(0);
+  /** The frame's content as last written here or shown. */
+  const ours = useRef(frame.content);
   useEffect(() => {
-    if (ours.current !== null && frame.content !== ours.current) {
-      setUndo([]);
-      setRedo([]);
-    }
-    ours.current = null;
+    if (frame.content === ours.current) return;
+    ours.current = frame.content;
+    steps.current = { undo: [], redo: [] };
+    redraw((n) => n + 1);
   }, [frame.content]);
   const write = (content: string, change: string, quiet?: boolean) => {
     ours.current = content;
+    redraw((n) => n + 1);
     onOps([quiet ? { op: "update_frame", frame: frame.id, content, quiet: true } : { op: "update_frame", frame: frame.id, content, change }]);
   };
   const save = (content: string, change: string, quiet?: boolean) => {
-    setUndo((u) => [...u, { content: frame.content, change, quiet }]);
-    setRedo([]);
+    steps.current.undo.push({ content: ours.current, change, quiet });
+    steps.current.redo = [];
     write(content, change, quiet);
   };
   const back = () => {
-    const last = undo.at(-1);
+    const last = steps.current.undo.pop();
     if (!last) return;
-    setUndo((u) => u.slice(0, -1));
-    setRedo((r) => [...r, { content: frame.content, change: last.change, quiet: last.quiet }]);
+    steps.current.redo.push({ ...last, content: ours.current });
     write(last.content, `Undid: ${last.change}`, last.quiet);
   };
   const forward = () => {
-    const last = redo.at(-1);
+    const last = steps.current.redo.pop();
     if (!last) return;
-    setRedo((r) => r.slice(0, -1));
-    setUndo((u) => [...u, { content: frame.content, change: last.change, quiet: last.quiet }]);
+    steps.current.undo.push({ ...last, content: ours.current });
     write(last.content, `Redid: ${last.change}`, last.quiet);
   };
 
@@ -342,6 +350,10 @@ function FocusView({
               type="button"
               className={`btn btn-primary ${styles.tool}`}
               onClick={() => {
+                // An edit like the others, undone with them.
+                steps.current.undo.push({ content: ours.current, change: `Kept iteration ${at}` });
+                steps.current.redo = [];
+                ours.current = content;
                 onOps([{ op: "restore_iteration", frame: frame.id, iteration: at }]);
                 setAt(null);
                 setCompare(false);

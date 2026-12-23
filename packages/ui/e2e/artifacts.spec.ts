@@ -459,6 +459,111 @@ test("a change the page was saving when an agent made the artifact another kind 
   await dropped(board.id, board.doc);
 });
 
+test("what waits behind a save is dropped with it when the artifact has become another kind", async ({ page }) => {
+  const NOTE = "# Now a document\n\nwritten by the agent\n";
+  for (const kind of ["canvas", "design", "html"] as const) {
+    const title = `Waiting ${kind}`;
+    const content = {
+      canvas: JSON.stringify({ elements: [] }),
+      design: JSON.stringify({ frames: [{ name: "Dot", content: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><circle id="dot" cx="200" cy="200" r="60"/></svg>' }] }),
+      html: "<h1>Welcome</h1>",
+    }[kind];
+    const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind, title, content });
+    const sent: { expectedKind?: string }[] = [];
+    let release!: () => void;
+    const go = new Promise<void>((r) => (release = r));
+    await page.route(`**/api/artifacts/${made.id}`, async (route) => {
+      if (route.request().method() === "PATCH" && sent.push(JSON.parse(route.request().postData()!) as { expectedKind?: string }) === 1) await go;
+      // The page still shows what it was while the changes are made: it hears of the new kind from the refusal.
+      else if (route.request().method() === "GET" && sent.length > 0) await go;
+      await route.continue();
+    });
+    await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+    const doc = page.getByRole("article", { name: title });
+    const becomes = () => mcp("update_artifact", { artifact_id: made.id, kind: "markdown", content: NOTE });
+    if (kind === "canvas") {
+      const surface = doc.locator("canvas.interactive");
+      await expect(surface).toBeVisible();
+      await page.waitForTimeout(500);
+      const box = (await surface.boundingBox())!;
+      await surface.click({ position: { x: 700, y: 300 } });
+      for (const n of [0, 1]) {
+        await page.keyboard.press("r");
+        await page.mouse.move(box.x + 330 + n * 70, box.y + box.height - 200);
+        await page.mouse.down();
+        await page.mouse.move(box.x + 380 + n * 70, box.y + box.height - 150, { steps: 4 });
+        await page.mouse.up();
+        if (n === 0) await expect.poll(() => sent.length).toBe(1);
+      }
+      await page.waitForTimeout(1000); // The second stroke's save is waiting.
+    } else if (kind === "design") {
+      await doc.locator('[data-frame="dot"]').click();
+      await page.getByTestId("svg-drawing").locator("circle#dot").click();
+      for (let i = 0; i < 3; i++) await page.keyboard.press("Shift+ArrowRight");
+    } else {
+      const frame = page.frameLocator('[data-testid="html-page"]');
+      await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
+      await frame.locator("h1").dblclick();
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.type("Hello there");
+      await page.keyboard.press("Enter");
+      await expect.poll(() => sent.length).toBe(1);
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect(frame.locator("h1")).toHaveText("Welcome");
+    }
+    await expect.poll(() => sent.length).toBe(1);
+    await becomes();
+    release();
+    await expect(doc.getByRole("alert")).toContainText("This became a document while you were changing it, so your last change was not saved. The edits made right after it were not saved either.");
+    await expect(doc.locator("p", { hasText: "written by the agent" })).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(sent.map((s) => s.expectedKind)).toEqual([kind]);
+    expect(await api("GET", `/artifacts/${made.id}`)).toMatchObject({ kind: "markdown", content: NOTE, revision: 2, author: "agent" });
+  }
+});
+
+test("tasks ticked one right after the other in a document are all kept", async ({ page }) => {
+  const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, title: "Quick ticks", content: "- [ ] One\n- [ ] Two\n- [ ] Three\n" });
+  const content = async () => (await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content;
+  // Each save is answered a little late, after the next task is ticked.
+  await page.route(`**/api/artifacts/${made.id}`, async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    const response = await route.fetch();
+    await new Promise((r) => setTimeout(r, 300));
+    await route.fulfill({ response });
+  });
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+  const doc = page.getByRole("article", { name: "Quick ticks" });
+  const box = (name: string) => doc.getByRole("listitem").filter({ hasText: name }).getByRole("checkbox");
+  await box("One").click();
+  await box("Two").click();
+  await page.waitForTimeout(350); // The first is answered, the second not yet.
+  await box("Three").click();
+  await page.waitForTimeout(1200);
+  expect(await content()).toBe("- [x] One\n- [x] Two\n- [x] Three\n");
+  await expect(doc.getByRole("checkbox", { checked: true })).toHaveCount(3);
+
+  // A tick made to text an agent has rewritten is not written over it, nor is the one waiting behind it.
+  await page.unroute(`**/api/artifacts/${made.id}`);
+  let rewrite!: () => void;
+  const rewritten = new Promise<void>((r) => (rewrite = r));
+  let sent = 0;
+  await page.route(`**/api/artifacts/${made.id}`, async (route) => {
+    if (route.request().method() === "PATCH" && ++sent === 1) await rewritten;
+    await route.continue();
+  });
+  await box("One").uncheck();
+  await box("Two").uncheck();
+  await expect.poll(() => sent).toBe(1);
+  await mcp("update_artifact", { artifact_id: made.id, content: "- [x] One\n- [x] Two\n- [x] Mine\n" });
+  rewrite();
+  await expect(box("Mine")).toBeChecked();
+  await expect(doc.getByRole("checkbox", { checked: true })).toHaveCount(3);
+  await page.waitForTimeout(300);
+  expect(await content()).toBe("- [x] One\n- [x] Two\n- [x] Mine\n");
+  expect(sent).toBe(1);
+});
+
 test("a sheet artifact is a grid an agent and the user both write in", async ({ page }) => {
   const made = await mcp<{ id: string }>("create_artifact", {
     project_id: projectId,
@@ -1436,17 +1541,14 @@ test("undo and redo in a web page hold while its saves are on their way", async 
   await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
   const frame = page.frameLocator('[data-testid="html-page"]');
   await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
-  // The edit is saved, but its answer reaches the page only after the undo made meanwhile was saved and answered too.
-  let undone!: () => void;
-  const undo = new Promise<void>((r) => (undone = r));
+  // The edit is saved at once, but its answer reaches the page a second later, after the undo made meanwhile.
   let saves = 0;
   await page.route(`**/api/artifacts/${made.id}`, async (route) => {
     if (route.request().method() !== "PATCH") return route.continue();
     const n = ++saves;
     const response = await route.fetch();
-    if (n === 1) await Promise.race([undo, new Promise((r) => setTimeout(r, 1000))]);
+    if (n === 1) await new Promise((r) => setTimeout(r, 1000));
     await route.fulfill({ response });
-    if (n === 2) undone();
   });
   await frame.locator("h1").dblclick();
   await page.keyboard.press("ControlOrMeta+a");
@@ -1517,6 +1619,663 @@ test("a redo pressed while the undo's page is loading is not lost", async ({ pag
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => saved.slice(3)).toEqual(["Hello again", "Hello there", "Hello again"]);
   await expect(frame.locator("h1")).toHaveText("Hello again");
+});
+
+test("strokes drawn while a canvas is being saved are kept, and only the newest waiting save is sent", async ({ page }) => {
+  const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "canvas", title: "Slow canvas", content: JSON.stringify({ elements: [] }) });
+  const stored = async () => (JSON.parse((await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content) as { elements: unknown[] }).elements.length;
+  const gate = () => {
+    let open!: () => void;
+    const opened = new Promise<void>((r) => (open = r));
+    return { open, opened };
+  };
+  const [arrival, answer] = [gate(), gate()];
+  const sent: number[] = [];
+  await page.route(`**/api/artifacts/${made.id}`, async (route) => {
+    // The page hears of its second save, by its answer or by reading it, only when the test says so.
+    if (route.request().method() !== "PATCH") {
+      if (sent.length > 1) await answer.opened;
+      return route.continue();
+    }
+    const n = sent.push((JSON.parse(JSON.parse(route.request().postData()!).content) as { elements: unknown[] }).elements.length);
+    if (n === 1) await arrival.opened;
+    const response = await route.fetch();
+    if (n === 2) await answer.opened;
+    await route.fulfill({ response });
+  });
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+  const board = page.getByRole("article", { name: "Slow canvas" }).locator(".excalidraw");
+  await expect(board.locator("canvas.interactive")).toBeVisible();
+  await page.waitForTimeout(500);
+  const box = (await board.locator("canvas.interactive").boundingBox())!;
+  const draw = async (n: number) => {
+    await page.keyboard.press("r");
+    await page.mouse.move(box.x + 330 + n * 70, box.y + box.height - 200);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 380 + n * 70, box.y + box.height - 150, { steps: 4 });
+    await page.mouse.up();
+  };
+  await board.locator("canvas.interactive").click({ position: { x: 700, y: 300 } });
+  // The first save is held on its way while two more strokes are drawn, each long enough after the last to be saved.
+  await draw(0);
+  await expect.poll(() => sent).toEqual([1]);
+  await draw(1);
+  await page.waitForTimeout(1000);
+  await draw(2);
+  await page.waitForTimeout(1000);
+  arrival.open();
+  await expect.poll(stored).toBe(3);
+  await page.waitForTimeout(300); // Nothing older lands after it.
+  expect(await stored()).toBe(3);
+  expect(sent).toEqual([1, 3]);
+  // A stroke drawn before the page hears of a save stays, and is saved in its turn.
+  await draw(3);
+  answer.open();
+  await expect.poll(stored).toBe(4);
+  await page.waitForTimeout(1000);
+  expect(await stored()).toBe(4);
+});
+
+test("edits to a design's frame made faster than they are saved are all kept, and undone one by one", async ({ page }) => {
+  const made = await mcp<{ id: string; key: string }>("create_artifact", {
+    project_id: projectId,
+    kind: "design",
+    title: "Quick edits",
+    content: JSON.stringify({
+      frames: [
+        { name: "Dot", content: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400"><circle id="dot" cx="200" cy="200" r="60" fill="#E8572A"/></svg>' },
+        { name: "Page", kind: "html", width: 600, height: 400, content: "<h1>Welcome</h1>" },
+      ],
+    }),
+  });
+  const read = async (i: number) => JSON.parse((await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content).frames[i].content as string;
+  const x = async () => Number(/translate\(([-\d.]+)/.exec(await read(0))?.[1] ?? 0);
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.key}`);
+  await page.locator('[data-frame="dot"]').click();
+  const dot = page.getByTestId("svg-drawing").locator("circle#dot");
+  await dot.click();
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect.poll(x).toBeGreaterThan(0);
+  const first = await x();
+  // From here the first save is slow to arrive, the others a little.
+  let sent = 0;
+  await page.route(`**/api/artifacts/${made.id}`, async (route) => {
+    if (route.request().method() === "PATCH") await new Promise((r) => setTimeout(r, ++sent === 1 ? 700 : 150));
+    await route.continue();
+  });
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press("Shift+ArrowRight");
+    await page.waitForTimeout(100);
+  }
+  await expect.poll(() => sent).toBe(6);
+  // Each is made to the one before it: the dot goes on to the right through every iteration kept.
+  const path = async () => {
+    const f = JSON.parse((await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content).frames[0] as { content: string; iterations: { content: string }[] };
+    return [...f.iterations, f].map((i) => Number(/translate\(([-\d.]+)/.exec(i.content)?.[1] ?? 0));
+  };
+  await expect.poll(async () => (await path()).length).toBe(8);
+  const xs = await path();
+  expect(xs.every((at, i) => i === 0 || at > xs[i - 1]! + 1), xs.join(" ")).toBe(true);
+  // Each undo takes back one edit, however fast they come.
+  for (let i = 0; i < 7; i++) await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => sent).toBe(13);
+  await expect.poll(x).toBe(0);
+  await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(x).toBe(first);
+  // An agent's change ends both: an undo would write over it.
+  await mcp("update_artifact", { artifact_id: made.id, ops: [{ op: "update_frame", frame: "dot", content: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><rect id="agent" width="50" height="50"/></svg>' }] });
+  await expect(page.getByTestId("svg-drawing").locator("rect#agent")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Redo" })).toBeDisabled();
+
+  // In a page frame, whose keys come as messages: an undo and a redo in one moment.
+  await page.getByRole("list", { name: "Frames" }).getByRole("listitem").nth(1).click();
+  const frame = page.frameLocator('[data-testid="html-page"]');
+  await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
+  await frame.locator("h1").dblclick();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Hello there");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => read(1)).toContain("<h1>Hello there</h1>");
+  sent = 0;
+  await frame.locator("h1").evaluate(() => {
+    for (const shiftKey of [false, true]) document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "z", code: "KeyZ", metaKey: true, shiftKey, bubbles: true, cancelable: true }));
+  });
+  await expect.poll(() => sent).toBe(2);
+  await page.waitForTimeout(1000);
+  expect(await read(1)).toContain("<h1>Hello there</h1>");
+  await expect(frame.locator("h1")).toHaveText("Hello there");
+});
+
+test("a save that is never answered is given up on, says so, and lets the page go on", async ({ page }) => {
+  await page.clock.install();
+  /** The first save is never answered; the others go on. */
+  const silent = async (id: string) => {
+    let sent = 0;
+    await page.route(`**/api/artifacts/${id}`, async (route) => {
+      if (route.request().method() === "PATCH" && ++sent === 1) return;
+      await route.continue();
+    });
+    return () => sent;
+  };
+  const alert = page.getByRole("alert");
+  const sheet = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "sheet", title: "Silent sheet", content: JSON.stringify({ columns: ["Name"], rows: [["One"], ["Two"]] }) });
+  const cells = await silent(sheet.id);
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${sheet.id}`);
+  const cell = (row: number) => page.locator(`[data-cell="${row}:0"]`);
+  const type = async (row: number, text: string) => {
+    await cell(row).click();
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+  };
+  await type(0, "Uno");
+  await expect.poll(cells).toBe(1);
+  await type(1, "Dos");
+  await page.clock.runFor(31_000);
+  // An edit to a sheet is made to the one before it, so the one behind goes too.
+  await expect(alert).toContainText("slate did not answer within 30 seconds, so your last change may not be saved. The edits made right after it were not saved either.");
+  await expect(cell(0)).toHaveText("One");
+  await expect(cell(1)).toHaveText("Two");
+  await type(1, "Again");
+  await expect.poll(async () => (JSON.parse((await api<{ content: string }>("GET", `/artifacts/${sheet.id}`)).content) as { rows: unknown[][] }).rows).toEqual([["One"], ["Again"]]);
+  await expect(alert).toHaveCount(0);
+
+  // A web page's next save is the whole page: it goes, and makes good the one before it.
+  const web = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "html", title: "Silent page", content: "<h1>Welcome</h1><p>Body</p>" });
+  const pages = await silent(web.id);
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${web.id}`);
+  await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
+  const frame = page.frameLocator('[data-testid="html-page"]');
+  const write = async (selector: string, text: string) => {
+    await frame.locator(selector).dblclick();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+  };
+  await write("h1", "Hello");
+  await expect.poll(pages).toBe(1);
+  await write("p", "Text");
+  await page.clock.runFor(31_000);
+  await expect.poll(async () => (await api<{ content: string }>("GET", `/artifacts/${web.id}`)).content).toBe("<h1>Hello</h1><p>Text</p>");
+  await expect(alert).toHaveCount(0);
+});
+
+test("a revision restored while a save waits stays, with the save before it in the history", async ({ page }) => {
+  const box = (id: string) => ({ type: "rectangle", id, x: 0, y: 0, width: 80, height: 60 });
+  const kinds = {
+    html: ["<h1>First</h1>", "<h1>Two</h1>"],
+    sheet: [JSON.stringify({ columns: ["Name"], rows: [["First"]] }), JSON.stringify({ columns: ["Name"], rows: [["Two"]] })],
+    markdown: ["First\n\n- [ ] One", "Two\n\n- [ ] One"],
+    canvas: [JSON.stringify({ elements: [box("First")] }), JSON.stringify({ elements: [box("Two")] })],
+  };
+  for (const [kind, [first, second]] of Object.entries(kinds)) {
+    const title = `Restored ${kind}`;
+    const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind, title, content: first });
+    await mcp("update_artifact", { artifact_id: made.id, content: second });
+    let held = 0;
+    await page.route(`**/api/artifacts/${made.id}`, async (route) => {
+      if (route.request().method() === "PATCH") {
+        held++;
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+      await route.continue();
+    });
+    await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+    const doc = page.getByRole("article", { name: title });
+    const heading = page.frameLocator('[data-testid="html-page"]').locator("h1");
+    if (kind === "markdown") await doc.getByRole("checkbox").click();
+    else if (kind === "canvas") {
+      const surface = doc.locator("canvas.interactive");
+      await expect(surface).toBeVisible();
+      await page.waitForTimeout(500);
+      const at = (await surface.boundingBox())!;
+      await surface.click({ position: { x: 900, y: 600 } });
+      await page.keyboard.press("r");
+      await page.mouse.move(at.x + 330, at.y + 200);
+      await page.mouse.down();
+      await page.mouse.move(at.x + 380, at.y + 250, { steps: 4 });
+      await page.mouse.up();
+    } else {
+      if (kind === "html") {
+        await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
+        await heading.dblclick();
+        await page.keyboard.press("ControlOrMeta+a");
+      } else await doc.locator('[data-cell="0:0"]').click();
+      await page.keyboard.type("Mine");
+      await page.keyboard.press("Enter");
+    }
+    await expect.poll(() => held).toBe(1);
+    await doc.getByTitle("Show or hide the history").click();
+    await doc.getByRole("complementary", { name: "History" }).getByRole("listitem").last().getByRole("button").click();
+    await doc.getByRole("button", { name: "Restore this revision" }).click();
+    const at = (revision?: number) => api<{ content: string; revision: number }>("GET", `/artifacts/${made.id}${revision ? `?revision=${revision}` : ""}`);
+    await expect.poll(async () => (await at()).revision, { timeout: 8000 }).toBe(4);
+    expect((await at()).content).toContain("First");
+    // The save made before it is a revision of its own.
+    const mine = (await at(3)).content;
+    if (kind === "markdown") expect(mine).toContain("- [x] One");
+    else if (kind === "canvas") expect((JSON.parse(mine) as { elements: unknown[] }).elements).toHaveLength(2);
+    else expect(mine).toContain("Mine");
+    await expect(doc).not.toContainText("This is revision 1.");
+    if (kind === "html") await expect(heading).toHaveText("First");
+    else if (kind !== "canvas") await expect(doc).toContainText("First");
+  }
+});
+
+test("a save that failed is no longer spoken of once a later one of the whole page went through", async ({ page }) => {
+  const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "html", title: "Made good", content: "<h1>Welcome</h1><p>Body</p>" });
+  let sent = 0;
+  await page.route(`**/api/artifacts/${made.id}`, async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    const n = ++sent;
+    await new Promise((r) => setTimeout(r, 600));
+    return n === 1 ? route.abort("connectionrefused") : route.continue();
+  });
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+  await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
+  const frame = page.frameLocator('[data-testid="html-page"]');
+  for (const [selector, text] of [["h1", "Hello"], ["p", "Text"]] as const) {
+    await frame.locator(selector).dblclick();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+  }
+  await expect(page.getByRole("alert")).toContainText("Failed to fetch");
+  await expect.poll(async () => (await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content).toBe("<h1>Hello</h1><p>Text</p>");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("an artifact left and opened again while its saves wait shows them, and goes on after them", async ({ page }) => {
+  /** Its first two saves take a while to arrive. */
+  const open = async (kind: string, title: string, content: string) => {
+    const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind, title, content });
+    let sent = 0;
+    await page.route(`**/api/artifacts/${made.id}`, async (route) => {
+      if (route.request().method() === "PATCH" && ++sent <= 2) await new Promise((r) => setTimeout(r, 1500));
+      await route.continue();
+    });
+    await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+    return { doc: page.getByRole("article", { name: title }), content: async () => (await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content };
+  };
+  const awayAndBack = async (title: string) => {
+    await page.getByRole("button", { name: "Back to artifacts" }).click();
+    await page.getByRole("list", { name: "Artifacts" }).getByRole("button", { name: new RegExp(title) }).click();
+  };
+
+  const sheet = await open("sheet", "Away from a sheet", JSON.stringify({ columns: ["Name"], rows: [["a"], ["b"], ["c"]] }));
+  const cell = (row: number) => sheet.doc.locator(`[data-cell="${row}:0"]`);
+  await cell(0).click();
+  await sheet.doc.getByRole("button", { name: "Row", exact: true }).click();
+  await cell(1).click();
+  await page.keyboard.type("New");
+  await page.keyboard.press("Enter");
+  await awayAndBack("Away from a sheet");
+  await expect(cell(1)).toHaveText("New");
+  await cell(2).click();
+  await page.keyboard.type("Later");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (JSON.parse(await sheet.content()) as { rows: unknown[][] }).rows, { timeout: 10_000 }).toEqual([["a"], ["New"], ["Later"], ["c"]]);
+  await expect(cell(2)).toHaveText("Later");
+
+  const canvas = await open("canvas", "Away from a canvas", JSON.stringify({ elements: [] }));
+  const surface = canvas.doc.locator("canvas.interactive");
+  const draw = async (n: number) => {
+    await expect(surface).toBeVisible();
+    await page.waitForTimeout(500);
+    const box = (await surface.boundingBox())!;
+    await surface.click({ position: { x: 700, y: 500 } });
+    await page.keyboard.press("r");
+    await page.mouse.move(box.x + 330 + n * 70, box.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 380 + n * 70, box.y + 250, { steps: 4 });
+    await page.mouse.up();
+  };
+  await draw(0);
+  await awayAndBack("Away from a canvas");
+  await draw(1);
+  const strokes = async () => (JSON.parse(await canvas.content()) as { elements: unknown[] }).elements.length;
+  await expect.poll(strokes, { timeout: 10_000 }).toBe(2);
+  await page.waitForTimeout(1800);
+  expect(await strokes()).toBe(2);
+});
+
+test("keeping an earlier iteration of a frame is an edit that can be undone", async ({ page }) => {
+  const svg = (id: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><circle id="${id}" cx="200" cy="200" r="60"/></svg>`;
+  const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "design", title: "Kept", content: JSON.stringify({ frames: [{ name: "Dot", content: svg("first") }] }) });
+  await mcp("update_artifact", { artifact_id: made.id, ops: [{ op: "update_frame", frame: "dot", content: svg("second") }] });
+  const content = async () => JSON.parse((await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content).frames[0].content as string;
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+  await page.locator('[data-frame="dot"]').click();
+  const undo = page.getByRole("button", { name: "Undo" });
+  await expect(undo).toBeDisabled();
+  await page.getByRole("button", { name: "Earlier iteration" }).click();
+  await page.getByRole("button", { name: "Keep this one" }).click();
+  await expect.poll(content).toBe(svg("first"));
+  const drawing = page.getByTestId("svg-drawing");
+  await expect(drawing.locator("circle#first")).toBeVisible();
+  await expect(undo).toBeEnabled();
+  await undo.click();
+  await expect.poll(content).toBe(svg("second"));
+  await expect(drawing.locator("circle#second")).toBeVisible();
+  await page.getByRole("button", { name: "Redo" }).click();
+  await expect.poll(content).toBe(svg("first"));
+});
+
+test("an earlier iteration kept shows at once, and the next edit is made to it", async ({ page }) => {
+  const svg = (id: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><circle id="${id}" cx="200" cy="200" r="60"/></svg>`;
+  const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "design", title: "Kept slowly", content: JSON.stringify({ frames: [{ name: "Dot", content: svg("first") }] }) });
+  await mcp("update_artifact", { artifact_id: made.id, ops: [{ op: "update_frame", frame: "dot", content: svg("second") }] });
+  let sent = 0;
+  await page.route(`**/api/artifacts/${made.id}`, async (route) => {
+    if (route.request().method() === "PATCH" && ++sent === 1) await new Promise((r) => setTimeout(r, 3000));
+    await route.continue();
+  });
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+  await page.locator('[data-frame="dot"]').click();
+  await page.getByRole("button", { name: "Earlier iteration" }).click();
+  await page.getByRole("button", { name: "Keep this one" }).click();
+  const drawing = page.getByTestId("svg-drawing");
+  await expect(drawing.locator("circle#first")).toBeVisible({ timeout: 2000 });
+  await drawing.locator("circle#first").click();
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(() => sent, { timeout: 8000 }).toBe(2);
+  await expect.poll(async () => JSON.parse((await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content).frames[0].content).toMatch(/id="first".*translate/);
+});
+
+test("what is not saved yet is still sent when the page is left", async ({ page }) => {
+  // The first save goes to a server that never answers. (Playwright's own routes do not follow a request out of a page.)
+  const silent = createServer(() => {}).listen(0, "127.0.0.1");
+  await new Promise((r) => silent.once("listening", r));
+  await page.addInitScript((port) => {
+    const real = window.fetch;
+    const w = window as unknown as { held?: boolean };
+    window.fetch = (url, init) => {
+      if (init?.method !== "PATCH" || w.held) return real(url, init);
+      w.held = true;
+      return real(`http://127.0.0.1:${port}/`, { mode: "no-cors" });
+    };
+  }, (silent.address() as { port: number }).port);
+  const held = () => page.evaluate(() => (window as unknown as { held?: boolean }).held === true);
+  const content = async (id: string) => JSON.parse((await api<{ content: string }>("GET", `/artifacts/${id}`)).content) as { rows: unknown[][]; elements: unknown[] };
+
+  // An edit to a sheet, waiting for the one before it.
+  const sheet = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "sheet", title: "Left early", content: JSON.stringify({ columns: ["Name"], rows: [["One"], ["Two"]] }) });
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${sheet.id}`);
+  await page.locator('[data-cell="0:0"]').click();
+  await page.keyboard.type("Uno");
+  await page.keyboard.press("Enter");
+  await expect.poll(held).toBe(true);
+  await page.keyboard.type("Dos");
+  await page.keyboard.press("Enter");
+  await expect(page.locator('[data-cell="1:0"]')).toHaveText("Dos");
+  await page.goto("about:blank");
+  await expect.poll(async () => (await content(sheet.id)).rows[1]).toEqual(["Dos"]);
+
+  // A stroke drawn a moment ago, while the save of the one before it is on its way.
+  const drawn = async (title: string) => {
+    const canvas = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "canvas", title, content: JSON.stringify({ elements: [] }) });
+    await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${canvas.id}`);
+    const board = page.locator(".excalidraw canvas.interactive");
+    await expect(board).toBeVisible();
+    await page.waitForTimeout(500);
+    const box = (await board.boundingBox())!;
+    await board.click({ position: { x: 700, y: 300 } });
+    for (const n of [0, 1]) {
+      await page.keyboard.press("r");
+      await page.mouse.move(box.x + 330 + n * 70, box.y + box.height - 200);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 380 + n * 70, box.y + box.height - 150, { steps: 4 });
+      await page.mouse.up();
+      if (n === 0) await expect.poll(held).toBe(true);
+    }
+    return canvas.id;
+  };
+  const left = await drawn("Left drawing");
+  await page.goto("about:blank");
+  await expect.poll(async () => (await content(left)).elements.length).toBe(2);
+
+  // Sent that way it still says what it was made to: it does not write over what the artifact has become.
+  const became = await drawn("Left behind");
+  await mcp("update_artifact", { artifact_id: became, kind: "markdown", content: "# Now a document\n" });
+  await page.goto("about:blank");
+  await new Promise((r) => setTimeout(r, 500));
+  expect(await api("GET", `/artifacts/${became}`)).toMatchObject({ kind: "markdown", content: "# Now a document\n", revision: 2 });
+  silent.close();
+});
+
+test("what waits when the page is left goes as one save, whether or not the one on its way was saved", async ({ page }) => {
+  // Counts the saves, and holds the answer to the first: it is saved, or it is lost before the server has it.
+  await page.addInitScript(() => {
+    if (window.top !== window) return;
+    // The edits a page's frame has told of: one just typed may not have come yet.
+    const w = window as unknown as { edits: number };
+    w.edits = 0;
+    window.addEventListener("message", (e) => void (["text", "html"].includes((e.data as { type?: string }).type ?? "") && w.edits++));
+    const real = window.fetch;
+    window.fetch = (url, init) => {
+      if (init?.method !== "PATCH") return real(url, init);
+      const sent = JSON.parse(localStorage.sent ?? "[]") as unknown[];
+      localStorage.sent = JSON.stringify([...sent, { body: init.body, keepalive: init.keepalive === true }]);
+      if (sent.length > 0) return real(url, init);
+      const never = new Promise<Response>(() => {});
+      return localStorage.first === "lost" ? never : real(url, { ...init, signal: null }).then(() => {
+        localStorage.landed = "yes";
+        return never;
+      });
+    };
+  });
+  const sent = () => page.evaluate(() => JSON.parse(localStorage.sent ?? "[]") as { body: string; keepalive: boolean }[]);
+  const content = async (id: string) => (await api<{ content: string }>("GET", `/artifacts/${id}`)).content;
+  const circle = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><circle id="dot" cx="200" cy="200" r="60"/></svg>';
+  const filler = "x".repeat(40_000);
+
+  for (const first of ["landed", "lost"] as const) {
+    const open = async (kind: string, body: string) => {
+      const title = `One save ${kind} ${first}`;
+      const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind, title, content: body });
+      await page.goto(`${base}/?project=${projectId}`);
+      await page.evaluate((f) => {
+        localStorage.removeItem("sent");
+        localStorage.removeItem("landed");
+        localStorage.first = f;
+      }, first);
+      await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+      return { id: made.id, doc: page.getByRole("article", { name: title }) };
+    };
+    const held = () => expect.poll(() => page.evaluate((f) => (f === "lost" ? JSON.parse(localStorage.sent ?? "[]").length === 1 : localStorage.landed === "yes"), first)).toBe(true);
+    /** Leaves, and gives the saves made as it did. */
+    const leave = async () => {
+      expect(await sent()).toHaveLength(1);
+      await page.goto(`${base}/?project=${projectId}`);
+      const after = (await sent()).slice(1);
+      expect(after.every((s) => s.keepalive)).toBe(true);
+      return after.map((s) => JSON.parse(s.body) as { ops?: { op: string }[]; expectedRevision?: number });
+    };
+
+    // A row, and an edit in it: the second means another cell without the first.
+    const sheet = await open("sheet", JSON.stringify({ columns: ["Name"], rows: [["a"], ["b"], ["c"]] }));
+    const type = async (row: number, text: string) => {
+      await sheet.doc.locator(`[data-cell="${row}:0"]`).click();
+      await page.keyboard.type(text);
+      await page.keyboard.press("Enter");
+    };
+    await type(2, "C");
+    await held();
+    await sheet.doc.locator('[data-cell="0:0"]').click();
+    await sheet.doc.getByRole("button", { name: "Row", exact: true }).click();
+    await type(1, "New");
+    expect((await leave()).map((s) => s.ops!.length)).toEqual([2]);
+    await expect.poll(async () => JSON.parse(await content(sheet.id)).rows).toEqual([["a"], ["New"], ["b"], [first === "landed" ? "C" : "c"]]);
+
+    // Each save of a page is the whole of it, and a browser has no room for two of these.
+    const web = await open("html", `<h1>Welcome</h1><p>Body</p><!-- ${filler} -->`);
+    await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
+    const frame = page.frameLocator('[data-testid="html-page"]');
+    let edits = 0;
+    const write = async (selector: string, text: string) => {
+      await frame.locator(selector).dblclick();
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.type(text);
+      await page.keyboard.press("Enter");
+      edits++;
+      await expect.poll(() => page.evaluate(() => (window as unknown as { edits: number }).edits)).toBe(edits);
+    };
+    await write("h1", "One");
+    await held();
+    await write("p", "Two");
+    await write("h1", "Three");
+    expect(await leave()).toHaveLength(1);
+    await expect.poll(async () => (await content(web.id)).slice(0, 30)).toBe("<h1>Three</h1><p>Two</p><!-- x");
+
+    // Ticks are one text, sent against both revisions the document may be at.
+    const list = await open("markdown", "- [ ] one\n- [ ] two\n- [ ] three\n");
+    const boxes = list.doc.getByRole("checkbox");
+    await boxes.nth(0).click();
+    await held();
+    await boxes.nth(1).click();
+    await boxes.nth(2).click();
+    await expect(boxes.nth(2)).toBeChecked();
+    expect((await leave()).map((s) => s.expectedRevision).sort()).toEqual([1, 2]);
+    await expect.poll(() => content(list.id)).toBe("- [x] one\n- [x] two\n- [x] three\n");
+
+    // The nudges of a frame each hold it whole: the last is enough.
+    const board = await open("design", JSON.stringify({ frames: [{ name: "Dot", content: circle }] }));
+    await page.locator('[data-frame="dot"]').click();
+    await page.getByTestId("svg-drawing").locator("circle#dot").click();
+    await page.keyboard.press("ArrowDown");
+    await held();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    const shown = await page.getByTestId("svg-drawing").locator("circle#dot").evaluate((el) => el.outerHTML);
+    expect((await leave()).map((s) => s.ops!.length)).toEqual([1]);
+    const place = (svg: string) => /translate\([^)]*\)/.exec(svg)?.[0];
+    expect(place(shown)).toBeTruthy();
+    await expect.poll(async () => place(JSON.parse(await content(board.id)).frames[0].content)).toBe(place(shown));
+  }
+});
+
+test("a text saved in the editor while an edit made in the page waits is not replaced by it", async ({ page }) => {
+  const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "html", title: "By its source", content: "<h1>Welcome</h1><p>Body</p>" });
+  let sent = 0;
+  await page.route(`**/api/artifacts/${made.id}`, async (route) => {
+    if (route.request().method() === "PATCH" && ++sent === 1) await new Promise((r) => setTimeout(r, 2000));
+    await route.continue();
+  });
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+  await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
+  await page.frameLocator('[data-testid="html-page"]').locator("h1").dblclick();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("In place");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => sent).toBe(1);
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Edit source" }).click();
+  const text = page.getByRole("textbox", { name: "Content" });
+  await expect(text).toHaveValue("<h1>In place</h1><p>Body</p>");
+  await text.fill("<h1>From the source</h1>");
+  await page.getByRole("button", { name: /^Save/ }).click();
+  // Its own edit saved meanwhile is no rewrite to ask about.
+  await expect(text).toHaveCount(0, { timeout: 8000 });
+  expect(sent).toBe(2);
+  expect(await api("GET", `/artifacts/${made.id}`)).toMatchObject({ content: "<h1>From the source</h1>", revision: 3 });
+});
+
+test("a text saved in the editor as the page is left does not replace an agent's revision that has shown", async ({ page }) => {
+  // The edit made in the page never reaches the server, so the Save behind it still waits when the page is left.
+  await page.addInitScript(() => {
+    if (window.top !== window) return;
+    const real = window.fetch;
+    window.fetch = (url, init) => {
+      if (init?.method !== "PATCH") return real(url, init);
+      const sent = JSON.parse(localStorage.sent ?? "[]") as unknown[];
+      localStorage.sent = JSON.stringify([...sent, JSON.parse(String(init.body)).expectedRevision ?? null]);
+      return sent.length === 0 ? new Promise<Response>(() => {}) : real(url, init);
+    };
+  });
+  const sent = () => page.evaluate(() => JSON.parse(localStorage.sent ?? "[]") as (number | null)[]);
+  for (const agent of [true, false]) {
+    const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "html", title: `Left at Save ${agent}`, content: "<h1>Welcome</h1><p>Body</p>" });
+    await page.goto(`${base}/?project=${projectId}`);
+    await page.evaluate(() => localStorage.removeItem("sent"));
+    await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+    await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
+    await page.frameLocator('[data-testid="html-page"]').locator("h1").dblclick();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("In place");
+    await page.keyboard.press("Enter");
+    await expect.poll(sent).toEqual([null]);
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Edit source" }).click();
+    await page.getByRole("textbox", { name: "Content" }).fill("<h1>From the source</h1>");
+    await page.getByRole("button", { name: /^Save/ }).click();
+    if (agent) {
+      const read = page.waitForResponse((r) => r.request().method() === "GET" && r.url().endsWith(`/api/artifacts/${made.id}`));
+      await mcp("update_artifact", { artifact_id: made.id, content: "<h1>By the agent</h1>" });
+      await (await read).finished();
+      await page.waitForTimeout(200);
+    }
+    await page.goto(`${base}/?project=${projectId}`);
+    expect((await sent()).slice(1).sort()).toEqual(agent ? [1] : [1, 2]);
+    await expect
+      .poll(async () => (await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content)
+      .toBe(agent ? "<h1>By the agent</h1>" : "<h1>From the source</h1>");
+  }
+});
+
+test("a drawing left and opened again keeps a stroke whose save then failed, and the next save holds it", async ({ page }) => {
+  const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "canvas", title: "Failed stroke", content: JSON.stringify({ elements: [] }) });
+  let sent = 0;
+  await page.route(`**/api/artifacts/${made.id}`, async (route) => {
+    if (route.request().method() !== "PATCH" || ++sent > 1) return route.continue();
+    await new Promise((r) => setTimeout(r, 2500));
+    await route.abort("connectionrefused");
+  });
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+  const surface = page.locator(".excalidraw canvas.interactive");
+  const draw = async (n: number) => {
+    await expect(surface).toBeVisible();
+    await page.waitForTimeout(500);
+    const box = (await surface.boundingBox())!;
+    await surface.click({ position: { x: 700, y: 500 } });
+    await page.keyboard.press("r");
+    await page.mouse.move(box.x + 330 + n * 70, box.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 380 + n * 70, box.y + 250, { steps: 4 });
+    await page.mouse.up();
+  };
+  const back = async () => {
+    await page.getByRole("button", { name: "Back to artifacts" }).click();
+    await page.getByRole("list", { name: "Artifacts" }).getByRole("button", { name: /Failed stroke/ }).click();
+  };
+  await draw(0);
+  await back();
+  await expect(page.getByRole("alert")).toContainText("Failed to fetch", { timeout: 8000 });
+  // It is told, and there, also when the page is left once more.
+  await back();
+  await expect(page.getByRole("alert")).toContainText("Failed to fetch");
+  await draw(1);
+  await expect.poll(async () => JSON.parse((await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content).elements.length).toBe(2);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("a task ticked after one that was saved but never answered is saved too", async ({ page }) => {
+  await page.clock.install();
+  const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "markdown", title: "Unanswered tick", content: "- [ ] one\n- [ ] two\n" });
+  let sent = 0;
+  await page.route(`**/api/artifacts/${made.id}`, async (route) => {
+    if (route.request().method() === "PATCH" && ++sent === 1) return void (await route.fetch());
+    await route.continue();
+  });
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+  const boxes = page.getByRole("article", { name: "Unanswered tick" }).getByRole("checkbox");
+  await boxes.nth(0).click();
+  await expect.poll(() => sent).toBe(1);
+  await boxes.nth(1).click();
+  await page.clock.runFor(31_000);
+  await expect.poll(async () => (await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content).toBe("- [x] one\n- [x] two\n");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(boxes.nth(1)).toBeChecked();
 });
 
 test("a site of several files runs from its own path, sandboxed: its module script, styles, image and pages, but not slate's API", async ({ page }) => {

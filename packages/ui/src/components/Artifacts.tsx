@@ -3,17 +3,17 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Button, IconButton, Inspector, PageSurface, ResourceHeader } from "../vendor/strata";
 import { useDismiss } from "./Popover";
-import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, type DesignOp, type Ref, type Sheet, type SheetOp, api } from "../api";
+import { ApiError, type Artifact, type ArtifactRevision, type ArtifactSummary, type DesignOp, type Ref, type SheetOp, api } from "../api";
 import { diffCounts, diffLines, foldDiff } from "../diff";
 import { DesignChanges } from "./DesignChanges";
 import { FrameNetwork } from "./FrameNetwork";
 import { SiteView } from "./SiteView";
 import { toggleTask } from "../doc";
 import { since } from "../home";
-import { inOrder } from "../inOrder";
 import { useKeys } from "../keys";
 import { keys, useArtifact, useArtifactAt, useArtifactRevisions, useItemArtifacts } from "../queries";
-import { readDesign } from "../design";
+import { framesWritten, newestEdits, readDesign, withFrames } from "../design";
+import { eitherRevision, useSaves } from "../saves";
 import { readSheet, toTsv, withOps } from "../sheet";
 import styles from "./Artifacts.module.css";
 import { Loading } from "./Trouble";
@@ -325,6 +325,8 @@ function useJustUpdated(artifact: Artifact | undefined): boolean {
   return fresh;
 }
 
+const ALSO_DROPPED = "The edits made right after it were not saved either.";
+
 /** The user's edit in progress, and the revision it started from. */
 interface Draft {
   base: number;
@@ -332,7 +334,12 @@ interface Draft {
   kind: Artifact["kind"];
   title: string;
   content: string;
+  /** The title and text it was opened with. */
+  opened: { title: string; content: string };
 }
+const draftOf = (a: Artifact): Draft => ({ base: a.revision, kind: a.kind, title: a.title, content: a.content, opened: { title: a.title, content: a.content } });
+/** Whether an artifact is still what the draft was opened with: a revision may have come of the user's own edits saved since. */
+const asOpened = (d: Draft, a: Artifact) => a.kind === d.kind && a.title === d.opened.title && a.content === d.opened.content;
 
 function ArtifactPage({
   summary,
@@ -352,12 +359,17 @@ function ArtifactPage({
   onItem: (id: string) => void;
 }) {
   const served = useArtifact(summary.id).data;
-  /**
-   * A web page as the user has it, while a save of it is not answered yet: the answers to earlier saves, and reads begun
-   * before the last, still tell of the page as it was.
-   */
-  const [pageNow, setPageNow] = useState<string | null>(null);
-  const artifact = useMemo(() => (served?.kind === "html" && pageNow !== null ? { ...served, content: pageNow } : served), [served, pageNow]);
+  const saves = useSaves(summary.id);
+  const { sheet: sheetNow, text: textNow, frames: framesNow, error } = saves.shown;
+  const setError = (next: string | null) => saves.set({ error: next });
+  const artifact = useMemo(
+    () => (served && textNow?.kind === served.kind && (textNow.unsavedAt ?? served.revision) === served.revision ? { ...served, content: textNow.content } : served),
+    [served, textNow],
+  );
+  // What could not be saved gives way to a later revision.
+  useEffect(() => {
+    if (served && textNow?.unsavedAt !== undefined && served.revision > textNow.unsavedAt) saves.set({ text: null });
+  }, [served, textNow]);
   const fresh = useJustUpdated(artifact);
   const [history, setHistory] = useState(false);
   /** An earlier revision on show; null is the current one. */
@@ -365,21 +377,14 @@ function ArtifactPage({
   const [mode, setMode] = useState<"document" | "changes">("document");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   useEffect(() => setCopied(false), [artifact?.revision, viewing]);
   const qc = useQueryClient();
-  /** A sheet with the user's edits the server has not answered yet, so a cell shows what was typed at once. */
-  const [optimistic, setOptimistic] = useState<Sheet | null>(null);
-  /** The edits not answered yet: how many, whether one was refused, and whether others were dropped with it. */
-  const run = useRef({ unanswered: 0, refused: false, dropped: false });
-  const inTurn = useRef(inOrder());
-
   // An artifact the user just made from text opens ready to be written.
   useEffect(() => {
     if (!artifact || !editOnOpen.has(artifact.id)) return;
     editOnOpen.delete(artifact.id);
-    setDraft({ base: artifact.revision, kind: artifact.kind, title: artifact.title, content: artifact.content });
+    setDraft(draftOf(artifact));
   }, [artifact]);
 
   // The list's row is there before the content is, and after a write it is the newer of the two.
@@ -416,17 +421,60 @@ function ArtifactPage({
     if (!(err instanceof ApiError && err.code === "conflict")) return false;
     const now = (err.data as { artifact?: Artifact } | undefined)?.artifact;
     if (!now) return false;
+    saves.refusals++;
     setError(`This became ${A_KIND[now.kind]} while you were changing it, so your last change was not saved.`);
     void qc.invalidateQueries({ queryKey: keys.artifact(summary.id) });
     return true;
   };
-  const unsaved = (err: unknown) => void (otherKind(err) || failed(err));
+  /** A save that did not go through. */
+  const unsaved = (err: unknown) => {
+    if (otherKind(err)) return;
+    failed(err);
+    saves.saveFailed = true;
+  };
+  /** A save that holds all an earlier one did went through: what is said of that one is no longer so. */
+  const saved = () => {
+    if (saves.saveFailed) setError(null);
+  };
+  const alsoDropped = () => {
+    const e = saves.shown.error;
+    if (e && !e.endsWith(ALSO_DROPPED)) setError(`${e.replace(/[.\s]*$/, "")}. ${ALSO_DROPPED}`);
+  };
+  /** For a save made now: whether such a refusal came since, and it is to be dropped. */
+  const unlessRefused = () => {
+    const before = saves.refusals;
+    return () => {
+      if (saves.refusals === before) return false;
+      alsoDropped();
+      return true;
+    };
+  };
+  /** The whole artifact was written by the user's own hand: nothing made to it before is left to save. */
+  const wholeWritten = (written: Artifact) => {
+    qc.setQueryData(keys.artifact(summary.id), written);
+    if (saves.textRun.unanswered === 0) saves.set({ text: null });
+    saved();
+  };
+  const [restoring, setRestoring] = useState(false);
   const restore = () => {
-    if (viewing === null) return;
-    void api.restoreArtifact(summary.id, viewing).then(() => setViewing(null), failed);
+    if (viewing === null || restoring) return;
+    setRestoring(true);
+    // After the saves made before it, which would otherwise put back what the user has just left for this revision.
+    void saves.queue
+      .whole((signal) => api.restoreArtifact(summary.id, viewing, signal))
+      .then((restored) => {
+        if (!restored) return;
+        wholeWritten(restored);
+        setViewing(null);
+      }, failed)
+      .finally(() => setRestoring(false));
   };
 
-  const design = useMemo(() => (kind === "design" && doc ? readDesign(doc.content) : null), [kind, doc]);
+  const design = useMemo(() => {
+    if (kind !== "design" || !doc) return null;
+    const read = readDesign(doc.content);
+    return viewing === null ? withFrames(read, framesNow) : read;
+  }, [kind, doc, viewing, framesNow]);
   // The frame open on its own, while it is on the board and the current revision is on show.
   const focused = design && viewing === null && frame && design.frames.some((f) => f.id === frame) ? frame : null;
   // In an earlier revision the open frame stays open, as it was then, beside the frame as it is now.
@@ -457,82 +505,140 @@ function ArtifactPage({
       void api.focusFrame(summary.id, null).catch(() => {});
     };
   }, [kind, summary.id, focused]);
+  /** Whether this page is still on show: a branch made just before it was left opens nothing. */
+  const onShow = useRef(true);
+  useEffect(() => {
+    onShow.current = true;
+    return () => void (onShow.current = false);
+  }, []);
+  /**
+   * In the order made: an edit is its frame's whole content, so an earlier one arriving last would bring the old frame
+   * back. The edited frame shows at once, and the next edit is made to it, not to what an earlier answer tells.
+   */
   const sendDesignOps = (ops: DesignOp[]) => {
     setError(null);
-    api.updateArtifact(summary.id, { expectedKind: "design", ops }).then((written) => {
-      qc.setQueryData(keys.artifact(summary.id), written);
-      // A branch opens the new frame.
-      if (ops.some((op) => op.op === "duplicate_frame") && design) {
-        const before = new Set(design.frames.map((f) => f.id));
-        const added = readDesign(written.content).frames.find((f) => !before.has(f.id));
-        if (added) onFrame(added.id);
-      }
-    }, unsaved);
+    const edits = saves.frameRun;
+    edits.unanswered++;
+    const written = framesWritten(design ?? readDesign(""), ops);
+    saves.set({ frames: { ...saves.shown.frames, ...written } });
+    // Only the answer to a branch tells which frame is new.
+    const branch = ops.some((op) => op.op === "duplicate_frame");
+    void saves.queue
+      .ops(
+        ops,
+        async (all, signal) => {
+          const before = new Set(readDesign(qc.getQueryData<Artifact>(keys.artifact(summary.id))?.content ?? "").frames.map((f) => f.id));
+          const answer = await api.updateArtifact(summary.id, { expectedKind: "design", ops: newestEdits(all) }, signal);
+          return { answer, added: branch ? readDesign(answer.content).frames.find((f) => !before.has(f.id)) : undefined };
+        },
+        { dropped: unlessRefused() },
+      )
+      .then(
+        (done) => {
+          if (!done) return;
+          qc.setQueryData(keys.artifact(summary.id), done.answer);
+          for (const frame of Object.keys(written)) {
+            if (!(frame in edits.unsaved)) continue;
+            delete edits.unsaved[frame];
+            if (Object.keys(edits.unsaved).length === 0) saved();
+          }
+          // A branch opens the new frame.
+          if (branch && done.added && onShow.current) onFrame(done.added.id);
+        },
+        (err: unknown) => {
+          unsaved(err);
+          if (saves.saveFailed) Object.assign(edits.unsaved, written);
+        },
+      )
+      .finally(() => {
+        if (--edits.unanswered > 0) return;
+        // A frame keeps what was not saved, and its next edit saves it too.
+        const kept = edits.unsaved;
+        if (Object.keys(kept).length > 0) qc.setQueryData<Artifact>(keys.artifact(summary.id), (a) => (a?.kind === "design" ? { ...a, content: JSON.stringify(withFrames(readDesign(a.content), kept)) } : a));
+        edits.unsaved = {};
+        saves.set({ frames: {} });
+      });
   };
 
   const sendOps = (ops: SheetOp[]) => {
     if (!sheet) return;
-    setOptimistic(withOps(optimistic ?? sheet, ops));
-    setError(null);
-    const edits = run.current;
+    saves.set({ sheet: withOps(saves.shown.sheet ?? sheet, ops), error: null });
+    const edits = saves.sheetRun;
     edits.unanswered++;
     // Ops name rows and columns by number, counted with the edits before them made: one goes once the last is answered,
     // and not at all when that was refused.
-    void inTurn
-      .current(async () => {
-        if (edits.refused) {
-          edits.dropped = true;
-          return;
-        }
-        try {
-          qc.setQueryData(keys.artifact(summary.id), await api.updateArtifact(summary.id, { expectedKind: "sheet", ops }));
-        } catch (err) {
+    void saves.queue
+      .ops(ops, (all, signal) => api.updateArtifact(summary.id, { expectedKind: "sheet", ops: all }, signal), {
+        dropped: () => {
+          if (edits.refused) alsoDropped();
+          return edits.refused;
+        },
+      })
+      .then(
+        (written) => {
+          if (written) qc.setQueryData(keys.artifact(summary.id), written);
+        },
+        (err: unknown) => {
           edits.refused = true;
           unsaved(err);
-        }
-      })
+          // Given up on rather than refused, it may have been made all the same.
+          void qc.invalidateQueries({ queryKey: keys.artifact(summary.id) });
+        },
+      )
       .finally(() => {
         if (--edits.unanswered > 0) return;
-        if (edits.dropped) setError((e) => `${e?.replace(/[.\s]*$/, "")}. The edits made right after it were not saved either.`);
-        run.current = { unanswered: 0, refused: false, dropped: false };
-        setOptimistic(null);
+        edits.refused = false;
+        saves.set({ sheet: null });
       });
   };
 
-  /**
-   * A canvas saves itself as it is drawn: each save is a step of one revision, and the last write wins.
-   */
+  /** A canvas saves itself as it is drawn: each save is the whole drawing and a step of one revision, and the last wins. */
   const saveCanvas = (content: string) => {
-    setError(null);
-    api.updateArtifact(summary.id, { expectedKind: "canvas", content, burst: true }).then((written) => qc.setQueryData(keys.artifact(summary.id), written), unsaved);
+    saves.set({ error: null });
+    textMade("canvas", content);
+    return saves.queue
+      .whole((signal) => api.updateArtifact(summary.id, { expectedKind: "canvas", content, burst: true }, signal), { newest: true, dropped: unlessRefused() })
+      .then(textSaved, textFailed)
+      .finally(textAnswered);
+  };
+  /** A text on its way to be saved is shown meanwhile. */
+  const textMade = (kind: Artifact["kind"], content: string) => {
+    saves.set({ text: { kind, content } });
+    const run = saves.textRun;
+    if (run.unanswered++ === 0) Object.assign(run, { revision: artifact?.revision ?? 0, failed: false, unsure: [] });
+  };
+  const textSaved = (written: Artifact | null) => {
+    if (!written) return null;
+    Object.assign(saves.textRun, { revision: written.revision, failed: false, unsure: [] });
+    qc.setQueryData(keys.artifact(summary.id), written);
+    saved();
+    return written.content;
+  };
+  const textFailed = (err: unknown) => {
+    unsaved(err);
+    saves.textRun.failed = saves.saveFailed;
+    return null;
+  };
+  /** Once the last save of a text is answered, the page shows what the server has; or what it could not save, which the next save holds too. */
+  const textAnswered = () => {
+    const run = saves.textRun;
+    if (--run.unanswered > 0) return;
+    const { text } = saves.shown;
+    saves.set({ text: run.failed && text ? { ...text, unsavedAt: run.revision } : null });
   };
 
   /** A web page edited in place: shown at once, saved as a step of the user's revision. */
   const [pageSelection, setPageSelection] = useState<string | null>(null);
-  const pagesInTurn = useRef(inOrder());
-  /** The saves of the page not answered yet. */
-  const pageSaves = useRef(0);
   const writePage = (content: string) => {
     if (!artifact) return;
     setError(null);
     pageWritten.current = content;
-    setPageNow(content);
-    pageSaves.current++;
+    textMade("html", content);
     // In the order made: each save is the whole page, so an earlier one arriving last would bring the old page back.
-    void pagesInTurn
-      .current(() => api.updateArtifact(summary.id, { expectedKind: "html", content, burst: true }))
-      .then(
-        (written) => qc.setQueryData(keys.artifact(summary.id), written),
-        (err: unknown) => {
-          if (otherKind(err)) return;
-          failed(err);
-          // The page keeps what was not saved, and the next edit saves it too.
-          if (pageSaves.current === 1) qc.setQueryData<Artifact>(keys.artifact(summary.id), (a) => a && { ...a, content });
-        },
-      )
-      .finally(() => {
-        if (--pageSaves.current === 0) setPageNow(null);
-      });
+    void saves.queue
+      .whole((signal) => api.updateArtifact(summary.id, { expectedKind: "html", content, burst: true }, signal), { dropped: unlessRefused() })
+      .then(textSaved, textFailed)
+      .finally(textAnswered);
   };
   /**
    * Undo and redo of the edits made to the page here, in this visit (⌘Z, ⇧⌘Z / Ctrl+Y): each writes the earlier content
@@ -583,30 +689,73 @@ function ArtifactPage({
     const content = toggleTask(artifact.content, line);
     if (content === null) return;
     setError(null);
-    qc.setQueryData(keys.artifact(summary.id), { ...artifact, content });
-    api.updateArtifact(summary.id, { content, expectedRevision: artifact.revision, burst: true }).then(
-      (written) => qc.setQueryData(keys.artifact(summary.id), written),
-      (err: unknown) => {
+    textMade("markdown", content);
+    const run = saves.textRun;
+    const rewritten = (err: unknown) => {
+      const now = err instanceof ApiError && err.code === "conflict" ? (err.data as { artifact?: Artifact } | undefined)?.artifact : undefined;
+      return now?.kind === "markdown" ? now : null;
+    };
+    // One after the other, each against the revision the one before it made: a tick is made to the text with that one in it.
+    void saves.queue
+      .whole(
+        async (signal, behind) => {
+          const write = (expectedRevision: number) => api.updateArtifact(summary.id, { expectedKind: "markdown", content, expectedRevision, burst: true }, signal);
+          const { unsure, revision } = run;
+          run.unsure = [...unsure, content];
+          if (behind && unsure.length > 0) {
+            // Unless the page has seen that the revision after it is someone else's.
+            const seen = qc.getQueryData<Artifact>(keys.artifact(summary.id));
+            return !seen || seen.revision <= revision || unsure.includes(seen.content) ? eitherRevision(revision, write) : write(revision);
+          }
+          return write(revision).catch((err: unknown) => {
+            // A tick that failed for want of an answer may have been saved: this one is made to it.
+            const now = rewritten(err);
+            if (!now || !unsure.includes(now.content)) throw err;
+            run.revision = now.revision;
+            return write(now.revision);
+          });
+        },
+        { dropped: unlessRefused() },
+      )
+      .then(textSaved, (err: unknown) => {
         void qc.invalidateQueries({ queryKey: keys.artifact(summary.id) });
-        if (!(err instanceof ApiError && err.code === "conflict")) failed(err);
-      },
-    );
+        // Still a document, rewritten: it shows as it is now.
+        if (rewritten(err)) saves.refusals++;
+        else unsaved(err);
+      })
+      .finally(textAnswered);
   };
 
-  const stale = draft !== null && artifact !== undefined && artifact.revision !== draft.base;
+  const stale = draft !== null && artifact !== undefined && artifact.revision !== draft.base && !asOpened(draft, artifact);
   const dirty = draft !== null && artifact !== undefined && (draft.title.trim() !== artifact.title || draft.content !== artifact.content);
   const save = () => {
     if (!draft || !artifact || saving || !draft.title.trim()) return;
     setSaving(true);
     setError(null);
-    // Against the revision on the page: saving over a newer one is the user's choice, made with it in view.
-    api.updateArtifact(summary.id, { title: draft.title.trim(), kind: draft.kind, content: draft.content, expectedRevision: artifact.revision }).then(
-      () => setDraft(null),
-      (err: unknown) => {
-        // Rewritten in the moment between: the page is about to show that revision, and says so.
-        if (!(err instanceof ApiError && err.code === "conflict")) failed(err);
-      },
-    ).finally(() => setSaving(false));
+    const over = artifact.revision;
+    // After the edits made before it, which would otherwise be saved over it. Against the revision on the page: saving
+    // over a newer one is the user's choice, made with it in view; one that only holds those edits is no other text.
+    void saves.queue
+      .whole((signal, behind) => {
+        const write = (expectedRevision: number) => api.updateArtifact(summary.id, { title: draft.title.trim(), kind: draft.kind, content: draft.content, expectedRevision }, signal);
+        const now = qc.getQueryData<Artifact>(keys.artifact(summary.id));
+        const newer = now && now.revision > over ? now : null;
+        if (newer && asOpened(draft, newer)) return write(newer.revision);
+        // Left behind an edit that may have been saved: on top of it, but not of an agent's revision that has shown.
+        return behind && newer?.author !== "agent" ? eitherRevision(newer?.revision ?? over, write) : write(over);
+      })
+      .then(
+        (written) => {
+          if (written) wholeWritten(written);
+          setDraft(null);
+        },
+        (err: unknown) => {
+          // Rewritten in the moment between: the page is about to show that revision, and says so.
+          if (err instanceof ApiError && err.code === "conflict") void qc.invalidateQueries({ queryKey: keys.artifact(summary.id) });
+          else failed(err);
+        },
+      )
+      .finally(() => setSaving(false));
   };
 
   /** Leaving with an edit not saved asks first. */
@@ -632,7 +781,7 @@ function ArtifactPage({
   const edit = () => {
     if (!artifact) return;
     closeHistory();
-    setDraft({ base: artifact.revision, kind: artifact.kind, title: artifact.title, content: artifact.content });
+    setDraft(draftOf(artifact));
   };
   const [moving, setMoving] = useState(false);
   const atRevision = viewing === null ? "" : `?revision=${viewing}`;
@@ -802,7 +951,7 @@ function ArtifactPage({
             {past.isError ? `Revision ${viewing} is no longer kept.` : `This is revision ${viewing}. The current one is revision ${latest.revision}.`}
           </span>
           {!past.isError && (
-            <button type="button" className="btn btn-link" onClick={restore}>
+            <button type="button" className="btn btn-link" disabled={restoring} onClick={restore}>
               Restore this revision
             </button>
           )}
@@ -844,7 +993,7 @@ function ArtifactPage({
           </div>
         ) : sheet && mode === "document" ? (
           <div className={styles.fill}>
-            <SheetGrid sheet={viewing === null ? (optimistic ?? sheet) : sheet} readOnly={viewing !== null} onOps={sendOps} />
+            <SheetGrid sheet={viewing === null ? (sheetNow ?? sheet) : sheet} readOnly={viewing !== null} onOps={sendOps} />
           </div>
         ) : design && mode === "document" ? (
         <DesignBoard
