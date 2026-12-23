@@ -320,6 +320,15 @@ describe("items", () => {
     expect(badAnchor.data.error.code).toBe("invalid_anchor");
   });
 
+  it("creates items next to one named by key or number", async () => {
+    const x = (await api.call("POST", "/api/items", { projectId: ctx.a.id, title: "x" })).data;
+    expect((await api.call("POST", "/api/items", { projectId: ctx.a.id, title: "y", before: x.key })).status).toBe(201);
+    const many = await api.call("POST", "/api/items", { projectId: ctx.a.id, items: [{ title: "z", after: x.key }, { title: "w", placement: { before: x.key.split("-")[1] } }] });
+    expect(many.status).toBe(201);
+    const { columns } = (await api.call("GET", `/api/projects/${ctx.a.id}/board`)).data;
+    expect(columns[0].items.map((i: { title: string }) => i.title)).toEqual(["y", "w", "x", "z"]);
+  });
+
   it("adds, reads and removes refs under their item", async () => {
     const item = (await api.call("POST", "/api/items", { projectId: ctx.a.id, title: "x" })).data;
     const other = (await api.call("POST", "/api/items", { projectId: ctx.a.id, title: "y" })).data;

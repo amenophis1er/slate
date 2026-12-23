@@ -91,8 +91,11 @@ function itemFields(args: AddItemArgs) {
   };
 }
 
-/** Tool arguments that name an item: each takes an id, a key (SLT-42), or a bare number with cwd. */
-const ITEM_ARGS = ["item_id", "from_id", "to_id", "after", "before", "blocked_by"];
+/**
+ * Arguments whose bare number is read in the cwd's project. after, before and blocked_by are not here:
+ * core reads their numbers in the project the item is in, inside add_items' list too.
+ */
+const ITEM_ARGS = ["item_id", "from_id", "to_id"];
 const itemId = idSchema.describe("Key (SLT-42), id, or number (42) with cwd.");
 
 /** Said in full once, in the server instructions. */
@@ -144,13 +147,12 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
   function withKeys<A>(args: A): A {
     const a = args as Record<string, unknown>;
     const bare = (v: unknown) => typeof v === "string" && /^\d{1,9}$/.test(v.trim());
-    const fields = ITEM_ARGS.filter((f) => bare(a[f]) || (Array.isArray(a[f]) && (a[f] as unknown[]).some(bare)));
+    const fields = ITEM_ARGS.filter((f) => bare(a[f]));
     if (fields.length === 0) return args;
     const key = project(a as { project_id?: string; cwd?: string }).key;
     if (!key) return args;
-    const toKey = (v: unknown) => (bare(v) ? `${key}-${String(v).trim()}` : v);
     const out = { ...a };
-    for (const f of fields) out[f] = Array.isArray(a[f]) ? (a[f] as unknown[]).map(toKey) : toKey(a[f]);
+    for (const f of fields) out[f] = `${key}-${String(a[f]).trim()}`;
     return out as A;
   }
 

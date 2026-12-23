@@ -314,6 +314,22 @@ describe("mcp tools", () => {
     expect((await callError("get_item", { cwd: repo, item_id: "99" })).code).toBe("not_found");
   });
 
+  it("add_item, add_items and move_item place an item by the key or number of its neighbour", async () => {
+    const { repo, project } = await seed();
+    const key = project.key;
+    const titles = async () => (await call("get_board", { cwd: repo })).columns[0].items.map((i: Json) => i.title);
+    await call("add_items", { cwd: repo, items: [{ title: "a" }, { title: "b" }] });
+    await call("add_item", { cwd: repo, title: "c", after: `${key}-1` });
+    await call("add_item", { cwd: repo, title: "d", before: "1" });
+    expect(await titles()).toEqual(["d", "a", "c", "b"]);
+    await call("add_items", { cwd: repo, items: [{ title: "e", before: `${key}-2` }, { title: "f", after: "2", blocked_by: ["1"] }] });
+    expect(await titles()).toEqual(["d", "a", "c", "e", "b", "f"]);
+    // The number is one of the moved item's project, wherever the caller stands.
+    await call("move_item", { item_id: `${key}-6`, before: "4" });
+    expect(await titles()).toEqual(["f", "d", "a", "c", "e", "b"]);
+    expect((await callError("add_item", { cwd: repo, title: "x", after: `${key}-99` })).code).toBe("invalid_anchor");
+  });
+
   it("claim_item and release_item: get_next skips another worktree's claim, not your own", async () => {
     const { repo } = await seed();
     const first = await call("add_item", { cwd: repo, title: "First", status: "in_motion" });

@@ -76,6 +76,35 @@ describe("item keys", () => {
     expect(codeOf(() => services.items.get(c.id))).toBe("not_found");
   });
 
+  it("places a new item after or before one named by key or number, one or many at a time", () => {
+    const { services, workspace, project, root, add } = setup();
+    const key = services.projects.get(project.id).key!;
+    const titles = () => services.items.board({ projectId: project.id }).columns[0]!.items.map((i) => i.title);
+    add("a");
+    add("b");
+    add("c", { placement: { after: `${key}-1` } });
+    add("d", { placement: { before: key.toLowerCase() + "-1" } });
+    add("e", { placement: { after: "4" } });
+    expect(titles()).toEqual(["d", "e", "a", "c", "b"]);
+    // An item of the list can stand next to one created just before it.
+    services.items.createMany({
+      projectId: project.id,
+      items: [
+        { title: "f", placement: { before: `${key}-2` } },
+        { title: "g", placement: { after: `${key}-6` } },
+      ],
+    });
+    expect(titles()).toEqual(["d", "e", "a", "c", "f", "g", "b"]);
+    services.items.move({ id: `${key}-2`, placement: { before: "1" } });
+    expect(titles()).toEqual(["d", "e", "b", "a", "c", "f", "g"]);
+
+    const other = services.projects.create({ workspaceId: workspace.id, name: "other", path: mkdirs(root, "other"), key: "OTH" });
+    services.items.create({ projectId: other.id, title: "elsewhere" });
+    expect(codeOf(() => add("x", { placement: { after: "OTH-1" } }))).toBe("invalid_anchor");
+    expect(codeOf(() => add("x", { placement: { after: `${key}-99` } }))).toBe("invalid_anchor");
+    expect(codeOf(() => add("x", { status: "planned", placement: { after: `${key}-1` } }))).toBe("invalid_anchor");
+  });
+
   it("refuses a key another project has or had, and malformed keys", () => {
     const { services, workspace, project, root } = setup();
     const other = services.projects.create({ workspaceId: workspace.id, name: "other", path: mkdirs(root, "other"), key: "OTH" });

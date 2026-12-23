@@ -1,4 +1,5 @@
 import { SlateError, invalid } from "../errors.js";
+import { resolveItemId } from "../keys.js";
 import type { Placement } from "../schemas.js";
 import { type Ctx, isUniqueViolation } from "./context.js";
 
@@ -20,7 +21,22 @@ interface KeyRow {
   sort_key: string;
 }
 
-/** Computes a sort key for `place` within the (project, status) column, ignoring `excludeId` (the item being moved). */
+/** The item an anchor names: by id, key, or number in the destination project. Null when there is none. */
+function anchorRow(ctx: Ctx, projectId: string, ref: string): (KeyRow & { project_id: string; status: string }) | null {
+  let id: string;
+  try {
+    id = resolveItemId(ctx.store, ref, projectId);
+  } catch (err) {
+    if (err instanceof SlateError && err.code === "not_found") return null;
+    throw err;
+  }
+  return ctx.store.db.prepare("SELECT id, project_id, status, sort_key FROM items WHERE id = ?").get(id) as unknown as KeyRow & { project_id: string; status: string };
+}
+
+/**
+ * Computes a sort key for `place` within the (project, status) column, ignoring `excludeId` (the item being moved).
+ * Anchors are resolved here so that every way of placing an item takes the same references.
+ */
 export function keyFor(ctx: Ctx, projectId: string, status: string, place: Place, excludeId: string | null): string {
   const db = ctx.store.db;
   const edge = (dir: "ASC" | "DESC") =>
@@ -33,13 +49,11 @@ export function keyFor(ctx: Ctx, projectId: string, status: string, place: Place
   if ("position" in place) {
     return place.position === "top" ? ctx.generateKey(null, edge("ASC")) : ctx.generateKey(edge("DESC"), null);
   }
-  const anchorId = "after" in place ? place.after : place.before;
-  const anchor = db.prepare("SELECT id, project_id, status, sort_key FROM items WHERE id = ?").get(anchorId) as
-    | (KeyRow & { project_id: string; status: string })
-    | undefined;
+  const ref = "after" in place ? place.after : place.before;
+  const anchor = anchorRow(ctx, projectId, ref);
   if (!anchor || anchor.id === excludeId || anchor.project_id !== projectId || anchor.status !== status) {
-    throw new SlateError("invalid_anchor", `anchor ${anchorId} is not an item in the destination column '${status}'`, {
-      anchor: anchorId,
+    throw new SlateError("invalid_anchor", `anchor ${ref} is not an item in the destination column '${status}'`, {
+      anchor: ref,
       status,
     });
   }

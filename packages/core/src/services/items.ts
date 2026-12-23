@@ -420,16 +420,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
 
   function moveNow(parsed: z.output<typeof itemMoveSchema>, commitSha: string | null): ItemDetail {
     parsed.id = resolveItemId(store, parsed.id);
-    const given = toPlace(parsed.placement);
-    // after/before may name the neighbour by key too; an unknown one stays as given and fails as invalid_anchor.
-    const anchor = (ref: string) => {
-      try {
-        return resolveItemId(store, ref);
-      } catch {
-        return ref;
-      }
-    };
-    const place = given && "after" in given ? { after: anchor(given.after) } : given && "before" in given ? { before: anchor(given.before) } : given;
+    const place = toPlace(parsed.placement);
     return store.tx(() => {
       const row = itemRow(store, parsed.id);
       if (parsed.expectedRevision !== undefined && parsed.expectedRevision !== row.revision) throw conflict(row, parsed.expectedRevision);

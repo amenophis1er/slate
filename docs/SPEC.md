@@ -229,8 +229,11 @@ package), scoped to `(project_id, status)`. Placement is expressed as exactly on
 | Argument    | Meaning |
 |-------------|---------|
 | `position`  | `'top'` or `'bottom'` of the destination column |
-| `after`     | id of an item that must already be in the destination column |
-| `before`    | id of an item that must already be in the destination column |
+| `after`     | an item that must already be in the destination column |
+| `before`    | an item that must already be in the destination column |
+
+`after` and `before` take an id, a key, or a bare number of the destination project,
+when an item is created as when it is moved.
 
 Rules:
 
@@ -1027,7 +1030,8 @@ Commit convention. The server instructions say it in full: a trailing `slate: SL
 line, `slate: SLT-42 (part)` for one step of a longer item, `slate: none` for no item.
 The `get_next`, `add_item` and `get_item_commits` descriptions say it in short. Every tool argument that names an
 item (`item_id`, `from_id`, `to_id`, `after`, `before`, `blocked_by`) takes the id,
-the key, or a bare number when `cwd` is inside the item's project. `move_item`'s `commit` argument says: when moving
+the key, or a bare number: `after`, `before` and `blocked_by` read it in the project of the
+item being added or moved, the others in the one `cwd` is inside. `move_item`'s `commit` argument says: when moving
 to done, pass the commit sha that completed the item; other columns reject it. `confirm: true` on the destructive tools is a
 speed bump, not a security control.
 
