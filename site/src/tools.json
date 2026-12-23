@@ -43,7 +43,7 @@
     "delete_workspace": "Delete a workspace and its boards. Your files stay.",
     "scan_workspace": "Find the git repositories in a workspace.",
     "list_projects": "List projects.",
-    "create_project": "Add a repository as a project.",
+    "create_project": "Add a project, with a repository or without.",
     "update_project": "Change a project’s name, folder, milestones or settings.",
     "delete_project": "Delete a project’s board. Your files stay.",
     "resolve_context": "The project, branch and card for the current folder.",

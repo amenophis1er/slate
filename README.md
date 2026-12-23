@@ -60,13 +60,15 @@ Use one or the other: with both, the tools are listed twice. If you already ran 
   `slate service install` supports macOS and Linux only.
 - `slate mcp` is a stdio bridge to the running server, and starts one if none is listening, so every agent shares
   the board you see.
-- Tools find the project from the directory the agent was started in.
+- Tools find the project from the directory the agent was started in, or by its key.
 - Clients that speak streamable HTTP can use `http://127.0.0.1:4848/mcp` directly.
 - Data lives in `~/.slate`, unless `SLATE_HOME` points elsewhere.
 
 ## Features
 
 - A board, a roadmap by milestone and a workspace view, live as agents change things, with keyboard shortcuts.
+- Projects without a repository, for a trip, hiring or a client before there is code: give only a name (`slate project
+  add Trip`), and set the repository's folder later if it gets one. Agents name such a project by its key.
 - Readable item keys such as `SLT-42`, accepted everywhere an item id is.
 - Commit discovery: commits whose message names an item show in its drawer, from every repository in the workspace.
 - `slate start SLT-42` makes a `slate/SLT-42-…` branch, claims the item and moves it to an active column;
@@ -254,17 +256,21 @@ slate upgrade [--check]
 slate doctor
 slate mcp                          stdio MCP server for Claude Code; starts the server if needed
 slate ws add <name> <path>         create a workspace
+slate project add <name> [--path <folder>] [--workspace <workspace>]
+                                   create a project; without --path it has no repository
+slate project path <project> [<folder>]
+                                   its repository moved, or it has one now: point it at <folder>
 slate ws scan <name> [--register]  find git repositories; --register adds them as projects
 slate add "title" [--details <text> | --details-file <file>|-] [--status <key>] [--milestone <name>]
-          [--priority 0-3] [--tags a,b] [--blocked-by <item>]...
+          [--priority 0-3] [--tags a,b] [--blocked-by <item>]... [--project <project>]
 slate edit [item] [--title <t>] [--details <text> | --details-file <file>|-] [--milestone <m>|none]
            [--priority 0-3] [--tags a,b] [--expect <revision>]
                                    change only the fields given
-slate search <text> [--all] [--all-projects] [--status <col>] [--milestone <m>] [--tag <t>] [--limit <n>]
+slate search <text> [--all] [--all-projects | --project <project>] [--status <col>] [--milestone <m>] [--tag <t>] [--limit <n>]
                                    items of this project with the text; --all includes done ones
-slate next [--milestone <name>|none]
+slate next [--milestone <name>|none] [--project <project>]
                                    the next unblocked item for the project in this directory
-slate ls [--all] [--status <col>] [--milestone <m>]
+slate ls [--all] [--status <col>] [--milestone <m>] [--project <project>]
                                    the project's items by column (done columns only with --all)
 slate show [item]                  an item in full, with its commits (default: the branch's item)
 slate start <item>                 branch slate/<key>-<title>, checked out; the item to the first active column
@@ -278,9 +284,10 @@ slate mv <item> <column> [--top]   move an item to a column (key or label)
 slate done [item] [--commit <sha>|HEAD]
                                    to the first done column; --commit attaches the commit
 slate overview                     every project's counts and next item
-slate artifact ls [--item <item> | --personal]
+slate artifact ls [--item <item>] [--project <project>] | [--personal]
 slate artifact show <artifact> [--revision <n>]
-slate artifact create "title" <file>|- [--kind <kind>] [--item <item> | --personal]
+slate artifact create "title" <file>|- [--kind <kind>]
+                      [--item <item>] [--project <project>] | [--personal]
 slate artifact update <artifact> [<file>|- [--kind <kind>] | --edits <file>|- | --ops <file>|-] [--title <t>]
 slate artifact guide <kind>        how to write a markdown, sheet, html, canvas, design or site artifact
 slate shipped [<ref>] [--since <ref>] [--check | --dry-run]
@@ -298,8 +305,10 @@ slate arch verify [file] [--write] check agent-proposed components against the f
 ```
 
 `<item>` is a key (`SLT-42`), a bare number inside the project, or an id; `[item]` left out is the branch's item, and `-`
-reads stdin. `ls`, `show`, `next`, `current`, `search`, `overview`, `artifact ls` and `artifact show` take `--json`. So an
-agent with only a terminal can do the daily work without MCP. `slate help` prints the full usage.
+reads stdin. `<project>` is a key (`SLT`), a name or an id: `--project` names it in place of the directory's, as for a
+project without a repository, and a bare number is then that project's. `ls`, `show`, `next`, `current`, `search`,
+`overview`, `artifact ls` and `artifact show` take `--json`. So an agent with only a terminal can do the daily work
+without MCP. `slate help` prints the full usage.
 
 ## Documentation
 

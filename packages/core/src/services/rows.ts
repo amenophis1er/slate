@@ -23,6 +23,7 @@ export interface ProjectRow {
   milestones: string;
   archived: number;
   personal: number;
+  no_repository: number;
   created_at: string;
   updated_at: string;
   key: string | null;
@@ -95,6 +96,7 @@ export function toProject(row: ProjectRow): Project {
   return {
     id: row.id,
     personal: row.personal === 1,
+    noRepository: row.no_repository === 1,
     key: row.key,
     gitTransitions: row.git_transitions === 1,
     artifactCdns: row.artifact_cdns === 1,
@@ -111,7 +113,8 @@ export function toProject(row: ProjectRow): Project {
     archived: row.archived === 1,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-    missing: !existsSync(row.path),
+    // slate's own folder holds nothing the project needs: its absence is no repository gone missing.
+    missing: row.no_repository !== 1 && !existsSync(row.path),
   };
 }
 

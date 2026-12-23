@@ -103,8 +103,8 @@ export function createApi(services: Services): Hono {
   api.get("/workspaces/:id", (c) => c.json(workspaces.get(c.req.param("id"))));
   api.patch("/workspaces/:id", async (c) => c.json(workspaces.update({ ...(await body(c.req)), id: c.req.param("id") })));
   api.delete("/workspaces/:id", (c) => {
-    workspaces.remove(c.req.param("id"));
-    return c.json({ ok: true });
+    const keptFolders = workspaces.remove(c.req.param("id"));
+    return c.json({ ok: true, ...(keptFolders.length > 0 ? { keptFolders } : {}) });
   });
   api.post("/workspaces/:id/scan", (c) => c.json(workspaces.scan(c.req.param("id"))));
   api.get("/workspaces/:id/statuses", (c) => c.json(statuses.forWorkspace(c.req.param("id"))));
@@ -121,12 +121,12 @@ export function createApi(services: Services): Hono {
     const id = projectId(c);
     const { archived, ...fields } = await body(c.req);
     let project = Object.keys(fields).length > 0 ? projects.update({ ...fields, id }) : projects.get(id);
-    if (archived !== undefined) project = projects.archive({ id, archived });
+    if (archived !== undefined) project = { ...project, ...projects.archive({ id, archived }) };
     return c.json(project);
   });
   api.delete("/projects/:id", (c) => {
-    projects.remove(projectId(c));
-    return c.json({ ok: true });
+    const keptFolder = projects.remove(projectId(c));
+    return c.json({ ok: true, ...(keptFolder ? { keptFolder } : {}) });
   });
   api.get("/projects/:id/board", (c) => c.json(items.board({ ...query(c.req.query()), projectId: projectId(c) })));
   api.get("/projects/:id/statuses", (c) => c.json(statuses.forProject(projectId(c))));

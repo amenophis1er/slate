@@ -19,11 +19,29 @@ function byNameOrId<T extends { id: string; name: string }>(list: T[], key: stri
   throw new Error(`no ${kind} named '${key}'`);
 }
 
-export async function contextProject(port: number, cwd: string): Promise<Project> {
-  const ctx = await api<Context>(port, "GET", `/context?cwd=${q(cwd)}`);
-  if (!ctx.project) throw new Error(`${cwd} is not inside a registered project`);
-  return ctx.project;
+/**
+ * The project the user names: by id, key or name. As written first, then in any case; when it is one project's key and
+ * another's name, it asks rather than pick a board to write to.
+ */
+export function projectNamed<T extends { id: string; key: string | null; name: string }>(list: T[], ref: string): T {
+  const wanted = ref.trim();
+  const same = [(a: string) => a === wanted, (a: string) => a.toLowerCase() === wanted.toLowerCase()];
+  const found = same.map((is) => list.filter((p) => p.id === wanted || (p.key && is(p.key)) || is(p.name))).find((some) => some.length > 0) ?? [];
+  if (found.length === 1) return found[0]!;
+  if (found.length === 0) throw new Error(`no project named '${ref}'; slate overview lists them with their keys`);
+  throw new Error(`${found.length} projects go by '${ref}'; use the id (${found.map((p) => `${p.id}: ${p.name}, ${p.key}`).join("; ")})`);
 }
+
+/** The project named (`--project`), archived or not, else the one the cwd is in; `hint` says what to do when it is in none. */
+export async function contextProject(port: number, cwd: string, named?: string, hint = ""): Promise<Project> {
+  if (named !== undefined) return projectNamed(await api<Project[]>(port, "GET", "/projects?includeArchived=true"), named);
+  const project = (await contextOrNone(port, cwd))?.project;
+  if (!project) throw new Error(`${cwd} is not inside a registered project${hint}`);
+  return project;
+}
+
+/** For the commands that take it. */
+export const PROJECT_HINT = "; name one with --project <key>";
 
 /** Where the cwd is, or null outside every workspace (the server answers that with an error). */
 export function contextOrNone(port: number, cwd: string): Promise<Context | null> {
@@ -49,14 +67,36 @@ export function fullItemKey(ref: string, projectKey: string | null | undefined):
   return /^\d{1,9}$/.test(ref.trim()) && projectKey ? `${projectKey}-${ref.trim()}` : ref.trim();
 }
 
-/** Points a project (by key, name or id) at the folder its repository moved to. */
+/**
+ * Makes a project of the folder `path`, or without one, of no repository. Its workspace is `workspace` (name or id);
+ * else the one holding `path`; else, without a path, the one holding the cwd, else the only one (the server's rule).
+ */
+export async function projectAdd(port: number, cwd: string, name: string, options: { path?: string; workspace?: string }): Promise<string[]> {
+  const workspaces = (await api<WorkspaceWithCounts[]>(port, "GET", "/workspaces")).filter((w) => !w.personal);
+  const { isInside, normalizePath } = await import("@slate/core");
+  const dir = options.path === undefined ? undefined : normalizePath(options.path, cwd);
+  const here = normalizePath(cwd);
+  const ws = options.workspace !== undefined ? byNameOrId(workspaces, options.workspace, "workspace") : dir === undefined ? workspaces.find((w) => isInside(here, w.rootPath)) : undefined;
+  const project = await api<Project>(port, "POST", "/projects", { name, ...(ws ? { workspaceId: ws.id } : {}), ...(dir === undefined ? {} : { path: dir }) });
+  const where = workspaces.find((w) => w.id === project.workspaceId)?.name ?? project.workspaceId;
+  if (!project.noRepository) return [`${project.name} (${project.key}) is in workspace ${where} at ${project.path}`];
+  return [
+    `created ${project.name} (${project.key}) in workspace ${where}, without a repository`,
+    `agents reach it by its key (project_id ${project.key}, items ${project.key}-1…), the terminal with --project ${project.key}; if it gets a repository: slate project path ${project.key} <folder>`,
+  ];
+}
+
+/** Points a project (by key, name or id) at the folder its repository moved to, or at its first one. */
 export async function projectPath(port: number, key: string, dir: string): Promise<string[]> {
   const list = await api<Project[]>(port, "GET", "/projects?includeArchived=true");
-  const byKey = list.find((p) => p.key?.toLowerCase() === key.toLowerCase());
-  const project = byKey ?? byNameOrId(list, key, "project");
-  const to = path.resolve(dir);
-  if (project.path === to) return [`${project.name} is already at ${to}`];
-  const moved = await api<Project>(port, "PATCH", `/projects/${q(project.id)}`, { path: to });
+  const project = projectNamed(list, key);
+  const { normalizePath } = await import("@slate/core");
+  const to = normalizePath(dir);
+  if (project.path === to && !project.noRepository) return [`${project.name} is already at ${to}`];
+  const moved = await api<ProjectDetail>(port, "PATCH", `/projects/${q(project.id)}`, { path: to });
+  if (project.noRepository) {
+    return [`${moved.name} (${moved.key}) now has its repository: ${moved.path}`, ...(moved.keptFolder ? [`the folder slate kept for it has files in it, so it stays: ${moved.keptFolder}`] : [])];
+  }
   return [`${moved.name} (${moved.key}) moved: ${project.path} → ${moved.path}`];
 }
 
@@ -67,7 +107,7 @@ export async function wsPath(port: number, key: string, dir: string): Promise<st
   if (ws.rootPath === to) return [`${ws.name} is already at ${to}`];
   const moved = await api<Workspace>(port, "PATCH", `/workspaces/${q(ws.id)}`, { rootPath: to });
   const projects = await api<Project[]>(port, "GET", `/projects?workspaceId=${q(ws.id)}&includeArchived=true`);
-  return [`${moved.name} moved: ${ws.rootPath} → ${moved.rootPath}`, ...projects.map((p) => `  ${p.key ?? p.name}  ${p.path}`)];
+  return [`${moved.name} moved: ${ws.rootPath} → ${moved.rootPath}`, ...projects.map((p) => `  ${p.key ?? p.name}  ${p.noRepository ? "no repository" : p.path}`)];
 }
 
 export async function wsAdd(port: number, name: string, dir: string): Promise<string[]> {
@@ -95,9 +135,9 @@ export async function wsScan(port: number, key: string, register: boolean): Prom
 export async function addItem(
   port: number,
   cwd: string,
-  input: { title: string; status?: string; milestone?: string; blockedBy: string[]; details?: string; priority?: number; tags?: string[] },
+  input: { title: string; status?: string; milestone?: string; blockedBy: string[]; details?: string; priority?: number; tags?: string[]; project?: string },
 ): Promise<string[]> {
-  const project = await contextProject(port, cwd);
+  const project = await contextProject(port, cwd, input.project, PROJECT_HINT);
   const item = await api<ItemDetail>(port, "POST", "/items", {
     projectId: project.id,
     title: input.title,
@@ -128,8 +168,8 @@ export function formatNext(project: Project, next: NextResult, milestone?: strin
 }
 
 /** `milestone` keeps to one milestone; `null` asks for items without one. An item claimed for this worktree is yours, not passed over. */
-export async function nextItem(port: number, cwd: string, milestone?: string | null, json = false): Promise<string[]> {
-  const project = await contextProject(port, cwd);
+export async function nextItem(port: number, cwd: string, milestone?: string | null, json = false, named?: string): Promise<string[]> {
+  const project = await contextProject(port, cwd, named, PROJECT_HINT);
   const filter = milestone === undefined ? "" : `&milestone=${q(milestone ?? "")}`;
   const next = await api<NextResult>(port, "GET", `/projects/${q(project.id)}/next?claimant=${q(await claimant(port, cwd))}${filter}`);
   if (json) return [JSON.stringify({ item: next.item && itemJson(next.item, project), skippedBlocked: next.skippedBlocked, skippedClaimed: next.skippedClaimed })];
@@ -161,16 +201,14 @@ export async function scanTodos(port: number, cwd: string, add: boolean): Promis
   return formatTodos(project, await api<TodoScan>(port, "POST", `/projects/${q(project.id)}/scan-todos`, { add }), add);
 }
 
-/** Markdown for one project: by name or id, else the project containing `cwd`. Falls back to a read-only snapshot. */
+/** Markdown for one project: by key, name or id, else the project containing `cwd`. Falls back to a read-only snapshot. */
 export async function exportProject(port: number, home: string, cwd: string, key?: string): Promise<string> {
   if (await health(port)) {
-    const project = key
-      ? byNameOrId(await api<Project[]>(port, "GET", "/projects?includeArchived=true"), key, "project")
-      : await contextProject(port, cwd);
+    const project = await contextProject(port, cwd, key, "; name one: slate export <project>");
     return apiText(port, `/projects/${q(project.id)}/export.md`);
   }
   return withSnapshot(home, (services) => {
-    const project = key ? byNameOrId(services.projects.list({ includeArchived: true }), key, "project") : services.projects.require({ cwd });
+    const project = key ? projectNamed(services.projects.list({ includeArchived: true }), key) : services.projects.require({ cwd });
     return services.export.project(project.id);
   });
 }
@@ -182,11 +220,9 @@ export interface ImportFlags {
   force: boolean;
 }
 
-/** Applies a board file to one project: by name or id, else the project containing `cwd`. */
+/** Applies a board file to one project: by key, name or id, else the project containing `cwd`. */
 export async function importProject(port: number, cwd: string, markdown: string, flags: ImportFlags): Promise<{ project: Project; result: ImportResult }> {
-  const project = flags.project
-    ? byNameOrId(await api<Project[]>(port, "GET", "/projects?includeArchived=true"), flags.project, "project")
-    : await contextProject(port, cwd);
+  const project = await contextProject(port, cwd, flags.project, PROJECT_HINT);
   const result = await api<ImportResult>(port, "POST", `/projects/${q(project.id)}/import`, {
     markdown,
     dryRun: flags.dryRun,
@@ -245,9 +281,13 @@ export function branchName(key: string, title: string): string {
  * and a branch that already exists.
  */
 export async function startItem(port: number, cwd: string, ref: string, git: Runner = run): Promise<string[]> {
-  const project = await api<ProjectDetail>(port, "GET", `/projects/${q((await contextProject(port, cwd)).id)}`);
-  const item = await api<ItemDetail>(port, "GET", `/items/${q(fullItemKey(ref, project.key))}`);
-  if (item.projectId !== project.id) throw new Error(`${item.key ?? item.id} is in another project; run slate start from that project's directory`);
+  // Only a bare number needs a project here to be read.
+  if (/^\d+$/.test(ref.trim())) await contextProject(port, cwd);
+  const { item, project } = await itemFor(port, cwd, ref);
+  if (project.noRepository) {
+    throw new Error(`${label(item)} is in ${project.name}, which has no repository to make a branch in; to begin it: slate mv ${label(item)} <column>, or slate claim ${label(item)}`);
+  }
+  if ((await contextProject(port, cwd)).id !== project.id) throw new Error(`${item.key ?? item.id} is in another project; run slate start from that project's directory`);
   const inRepo = (args: string[]) => git("git", ["-C", cwd, ...args]);
   if ((await inRepo(["rev-parse", "--is-inside-work-tree"])).code !== 0) throw new Error(`${cwd} is not in a git repository`);
   const dirty = await inRepo(["status", "--porcelain", "--untracked-files=no"]);
@@ -343,9 +383,9 @@ function itemJson(item: ItemDetail, project: Project) {
   };
 }
 
-/** `slate ls`: the cwd's project, column by column; done columns only with `all`. */
-export async function listItems(port: number, cwd: string, options: { all?: boolean; status?: string; milestone?: string; json?: boolean } = {}): Promise<string[]> {
-  const project = await contextProject(port, cwd);
+/** `slate ls`: the project named, else the cwd's, column by column; done columns only with `all`. */
+export async function listItems(port: number, cwd: string, options: { all?: boolean; status?: string; milestone?: string; json?: boolean; project?: string } = {}): Promise<string[]> {
+  const project = await contextProject(port, cwd, options.project, PROJECT_HINT);
   const board = await api<Board>(port, "GET", `/projects/${q(project.id)}/board?includeDone=${options.all || options.status ? "true" : "false"}`);
   const columns = options.status ? [statusNamed(board.columns, options.status).key] : null;
   if (options.json) {

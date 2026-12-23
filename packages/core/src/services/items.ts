@@ -412,7 +412,8 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     const found = await refs.findCommit(sources, sha);
     if (!found) {
       const paths = sources.map((s) => s.path);
-      const where = paths.length === 1 ? `the git repository at ${project.path}` : `any git repository of the workspace (${paths.join(", ")})`;
+      const where =
+        paths.length === 0 ? `any git repository: ${project.name} has none, and no other project of its workspace has one` : paths.length === 1 ? `the git repository at ${paths[0]}` : `any git repository of the workspace (${paths.join(", ")})`;
       throw invalid(`commit ${sha} was not found in ${where}`, { commit: sha, path: project.path, paths });
     }
     return withCommits(moveNow(parsed, found.sha));

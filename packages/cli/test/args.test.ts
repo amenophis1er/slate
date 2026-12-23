@@ -2,6 +2,18 @@ import { describe, expect, it } from "vitest";
 import { UsageError, parseCommand } from "../src/args.js";
 
 describe("parseCommand", () => {
+  it("--project names a project in place of the cwd's, but not beside --all-projects or --personal", () => {
+    for (const argv of [["add", "x"], ["ls"], ["next"], ["search", "x"], ["artifact", "ls"], ["artifact", "create", "x", "-"], ["import", "f"]]) {
+      expect(parseCommand([...argv, "--project", "TRP"])).toMatchObject({ project: "TRP" });
+      expect(parseCommand(argv)).not.toHaveProperty("project");
+      expect(() => parseCommand([...argv, "--project", " "])).toThrow(/--project cannot be empty/);
+    }
+    expect(parseCommand(["artifact", "ls", "--project", "TRP", "--item", "2"])).toMatchObject({ project: "TRP", item: "2" });
+    expect(() => parseCommand(["search", "x", "--project", "TRP", "--all-projects"])).toThrow(UsageError);
+    expect(() => parseCommand(["artifact", "ls", "--project", "TRP", "--personal"])).toThrow(/--project and --personal cannot be combined/);
+    expect(() => parseCommand(["artifact", "create", "x", "-", "--project", "TRP", "--personal"])).toThrow(UsageError);
+  });
+
   it("bare slate starts in the foreground and opens the browser", () => {
     expect(parseCommand([])).toEqual({ name: "start", daemon: false, service: false, open: true });
   });
@@ -63,6 +75,10 @@ describe("parseCommand", () => {
     expect(parseCommand(["project", "path", "CR"])).toEqual({ name: "project-path", project: "CR", dir: "." });
     expect(parseCommand(["project", "path", "CR", "../new"])).toEqual({ name: "project-path", project: "CR", dir: "../new" });
     expect(() => parseCommand(["project", "path"])).toThrow(/usage: slate project path <project> \[<folder>\]/);
+    expect(parseCommand(["project", "add", "Trip"])).toEqual({ name: "project-add", project: "Trip" });
+    expect(parseCommand(["project", "add", "app", "--path", ".", "--workspace", "home"])).toEqual({ name: "project-add", project: "app", path: ".", workspace: "home" });
+    expect(() => parseCommand(["project", "add"])).toThrow(/usage: slate project add <name>/);
+    expect(() => parseCommand(["project", "add", "Trip", "--path", ""])).toThrow(/--path needs a folder/);
     expect(parseCommand(["ws", "path", "crm"])).toEqual({ name: "ws-path", workspace: "crm", dir: "." });
     expect(parseCommand(["ws", "path", "crm", "~/x"])).toEqual({ name: "ws-path", workspace: "crm", dir: "~/x" });
     expect(parseCommand(["ws", "add", "home", "~/code"])).toEqual({ name: "ws-add", workspace: "home", path: "~/code" });

@@ -22,6 +22,8 @@ export interface Project {
   id: string;
   /** The personal space: artifacts that belong to no repository, kept by slate in $SLATE_HOME/personal. */
   personal: boolean;
+  /** Created with no path: `path` is then a folder slate keeps for it ($SLATE_HOME/projects/<id>), until a repository's is set. */
+  noRepository: boolean;
   /** 2 to 5 letters, unique across the store: the prefix of item keys (SLT in SLT-42). */
   key: string | null;
   /** Items move from git activity: first commit → first active column, on the default branch → first review column. */
@@ -61,6 +63,8 @@ export interface ArchRun {
 export interface ProjectDetail extends Project {
   statuses: Status[];
   inheritsStatuses: boolean;
+  /** Only in the answer to the update that gave a project its first repository: slate's folder for it, left because there are files in it. */
+  keptFolder?: string;
 }
 
 export interface Status {

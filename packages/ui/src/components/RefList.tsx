@@ -23,6 +23,8 @@ interface Props {
   refs: Ref[];
   /** The item's project: commit refs found in another repository of the workspace name it. */
   projectId: string;
+  /** The project has no repository: there is no file to point at. */
+  noFiles?: boolean;
   onOpenFile: (ref: Ref) => void;
   onAdd: (ref: NewRef) => Promise<unknown>;
   onRemove: (ref: Ref) => void;
@@ -106,7 +108,7 @@ export function RefForm({ types = TYPES, onAdd, onDone }: { types?: RefType[]; o
 }
 
 /** References: files open in the viewer, links in a new tab, commits copy their sha. */
-export function RefList({ refs, projectId, onOpenFile, onAdd, onRemove }: Props) {
+export function RefList({ refs, projectId, noFiles = false, onOpenFile, onAdd, onRemove }: Props) {
   const [adding, setAdding] = useState(false);
 
   const open = (ref: Ref) => {
@@ -125,7 +127,7 @@ export function RefList({ refs, projectId, onOpenFile, onAdd, onRemove }: Props)
           Reference
         </button>
       </div>
-      {adding && <RefForm onAdd={onAdd} onDone={() => setAdding(false)} />}
+      {adding && <RefForm types={noFiles ? TYPES.filter((t) => t !== "file") : TYPES} onAdd={onAdd} onDone={() => setAdding(false)} />}
       {refs.map((ref) => {
         const Icon = ICONS[ref.type];
         const external = externalUrl(ref);

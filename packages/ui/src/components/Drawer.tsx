@@ -271,6 +271,7 @@ function DrawerBody({ item, workspaceId, projects, blockerRequest, onOpen, onCom
               <RefList
                 refs={item.refs.filter((r) => r.type !== "artifact")}
                 projectId={item.projectId}
+                noFiles={project?.noRepository === true}
                 onOpenFile={setViewing}
                 onAdd={addRef}
                 onRemove={removeRef}

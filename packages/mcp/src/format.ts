@@ -35,7 +35,7 @@ export function withLinks(value: unknown, base: string, depth = 0): unknown {
   let url: string | null = null;
   if (key && ARTIFACT_KEY.test(key) && "kind" in record) url = `${base}/${ARTIFACT_KEY.exec(key)![1]}/artifacts/${key}`;
   else if (key && ITEM_KEY.test(key) && "status" in record && "title" in record) url = `${base}/${ITEM_KEY.exec(key)![1]}/board?item=${key}`;
-  else if (key && PROJECT_KEY.test(key) && (("path" in record && "workspaceId" in record) || "counts" in record)) url = `${base}/${key}`;
+  else if (key && PROJECT_KEY.test(key) && ((("path" in record || "noRepository" in record) && "workspaceId" in record) || "counts" in record)) url = `${base}/${key}`;
   if (url && !("url" in record)) out.url = url;
   // An earlier revision, when the artifact is another kind by now: what the current one is served as has no such pages.
   const past = record.currentKind !== undefined;

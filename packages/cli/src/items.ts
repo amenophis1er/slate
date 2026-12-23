@@ -4,7 +4,7 @@ import type { Item, ItemDetail, LinkKind, Overview, Ref, RefType, StatusKind } f
 import { type BriefItem, briefItem, briefOverview } from "@slate/mcp/brief";
 import { ApiError, api } from "./http.js";
 import { type Runner, run } from "./run.js";
-import { claimant, commitSha, contextOrNone, fullArtifactKey, itemFor, label, statusNamed } from "./client.js";
+import { claimant, commitSha, contextOrNone, contextProject, fullArtifactKey, itemFor, label, statusNamed } from "./client.js";
 
 // The daily work on items beyond what `slate start`, `mv` and `done` cover: find, edit, claim, link, refs.
 
@@ -16,6 +16,8 @@ export interface SearchOptions {
   query: string;
   /** Every project, not only the cwd's. */
   allProjects: boolean;
+  /** Only this one (key, name or id), wherever the cwd is. */
+  project?: string;
   /** Done items too. */
   all: boolean;
   status?: string;
@@ -37,11 +39,11 @@ async function isItemKey(port: number, text: string): Promise<boolean> {
   );
 }
 
-/** `slate search <text>`: like search_items, the cwd's project unless it is in none, `allProjects`, or the text is an item's key. */
+/** `slate search <text>`: like search_items, the project named, else the cwd's unless it is in none, `allProjects`, or the text is an item's key. */
 export async function searchItems(port: number, cwd: string, options: SearchOptions): Promise<string[]> {
   const text = options.query.trim();
   const limit = options.limit ?? SEARCH_LIMIT;
-  const here = options.allProjects || (await isItemKey(port, text)) ? null : ((await contextOrNone(port, cwd))?.project ?? null);
+  const here = options.project !== undefined ? await contextProject(port, cwd, options.project) : options.allProjects || (await isItemKey(port, text)) ? null : ((await contextOrNone(port, cwd))?.project ?? null);
   let status = options.status;
   if (status && here) status = statusNamed((await api<{ statuses: Parameters<typeof statusNamed>[0] }>(port, "GET", `/projects/${q(here.id)}`)).statuses, status).key;
   // Each project has its own columns, so across them only a key means something.

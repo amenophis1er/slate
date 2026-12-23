@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type Board as BoardData, type Item, api } from "../api";
 import { useExit } from "../flip";
 import { useKeys } from "../keys";
@@ -47,6 +47,9 @@ export function App() {
   }, [url.item, tray.remove]);
   const [palette, setPalette] = useState(false);
   const [createPending, setCreatePending] = useState(false);
+  /** The palette asked for a new project: its form, in settings, takes the focus. */
+  const [newProject, setNewProject] = useState(false);
+  const newProjectFocused = useCallback(() => setNewProject(false), []);
   /** The milestone a ribbon click asked the roadmap to show; `at` re-triggers a repeat click. */
   const [milestoneTarget, setMilestoneTarget] = useState<{ name: string | null; at: number } | null>(null);
   const theme = useTheme();
@@ -96,6 +99,11 @@ export function App() {
   const firstRun = noWorkspaces && view !== "settings";
   // The root URL, with no project, is Home; Workspace and Settings work without a project.
   const home = !firstRun && !url.project && view !== "settings" && view !== "workspace";
+  /** slate's folders that stayed after a delete in Settings, on show there until another page or project is opened. */
+  const [kept, setKept] = useState<string[]>([]);
+  useEffect(() => {
+    if (view !== "settings" || url.project) setKept([]);
+  }, [view, url.project]);
   // Every workspace's events, in every tab through one stream (see live.ts): the first workspace an agent creates shows too.
   useLiveEvents(true);
 
@@ -305,6 +313,17 @@ export function App() {
       }
     }
     list.push({ id: "theme", label: "Toggle theme", detail: theme.dark ? "light" : "dark", run: theme.toggle });
+    if (userWorkspaces.length > 0) {
+      list.push({
+        id: "new-project",
+        label: "New project",
+        run: () => {
+          setNewProject(true);
+          // The personal space's workspace takes no projects: from there, the user's own.
+          go({ view: "settings", tab: "workspace", item: null, ...(personal ? { project: null } : {}) });
+        },
+      });
+    }
     if (view !== "settings") list.push({ id: "settings", label: "Open settings", run: () => go({ view: "settings", tab: null }) });
     list.push({ id: "help:agents", label: "Help: connect an agent, slash commands and MCP tools", run: () => go({ view: "settings", tab: "agents", item: null }) });
     list.push({ id: "help:shortcuts", label: "Help: keyboard shortcuts", run: () => go({ view: "settings", tab: "shortcuts", item: null }) });
@@ -421,7 +440,15 @@ export function App() {
             workspaceId={workspaceId}
             project={project.data ?? null}
             onWorkspace={selectWorkspace}
-            onProjectDeleted={() => go({ project: null, item: null }, { replace: true })}
+            onProject={(id) => go({ project: id, item: null, view: "board" })}
+            newProject={newProject}
+            onNewProject={newProjectFocused}
+            onProjectDeleted={(folders) => {
+              setKept(folders);
+              go({ project: null, item: null }, { replace: true });
+            }}
+            onWorkspaceDeleted={setKept}
+            kept={kept}
             tab={url.tab}
             onTab={(tab) => go({ tab }, { replace: true })}
           />

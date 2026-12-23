@@ -148,6 +148,7 @@ export function createTodoService(ctx: Ctx, items: ItemService, statuses: Status
   async function scan(input: TodoScanInput): Promise<TodoScan> {
     const { projectId, add } = parse(todoScanSchema, input);
     const project = projectRow(store, projectId);
+    if (project.no_repository === 1) return { todos: [], files: 0, created: 0, truncated: false };
     const found: TodoComment[] = [];
     let full = false;
     const { files, truncated: stopped } = await walk(project.path, await ignoreChecker(project.path), (rel, text) => {

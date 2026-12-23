@@ -79,12 +79,16 @@ export function archCacheDir(store: Store, projectId: string): string | null {
  * there, archAuto), else slate's cached copy when there is one.
  */
 export function archSourceOf(store: Store, project: ProjectRow): { source: ArchitectureSource; dir: string | null } {
+  if (project.no_repository === 1) return { source: "none", dir: null };
   const repo = existsSync(project.path) ? directoryOf(project.path) : null;
   if (repo || project.arch_auto === 1) return { source: "repo", dir: repo };
   const cache = archCacheDir(store, project.id);
   if (cache && existsSync(cache)) return { source: "cache", dir: cache };
   return { source: "none", dir: null };
 }
+
+/** Whether there is a repository here the generator can read. */
+const readable = (project: ProjectRow) => project.no_repository !== 1 && existsSync(project.path) && archSupported(project.path);
 
 export interface ArchitectureContent extends ArchitectureView {
   markdown: string;
@@ -157,7 +161,7 @@ export function createArchitectureService(ctx: Ctx, events: EventBus) {
    */
   function request(projectId: string): boolean {
     const project = projectRow(store, parse(idSchema, projectId));
-    if (!requester || !existsSync(project.path) || !archSupported(project.path)) return false;
+    if (!requester || !readable(project)) return false;
     if (!running.has(project.id)) {
       running.add(project.id);
       changed(project);
@@ -261,7 +265,7 @@ export function createArchitectureService(ctx: Ctx, events: EventBus) {
     const { project, dir, source } = locate(projectId);
     const base = {
       source,
-      supported: existsSync(project.path) && archSupported(project.path),
+      supported: readable(project),
       running: running.has(project.id),
       run: source === "repo" ? null : cacheRun(project.id),
     };
@@ -319,7 +323,7 @@ export function createArchitectureService(ctx: Ctx, events: EventBus) {
   function watchProject(projectId: string): void {
     if (watches.has(projectId)) return;
     const project = projectRow(store, projectId);
-    if (!existsSync(project.path)) return;
+    if (project.no_repository === 1 || !existsSync(project.path)) return;
     while (watches.size >= MAX_ARCHITECTURE_WATCHES) unwatch(watches.keys().next().value!);
     const root = project.path;
     const levels = [path.join(root, ARCHITECTURE_DIR), path.join(root, "docs"), root];

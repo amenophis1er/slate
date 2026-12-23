@@ -58,7 +58,8 @@ export function briefProject(project: Project) {
     id: project.id,
     key: project.key,
     name: project.name,
-    path: project.path,
+    // Without a repository, the path is a folder of slate's own: nothing for an agent to work in.
+    ...(project.noRepository ? { noRepository: true } : { path: project.path }),
     workspaceId: project.workspaceId,
     ...said({
       description: project.description,
@@ -88,7 +89,7 @@ export function briefOverview(overview: Overview) {
         id: p.id,
         key: p.key,
         name: p.name,
-        ...said({ archived: p.archived, missing: p.missing }),
+        ...said({ archived: p.archived, missing: p.missing, noRepository: p.noRepository }),
         counts: p.counts,
         blocked: p.blocked,
         next: p.next,

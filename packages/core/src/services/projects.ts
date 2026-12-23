@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
+import type { z } from "zod";
 import { SlateError, invalid } from "../errors.js";
 import { ancestors, isInside, normalizePath } from "../paths.js";
 import { keyTaken, setProjectKey, suggestKey } from "../keys.js";
@@ -21,6 +22,7 @@ import {
   workspaceRow,
 } from "./rows.js";
 import { resolveInside } from "./refs.js";
+import { dropManagedFolder, makeManagedFolder, requireOutsideManaged } from "./managed.js";
 import { requireDirectory } from "./workspaces.js";
 
 /**
@@ -83,9 +85,9 @@ export function createProjectService(ctx: Ctx) {
     return (db.prepare(sql).all(...params) as unknown as ProjectRow[]).map(toProject);
   }
 
-  function uniqueName(workspaceId: string, name: string, exceptId?: string): string {
+  function uniqueName(workspaceId: string, name: string): string {
     const taken = new Set(
-      (db.prepare("SELECT name FROM projects WHERE workspace_id = ? AND id IS NOT ?").all(workspaceId, exceptId ?? null) as { name: string }[]).map(
+      (db.prepare("SELECT name FROM projects WHERE workspace_id = ?").all(workspaceId) as { name: string }[]).map(
         (r) => r.name,
       ),
     );
@@ -101,34 +103,86 @@ export function createProjectService(ctx: Ctx) {
 
   function create(input: ProjectCreateInput): ProjectDetail {
     const parsed = parse(projectCreateSchema, input);
+    if (parsed.path === undefined) return createWithoutRepository(parsed);
     const projectPath = normalizePath(parsed.path);
     return store.tx(() => {
       const existing = db.prepare("SELECT id FROM projects WHERE path = ?").get(projectPath) as { id: string } | undefined;
       if (existing) return get(existing.id);
+      requireOutsideManaged(ctx.managedRoot, projectPath);
       requireDirectory(projectPath);
       const ws = parsed.workspaceId ? workspaceRow(store, parsed.workspaceId) : workspaceContaining(projectPath);
       if (!ws) throw new SlateError("containment", `${projectPath} is not inside any workspace; create a workspace for a parent directory first`);
       if (!isInside(projectPath, ws.root_path)) {
         throw new SlateError("containment", `${projectPath} is not inside workspace '${ws.name}' (${ws.root_path})`, { workspaceId: ws.id });
       }
-      const id = ctx.newId();
-      const now = ctx.now();
-      db.prepare(
-        "INSERT INTO projects (id, workspace_id, name, path, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      ).run(id, ws.id, uniqueName(ws.id, parsed.name), projectPath, parsed.description ?? null, now, now);
-      setProjectKey(store, id, parsed.key ?? suggestKey(parsed.name, (k) => keyTaken(store, k)));
-      ctx.emit("project.created", { workspaceId: ws.id, projectId: id, id });
-      return get(id);
+      return insert(ctx.newId(), ws, parsed, projectPath, false);
+    });
+  }
+
+  function insert(id: string, ws: WorkspaceRow, parsed: z.output<typeof projectCreateSchema>, dir: string, noRepository: boolean): ProjectDetail {
+    const now = ctx.now();
+    db.prepare(
+      "INSERT INTO projects (id, workspace_id, name, path, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ).run(id, ws.id, uniqueName(ws.id, parsed.name), dir, parsed.description ?? null, now, now);
+    if (noRepository) db.prepare("UPDATE projects SET no_repository = 1 WHERE id = ?").run(id);
+    setProjectKey(store, id, parsed.key ?? suggestKey(parsed.name, (k) => keyTaken(store, k)));
+    ctx.emit("project.created", { workspaceId: ws.id, projectId: id, id });
+    return get(id);
+  }
+
+  /** A project with no path: slate makes its folder, outside the workspace's, as it does for the personal space. */
+  function createWithoutRepository(parsed: z.output<typeof projectCreateSchema>): ProjectDetail {
+    const id = ctx.newId();
+    try {
+      return store.tx(() => {
+        const ws = workspaceNamed(parsed.workspaceId);
+        requireNewName(ws, parsed.name);
+        return insert(id, ws, parsed, makeManagedFolder(ctx.managedRoot, id), true);
+      });
+    } catch (err) {
+      dropManagedFolder(path.join(ctx.managedRoot, id));
+      throw err;
+    }
+  }
+
+  /** A name as people compare it: case, how an accent is stored, and the kind and number of spaces do not tell two apart. */
+  const plainName = (name: string) => name.normalize("NFC").replace(/[\u200B-\u200D\u2060]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+
+  /** With no path to tell a retry from a new project, the name does: a second board for the same thing would go unnoticed. */
+  function requireNewName(ws: WorkspaceRow, name: string, exceptId?: string): void {
+    const same = list({ workspaceId: ws.id, includeArchived: true }).find((p) => p.id !== exceptId && plainName(p.name) === plainName(name));
+    if (!same) return;
+    const ref = same.key ?? same.id;
+    throw new SlateError("conflict", `workspace '${ws.name}' already has the project '${same.name}' (${ref}${same.archived ? ", archived" : ""}); use it by its key, ${ref}, or give another name`, {
+      projectId: same.id,
+      key: same.key,
+      name: same.name,
+    });
+  }
+
+  /** The workspace of a project that has no path to tell it: the one given, else the only one there is. */
+  function workspaceNamed(id: string | undefined): WorkspaceRow {
+    if (id) {
+      const ws = workspaceRow(store, id);
+      if (ws.personal === 1) throw invalid("the personal space holds artifacts, not projects; give another workspace");
+      return ws;
+    }
+    const all = db.prepare("SELECT * FROM workspaces WHERE personal = 0 ORDER BY name").all() as unknown as WorkspaceRow[];
+    if (all.length === 1) return all[0]!;
+    if (all.length === 0) throw invalid("there is no workspace to put the project in; create one first");
+    throw invalid(`without a path the project needs its workspace named: ${all.map((w) => `${w.name} (${w.id})`).join(", ")}`, {
+      workspaces: all.map((w) => ({ id: w.id, name: w.name })),
     });
   }
 
   /**
-   * The new home of a project whose repository moved: an existing folder in the project's workspace, the top of
+   * The new home of a project whose repository moved, or that had none until now: an existing folder in the project's workspace, the top of
    * its git repository if it is in one, and no other project's. Refs, the roadmap file and artifacts are stored
    * relative to the project, so they follow it.
    */
   function movedPath(row: ProjectRow, to: string): string {
     if (row.personal === 1) throw invalid("the personal space's folder is slate's own and cannot be moved");
+    requireOutsideManaged(ctx.managedRoot, to);
     requireDirectory(to);
     const ws = workspaceRow(store, row.workspace_id);
     if (!isInside(to, ws.root_path)) {
@@ -145,20 +199,27 @@ export function createProjectService(ctx: Ctx) {
 
   function update(input: ProjectUpdateInput): ProjectDetail {
     const parsed = parse(projectUpdateSchema, input);
-    return store.tx(() => {
+    const { project, left } = store.tx(() => {
       const row = projectRow(store, parsed.id);
+      let home = row.path;
+      /** The folder slate kept for the project, when a repository's takes its place. */
+      let left: string | null = null;
       const sets: string[] = [];
       const params: (string | number | null)[] = [];
       if (parsed.name !== undefined && parsed.name !== row.name) {
-        if (uniqueName(row.workspace_id, parsed.name, row.id) !== parsed.name) {
-          throw invalid(`a project named '${parsed.name}' already exists in this workspace`);
-        }
+        requireNewName(workspaceRow(store, row.workspace_id), parsed.name, row.id);
         sets.push("name = ?");
         params.push(parsed.name);
       }
-      if (parsed.path !== undefined && normalizePath(parsed.path) !== row.path) {
-        sets.push("path = ?");
-        params.push(movedPath(row, normalizePath(parsed.path)));
+      // Without a repository even its own folder is refused, with the reason: that is slate's, not a repository's.
+      if (parsed.path !== undefined && (row.no_repository === 1 || normalizePath(parsed.path) !== row.path)) {
+        home = movedPath(row, normalizePath(parsed.path));
+        sets.push("path = ?", "no_repository = 0");
+        params.push(home);
+        if (row.no_repository === 1) left = row.path;
+      }
+      if (row.no_repository === 1 && !left && (parsed.roadmapFile || parsed.archAuto || parsed.gitTransitions)) {
+        throw invalid(`${row.name} has no repository, which this setting is about; set the project's path first`);
       }
       if (parsed.key !== undefined && parsed.key !== row.key) {
         setProjectKey(store, row.id, parsed.key);
@@ -167,7 +228,7 @@ export function createProjectService(ctx: Ctx) {
       }
       if (parsed.roadmapFile !== undefined && parsed.roadmapFile !== row.roadmap_file) {
         // Inside the project only; a new file starts with no record of what slate wrote.
-        const file = parsed.roadmapFile === null ? null : path.relative(row.path, resolveInside(row.path, parsed.roadmapFile));
+        const file = parsed.roadmapFile === null ? null : path.relative(home, resolveInside(home, parsed.roadmapFile));
         sets.push("roadmap_file = ?", "roadmap_hash = ?");
         params.push(file, null);
       }
@@ -196,8 +257,11 @@ export function createProjectService(ctx: Ctx) {
         db.prepare(`UPDATE projects SET ${sets.join(", ")}, updated_at = ? WHERE id = ?`).run(...params, ctx.now(), row.id);
         ctx.emit("project.updated", { workspaceId: row.workspace_id, projectId: row.id, id: row.id });
       }
-      return get(row.id);
+      return { project: get(row.id), left };
     });
+    // Only once the new path is saved, and only if empty.
+    const kept = left && dropManagedFolder(left);
+    return kept ? { ...project, keptFolder: kept } : project;
   }
 
   function applyMilestones(row: ProjectRow, next: string[], remap: Record<string, string | null>): string[] {
@@ -243,15 +307,18 @@ export function createProjectService(ctx: Ctx) {
     });
   }
 
-  function remove(id: string): void {
+  /** Returns the folder slate kept for a project without a repository when it stays because there are files in it, else null. */
+  function remove(id: string): string | null {
     parse(idSchema, id);
-    store.tx(() => {
+    const row = store.tx(() => {
       // `id` may be the project's key: everything below is by its id.
       const row = projectRow(store, id);
       db.prepare("DELETE FROM statuses WHERE scope_type = 'project' AND scope_id = ?").run(row.id);
       db.prepare("DELETE FROM projects WHERE id = ?").run(row.id);
       ctx.emit("project.deleted", { workspaceId: row.workspace_id, projectId: row.id, id: row.id });
+      return row;
     });
+    return row.no_repository === 1 ? dropManagedFolder(row.path) : null;
   }
 
   function projectAt(dir: string): ProjectRow | undefined {
@@ -300,22 +367,22 @@ export function createProjectService(ctx: Ctx) {
   /** The project named by id, or resolved from cwd. Throws no_project / no_context when neither yields one. */
   function require(ref: { projectId?: string | undefined; cwd?: string | undefined }): ProjectDetail {
     if (ref.projectId) return get(ref.projectId);
-    if (!ref.cwd) throw new SlateError("no_context", "no project_id given and no cwd to resolve one from");
+    if (!ref.cwd) throw new SlateError("no_context", "no project_id given and no cwd to resolve one from; project_id takes a project's key (SLT)");
     const context = resolve(ref.cwd);
     if (context.project) return get(context.project.id);
     if (context.workspace) {
       const projects = list({ workspaceId: context.workspace.id });
       throw new SlateError(
         "no_project",
-        `${ref.cwd} is inside workspace '${context.workspace.name}' but not inside a registered project; register it with create_project or pass project_id`,
+        `${ref.cwd} is inside workspace '${context.workspace.name}' but not inside a registered project; register it with create_project, or pass project_id (a project's key, such as SLT, or its id)`,
         {
           workspace: context.workspace,
-          projects: projects.map((p) => ({ id: p.id, name: p.name, path: p.path })),
+          projects: projects.map((p) => ({ id: p.id, name: p.name, key: p.key, ...(p.noRepository ? { noRepository: true } : { path: p.path }) })),
           suggestion: { tool: "create_project", path: normalizePath(ref.cwd), workspaceId: context.workspace.id },
         },
       );
     }
-    throw new SlateError("no_context", `${ref.cwd} is not inside any registered workspace or project; pass explicit ids`);
+    throw new SlateError("no_context", `${ref.cwd} is not inside any registered workspace or project; pass project_id (a project's key, such as SLT, or its id), as for a project without a repository`);
   }
 
   return { list, get, create, update, archive, remove, resolve, require };

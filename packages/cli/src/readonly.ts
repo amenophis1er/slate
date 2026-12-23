@@ -39,11 +39,12 @@ export interface ProjectPath {
   workspace?: { name: string; rootPath: string };
 }
 
+/** Projects with a repository, not archived: the folder slate keeps for one without is not checked. */
 export function activeProjectPaths(db: DatabaseSync): ProjectPath[] {
-  const keys = (db.prepare("SELECT name FROM pragma_table_info('projects')").all() as { name: string }[]).some((c) => c.name === "key");
+  const columns = new Set((db.prepare("SELECT name FROM pragma_table_info('projects')").all() as { name: string }[]).map((c) => c.name));
   const rows = db
     .prepare(
-      `SELECT p.name, ${keys ? "p.key" : "NULL AS key"} AS key, p.path, w.name AS ws, w.root_path AS root FROM projects p JOIN workspaces w ON w.id = p.workspace_id WHERE p.archived = 0 ORDER BY p.name`,
+      `SELECT p.name, ${columns.has("key") ? "p.key" : "NULL AS key"} AS key, p.path, w.name AS ws, w.root_path AS root FROM projects p JOIN workspaces w ON w.id = p.workspace_id WHERE p.archived = 0${columns.has("no_repository") ? " AND p.no_repository = 0" : ""} ORDER BY p.name`,
     )
     .all() as unknown as { name: string; key: string | null; path: string; ws: string; root: string }[];
   return rows.map((r) => ({ name: r.name, key: r.key, path: r.path, workspace: { name: r.ws, rootPath: r.root } }));

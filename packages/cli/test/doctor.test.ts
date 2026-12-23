@@ -45,6 +45,8 @@ describe("doctor", () => {
     const ws = services.workspaces.create({ name: "w", rootPath: root });
     services.projects.create({ workspaceId: ws.id, name: "gone", path: path.join(root, "gone") });
     services.projects.create({ workspaceId: ws.id, name: "here", path: path.join(root, "here") });
+    // Without a repository there is no path to miss, even with slate's folder for it gone.
+    rmSync(services.projects.create({ workspaceId: ws.id, name: "Trip" }).path, { recursive: true });
     store.close();
     rmSync(path.join(root, "gone"), { recursive: true });
 
