@@ -25,6 +25,8 @@ export type Command =
   | { name: "upgrade"; check: boolean }
   | { name: "doctor"; port?: string }
   | { name: "mcp"; port?: string }
+  /** `slate connect`: `slate mcp` registered with the coding agents on this machine. */
+  | { name: "connect"; list: boolean; yes: boolean; dryRun: boolean; port?: string }
   | { name: "ws-add"; workspace: string; path: string; port?: string }
   /** `slate project path <project> [<folder>]`: the project's repository moved to `folder` (default: here). */
   | { name: "project-path"; project: string; dir: string; port?: string }
@@ -277,6 +279,12 @@ export function parseCommand(argv: string[]): Command {
     case "mcp": {
       const { values } = parse(rest, port, 0, `slate ${command} [--port <n>]`);
       return { name: command, ...withPort(values) };
+    }
+    case "connect": {
+      const usage = "slate connect [--list | --dry-run | --yes] [--port <n>]";
+      const { values } = parse(rest, { list: { type: "boolean" }, yes: { type: "boolean", short: "y" }, "dry-run": { type: "boolean" }, ...port }, 0, usage);
+      if ([values.list, values.yes, values["dry-run"]].filter(Boolean).length > 1) throw new UsageError(`pass one of --list, --dry-run and --yes; usage: ${usage}`);
+      return { name: "connect", list: values.list === true, yes: values.yes === true, dryRun: values["dry-run"] === true, ...withPort(values) };
     }
     case "next": {
       const { values } = parse(rest, { milestone: { type: "string" }, ...projectFlag, ...jsonFlag, ...port }, 0, "slate next [--milestone <name>|none] [--project <project>] [--json] [--port <n>]");

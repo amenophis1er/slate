@@ -21,9 +21,12 @@ npm i -g slateboard && slate service install
 **2. Connect your agent**
 
 ```sh
-claude mcp add --scope user slate -- slate mcp    # Claude Code
-codex mcp add slate -- slate mcp                  # Codex
+slate connect
 ```
+
+It finds the coding agents on this machine (Claude Code, Codex, Gemini CLI, Cursor, opencode, GitHub Copilot CLI and
+Pi), shows what it will change and asks before it adds `slate mcp` to each. Run it again after installing another
+agent; `slate connect --list` says which are connected.
 
 In Claude Code you can install [the plugin](#the-claude-code-plugin) instead: the same tools, plus `/slate:work`,
 `/slate:arch` and your branch's item as session context.
@@ -43,7 +46,7 @@ repositories, scan it and register the projects.
 
 ## The Claude Code plugin
 
-In Claude Code, the plugin can replace the `claude mcp add` line in step 2. It registers the same server and adds
+In Claude Code, the plugin can replace step 2. It registers the same server and adds
 `/slate:work` (takes an item from the board to a commit), `/slate:arch` (maps the architecture), and the current
 branch's item as context when a session starts:
 
@@ -52,8 +55,8 @@ branch's item as context when a session starts:
 /plugin install slate@slate
 ```
 
-Use one or the other: with both, the tools are listed twice. If you already ran `claude mcp add`, undo it with
-`claude mcp remove --scope user slate`. See [plugin README](https://github.com/amenophis1er/slate/blob/main/plugin/README.md) for the details.
+Use one or the other: with both, the tools can be listed twice. `slate connect` leaves Claude Code alone when the plugin
+is installed; if slate was added before it, undo that with `claude mcp remove --scope user slate`. See [plugin README](https://github.com/amenophis1er/slate/blob/main/plugin/README.md) for the details.
 
 ## Good to know
 

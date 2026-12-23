@@ -24,15 +24,17 @@ export function mcpUrl(port: number): string {
   return `${baseUrl(port)}/mcp`;
 }
 
-/** The `claude mcp add` command that registers slate's stdio proxy; `--port` only when it is not the default. */
+/** The command that registers slate with the coding agents here; `--port` only when it is not the default. */
 export function connectCommand(port: number): string {
-  return `claude mcp add --scope user slate -- slate mcp${port === DEFAULT_PORT ? "" : ` --port ${port}`}`;
+  return `slate connect${port === DEFAULT_PORT ? "" : ` --port ${port}`}`;
 }
 
 /** The indented mcp/connect lines printed under a "running at" or "listening on" line. */
 export function connectLines(port: number): string[] {
   return [`  ${"mcp".padEnd(9)}${mcpUrl(port)}`, `  ${"connect".padEnd(9)}${connectCommand(port)}`];
 }
+
+const isPort = (n: unknown) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 65535;
 
 export function liveLock(dir = home()): { pid: number; port: number } | null {
   let lock: { pid: number; port: number };
@@ -41,6 +43,8 @@ export function liveLock(dir = home()): { pid: number; port: number } | null {
   } catch {
     return null;
   }
+  // Junk for a port says nothing about where a server is.
+  if (!isPort(lock?.port)) return null;
   try {
     process.kill(lock.pid, 0);
     return lock;
@@ -50,12 +54,12 @@ export function liveLock(dir = home()): { pid: number; port: number } | null {
 }
 
 /** Port precedence: explicit flag, a live server's lock, SLATE_PORT, `fallback` (the installed service's port), default. */
-export function resolvePort(flag?: string, fallback?: number): number {
+export function resolvePort(flag?: string, fallback?: number, env: NodeJS.ProcessEnv = process.env): number {
   const lockPort = liveLock()?.port;
-  const raw = flag ?? (lockPort !== undefined ? String(lockPort) : undefined) ?? process.env.SLATE_PORT;
+  const raw = flag ?? (lockPort !== undefined ? String(lockPort) : undefined) ?? env.SLATE_PORT;
   if (raw === undefined) return fallback ?? DEFAULT_PORT;
   const port = Number(raw);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`invalid port: ${raw}`);
+  if (!isPort(port)) throw new Error(`invalid port: ${raw}`);
   return port;
 }
 
@@ -69,9 +73,9 @@ export interface Health {
   updateAvailable?: boolean;
 }
 
-export async function health(port: number): Promise<Health | null> {
+export async function health(port: number, timeoutMs = 1000): Promise<Health | null> {
   try {
-    const res = await fetch(`${baseUrl(port)}/health`, { signal: AbortSignal.timeout(1000) });
+    const res = await fetch(`${baseUrl(port)}/health`, { signal: AbortSignal.timeout(timeoutMs) });
     if (!res.ok) return null;
     const body = (await res.json()) as Health;
     return body.ok ? body : null;

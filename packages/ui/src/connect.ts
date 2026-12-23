@@ -14,6 +14,11 @@ export function portOf(where: Where): number {
   return where.protocol === "https:" ? 443 : 80;
 }
 
+/** The command that registers slate with every coding agent it finds; `--port` only off the default port. */
+export function connectAllCommand(port: number = DEFAULT_PORT): string {
+  return `slate connect${port === DEFAULT_PORT ? "" : ` --port ${port}`}`;
+}
+
 /** The `claude mcp add` command for slate's stdio proxy; `--port` only off the default port. */
 export function connectCommand(port: number = DEFAULT_PORT): string {
   return `claude mcp add --scope user slate -- slate mcp${port === DEFAULT_PORT ? "" : ` --port ${port}`}`;

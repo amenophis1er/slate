@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { connectCommand, mcpHttpUrl, mcpServersJson, portOf, serverPort } from "../src/connect";
+import { connectAllCommand, connectCommand, mcpHttpUrl, mcpServersJson, portOf, serverPort } from "../src/connect";
 
 const at = (port: string) => ({ protocol: "http:", hostname: "127.0.0.1", port });
+
+describe("the command for every agent", () => {
+  it("carries a port that is not the default", () => {
+    expect(connectAllCommand()).toBe("slate connect");
+    expect(connectAllCommand(4870)).toBe("slate connect --port 4870");
+  });
+});
 
 describe("connect command", () => {
   it("is the bare command on the default port", () => {

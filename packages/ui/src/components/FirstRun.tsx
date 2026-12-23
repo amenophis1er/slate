@@ -30,7 +30,7 @@ export function FirstRun({ onCreated }: { onCreated: (id: string) => void }) {
           </span>
           <div className={styles.body}>
             <h2 id="first-run-agent">Connect an agent</h2>
-            <p>Register slate with Claude Code at user scope, so agents can read and move items from any project.</p>
+            <p>Run this in a terminal. It finds Claude Code, Codex, Cursor and other agents on this machine, and asks before it adds slate to them.</p>
             <ConnectAgent />
           </div>
         </li>

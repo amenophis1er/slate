@@ -6,12 +6,15 @@
 <h2>Connect a client</h2>
 <p>Install Slate first. It needs Node 22.13 or newer:</p>
 <pre><code>{{INSTALL}} &amp;&amp; {{SERVICE}}</code></pre>
-<h3>Codex</h3>
+<p>Then connect the agents you have:</p>
+<pre><code>{{CONNECT}}</code></pre>
+<p>It finds Claude Code, Codex, Gemini CLI, Cursor, opencode, GitHub Copilot CLI and Pi, shows what it will change, and asks first. <code>slate connect --list</code> says which are connected.</p>
+<h3>By hand: Codex</h3>
 <pre><code>{{CODEX}}</code></pre>
-<h3>Claude Code</h3>
+<h3>By hand: Claude Code</h3>
 <pre><code>{{CLAUDE}}</code></pre>
 <p>There is also a plugin with extra commands: see <a href="/claude-code/">Slate for Claude Code</a>.</p>
-<h3>Cursor and other clients</h3>
+<h3>By hand: Cursor and other clients</h3>
 <p>Add this to the client’s MCP configuration. In Cursor that is <code>~/.cursor/mcp.json</code>:</p>
 <pre><code>{
   "mcpServers": {

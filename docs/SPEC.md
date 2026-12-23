@@ -928,7 +928,7 @@ Transports:
 
 - Streamable HTTP at `http://127.0.0.1:4848/mcp` (served by the running server).
 - stdio via `slate mcp`, a thin client of the server (section 4, process
-  model). Claude Code config:
+  model). `slate connect` registers it with the agents on the machine; by hand, the config is:
 
 ```json
 { "mcpServers": { "slate": { "command": "slate", "args": ["mcp"] } } }
@@ -1393,8 +1393,8 @@ an absolute base, since pages are no longer all at the root.
   - **Workspace**: a new project (a name; its repository's folder is optional), the workspace's statuses, and workspace management.
   - **Agents**, also the header's Help button: whether Claude Code on this machine has the slate
     plugin and whether slate was added as a user-scope MCP server (read from
-    `~/.claude/plugins/installed_plugins.json` and `~/.claude.json`), with the commands for what is
-    missing (and to remove a server added by hand when the plugin brings its own); config for other
+    `~/.claude/plugins/installed_plugins.json` and `~/.claude.json`), with `slate connect` and the
+    plugin commands for what is missing (and to remove a server added by hand when the plugin brings its own); config for other
     MCP clients; the slash commands (the plugin's `/slate:work` and `/slate:arch`, and the MCP
     prompts); and every MCP tool, grouped, with a filter and which only read or delete. Tools and
     prompts come from `GET /api/agents`, recorded from the MCP server's own registrations, so the
@@ -1422,6 +1422,7 @@ slate service start|stop|restart|status
 
 slate upgrade [--check]      update the package, migrate the database, restart (section 8, Upgrade)
 
+slate connect [--list|--dry-run|--yes] [--port <n>]   register `slate mcp` with the coding agents on this machine (below)
 slate mcp                    stdio MCP server (client of the running server; starts it if needed)
 slate project add <name> [--path <folder>] [--workspace <workspace>]   create a project; without --path it has no repository and goes in --workspace, else the workspace the cwd is in, else the only one
 slate project path <project> [<folder>]   the project's repository moved, or it has one now: point it at <folder> (default: here); doctor suggests it for a missing path
@@ -1471,6 +1472,30 @@ from the cwd, the error names the flag. Commands on one item take its key from a
 The daily loop works without MCP, for an agent that has only a terminal. `ls`, `show`, `next`, `current`, `search`,
 `overview`, `artifact ls` and `artifact show` take `--json`: one line, camelCase, empty fields left out. An artifact
 written from the CLI is the user's when stdout is a terminal, else an agent's.
+
+`slate connect` needs no server. It looks for Claude Code, Codex, Gemini CLI, Cursor, opencode, GitHub Copilot CLI and
+Pi, by program on PATH and by configuration folder, and adds `slate mcp` to each at user scope: with the agent's own
+`mcp add` command, or, for Cursor, which has none, in `~/.cursor/mcp.json`.
+
+- It prints every command and file change and asks once. Without a terminal it changes nothing unless `--yes` is given.
+- An entry that already runs slate, under any name, is connected and left alone; with a port asked for, one on that port
+  is enough. When none is, entries that run slate on another port are reported, under whatever name, each with how to
+  remove it, and nothing is added: the tools would be listed twice. So is an entry named `slate` that runs something else.
+  An entry that is turned off counts only when it is on the port or is named `slate`, and one that is on goes first.
+- An entry without a port is on the port `slate mcp` goes to: the running server's, else that of a `SLATE_PORT` in the
+  entry's own environment, else the service's, else the default. The Slate plugin for Claude Code is such an entry. When that is not the port asked for, or the plugin is
+  turned off, this is reported and nothing is added beside the plugin. A plugin installed for some projects only does
+  not count: Claude Code is connected by the user's own entry, which is added when it is missing.
+- An entry with a URL is slate when it is at a local `/mcp` on the default port, the service's, one whose `/health`
+  answers as slate, or, when it is named `slate`, the port asked for: other tools serve MCP at a local `/mcp` too.
+- A file it changes is copied to `<file>.slate-backup` first, also when an agent's own command changes it. Cursor's
+  file is written in one step and keeps its comments and formatting. A file that cannot be parsed or is read-only, or
+  whose comments the agent's command would drop, is left alone, with the lines to add by hand.
+- What it registers must still start later: `slate` when an install on PATH is this program, `npx -y slateboard` when it
+  runs through npx, else the path of this build. A port from `--port` or `SLATE_PORT` is added to it, the default one
+  too.
+- It exits 1 when an agent that is here could not be connected, or when the changes were not accepted. macOS and Linux
+  only.
 
 The CLI is a thin client over the HTTP API. Only `export` and `doctor` fall back
 to direct read-only database access when no server is running. `export` does so
