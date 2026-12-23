@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "re
 import { type ItemLayout, useDrawerWidth } from "../itemLayout";
 import { ApiError, type ItemDetail, type ItemPatch, type Project, type Ref, type RefType, type Status, type StatusKind, api } from "../api";
 import { isEditable } from "../keys";
-import { keys, useArtifacts, useItem, useItemArtifacts, useItemCommits, useMoveItem, useProject, useUpdateItem } from "../queries";
+import { keys, useArtifacts, useItem, useItemArtifacts, useItemCommits, useItemPrs, useMoveItem, useProject, useUpdateItem } from "../queries";
 import { stamp } from "../time";
 import { Button, Drawer as Sheet, ItemBody, ItemProperties, PropertyField, TooltipButton } from "../vendor/strata";
 import { ArtifactList } from "./Artifacts";
@@ -176,6 +176,7 @@ function DrawerBody({ item, workspaceId, projects, blockerRequest, onOpen, onCom
   const qc = useQueryClient();
   const project = useProject(item.projectId).data;
   const commits = useItemCommits(item.id).data;
+  const prs = useItemPrs(item.id, item.refs.some((r) => r.type === "pr")).data;
   const projectArtifacts = useArtifacts(item.projectId).data;
   const itemArtifacts = useItemArtifacts(item.projectId, item.id).data;
   const update = useUpdateItem();
@@ -272,6 +273,7 @@ function DrawerBody({ item, workspaceId, projects, blockerRequest, onOpen, onCom
                 refs={item.refs.filter((r) => r.type !== "artifact")}
                 projectId={item.projectId}
                 noFiles={project?.noRepository === true}
+                prs={prs?.refs}
                 onOpenFile={setViewing}
                 onAdd={addRef}
                 onRemove={removeRef}

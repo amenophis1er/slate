@@ -6,8 +6,8 @@
 .ref {
   min-width: 0;
 }
-/* A commit's label and date go under its subject when the column is narrow. */
-.ref:has([data-commit-date]) {
+/* A commit's label and date go under its subject, and a pull request's status under its address, when the column is narrow. */
+.ref:has([data-commit-date], [data-pr-state]) {
   flex-wrap: wrap;
   row-gap: 2px;
 }

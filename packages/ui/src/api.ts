@@ -10,6 +10,7 @@ import type {
   Board,
   ItemCommit,
   ItemDetail,
+  ItemPrs,
   ItemTouch,
   Item,
   Link,
@@ -19,6 +20,7 @@ import type {
   Placement,
   ProjectCommits,
   ProjectDetail,
+  ProjectPrs,
   Project,
   Ref,
   RefContent,
@@ -54,6 +56,7 @@ export type {
   ItemCommitSummary,
   ItemDetail,
   ItemSummary,
+  ItemPrs,
   ItemTouch,
   ItemTouchedComponent,
   Item,
@@ -66,6 +69,8 @@ export type {
   OverviewWorkspace,
   ProjectCommits,
   ProjectDetail,
+  ProjectPrs,
+  PrStatus,
   ProjectRecentCommit,
   Project,
   Ref,
@@ -218,6 +223,9 @@ export const api = {
   deleteItem: (id: string) => request<{ ok: true }>("DELETE", `/items/${id}`),
   itemCommits: (id: string) => request<ItemCommit[]>("GET", `/items/${id}/commits`),
   projectCommits: (projectId: string) => request<ProjectCommits>("GET", `/projects/${projectId}/commits?recent=5`),
+  /** The status of pull requests, as far as the server knows it yet (see `pending`). */
+  itemPrs: (id: string) => request<ItemPrs>("GET", `/items/${id}/prs`),
+  projectPrs: (projectId: string) => request<ProjectPrs>("GET", `/projects/${projectId}/prs`),
   /** The architecture components the item's commits changed. */
   itemComponents: (id: string) => request<ItemTouch>("GET", `/items/${id}/components`),
   /** The components a milestone's commits changed: null for items without a milestone, undefined for every item. */

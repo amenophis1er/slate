@@ -1,0 +1,33 @@
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+}
+/* Beside the ref count's clip, these need a little more to be told apart. */
+.mark svg {
+  width: 14px;
+  height: 14px;
+}
+.state,
+.state > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  white-space: nowrap;
+  font-size: var(--st-meta);
+  color: var(--st-muted);
+}
+.state {
+  gap: 10px;
+}
+.state svg {
+  width: 14px;
+  height: 14px;
+}
+/* The one that asks for something: failing checks, until it is merged or closed. The glyph and the word say it too. */
+.mark:is([data-pr-state="open"], [data-pr-state="draft"])[data-pr-checks="failing"] .checks,
+.state:is([data-pr-state="open"], [data-pr-state="draft"])[data-pr-checks="failing"] > .checks {
+  color: var(--st-danger);
+}

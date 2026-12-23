@@ -384,6 +384,31 @@ when the item is read. No schema change: discovered commits are derived, never s
   as the move. It is idempotent: a ref with that sha, or an abbreviation of it, is
   not added twice.
 
+### Pull requests
+
+A `pr` ref is a number, in the repository of the item's project, or the address of a
+pull request. Its status is read from GitHub through the user's own `gh`: `{ number,
+state: open | draft | merged | closed, checks: passing | failing | running | null }`.
+Without `gh`, a sign-in, a connection or access to the pull request there is no
+status, and never an error.
+
+- **Repository of a number:** none in a project without a repository; else its repository's
+  remote, in the order gh prefers
+  them: the one of `gh repo set-default`, else `upstream`, `github`, `origin`, then any other. Unlike gh, a remote
+  on a host gh is not signed in to is not passed over; its numbers then have no status.
+- **Never waited for.** `prs.forProject` and `prs.forItem` answer at once with what is
+  known, `pending: true` while the rest is being read behind them. The board and item
+  responses do not carry it and do not ask for it. A board asks about its unfinished items
+  only (the 100 pull requests of the most recently changed ones); opening an item asks
+  about its own, finished or not. `get_item` gives a ref's status as `pr` when it is
+  already known and still current, and asks nothing.
+- **Reading.** One GraphQL query (`gh api graphql`) per repository for up to 50 pull
+  requests, at most two gh processes at once, each stopped after 10 s.
+- **Cache**, in memory only: 60 s, ten minutes for a merged or closed one, five for one
+  that is not visible. A status GitHub no longer confirms is dropped five minutes after
+  that; an error on one pull request of a query leaves the others, and what was known of it. A repository that fails is asked again after a minute, doubling to 15; a host gh
+  is not signed in to, after five. Only an open page asks, so nothing is read in the background.
+
 ### Item keys
 
 Every item has a readable key, `SLT-42`: its project's key and its number.
@@ -787,6 +812,8 @@ one and add no behavior. The table doubles as the operation matrix.
 | `items.next` | projectId, milestone? | section 6 `get_next` rule; `milestone` keeps to that milestone, `null` to items without one; an unknown milestone returns no item, not an error | |
 | `refs.add` | itemId, type, target, label? | file targets validated against sandbox; `path#L40` / `path#L40-80` line ranges (section 3, "File refs") | ref.added |
 | `refs.resolveForItem` | itemId | the item's refs with commit refs resolved across the workspace's repositories (section 3 "Commits") | |
+| `prs.forItem` | id | `{ refs, pending }`: the known status of the item's pr refs by ref id (section 3, "Pull requests") | |
+| `prs.forProject` | projectId | `{ items, pending }`: the same for the project's unfinished items, by item id | |
 | `refs.remove` | refId | | ref.removed |
 | `refs.read` | refId, full? | file refs only; sandboxed to project root; max 256 KB; distinguishes `missing`, `binary`, `too_large`; a ref with a line range returns only those lines and `lines: { start, end, total }` unless `full` | |
 | `links.add` | fromId, toId, kind | same-workspace check; cycle check for blocks | link.added |
@@ -852,6 +879,8 @@ POST   /items                         single item or { items: [...] } for create
 GET    /items/:id                     includes refs (commit refs resolved across the workspace: commit | null), links, blocked
 GET    /projects/:id/commits?limit=&recent=   the commit index (items.projectCommits): per-item count and newest commit, and the newest related commits
 GET    /items/:id/commits?limit=      commit refs that resolve + commits mentioning the id in any workspace repository, newest first, source: ref | discovered, projectId/Name/Path
+GET    /projects/:id/prs              { items: { [itemId]: [status] }, pending }: the known status of the unfinished items' pull requests; the rest is read behind the answer
+GET    /items/:id/prs                 { refs: { [refId]: status }, pending }
 PATCH  /items/:id                     { ..., expectedRevision? }
 DELETE /items/:id
 POST   /items/:id/move                { status?, position?|after?|before?, expectedRevision?, commit? }   commit needs a done status; sha from any workspace repository
@@ -920,7 +949,7 @@ tools again rather than keep the old ones until it restarts.
 | `scan_todos` | project_id?, cwd?, add? | `todos.scan`: TODO/FIXME comments with path, line, kind, text, target and the tracking item or null; read-only unless `add`, which creates backlog items for the untracked ones (no duplicates on a second run) |
 | `add_item` | project_id?, title, details?, status?, milestone?, priority?, tags?, position?/after?/before?, refs?, blocked_by?: item_id[] | item |
 | `add_items` | project_id?, items: AddItem[] | items, one transaction |
-| `get_item` | item_id | item with details, refs (commit refs carry `commit` or null, with the project it was found in), links, blocked, and `discovered_commits` (mentioning commits not attached yet, from every workspace repository) |
+| `get_item` | item_id | item with details, refs (commit refs carry `commit` or null, with the project it was found in; pr refs carry `pr`, their status, when it is already known), links, blocked, and `discovered_commits` (mentioning commits not attached yet, from every workspace repository) |
 | `get_item_commits` | item_id, limit? | `items.commits`: attached commit refs that resolve plus discovered commits across the workspace, newest first, with `source` and `project_id`/`project_name`/`project_path`; `limit` is per repository |
 | `update_item` | item_id, title?, details?, milestone?, priority?, tags?, expected_revision? | item |
 | `move_item` | item_id, status?, after?/before?/position?, expected_revision?, commit? | item; `commit` (done destination only) is the sha that completed the item, looked up in the workspace's repositories (own project first) and attached as a ref |
@@ -1545,6 +1574,10 @@ swap in better-sqlite3 behind the same `store` interface.
   `scan_todos` reads the project's files and its ignore rules in-process.
   Commit resolution and discovery read the workspace's repositories in-process with
   isomorphic-git over `node:fs`, read-only; `git` is never spawned.
+- Pull request status (section 3) runs the user's `gh`, without a shell and only to read. A ref can name
+  any host, so gh is first asked whether it is signed in to that host (`gh auth status`), and nothing is sent to
+  one it is not. Host, owner and repository names are checked before they become arguments, and none can be
+  read as an option. gh uses its own sign-in: slate never asks for, stores or logs the token.
 - Database, backups and logs are created with mode 0600 inside `$SLATE_HOME` (0700).
 - Destructive MCP tools require `confirm: true`.
 
