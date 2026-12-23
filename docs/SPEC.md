@@ -1402,7 +1402,9 @@ an absolute base, since pages are no longer all at the root.
   restored, which makes a new revision, after the changes the page is still saving. **Edit**
   turns the title and the text into fields, with the document or page it makes shown
   beside the text as it is typed; Save writes a revision by the user. If
-  the artifact is rewritten meanwhile the page says so, and saving then goes over that
+  the artifact is rewritten meanwhile the page says so, also while an edit made in the page
+  before it waits for its answer, unless the revision is of its own Save or of edits its
+  text holds; saving then goes over that
   revision knowingly (it stays in the history).
   A **sheet** shows as a grid in the document's place, as wide as the page: one active
   cell (arrows, Tab, Home, End), Enter, F2, a double click or typing edits it, Space
@@ -1523,8 +1525,9 @@ an absolute base, since pages are no longer all at the root.
   browser lets about 64 KB outlive its page, so a larger save may be lost, and a save
   already on its way that does not reach the server is not sent again (a drawing, a web
   page and a document's ticks hold it in the next one, and edits of a sheet go again with
-  those made after them, each made once). Ticks and a Save waiting then never replace an agent's
-  revision the page has seen; one it has not heard of yet stays in the history. Those waiting behind a save
+  those made after them, each made once). Ticks and a Save waiting then go on top of the page's
+  own edits only, and never replace a revision the page has seen of an agent's or of the
+  user's from another tab; one it has not heard of yet stays in the history. Those waiting behind a save
   refused because the artifact became another kind are dropped. Edits still waiting are
   there when the user leaves the artifact and comes back, and so is a stroke or a page's
   edit whose save failed, until the next save or revision. A save not answered within 30

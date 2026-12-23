@@ -17,6 +17,7 @@ import { keys, useArtifact, useArtifactAt, useArtifactRevisions, useItemArtifact
 import { framesChosen, framesWritten, newestEdits, opsMade, readDesign, sameFrames, save as saveFile, withFrames } from "../design";
 import { became, eitherRevision, useGoneSaves, useSaves } from "../saves";
 import { readSheet, toTsv, withOps } from "../sheet";
+import { sameText } from "../stored";
 import styles from "./Artifacts.module.css";
 import { Loading } from "./Trouble";
 import { type Action, ActionMenu } from "./ActionMenu";
@@ -356,8 +357,14 @@ interface Draft {
   content: string;
   /** The title and text it was opened with. */
   opened: { title: string; content: string };
+  /** The number of the last save it was opened on top of: it holds what those before it make too. */
+  asked: number;
 }
-const draftOf = (a: Artifact): Draft => ({ base: a.revision, kind: a.kind, title: a.title, content: a.content, opened: { title: a.title, content: a.content } });
+/**
+ * The text of an artifact, to edit. `asked`: the last save of the page's own asked for. Edits of a sheet or a board on
+ * their way are not in it: it is opened with what the server has of one.
+ */
+const draftOf = (a: Artifact, asked: number): Draft => ({ asked: a.kind === "sheet" || a.kind === "design" ? 0 : asked, base: a.revision, kind: a.kind, title: a.title, content: a.content, opened: { title: a.title, content: a.content } });
 /** Whether an artifact is still what the draft was opened with: a revision may have come of the user's own edits saved since. */
 const asOpened = (d: Draft, a: Artifact) => a.kind === d.kind && a.title === d.opened.title && a.content === d.opened.content;
 
@@ -408,7 +415,7 @@ function ArtifactPage({
   useEffect(() => {
     if (!artifact || !editOnOpen.has(artifact.id)) return;
     editOnOpen.delete(artifact.id);
-    setDraft(draftOf(artifact));
+    setDraft(draftOf(artifact, saves.asked));
   }, [artifact]);
 
   // The list's row is there before the content is, and after a write it is the newer of the two.
@@ -487,8 +494,8 @@ function ArtifactPage({
     };
   };
   /** The whole artifact was written by the user's own hand: nothing made to it before is left to save. */
-  const wholeWritten = (written: Artifact) => {
-    saves.answered(written);
+  const wholeWritten = (written: Artifact, n: number) => {
+    saves.answered(written, true, n);
     qc.setQueryData(keys.artifact(summary.id), written);
     if (saves.textRun.unanswered === 0) saves.set({ text: null });
     saved();
@@ -514,7 +521,8 @@ function ArtifactPage({
       })
       .then((restored) => {
         if (!restored) return;
-        wholeWritten(restored);
+        // No text being written holds it.
+        wholeWritten(restored, Number.POSITIVE_INFINITY);
         setViewing(null);
       }, failed)
       .finally(() => setRestoring(false));
@@ -567,7 +575,7 @@ function ArtifactPage({
    */
   const sendDesignOps = (ops: DesignOp[]) => {
     saves.quiet();
-    saves.begin(served);
+    const n = saves.begin(served);
     const edits = saves.frameRun;
     edits.unanswered++;
     const written = framesWritten(design ?? readDesign(""), ops);
@@ -582,6 +590,7 @@ function ArtifactPage({
           const was = saves.queue.away ? saves.base : qc.getQueryData<Artifact>(keys.artifact(summary.id));
           const before = new Set(readDesign(was?.content ?? "").frames.map((f) => f.id));
           const answer = await saves.write({
+            n,
             ops: all,
             send: (expectedRevision, left) => api.updateArtifact(summary.id, { expectedKind: "design", ops: newestEdits(left), expectedRevision, burst: saves.made || false }, signal),
             made: (now, before, sent) => opsMade(readDesign(now.content), readDesign(before.content), sent),
@@ -632,7 +641,7 @@ function ArtifactPage({
       alsoDropped();
       return saves.set({ lost: toTsv(withOps(saves.shown.sheet ?? sheet, ops)) });
     }
-    saves.begin(served);
+    const n = saves.begin(served);
     saves.beginSheet(served);
     saves.quiet();
     saves.set({ sheet: withOps(saves.shown.sheet ?? sheet, ops) });
@@ -640,7 +649,7 @@ function ArtifactPage({
     // Ops name rows and columns by number, counted with the edits before them made: one goes once the last is answered,
     // and not at all when that was refused.
     void saves.queue
-      .ops(saves.sheetEdits(ops), (all, signal) => saves.writeSheet(all, signal), {
+      .ops(saves.sheetEdits(ops), (all, signal) => saves.writeSheet(all, signal, n), {
         dropped: () => {
           if (edits.refused) alsoDropped();
           return edits.refused;
@@ -690,6 +699,7 @@ function ArtifactPage({
   const wholeText = (kind: "html" | "canvas", content: string) => {
     let signal: AbortSignal;
     const write = {
+      n: saves.asked,
       send: (expectedRevision: number | undefined) => api.updateArtifact(summary.id, { expectedKind: kind, content, expectedRevision, burst: saves.made || false }, signal),
       made: (now: Artifact) => now.kind === kind && (now.content === content || (kind === "canvas" && wording(now.content) === wording(content))),
     };
@@ -707,7 +717,6 @@ function ArtifactPage({
   };
   const textSaved = (written: Artifact | null) => {
     if (!written) return null;
-    saves.answered(written);
     Object.assign(saves.textRun, { revision: written.revision, failed: false, unsure: [] });
     qc.setQueryData(keys.artifact(summary.id), written);
     saved();
@@ -795,44 +804,51 @@ function ArtifactPage({
       const now = became(err);
       return now?.kind === "markdown" ? now : null;
     };
+    const n = saves.asked;
+    const tick = async (signal: AbortSignal, behind: boolean): Promise<Artifact> => {
+      const write = (expectedRevision: number) => api.updateArtifact(summary.id, { expectedKind: "markdown", content, expectedRevision, burst: saves.made || false }, signal);
+      /** The tick made to a text rewritten meanwhile, where its task is by then. */
+      const elsewhere = async (now: Artifact): Promise<Artifact> => {
+        run.moved = true;
+        for (;;) {
+          const next = tickIn(now.content, seen, line);
+          if ("missing" in next || next.content === now.content) saves.rebased(now);
+          if ("missing" in next) throw new TaskGone(`This was rewritten meanwhile, and ${next.missing}, so your change to that task was not saved.`);
+          if (next.content === now.content) return api.artifact(summary.id);
+          try {
+            return await api.updateArtifact(summary.id, { expectedKind: "markdown", content: next.content, expectedRevision: now.revision, burst: saves.made || false }, signal);
+          } catch (err) {
+            const newer = rewritten(err);
+            if (!newer) throw err;
+            now = newer;
+          }
+        }
+      };
+      if (run.moved && saves.base) return elsewhere(saves.base);
+      const { unsure, revision } = run;
+      run.unsure = unsure.includes(content) ? unsure : [...unsure, content];
+      if (behind && unsure.length > 0) {
+        // Unless the page has seen that the revision after it is someone else's.
+        const read = qc.getQueryData<Artifact>(keys.artifact(summary.id));
+        return !read || read.revision <= revision || unsure.includes(read.content) ? eitherRevision(revision, write) : write(revision);
+      }
+      return write(revision).catch((err: unknown) => {
+        // A tick that failed for want of an answer may have been saved: this one is made to it.
+        const now = rewritten(err);
+        if (!now) throw err;
+        if (!unsure.includes(now.content)) return elsewhere(now);
+        run.revision = now.revision;
+        return write(now.revision);
+      });
+    };
     // One after the other, each against the revision the one before it made: a tick is made to the text with that one in it.
     void saves.queue
       .whole(
         async (signal, behind) => {
-          const write = (expectedRevision: number) => api.updateArtifact(summary.id, { expectedKind: "markdown", content, expectedRevision, burst: saves.made || false }, signal);
-          /** The tick made to a text rewritten meanwhile, where its task is by then. */
-          const elsewhere = async (now: Artifact): Promise<Artifact> => {
-            run.moved = true;
-            for (;;) {
-              const next = tickIn(now.content, seen, line);
-              if ("missing" in next || next.content === now.content) saves.rebased(now);
-              if ("missing" in next) throw new TaskGone(`This was rewritten meanwhile, and ${next.missing}, so your change to that task was not saved.`);
-              if (next.content === now.content) return api.artifact(summary.id);
-              try {
-                return await api.updateArtifact(summary.id, { expectedKind: "markdown", content: next.content, expectedRevision: now.revision, burst: saves.made || false }, signal);
-              } catch (err) {
-                const newer = rewritten(err);
-                if (!newer) throw err;
-                now = newer;
-              }
-            }
-          };
-          if (run.moved && saves.base) return elsewhere(saves.base);
-          const { unsure, revision } = run;
-          run.unsure = unsure.includes(content) ? unsure : [...unsure, content];
-          if (behind && unsure.length > 0) {
-            // Unless the page has seen that the revision after it is someone else's.
-            const read = qc.getQueryData<Artifact>(keys.artifact(summary.id));
-            return !read || read.revision <= revision || unsure.includes(read.content) ? eitherRevision(revision, write) : write(revision);
-          }
-          return write(revision).catch((err: unknown) => {
-            // A tick that failed for want of an answer may have been saved: this one is made to it.
-            const now = rewritten(err);
-            if (!now) throw err;
-            if (!unsure.includes(now.content)) return elsewhere(now);
-            run.revision = now.revision;
-            return write(now.revision);
-          });
+          saves.sending({ n, made: (now) => now.kind === "markdown" && now.content === content });
+          const written = await tick(signal, behind);
+          saves.answered(written, !run.moved, n);
+          return written;
         },
         { dropped: unlessRefused() },
       )
@@ -847,8 +863,17 @@ function ArtifactPage({
       .finally(textAnswered);
   };
 
-  const stale = draft !== null && artifact !== undefined && artifact.revision !== draft.base && !asOpened(draft, artifact);
-  const dirty = draft !== null && artifact !== undefined && (draft.title.trim() !== artifact.title || draft.content !== artifact.content);
+  /** The number of the Save made of the text on show. */
+  const savedAs = useRef(0);
+  /** Of the saves asked for before the text was opened, those that are in it: what was written in the editor before is not. */
+  const within = (d: Draft) => (n: number) => n <= d.asked && !saves.texts.has(n);
+  /** Whether a revision holds nothing the text on show does not: its own Save, or edits of the page it was opened on top of. */
+  const holds = (d: Draft, a: Artifact) => asOpened(d, a) || (a.title === d.opened.title && saves.ours(a, within(d))) || saves.ours(a, (n) => n === savedAs.current);
+  // Told by what the server has: with an edit of the page's own on its way, the text on show is still that edit.
+  const stale = draft !== null && served !== undefined && served.revision !== draft.base && !holds(draft, served);
+  // A drawing is opened as the page words it, which is not how the server does.
+  const asShown = (d: Draft, a: Artifact) => d.content === a.content || (d.kind === "canvas" && a.kind === "canvas" && sameText("canvas", a.content, d.content));
+  const dirty = draft !== null && artifact !== undefined && (draft.title.trim() !== artifact.title || !asShown(draft, artifact));
   /** Called off by Cancel, while it waits for a server that is away. */
   const savingNow = useRef<{ off: boolean } | null>(null);
   const callOff = () => {
@@ -860,7 +885,8 @@ function ArtifactPage({
     if (!draft || !artifact || saving || !draft.title.trim()) return;
     setSaving(true);
     saves.quiet();
-    saves.begin(served);
+    const n = (savedAs.current = saves.begin(served));
+    saves.texts.add(n);
     const over = artifact.revision;
     const title = draft.title.trim();
     const mine = { off: false };
@@ -869,11 +895,13 @@ function ArtifactPage({
     // over a newer one is the user's choice, made with it in view; one that only holds those edits is no other text.
     void saves.queue
       .whole((signal, behind) => {
+        const saved = (a: Artifact) => a.kind === draft.kind && a.title === title && sameText(a.kind, a.content, draft.content);
+        saves.sending({ n, made: saved, titled: true });
         const write = (expectedRevision: number) =>
           api.updateArtifact(summary.id, { title, kind: draft.kind, content: draft.content, expectedRevision }, signal).catch(async (err: unknown) => {
             // Saved already, by a send whose answer did not come.
             const now = became(err) && (await api.artifact(summary.id));
-            if (now && now.author === "user" && now.kind === draft.kind && now.title === title && now.content === draft.content) return now;
+            if (now && now.author === "user" && saved(now)) return now;
             // The page it was written on is gone, and nobody is asked: both are in the history.
             if (now && now.kind === draft.kind && !onShow.current) {
               const written = await api.updateArtifact(summary.id, { title, content: draft.content, expectedRevision: now.revision }, signal);
@@ -885,12 +913,15 @@ function ArtifactPage({
         const now = qc.getQueryData<Artifact>(keys.artifact(summary.id));
         const newer = now && now.revision > over ? now : null;
         if (newer && asOpened(draft, newer)) return write(newer.revision);
-        // Left behind an edit that may have been saved: on top of it, but not of an agent's revision that has shown.
-        return behind && newer?.author !== "agent" ? eitherRevision(newer?.revision ?? over, write) : write(over);
+        if (!behind) return write(over);
+        // Left behind an edit that may have been saved: on top of that one, but of no revision that has shown and is not
+        // this page's, be it the user's from another tab.
+        if (now && now.revision >= over && now.title === draft.opened.title && saves.unanswered(now, within(draft))) return write(now.revision);
+        return !newer || holds(draft, newer) ? eitherRevision(newer?.revision ?? over, write) : write(over);
       }, { dropped: () => mine.off })
       .then(
         (written) => {
-          if (written) wholeWritten(written);
+          if (written) wholeWritten(written, n);
           if (mine.off) return;
           // What was typed since Save, which may have waited long for the server, is an edit of what was saved.
           setDraft((d) => (d && written && d !== draft ? { ...d, base: written.revision, kind: written.kind, opened: { title: written.title, content: written.content } } : null));
@@ -930,11 +961,16 @@ function ArtifactPage({
     return () => clearTimeout(timer);
   }, [previewed]);
 
+  const flushCanvas = useRef<(() => void) | null>(null);
   const editLabel = kind === "markdown" ? "Edit" : kind === "html" ? "Edit source" : "Edit as text";
   const edit = () => {
-    if (!artifact) return;
+    if (!served || !artifact) return;
     closeHistory();
-    setDraft(draftOf(artifact));
+    savedAs.current = 0;
+    // Strokes that wait for a pause to be saved are in the text too.
+    flushCanvas.current?.();
+    const { text } = saves.shown;
+    setDraft(draftOf(kind === "canvas" && text?.kind === "canvas" ? { ...served, content: text.content } : artifact, saves.asked));
   };
   const [moving, setMoving] = useState(false);
   const atRevision = viewing === null ? "" : `?revision=${viewing}`;
@@ -1245,7 +1281,7 @@ function ArtifactPage({
       ) : kind === "canvas" && mode === "document" ? (
           doc ? (
             <Suspense fallback={<div className={styles.fill} />}>
-              <CanvasBoard key={viewing ?? "current"} content={doc.content} title={shown.title} readOnly={viewing !== null} onSave={saveCanvas} />
+              <CanvasBoard key={viewing ?? "current"} content={doc.content} title={shown.title} readOnly={viewing !== null} onSave={saveCanvas} flushing={flushCanvas} />
             </Suspense>
           ) : (
             <div className={styles.fill} />
