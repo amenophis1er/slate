@@ -1,7 +1,6 @@
 import { type Services, parseDesign, parseSite, siteFile } from "@slate/core";
+import { CDN_HOSTS, pageCsp } from "@slate/mcp";
 import type { Context } from "hono";
-
-const CDNS = ["https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "https://unpkg.com"];
 
 /**
  * A site artifact's files, at /sites/<artifact>/<path> (and an earlier revision's at /sites/<artifact>@<revision>/).
@@ -34,7 +33,7 @@ export function serveSite(c: Context, services: Services): Response {
   } catch {
     cdns = false;
   }
-  const cdn = cdns ? ` ${CDNS.join(" ")}` : "";
+  const cdn = cdns ? ` ${CDN_HOSTS.join(" ")}` : "";
   const csp = [
     // Downloads too: a kit's page may offer its files.
     "sandbox allow-scripts allow-downloads",
@@ -97,19 +96,7 @@ export function servePage(c: Context, services: Services): Response {
   } catch {
     cdns = false;
   }
-  const cdn = cdns ? ` ${CDNS.join(" ")}` : "";
-  const csp = [
-    "sandbox allow-scripts allow-downloads",
-    "default-src 'none'",
-    `script-src 'unsafe-inline'${cdn}`,
-    `style-src 'unsafe-inline'${cdn}${cdns ? " https://fonts.googleapis.com" : ""}`,
-    `img-src data: blob:${cdn}`,
-    `font-src data:${cdn}${cdns ? " https://fonts.gstatic.com" : ""}`,
-    "media-src data: blob:",
-    "connect-src 'none'",
-    "form-action 'none'",
-    "base-uri 'none'",
-  ].join("; ");
+  const csp = `sandbox allow-scripts allow-downloads; ${pageCsp(cdns)}`;
   const page = /^\s*(?:<!--[\s\S]*?-->\s*)*<(?:!doctype|html[\s>])/i.test(content)
     ? content
     : `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${name.replace(/[<&]/g, "")}</title></head><body>${content}</body></html>`;

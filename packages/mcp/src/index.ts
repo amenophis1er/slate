@@ -30,6 +30,8 @@ export function createMcpServer(services: Services, options: McpServerOptions = 
 
 export { toSnake } from "./format.js";
 export { renderFrame } from "./render.js";
+export { type BrowserInfo, closeBrowsers, findBrowser, wrongBrowser } from "./browser.js";
+export { CDN_HOSTS, FONT_HOSTS, pageCsp } from "./page.js";
 export { catalog, type PromptEntry, type ToolEntry } from "./catalog.js";
 export { artifactFile, artifactFileName, exportArtifact, type ArtifactFile, type Exported } from "./export.js";
 export { zip } from "./zip.js";

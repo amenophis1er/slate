@@ -77,8 +77,9 @@ a well-made native utility: quiet, dense, precise, fast.
 - Roadmap: milestones in the project's order, the first unfinished one current, each with counts, a bar, its
   open items and its finished ones folded; a milestone's board button opens the board filtered to it.
 - Workspace view: the workspace's items in motion and to test, across projects.
-- Settings: sections Project, Workspace, Appearance, Agents & MCP, Shortcuts and About. Statuses editor (drag
-  to reorder, kind select, default, remap when removing a key in use), milestones order, workspace management. Workspace
+- Settings: sections Project, Workspace, Appearance, Agents & MCP, Shortcuts and About (the service, and the
+  browser that draws HTML frames, or how to get one). Statuses editor (drag to
+  reorder, kind select, default, remap when removing a key in use), milestones order, workspace management. Workspace
   starts with New project: a name, and a repository folder that may stay empty ("No repository"); the palette's New
   project goes there. A project without a repository has no Architecture page, no File reference and none of the
   repository settings; its Repository folder field is empty until it gets one.

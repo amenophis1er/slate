@@ -849,7 +849,7 @@ describe("mcp git commits", () => {
     expect((await callError("update_artifact", { artifact_id: made.key, ops: [{ op: "update_frame", frame: "logo", content: "x" }] })).message).toContain("its frames are 'seal', 'mark'");
   });
 
-  it("a design's results carry a picture of the frames they drew, as slate draws them", async () => {
+  it("a design's results carry a picture of the frames they drew, as slate draws them", { timeout: 30_000 }, async () => {
     const { project } = await seed();
     const svg = (fill: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="${fill}"/><text x="10" y="60" font-family="sans-serif">Ember</text></svg>`;
     const raw = async (name: string, args: Json) => (await client.callTool({ name, arguments: args })) as Json;
@@ -864,9 +864,11 @@ describe("mcp git commits", () => {
     const made = await raw("create_artifact", { project_id: project.id, kind: "design", title: "Ember", content: JSON.stringify({ frames: [{ name: "Seal", content: svg("#ff0000") }, { name: "Page", content: "<h1>Hi</h1>", width: 400, height: 300 }] }) });
     const body = JSON.parse(textOf(made));
     expect(body.picture).toMatchObject({ frames: ["seal", "page"] });
+    // No browser here (vitest.config.ts), so the page is left blank, and the agent is told what would draw it.
+    expect(body.picture.note).toContain("install Chrome");
     const sheet = imageOf(made)!;
     expect(sheet.mimeType).toBe("image/png");
-    // Two cells of 360 after a 24 gap: the seal's fill shows inside the first.
+    // Two cells of 480 after a 24 gap: the seal's fill shows inside the first.
     expect(await pixel(sheet.data!, 40, 60)).toEqual([255, 0, 0]);
 
     // An update shows only the frame it redrew; a rename, a note or a choice draws nothing.

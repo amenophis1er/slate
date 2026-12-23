@@ -1,6 +1,6 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { Services } from "@slate/core";
-import { createMcpServer } from "@slate/mcp";
+import { createMcpServer, findBrowser, wrongBrowser } from "@slate/mcp";
 import { Hono } from "hono";
 import { agentsInfo } from "./agents.js";
 import { createApi, handleError } from "./api.js";
@@ -49,6 +49,9 @@ export function createApp({ services, port, version, startedAt = Date.now(), uiD
     schemaVersion: services.store.schemaVersion,
     pid: process.pid,
     uptime: Math.round((Date.now() - startedAt) / 1000),
+    // What draws HTML frames: looked for each time, so one just installed is there at once.
+    browser: findBrowser(),
+    browserSetTo: wrongBrowser(),
     ...(updates?.status() ?? { latestVersion: null, updateAvailable: false }),
   });
   app.get("/health", (c) => c.json(health()));

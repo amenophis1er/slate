@@ -173,6 +173,10 @@ export interface Health {
   /** Set by servers that check for releases; absent on older ones. */
   updateAvailable?: boolean;
   latestVersion?: string;
+  /** The browser that draws HTML frames for agents, null when there is none; absent on older servers. */
+  browser?: { name: string; path: string } | null;
+  /** The path set for it, when no program is there. */
+  browserSetTo?: string | null;
 }
 
 /** What the slate MCP server offers, and how Claude Code on this machine reaches it. */

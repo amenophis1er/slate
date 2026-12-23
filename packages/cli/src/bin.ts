@@ -99,6 +99,8 @@ a repository or from anywhere; a bare item number in the same command is then th
 ls, show, next, current, search, overview, artifact ls and artifact show take --json: one line, empty fields left out.
 
 Every command that talks to the server takes --port <n> (default 4848, or SLATE_PORT).
+HTML frames are drawn for agents by the Chrome, Edge, Chromium or Brave installed here, or by the
+browser SLATE_BROWSER names (or "browser" in $SLATE_HOME/config.json, which a service sees too).
 Data lives in $SLATE_HOME (default ~/.slate). With SLATE_NO_START=1, commands fail instead of
 starting a server when none is running.
 `;

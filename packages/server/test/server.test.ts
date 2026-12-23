@@ -47,6 +47,18 @@ describe("app", () => {
     }
   });
 
+  it("says which browser draws HTML frames, as soon as it is there", async () => {
+    const health = async () => (await (await app.request("/api/health", { headers: { host: "localhost:4848" } })).json()) as { browser: unknown; browserSetTo: string | null };
+    const browser = async () => (await health()).browser;
+    const before = process.env.SLATE_BROWSER;
+    cleanups.push(() => void (process.env.SLATE_BROWSER = before));
+    expect(await browser()).toBeNull();
+    // One is set for these tests, and is not there.
+    expect((await health()).browserSetTo).toBe(before);
+    process.env.SLATE_BROWSER = process.execPath;
+    expect(await browser()).toEqual({ name: path.basename(process.execPath), path: process.execPath });
+  });
+
   it("rejects foreign hosts and origins with 403 and no CORS headers", async () => {
     const cases: Record<string, string>[] = [
       { host: "evil.com" },

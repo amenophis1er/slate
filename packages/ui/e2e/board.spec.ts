@@ -460,6 +460,20 @@ test("settings are in sections; Help opens what agents can do, and ? the shortcu
   await expect(page).toHaveURL(`${base}/${key}/settings/about`);
   await expect(page.getByRole("heading", { name: "Service" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Milestones" })).toHaveCount(0);
+  // Which browser draws HTML frames: whichever this machine has, else what to do.
+  const { browser } = (await (await fetch(`${base}/api/health`)).json()) as { browser: { name: string } | null };
+  const service = page.getByRole("region", { name: "Service" });
+  await expect(service.getByText("Draws HTML frames")).toContainText(browser?.name ?? "None found");
+  await page.route("**/health", async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), browser: null, browserSetTo: null } }));
+  await page.reload();
+  await expect(service.getByText("Draws HTML frames")).toContainText("None found");
+  await expect(service.getByText("Install Chrome")).toBeVisible();
+  await page.unroute("**/health");
+  await page.route("**/health", async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), browser: null, browserSetTo: "/opt/gone" } }));
+  await page.reload();
+  await expect(service.getByText("/opt/gone")).toBeVisible();
+  await expect(service.getByText("Install Chrome")).toHaveCount(0);
+  await page.unroute("**/health");
 
   // Appearance: light, dark or the device's, stored for this browser.
   await section("Appearance").click();

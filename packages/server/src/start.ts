@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import type { Server } from "node:http";
 import { createAdaptorServer } from "@hono/node-server";
 import { Store, createServices, slateHome } from "@slate/core";
+import { closeBrowsers } from "@slate/mcp";
 import { type ArchRunner, createArchAuto } from "./arch-auto.js";
 import { createApp } from "./app.js";
 import { clearUpgradeMarker, migrationFailure } from "./backups.js";
@@ -142,6 +143,7 @@ export async function start(options: StartOptions = {}): Promise<RunningServer |
           clearInterval(gitTimer);
           unsubscribe();
           archAuto?.close();
+          closeBrowsers();
           services.architecture.close();
           services.prs.close();
           for (const timer of pendingRoadmaps.values()) clearTimeout(timer);

@@ -550,23 +550,23 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
    * A design's result with a picture of these frames, and which they are, so the agent sees what slate shows. Other
    * kinds, or no frames, as they are.
    */
-  async function pictured(artifact: Artifact, frames: DesignFrame[] | null, wanted: boolean | undefined, hint?: { note: string }): Promise<unknown> {
-    const value = { ...(summarized(artifact) as Record<string, unknown>), ...hint };
+  async function pictured(artifact: Artifact, frames: DesignFrame[] | null, wanted: boolean | undefined, options: { hint?: { note: string }; widths?: number[] } = {}): Promise<unknown> {
+    const value = { ...(summarized(artifact) as Record<string, unknown>), ...options.hint };
     if (artifact.kind !== "design" || wanted === false || !frames || frames.length === 0) return value;
     const cdns = services.projects.get(artifact.projectId).artifactCdns;
-    const image = await renderFrames(frames, cdns);
-    if (!image) return value;
-    const drawn = frames.slice(0, MAX_SHEET_FRAMES);
+    const sheet = await renderFrames(frames, cdns, options.widths);
+    if (!sheet) return value;
+    const drawn = sheet.frames;
     return new Pictured(
       {
         ...value,
         picture: {
           frames: drawn.map((f) => f.id),
           ...(frames.length > drawn.length ? { not_drawn: frames.slice(drawn.length).map((f) => f.id) } : {}),
-          note: "The image shows these frames as slate draws them (HTML frames are not drawn). Look at it before saying a frame is done.",
+          note: `The image shows these frames as slate draws them. Look at it before saying a frame is done.${sheet.problem ? ` ${sheet.problem}` : ""}`,
         },
       },
-      image,
+      sheet.png,
     );
   }
   /**
@@ -679,7 +679,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
       const made = services.artifacts.create({ projectId: artifactProject(a, true)!.id, itemId: a.item_id, kind: a.kind, title: a.title, content, note: a.note, author: "agent" });
       // The agent reads this right after making a second one, while it can still put it in the first.
       const hint = kin && { note: `${kin.key ?? kin.id} ('${kin.title}', ${kin.kind}) is on this item already. If this is a new version of it, update that one instead (update_artifact also changes its kind) and offer to delete this one.` };
-      return pictured(made, designOf(made)?.frames ?? null, a.picture, hint);
+      return pictured(made, designOf(made)?.frames ?? null, a.picture, { hint });
     },
   );
 
@@ -724,7 +724,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "read_artifact",
-    "Read an artifact with its content, now or at an earlier revision. author wrote that revision ('agent' or 'user'). current_kind: its kind now, when another. include_revisions adds the kept ones, newest first. For a design, draw returns a picture of frames as slate draws them, with those frames in short instead of their SVGs. Read-only.",
+    "Read an artifact with its content, now or at an earlier revision. author wrote that revision ('agent' or 'user'). current_kind: its kind now, when another. include_revisions adds the kept ones, newest first. For a design, draw returns a picture of frames, and those frames in short. Read-only.",
     {
       artifact_id: artifactId,
       revision: z.int().min(1).optional(),
@@ -732,7 +732,8 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
       draw: z
         .array(z.string())
         .optional()
-        .describe(`Designs: these frames (ids or names), up to ${MAX_SHEET_FRAMES}; [] for the whole board.`),
+        .describe(`These frames (ids or names), up to ${MAX_SHEET_FRAMES}; [] for all.`),
+      widths: z.array(z.int().min(200).max(2560)).max(4).optional().describe("Draw pages at these widths too: [820, 390]."),
     },
     READ,
     async (a) => {
@@ -745,7 +746,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
       const frames = names.length === 0 ? design.frames : [...new Set(names.flatMap((n) => design.frames.filter((f) => f.id === n || f.name === n)))];
       if (names.length > 0 && frames.length === 0) throw new SlateError("not_found", `the board has no frame ${names.map((n) => `'${n}'`).join(", ")}; its frames are ${design.frames.map((f) => `'${f.id}'`).join(", ")}`);
       // A picture is what was asked for: the frames asked for in short, not the board's every SVG.
-      const out = await pictured(read as Artifact, frames, true);
+      const out = await pictured(read as Artifact, frames, true, { widths: a.widths });
       if (names.length === 0) return out;
       const only = (v: { board?: { frames: { id: string }[] } }) => {
         if (v.board) v.board.frames = v.board.frames.filter((f) => frames.some((g) => g.id === f.id));
@@ -757,7 +758,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "export_artifact",
-    "Save an artifact to a file on this machine, the one the user's Download button gives: a document as .md, a web page, sheet or design as .html, a canvas as .excalidraw, a site as .zip. slate writes the file itself, so prefer this to read_artifact when the user asks to save, export or download one. Missing folders are made. Returns the path, format and size.",
+    "Save an artifact to a file on this machine, the one the user's Download button gives: a document as .md, a web page, sheet or design as .html, a canvas as .excalidraw, a site as .zip. slate writes the file itself, so prefer this to read_artifact when the user asks to save, export or download one. Missing folders are made.",
     {
       artifact_id: artifactId,
       path: z.string().min(1).describe("The file to write, or a folder (it exists, or ends in /) to write <title>.<ext> into. The extension is added if left out."),
