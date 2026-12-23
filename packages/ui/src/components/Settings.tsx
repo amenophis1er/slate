@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Boxes, ChevronRight, Folder, Info, Keyboard, type LucideIcon, Monitor, Moon, Network, Sun, SunMoon } from "lucide-react";
-import { useLayoutEffect, useRef } from "react";
+import { Fragment, useLayoutEffect, useRef } from "react";
 import { type ProjectDetail, type Status, type StatusInput, type WorkspaceWithCounts, api } from "../api";
 import { keys } from "../queries";
 import { type Appearance, useTheme } from "../theme";
@@ -18,7 +18,16 @@ interface Props {
   workspaceId: string | null;
   project: ProjectDetail | null;
   onWorkspace: (id: string) => void;
-  onProjectDeleted: () => void;
+  /** Opens a project created in the Workspace section. */
+  onProject: (id: string) => void;
+  /** The Workspace section's new-project form is asked for; `onNewProject` once it has the focus. */
+  newProject: boolean;
+  onNewProject: () => void;
+  /** After a delete: slate's folders that stay, as there are files in them. */
+  onProjectDeleted: (kept: string[]) => void;
+  onWorkspaceDeleted: (kept: string[]) => void;
+  /** Those folders, said once here: the page of what was deleted is gone. */
+  kept: string[];
   /** The tab on show, from the address; null for the first one. */
   tab: string | null;
   onTab: (tab: string) => void;
@@ -71,8 +80,11 @@ function ThemeChoices({ appearance, onChange }: { appearance: Appearance; onChan
 
 const signature = (statuses: Status[]) => statuses.map((s) => `${s.key}:${s.label}:${s.kind}:${s.isDefault}`).join("|");
 
+/** The delete buttons are at the foot of the page. */
+const intoView = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: "center" });
+
 /** Settings, one section at a time: the section is in the address (`tab`), so a reload or a link keeps it. */
-export function Settings({ workspaces, workspaceId, project, onWorkspace, onProjectDeleted, tab, onTab }: Props) {
+export function Settings({ workspaces, workspaceId, project, onWorkspace, onProject, newProject, onNewProject, onProjectDeleted, onWorkspaceDeleted, kept, tab, onTab }: Props) {
   const qc = useQueryClient();
   const theme = useTheme();
   const page = useRef<HTMLDivElement>(null);
@@ -120,6 +132,17 @@ export function Settings({ workspaces, workspaceId, project, onWorkspace, onProj
       <div ref={page} className="st-pref-content">
         <h2 className="st-pref-title">{current.title}</h2>
         <p>{current.description}</p>
+        {kept.length > 0 && (
+          <p ref={intoView} className="st-artifact-note" role="status">
+            {kept.length === 1 ? "Deleted. The folder slate kept for the project has files in it, so it stays: " : "Deleted. The folders slate kept for these projects have files in them, so they stay: "}
+            {kept.map((folder, i) => (
+              <Fragment key={folder}>
+                {i > 0 && ", "}
+                <code>{folder}</code>
+              </Fragment>
+            ))}
+          </p>
+        )}
 
         {current.id === "project" && project && (
           <>
@@ -161,7 +184,7 @@ export function Settings({ workspaces, workspaceId, project, onWorkspace, onProj
         )}
 
         {current.id === "workspace" && (
-          <WorkspaceSettings workspaces={workspaces} currentId={workspaceId} onSelect={onWorkspace}>
+          <WorkspaceSettings workspaces={workspaces} currentId={workspaceId} onSelect={onWorkspace} onProject={onProject} newProject={newProject} onNewProject={onNewProject} onDeleted={onWorkspaceDeleted}>
             {workspace && wsStatuses.data && (
               <div className="st-pref-group">
                 <h2>Default statuses</h2>

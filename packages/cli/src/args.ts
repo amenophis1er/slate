@@ -28,13 +28,15 @@ export type Command =
   | { name: "ws-add"; workspace: string; path: string; port?: string }
   /** `slate project path <project> [<folder>]`: the project's repository moved to `folder` (default: here). */
   | { name: "project-path"; project: string; dir: string; port?: string }
+  /** `slate project add <name>`: a project, without a repository unless `path` names one. */
+  | { name: "project-add"; project: string; path?: string; workspace?: string; port?: string }
   /** `slate ws path <workspace> [<folder>]`: the workspace's folder moved to `folder` (default: here). */
   | { name: "ws-path"; workspace: string; dir: string; port?: string }
   | { name: "ws-scan"; workspace: string; register: boolean; port?: string }
   | { name: "scan-todos"; add: boolean; port?: string }
-  | { name: "add"; title: string; status?: string; milestone?: string; blockedBy: string[]; details?: string; detailsFile?: string; priority?: number; tags?: string[]; port?: string }
+  | { name: "add"; title: string; status?: string; milestone?: string; blockedBy: string[]; details?: string; detailsFile?: string; priority?: number; tags?: string[]; project?: string; port?: string }
   /** `milestone: null` (from `--milestone none`) asks for items without a milestone. */
-  | { name: "next"; milestone?: string | null; json?: true; port?: string }
+  | { name: "next"; milestone?: string | null; project?: string; json?: true; port?: string }
   /** `slate start <item>`: a branch for the item, checked out, and the item moved to the first active column. */
   | { name: "start-item"; item: string; port?: string }
   | { name: "current"; json?: true; port?: string }
@@ -42,7 +44,7 @@ export type Command =
   | { name: "hooks"; action: "install" | "uninstall" | "status" | "check"; require?: boolean; shippedCheck?: boolean; file?: string; port?: string }
   /** `slate arch`: the architecture map of the repository (no server involved). */
   | { name: "arch"; action: ArchAction; root?: string; file?: string; write: boolean; out?: string }
-  | { name: "ls"; all: boolean; status?: string; milestone?: string; json?: true; port?: string }
+  | { name: "ls"; all: boolean; status?: string; milestone?: string; project?: string; json?: true; port?: string }
   | { name: "show"; item?: string; json?: true; port?: string }
   | ({ name: "search"; port?: string } & SearchOptions)
   /** `detailsFile` is a path, or `-` for stdin. */
@@ -53,7 +55,7 @@ export type Command =
   | { name: "ref-add"; item?: string; target: string; type?: RefType; label?: string; port?: string }
   | { name: "ref-rm"; item?: string; ref: string; port?: string }
   | { name: "overview"; json?: true; port?: string }
-  | { name: "artifact-ls"; item?: string; personal: boolean; json?: true; port?: string }
+  | { name: "artifact-ls"; item?: string; personal: boolean; project?: string; json?: true; port?: string }
   | { name: "artifact-show"; artifact: string; revision?: number; json?: true; port?: string }
   | ({ name: "artifact-create"; port?: string } & CreateArtifactOptions)
   | ({ name: "artifact-update"; port?: string } & UpdateArtifactOptions)
@@ -95,6 +97,8 @@ function strings<K extends string>(values: Record<string, unknown>, ...names: K[
   for (const n of given) if (str(values[n])!.trim() === "") throw new UsageError(`--${n} cannot be empty`);
   return Object.fromEntries(given.map((n) => [n, values[n]])) as { [P in K]?: string };
 }
+/** A key, a name or an id, in place of the cwd's project. */
+const projectFlag = { project: { type: "string" } } as const;
 const jsonFlag = { json: { type: "boolean" } } as const;
 const withJson = (values: Record<string, unknown>) => (values.json === true ? { json: true as const } : {});
 
@@ -148,12 +152,13 @@ export function parseCommand(argv: string[]): Command {
       return { name: "start", daemon: values.daemon === true, service: values.service === true, open: false, ...withPort(values) };
     }
     case "ls": {
-      const { values } = parse(rest, { all: { type: "boolean" }, status: { type: "string" }, milestone: { type: "string" }, ...jsonFlag, ...port }, 0, "slate ls [--all] [--status <column>] [--milestone <name>] [--json]");
+      const { values } = parse(rest, { all: { type: "boolean" }, status: { type: "string" }, milestone: { type: "string" }, ...projectFlag, ...jsonFlag, ...port }, 0, "slate ls [--all] [--status <column>] [--milestone <name>] [--project <project>] [--json]");
       return {
         name: "ls",
         all: values.all === true,
         ...(str(values.status) ? { status: str(values.status)! } : {}),
         ...(str(values.milestone) ? { milestone: str(values.milestone)! } : {}),
+        ...strings(values, "project"),
         ...withJson(values),
         ...withPort(values),
       };
@@ -163,21 +168,22 @@ export function parseCommand(argv: string[]): Command {
       return { name: "show", ...(positionals[0] ? { item: positionals[0] } : {}), ...withJson(values), ...withPort(values) };
     }
     case "search": {
-      const usage = "slate search <text> [--all] [--all-projects] [--status <column>] [--milestone <m>] [--tag <t>] [--limit <n>] [--json]";
+      const usage = "slate search <text> [--all] [--all-projects | --project <project>] [--status <column>] [--milestone <m>] [--tag <t>] [--limit <n>] [--json]";
       const { values, positionals } = parse(
         rest,
-        { all: { type: "boolean" }, "all-projects": { type: "boolean" }, status: { type: "string" }, milestone: { type: "string" }, tag: { type: "string" }, limit: { type: "string" }, ...jsonFlag, ...port },
+        { all: { type: "boolean" }, "all-projects": { type: "boolean" }, status: { type: "string" }, milestone: { type: "string" }, tag: { type: "string" }, limit: { type: "string" }, ...projectFlag, ...jsonFlag, ...port },
         [1, 50],
         usage,
       );
       const query = positionals.join(" ").trim();
       if (!query) throw new UsageError(`usage: ${usage}`);
+      if (values.project !== undefined && values["all-projects"]) throw new UsageError(`--project and --all-projects cannot be combined; usage: ${usage}`);
       return {
         name: "search",
         query,
         all: values.all === true,
         allProjects: values["all-projects"] === true,
-        ...strings(values, "status", "milestone", "tag"),
+        ...strings(values, "status", "milestone", "tag", "project"),
         ...whole(values, "limit", 1, 500),
         ...withJson(values),
         ...withPort(values),
@@ -273,10 +279,10 @@ export function parseCommand(argv: string[]): Command {
       return { name: command, ...withPort(values) };
     }
     case "next": {
-      const { values } = parse(rest, { milestone: { type: "string" }, ...jsonFlag, ...port }, 0, "slate next [--milestone <name>|none] [--json] [--port <n>]");
+      const { values } = parse(rest, { milestone: { type: "string" }, ...projectFlag, ...jsonFlag, ...port }, 0, "slate next [--milestone <name>|none] [--project <project>] [--json] [--port <n>]");
       const milestone = str(values.milestone)?.trim();
       if (milestone === "") throw new UsageError("the milestone cannot be empty; use --milestone none for items without one");
-      return { name: "next", ...(milestone === undefined ? {} : { milestone: milestone === "none" ? null : milestone }), ...withJson(values), ...withPort(values) };
+      return { name: "next", ...(milestone === undefined ? {} : { milestone: milestone === "none" ? null : milestone }), ...strings(values, "project"), ...withJson(values), ...withPort(values) };
     }
     case "service": {
       const [action, ...more] = rest;
@@ -323,7 +329,20 @@ export function parseCommand(argv: string[]): Command {
     case "project": {
       const [sub, ...more] = rest;
       const usage = "slate project path <project> [<folder>]";
-      if (sub !== "path") throw new UsageError(`usage: ${usage}`);
+      const addUsage = "slate project add <name> [--path <folder>] [--workspace <workspace>]";
+      if (sub === "add") {
+        const { values, positionals } = parse(more, { path: { type: "string" }, workspace: { type: "string" }, ...port }, 1, addUsage);
+        // An empty --path is a script's unset variable, not "no repository".
+        if (values.path === "") throw new UsageError(`--path needs a folder; usage: ${addUsage}`);
+        return {
+          name: "project-add",
+          project: positionals[0]!,
+          ...(str(values.path) ? { path: str(values.path)! } : {}),
+          ...(str(values.workspace) ? { workspace: str(values.workspace)! } : {}),
+          ...withPort(values),
+        };
+      }
+      if (sub !== "path") throw new UsageError(`usage: ${addUsage} | ${usage}`);
       const { values, positionals } = parse(more, { ...port }, [1, 2], usage);
       return { name: "project-path", project: positionals[0]!, dir: positionals[1] ?? ".", ...withPort(values) };
     }
@@ -352,9 +371,9 @@ export function parseCommand(argv: string[]): Command {
     case "add": {
       const { values, positionals } = parse(
         rest,
-        { status: { type: "string" }, milestone: { type: "string" }, "blocked-by": { type: "string", multiple: true }, ...fieldOptions, ...port },
+        { status: { type: "string" }, milestone: { type: "string" }, "blocked-by": { type: "string", multiple: true }, ...fieldOptions, ...projectFlag, ...port },
         1,
-        'slate add "title" [--details <text> | --details-file <file>|-] [--status <key>] [--milestone <name>] [--priority 0-3] [--tags a,b] [--blocked-by <item>]...',
+        'slate add "title" [--details <text> | --details-file <file>|-] [--status <key>] [--milestone <name>] [--priority 0-3] [--tags a,b] [--blocked-by <item>]... [--project <project>]',
       );
       const title = positionals[0]!.trim();
       if (!title) throw new UsageError("the item title cannot be empty");
@@ -365,6 +384,7 @@ export function parseCommand(argv: string[]): Command {
         ...(str(values.milestone) ? { milestone: str(values.milestone)! } : {}),
         blockedBy: (values["blocked-by"] as string[] | undefined) ?? [],
         ...fields(values),
+        ...strings(values, "project"),
         ...withPort(values),
       };
     }
@@ -380,14 +400,14 @@ export function parseCommand(argv: string[]): Command {
     case "import": {
       const { values, positionals } = parse(
         rest,
-        { project: { type: "string" }, "dry-run": { type: "boolean" }, prune: { type: "boolean" }, force: { type: "boolean" }, ...port },
+        { ...projectFlag, "dry-run": { type: "boolean" }, prune: { type: "boolean" }, force: { type: "boolean" }, ...port },
         1,
-        "slate import <file> [--project <name|id>] [--dry-run] [--prune] [--force]",
+        "slate import <file> [--project <project>] [--dry-run] [--prune] [--force]",
       );
       return {
         name: "import",
         file: positionals[0]!,
-        ...(str(values.project) ? { project: str(values.project)! } : {}),
+        ...strings(values, "project"),
         dryRun: values["dry-run"] === true,
         prune: values.prune === true,
         force: values.force === true,
@@ -408,36 +428,41 @@ export function parseCommand(argv: string[]): Command {
 }
 
 const ARTIFACT_USAGE = {
-  ls: "slate artifact ls [--item <item> | --personal] [--json]",
+  ls: "slate artifact ls [--item <item>] [--project <project>] | [--personal] [--json]",
   show: "slate artifact show <artifact> [--revision <n>] [--json]",
-  create: `slate artifact create "title" <file>|- [--kind ${KINDS.join("|")}] [--item <item> | --personal] [--note <text>]`,
+  create: `slate artifact create "title" <file>|- [--kind ${KINDS.join("|")}] [--note <text>] [--item <item>] [--project <project>] | [--personal]`,
   update: "slate artifact update <artifact> [<file>|- [--kind <kind>] | --edits <file>|- | --ops <file>|-] [--title <t>] [--item <item>|none] [--note <text>] [--expect <revision>]",
   guide: `slate artifact guide ${KINDS.join("|")}`,
 };
+
+/** The personal space is a project of its own: no other, and no item of one, goes with it. */
+function notPersonal(values: Record<string, unknown>, usage: string): void {
+  for (const name of ["item", "project"]) if (values[name] !== undefined && values.personal) throw new UsageError(`--${name} and --personal cannot be combined; usage: ${usage}`);
+}
 
 function parseArtifact([action, ...args]: string[]): Command {
   const text = { type: "string" } as const;
   switch (action) {
     case "ls": {
-      const { values } = parse(args, { item: text, personal: { type: "boolean" }, ...jsonFlag, ...port }, 0, ARTIFACT_USAGE.ls);
-      if (values.item && values.personal) throw new UsageError(`--item and --personal cannot be combined; usage: ${ARTIFACT_USAGE.ls}`);
-      return { name: "artifact-ls", ...strings(values, "item"), personal: values.personal === true, ...withJson(values), ...withPort(values) };
+      const { values } = parse(args, { item: text, personal: { type: "boolean" }, ...projectFlag, ...jsonFlag, ...port }, 0, ARTIFACT_USAGE.ls);
+      notPersonal(values, ARTIFACT_USAGE.ls);
+      return { name: "artifact-ls", ...strings(values, "item", "project"), personal: values.personal === true, ...withJson(values), ...withPort(values) };
     }
     case "show": {
       const { values, positionals } = parse(args, { revision: text, ...jsonFlag, ...port }, 1, ARTIFACT_USAGE.show);
       return { name: "artifact-show", artifact: positionals[0]!, ...whole(values, "revision", 1, Number.MAX_SAFE_INTEGER), ...withJson(values), ...withPort(values) };
     }
     case "create": {
-      const { values, positionals } = parse(args, { kind: text, item: text, personal: { type: "boolean" }, note: text, ...port }, 2, ARTIFACT_USAGE.create);
+      const { values, positionals } = parse(args, { kind: text, item: text, personal: { type: "boolean" }, note: text, ...projectFlag, ...port }, 2, ARTIFACT_USAGE.create);
       const title = positionals[0]!.trim();
       if (!title) throw new UsageError("the artifact's title cannot be empty");
-      if (values.item && values.personal) throw new UsageError(`--item and --personal cannot be combined; usage: ${ARTIFACT_USAGE.create}`);
+      notPersonal(values, ARTIFACT_USAGE.create);
       return {
         name: "artifact-create",
         title,
         file: positionals[1]!,
         ...(str(values.kind) === undefined ? {} : { kind: oneOf(KINDS, str(values.kind)!, "--kind") }),
-        ...strings(values, "item", "note"),
+        ...strings(values, "item", "note", "project"),
         personal: values.personal === true,
         ...withPort(values),
       };

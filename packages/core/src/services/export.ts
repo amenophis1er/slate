@@ -43,7 +43,7 @@ export function itemMarkdown(item: ItemDetail, level = 1): string {
 
 export function createExportService(workspaces: WorkspaceService, projects: ProjectService, items: ItemService) {
   function projectBody(project: Project, level: number): string[] {
-    const out = [heading(level, project.name), "", `Path: \`${project.path}\`${project.missing ? " (missing)" : ""}`];
+    const out = [heading(level, project.name), "", project.noRepository ? "No repository." : `Path: \`${project.path}\`${project.missing ? " (missing)" : ""}`];
     if (project.archived) out.push("", "Archived.");
     if (project.description) out.push("", project.description.trim());
     if (project.milestones.length > 0) out.push("", `Milestones: ${project.milestones.join(", ")}`);

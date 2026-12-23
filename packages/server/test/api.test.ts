@@ -27,7 +27,7 @@ function repo(root: string, name: string): string {
 function setup(uiDir?: string) {
   const store = Store.open({ memory: true });
   cleanups.push(() => store.close());
-  const services = createServices(store);
+  const services = createServices(store, { projectsRoot: path.join(tempDir(), "projects") });
   const app = createApp({ services, port: 4848, version: "1.0.0", uiDir: uiDir ?? tempDir() });
   async function call(method: string, url: string, body?: unknown) {
     const res = await app.request(url, {
@@ -197,6 +197,25 @@ describe("projects", () => {
 
     expect((await api.call("DELETE", `/api/projects/${b.id}`)).data).toEqual({ ok: true });
     expect((await api.call("GET", `/api/projects/${b.id}`)).status).toBe(404);
+  });
+
+  it("creates one without a path, attaches a repository later and says when slate's folder stays", async () => {
+    const api = setup();
+    const { root, ws } = await seed(api);
+    const made = await api.call("POST", "/api/projects", { workspaceId: ws.id, name: "Trip" });
+    expect(made).toMatchObject({ status: 201, data: { name: "Trip", noRepository: true, missing: false } });
+    const trip = made.data;
+    expect(await api.call("POST", "/api/projects", { workspaceId: ws.id, name: "trip" })).toMatchObject({ status: 409, data: { error: { code: "conflict", message: expect.stringContaining(trip.key) } } });
+    expect((await api.call("GET", `/api/projects/${trip.key}/architecture-status`)).data).toMatchObject({ supported: false, source: "none" });
+    expect((await api.call("GET", `/api/projects/${trip.key}/commits`)).data).toEqual({ items: {}, recent: [] });
+    writeFileSync(path.join(trip.path, "tickets.txt"), "x");
+    const moved = await api.call("PATCH", `/api/projects/${trip.key}`, { path: repo(root, "trip"), archived: false });
+    expect(moved.data).toMatchObject({ id: trip.id, noRepository: false, path: path.join(root, "trip"), keptFolder: trip.path });
+    expect(readFileSync(path.join(trip.path, "tickets.txt"), "utf8")).toBe("x");
+
+    const other = (await api.call("POST", "/api/projects", { workspaceId: ws.id, name: "Hiring" })).data;
+    writeFileSync(path.join(other.path, "cv.txt"), "x");
+    expect((await api.call("DELETE", `/api/projects/${other.id}`)).data).toEqual({ ok: true, keptFolder: other.path });
   });
 
   it("serves the board, statuses override and next", async () => {

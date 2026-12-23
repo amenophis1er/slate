@@ -53,7 +53,7 @@ Workspace  (root directory + name, e.g. "personal" -> ~/Projects/personal)
 | Concept   | Definition |
 |-----------|------------|
 | Workspace | A named root directory. Owns default workflow statuses and tags. |
-| Project   | A codebase, identified by its absolute path. Belongs to one workspace. Owns an ordered milestone list. |
+| Project   | A codebase, identified by its absolute path, or something with no repository (a trip, hiring). Belongs to one workspace. Owns an ordered milestone list. |
 | Item      | A unit of roadmap work. Has a workflow `status` and an optional `milestone`. |
 | Ref       | A link from an item to a spec, plan, URL, commit or PR. |
 | Link      | A directed relation between two items: `blocks` or `relates`. |
@@ -88,7 +88,7 @@ CREATE TABLE projects (
   id            TEXT PRIMARY KEY,
   workspace_id  TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   name          TEXT NOT NULL,
-  path          TEXT NOT NULL UNIQUE,       -- absolute, normalized; must be inside workspace.root_path
+  path          TEXT NOT NULL UNIQUE,       -- absolute, normalized; inside workspace.root_path, or slate's own folder when no_repository
   description   TEXT,
   milestones    TEXT NOT NULL DEFAULT '[]', -- JSON array of strings, ordered; roadmap view order
   archived      INTEGER NOT NULL DEFAULT 0,
@@ -274,11 +274,42 @@ accept an optional `expected_revision`. When provided and stale, the call fails
 with `conflict` and returns the current item. The UI sends it from the drawer;
 agents usually omit it.
 
+### Projects without a repository
+
+`projects.create` without a `path` makes a project that has no repository (a trip,
+hiring, a client before there is code). As for the personal space, slate makes and
+owns its folder, `$SLATE_HOME/projects/<id>`, so `projects.path` always has a value; the
+project is marked (`projects.no_repository`, schema 14; `noRepository` in answers) and
+is never `missing`. Its workspace is the one given, else the only one there is, else an
+error that names them (MCP and the CLI first try the one the cwd is in).
+
+Board, roadmap, overview, artifacts, export and import work as for any project. What
+needs a repository is empty or refused: no architecture views, no TODO comments, no file
+refs, and `roadmapFile`, `archAuto` and `gitTransitions` cannot be turned on. Commits are
+read from the workspace's other repositories only, as slate's folder may sit in one that
+has nothing to do with it. A scan does not look in `$SLATE_HOME/projects`, and nothing in
+it can be registered. Its folder stays put when the workspace moves. Agents name it by
+its key (`project_id: TRIP`, `TRIP-3`): no folder of the user's leads to it, though a cwd
+inside slate's folder for it resolves to it as in any project. `slate start` refuses its
+items, as there is nowhere to make a branch.
+
+Creating one is not repeatable by path, so its name must be new in the workspace, in any
+case and archived projects included: a retry gets a `conflict` that names the existing
+project's key, not a second board. How an accent is stored and the kind or number of
+spaces make no new name either. Renaming any project follows the same rule. A project made
+from a folder keeps the suffix (`app-2`).
+
+Setting a `path` (the settings, `update_project`, `slate project path`) gives it its
+repository, by the rules of a repository that moved; id, key, items and artifacts are
+untouched. slate's folder is then removed, as when the project or its workspace is
+deleted, but only when it is empty: with anything in it, it stays and the answer names
+it (`keptFolder`; `keptFolders` for a workspace).
+
 ### Path normalization and resolution
 
 All paths are stored absolute, with `~` expanded and symlinks resolved via
 `realpath`. A project's path must be inside its workspace's root (`containment`
-error otherwise). Workspaces may not nest. A path that no longer exists is kept
+error otherwise), unless it has no repository. Workspaces may not nest. A path that no longer exists is kept
 and flagged `missing: true` in reads; nothing is auto-deleted.
 
 Resolution of "current project" from a working directory:
@@ -726,14 +757,14 @@ one and add no behavior. The table doubles as the operation matrix.
 | `workspaces.get` | id | | |
 | `workspaces.create` | name, rootPath | normalizes path, creates default statuses | workspace.created |
 | `workspaces.update` | id, name?, rootPath? | a new root (the folder moved) must exist and overlap no other workspace; its projects move with it, keeping their place inside; not the personal space; unknown fields are refused | workspace.updated, project.updated per project |
-| `workspaces.remove` | id | cascades projects, items, statuses | workspace.deleted |
+| `workspaces.remove` | id | cascades projects, items, statuses; returns the folders kept for projects without a repository that have files in them | workspace.deleted |
 | `workspaces.scan` | id | read-only discovery (section 3) | |
 | `projects.list` | workspaceId?, includeArchived? | | |
 | `projects.get` | id | includes effective statuses and milestones | |
-| `projects.create` | workspaceId?, name, path, description? | workspaceId inferred from path when omitted; containment check; idempotent on path | project.created |
-| `projects.update` | id, name?, path?, description?, milestones?, remap? | milestone removal rules (section 3); a new path (the repository moved) must exist, be inside the project's workspace, be the top of its git repository if in one, and be no other project's (not the personal space's); unknown fields are refused | project.updated |
+| `projects.create` | workspaceId?, name, path?, description? | workspaceId inferred from path when omitted; containment check; idempotent on path; without path, a project without a repository (section 3), refused with `conflict` when the workspace has a project of the name | project.created |
+| `projects.update` | id, name?, path?, description?, milestones?, remap? | milestone removal rules (section 3); a new path (the repository moved) must exist, be inside the project's workspace, be the top of its git repository if in one, and be no other project's (not the personal space's); on a project without a repository it attaches one, with `keptFolder` when slate's folder stays; unknown fields are refused | project.updated |
 | `projects.archive` | id, archived | | project.updated |
-| `projects.remove` | id | cascades items | project.deleted |
+| `projects.remove` | id | cascades items; returns the folder kept for a project without a repository when files are in it | project.deleted |
 | `projects.resolve` | cwd | section 3 resolution | |
 | `statuses.forProject` | projectId | effective list | |
 | `statuses.setForScope` | scope, statuses[], remap? | section 3 replacement | statuses.changed, item.moved per remapped item |
@@ -787,7 +818,7 @@ PUT    /workspaces/:id/statuses       { statuses, remap? }
 GET    /workspaces/:id/export.md
 
 GET    /projects?workspaceId=&includeArchived=
-POST   /projects                      { workspaceId?, name, path, description? }
+POST   /projects                      { workspaceId?, name, path?, description? }   no path: no repository
 GET    /projects/:id
 PATCH  /projects/:id                  { name?, key?, path?, description?, milestones?, remap?, archived?, gitTransitions?, roadmapFile?, archAuto? }
 DELETE /projects/:id
@@ -873,9 +904,9 @@ tools again rather than keep the old ones until it restarts.
 | `scan_workspace` | workspace_id | candidates with `registered` flag; no side effects |
 | `get_overview` | — | `GET /overview` in short: workspaces with their projects (id, key, name, archived), counts by kind, blocked, next item, last activity |
 | `list_projects` | workspace_id?, include_archived? | projects, without timestamps or the settings that are off or empty; `arch_run` only when it failed or was skipped |
-| `create_project` | name, path, workspace_id?, description? | project |
+| `create_project` | name, path?, workspace_id?, description? | project; without path it has no repository, in the workspace cwd is in or the only one |
 | `update_project` | project_id, name?, path?, description?, milestones?, remap?, archived? | project |
-| `delete_project` | project_id, confirm: true | ok |
+| `delete_project` | project_id, confirm: true | ok, `kept_folder` when slate's folder for it has files in it |
 | `resolve_context` | cwd? | { workspace, project } |
 | `get_board` | project_id?, cwd?, include_done? | columns in order, each with ordered items (id, title, milestone, priority, tags, ref count, blocked, blocked_by: open blockers as {id, title}) |
 | `export_board` | project_id?, cwd? | the board file as plain text (section 3, "Board files") |
@@ -1301,7 +1332,7 @@ an absolute base, since pages are no longer all at the root.
 - **Settings**, in tabs (the tab is in the address):
   - **Project** (with a project open): its statuses (or the workspace's, until overridden; a remap
     dialog when a key in use is removed), milestones order, the project's own settings.
-  - **Workspace**: the workspace's statuses, and workspace management.
+  - **Workspace**: a new project (a name; its repository's folder is optional), the workspace's statuses, and workspace management.
   - **Agents**, also the header's Help button: whether Claude Code on this machine has the slate
     plugin and whether slate was added as a user-scope MCP server (read from
     `~/.claude/plugins/installed_plugins.json` and `~/.claude.json`), with the commands for what is
@@ -1334,18 +1365,19 @@ slate service start|stop|restart|status
 slate upgrade [--check]      update the package, migrate the database, restart (section 8, Upgrade)
 
 slate mcp                    stdio MCP server (client of the running server; starts it if needed)
-slate project path <project> [<folder>]   the project's repository moved: point it at <folder> (default: here); doctor suggests it for a missing path
+slate project add <name> [--path <folder>] [--workspace <workspace>]   create a project; without --path it has no repository and goes in --workspace, else the workspace the cwd is in, else the only one
+slate project path <project> [<folder>]   the project's repository moved, or it has one now: point it at <folder> (default: here); doctor suggests it for a missing path
 slate ws add <name> <path>   create workspace
 slate ws scan <name> [--register]   discover repos; --register creates projects for them
 slate ws path <workspace> [<folder>]   the workspace's folder moved: point it at <folder> (default: here); its projects follow
-slate add "title" [--details <text>|--details-file <file>|-] [--status planned] [--milestone v1] [--priority 0-3] [--tags a,b] [--blocked-by <item>]   add item to project resolved from cwd
+slate add "title" [--details <text>|--details-file <file>|-] [--status planned] [--milestone v1] [--priority 0-3] [--tags a,b] [--blocked-by <item>] [--project <project>]   add item to project resolved from cwd
 slate edit [item] [--title] [--details|--details-file] [--milestone <m>|none] [--priority 0-3] [--tags a,b] [--expect <revision>]   change only the fields given; empty details or tags clear them
-slate search <text> [--all] [--all-projects] [--status <col>] [--milestone <m>] [--tag <t>] [--limit <n>]   search_items: the project resolved from cwd, every project when it is in none or the text is an item's key; --all includes done items
-slate next [--milestone <name>|none]   print next item with refs and blockers; none: items without a milestone
+slate search <text> [--all] [--all-projects|--project <project>] [--status <col>] [--milestone <m>] [--tag <t>] [--limit <n>]   search_items: the project resolved from cwd, every project when it is in none or the text is an item's key; --all includes done items
+slate next [--milestone <name>|none] [--project <project>]   print next item with refs and blockers; none: items without a milestone
 slate scan todos [--add]     TODO/FIXME comments in the project resolved from cwd (git-ignored files skipped); --add makes backlog items of the untracked ones
 slate start <item>                 branch slate/<key>-<title> for the item, checked out; item to the first active column
 slate current                      the item the current branch names (exit 1 when none)
-slate ls [--all] [--status <col>] [--milestone <m>]   the project's items by column; done columns only with --all
+slate ls [--all] [--status <col>] [--milestone <m>] [--project <project>]   the project's items by column; done columns only with --all
 slate show [item]                  one item in full with its commits; default: the branch's item
 slate mv <item> <column> [--top]   move to a column by key or label
 slate done [item] [--commit <sha>|HEAD]   to the first done column; --commit attaches the commit (HEAD resolved locally)
@@ -1355,9 +1387,9 @@ slate link|unlink <item> blocks|blocked-by|relates <item>
 slate ref add [item] <target> [--type <t>] [--label <text>]   the type is read off the target (a URL, a pull request, an artifact key, a sha, else a file that exists); a file is given from the cwd, and from a worktree it is the project's own copy
 slate ref rm [item] <target>       by target, artifact key, sha prefix or ref id
 slate overview                     every project's counts and next item
-slate artifact ls [--item <item>|--personal]
+slate artifact ls [--item <item>] [--project <project>] | [--personal]
 slate artifact show <artifact> [--revision <n>]   its content, byte for byte
-slate artifact create "title" <file>|- [--kind <k>] [--item <item>|--personal] [--note <text>]   kind: html for an .html file, else markdown
+slate artifact create "title" <file>|- [--kind <k>] [--note <text>] [--item <item>] [--project <project>] | [--personal]   kind: html for an .html file, else markdown
 slate artifact update <artifact> [<file>|- [--kind <kind>]|--edits <file>|-|--ops <file>|-] [--title] [--item <item>|none] [--note] [--expect <revision>]   edits and ops as update_artifact takes them, in a JSON list; --kind makes it another kind, with a file written for it
 slate artifact guide <kind>        get_artifact_guide, with the commands to use here; no server involved
 slate shipped [<ref>] [--since <ref>] [--check|--dry-run]   <ref> is out (default: the newest tag): the items its commits name on a `slate:` line, or are attached to, move to done; --check exits 3 when items are left
@@ -1369,6 +1401,14 @@ slate import <file> [--project <p>] [--dry-run] [--prune] [--force]   apply a bo
 slate arch [generate|check|verify]   the architecture map of the repository (plugin/README.md); no server involved
 slate doctor                 checks: db readable, schema version, lock file, service unit, port, missing project paths
 ```
+
+A `<project>` (`--project`, `export`, `import --project`, `project path`) is an id, a key or a
+name: as written first, then in any case, archived projects included; one that fits two
+projects is refused with their ids. `--project` replaces the cwd's project, for a project
+without a repository or from anywhere, and a bare item number in the same command
+(`--blocked-by`, `--item`) is then one of its items; an `--item` of another project is
+refused. It does not go with `--all-projects` or `--personal`. Where no project is found
+from the cwd, the error names the flag. Commands on one item take its key from anywhere.
 
 The daily loop works without MCP, for an agent that has only a terminal. `ls`, `show`, `next`, `current`, `search`,
 `overview`, `artifact ls` and `artifact show` take `--json`: one line, camelCase, empty fields left out. An artifact

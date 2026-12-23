@@ -4,6 +4,7 @@ import type { z } from "zod";
 import { SlateError } from "../errors.js";
 import type { EventType } from "../events.js";
 import type { Store } from "../store.js";
+import { managedRootOf } from "./managed.js";
 
 export interface ServiceOptions {
   now?: () => string;
@@ -12,6 +13,8 @@ export interface ServiceOptions {
   generateKey?: (a: string | null, b: string | null) => string;
   /** Where the personal space lives. Default: `personal` beside slate.db, or a temporary directory for a store in memory. */
   personalRoot?: string;
+  /** Where the folders of projects without a repository are made. Default: `projects` beside slate.db (see managed.ts). */
+  projectsRoot?: string;
 }
 
 export interface Ctx {
@@ -19,6 +22,8 @@ export interface Ctx {
   now: () => string;
   newId: () => string;
   generateKey: (a: string | null, b: string | null) => string;
+  /** Where the folders of projects without a repository are made. */
+  managedRoot: string;
   emit: (type: EventType, ids: { workspaceId: string; projectId?: string; id: string; revision?: number }) => void;
 }
 
@@ -29,6 +34,7 @@ export function createCtx(store: Store, options: ServiceOptions = {}): Ctx {
     now,
     newId: options.newId ?? (() => nanoid(10)),
     generateKey: options.generateKey ?? generateKeyBetween,
+    managedRoot: options.projectsRoot ?? managedRootOf(store),
     emit: (type, ids) => store.emit({ type, ...ids, at: now() }),
   };
 }

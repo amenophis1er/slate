@@ -123,13 +123,13 @@ export function Home({ overview, onPersonal, onProject, onWorkspace, onBoard, sc
           </button>
         </div>
       )}
-      {dir.lines.length === 0 && dir.bare.length === 0 && <p className={styles.note}>No projects yet. Add a workspace and scan it in settings.</p>}
+      {dir.lines.length === 0 && dir.bare.length === 0 && <p className={styles.note}>No projects yet. Add a workspace in settings, then scan it or create a project.</p>}
       {dir.bare.map((w) => (
         <p key={w.id} className={styles.note}>
           <button type="button" className={styles.link} onClick={() => onWorkspace(w.id)}>
             {w.name}
           </button>{" "}
-          has no projects. Scan it in settings.
+          has no projects. Scan it or create one in settings.
         </p>
       ))}
       {dir.archived > 0 && <p className={styles.note}>{dir.archived === 1 ? "1 archived project" : `${dir.archived} archived projects`} not shown.</p>}
@@ -147,7 +147,7 @@ function ProjectLineRow({ line, global, onOpen, onBoard }: { line: ProjectLine; 
   const { project, inMotion, toTest, blocked, done, total } = line;
   return (
     <div className="st-project-line">
-      <button type="button" className="st-project-open" data-project-id={project.id} title={project.path} onClick={onOpen}>
+      <button type="button" className="st-project-open" data-project-id={project.id} title={project.noRepository ? "No repository" : project.path} onClick={onOpen}>
         <div className="st-dir-title">
           <div>
             <strong>{project.name}</strong>

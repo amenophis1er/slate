@@ -1,9 +1,9 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { start } from "@slate/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { addItem, branchName, currentItem, doneItem, exportProject, listItems, moveItem, showItem, formatImport, formatNext, importProject, nextItem, scanTodos, startItem, wsAdd, wsScan } from "../src/client.js";
+import { addItem, branchName, currentItem, doneItem, exportProject, listItems, moveItem, showItem, formatImport, formatNext, importProject, nextItem, projectAdd, projectPath, scanTodos, startItem, wsAdd, wsPath, wsScan } from "../src/client.js";
 import { cleanups, freePort, tempDir } from "./helpers.js";
 
 async function setup() {
@@ -218,6 +218,43 @@ describe("formatNext", () => {
     ]);
     expect(formatNext(project, { item: null, skippedBlocked: 1, skippedClaimed: 0 })).toEqual([
       "nothing to pick up in app: no unblocked items in active or backlog columns (skipped 1 blocked)",
+    ]);
+  });
+
+  it("project add without a path makes a project without a repository; project path gives it one", async () => {
+    const { home, port, root } = await setup();
+    await expect(projectAdd(port, root, "Trip", {})).rejects.toThrow(/no workspace/);
+    await wsAdd(port, "mine", root);
+    const other = tempDir();
+    await wsAdd(port, "work", other);
+
+    // The workspace: the one named, else the one the cwd is in; with neither and several, it asks.
+    expect((await projectAdd(port, path.join(root, "app"), "Trip", {}))[0]).toMatch(/^created Trip \([A-Z]+\) in workspace mine, without a repository$/);
+    expect((await projectAdd(port, root, "Hiring", { workspace: "WORK" }))[0]).toMatch(/in workspace work, without/);
+    await expect(projectAdd(port, tempDir(), "Lost", {})).rejects.toThrow(/needs its workspace named: mine \(.+\), work/);
+    // With a path it is an ordinary project, in the workspace holding it.
+    expect(await projectAdd(port, other, "app", { path: path.join(root, "app") })).toEqual([expect.stringMatching(new RegExp(`^app \\([A-Z]+\\) is in workspace mine at ${path.join(root, "app")}$`))]);
+
+    const projects = (await (await fetch(`http://127.0.0.1:${port}/api/projects`)).json()) as { name: string; path: string; key: string }[];
+    const trip = projects.find((p) => p.name === "Trip")!;
+    expect(path.dirname(trip.path)).toBe(path.join(home, "projects"));
+    expect(await wsPath(port, "mine", root)).toEqual([`mine is already at ${root}`]);
+
+    await expect(projectAdd(port, root, "trip", { workspace: "mine" })).rejects.toThrow(`already has the project 'Trip' (${trip.key})`);
+    // `~` is the home folder even when no shell expanded it.
+    vi.stubEnv("HOME", root);
+    expect((await projectAdd(port, other, "app", { path: "~/app" }))[0]).toContain(`is in workspace mine at ${path.join(root, "app")}`);
+    vi.unstubAllEnvs();
+    await expect(projectPath(port, trip.key, trip.path)).rejects.toThrow(/a repository must be outside it/);
+    const item = /^added (\S+) /.exec((await addItem(port, other, { title: "Book", blockedBy: [], project: trip.key }))[0]!)![1]!;
+    for (const cwd of [other, tempDir(), path.join(root, "app"), trip.path]) {
+      await expect(startItem(port, cwd, item)).rejects.toThrow(/Trip, which has no repository to make a branch in/);
+    }
+
+    writeFileSync(path.join(trip.path, "tickets.txt"), "x");
+    expect(await projectPath(port, trip.key, path.join(root, "lib"))).toEqual([
+      `Trip (${trip.key}) now has its repository: ${path.join(root, "lib")}`,
+      `the folder slate kept for it has files in it, so it stays: ${trip.path}`,
     ]);
   });
 });

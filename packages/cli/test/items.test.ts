@@ -7,7 +7,7 @@ import { start } from "@slate/server";
 import { describe, expect, it } from "vitest";
 import { KINDS, REF_TYPES, parseCommand, UsageError } from "../src/args.js";
 import { artifactGuide, createArtifact, listArtifacts, showArtifact, updateArtifact } from "../src/artifact.js";
-import { addItem, currentItem, itemFor, listItems, moveItem, nextItem, showItem, wsAdd, wsScan } from "../src/client.js";
+import { addItem, currentItem, doneItem, exportProject, importProject, itemFor, listItems, moveItem, nextItem, projectAdd, projectNamed, showItem, wsAdd, wsScan } from "../src/client.js";
 import { addRef, claimItem, editItem, linkItems, overview, refTypeOf, releaseItem, removeRef, searchItems } from "../src/items.js";
 import { cleanups, freePort, tempDir } from "./helpers.js";
 
@@ -43,6 +43,66 @@ async function setup() {
 }
 
 describe("the daily loop in a terminal", () => {
+  it("works on a project without a repository from anywhere: --project names it, an item's key is enough", async () => {
+    const { home, port, app, add, json } = await setup();
+    const away = tempDir();
+    const project = /^created Trip to Rome \(([A-Z]+)\)/.exec((await projectAdd(port, app, "Trip to Rome", { workspace: "mine" }))[0]!)![1]!;
+    expect((await json(listItems(port, away, { project, json: true }))).project).toEqual({ key: project, name: "Trip to Rome" });
+    const inApp = await add(app, "App first");
+    const first = await add(away, "Book the train", { project: project.toLowerCase() });
+    // The number is the named project's, also from inside another one that has that number too.
+    expect(await addItem(port, app, { title: "Pack the train bag", blockedBy: ["1"], project: "trip to rome" })).toEqual([expect.stringContaining(`blocked by ${first}: Pack`)]);
+    const second = `${project}-2`;
+    expect([first, inApp.endsWith("-1")]).toEqual([`${project}-1`, true]);
+
+    const byId = (await itemFor(port, away, first)).project.id;
+    for (const named of [project, "Trip to Rome", byId]) {
+      expect((await listItems(port, app, { project: named })).join("\n")).toContain("Book the train");
+      expect((await json(nextItem(port, app, undefined, true, named))).item.key).toBe(first);
+      expect((await json(searchItems(port, app, { query: "train", all: false, allProjects: false, project: named, json: true }))).items).toHaveLength(2);
+      expect(await exportProject(port, home, away, named)).toContain("# Trip to Rome");
+    }
+    const board = await exportProject(port, home, away, project);
+    expect((await importProject(port, away, board, { project, dryRun: true, prune: false, force: false })).project.id).toBe(byId);
+
+    writeFileSync(path.join(away, "plan.md"), "# Plan\n");
+    const make = (cwd: string, more: { item?: string; project?: string }) => createArtifact(port, cwd, "user", { title: "Plan", file: path.join(away, "plan.md"), personal: false, ...more });
+    expect((await make(app, { project, item: "2" }))[0]).toBe(`created ${project}-A1 (markdown) in Trip to Rome on ${second}: Plan`);
+    expect((await make(away, { project }))[0]).toBe(`created ${project}-A2 (markdown) in Trip to Rome: Plan`);
+    expect(await listArtifacts(port, away, { project, personal: false })).toHaveLength(2);
+    expect(await listArtifacts(port, app, { project, item: "2", personal: false })).toHaveLength(1);
+    await expect(make(app, { project, item: inApp })).rejects.toThrow(`${inApp} is in app, not in Trip to Rome`);
+
+    // The commands on one item need no project named.
+    expect((await showItem(port, away, first))[1]).toContain("Trip to Rome");
+    expect((await editItem(port, away, { item: first, details: "Window seat." }))[0]).toContain(`edited ${first}`);
+    expect((await claimItem(port, away, { item: first, by: "me", force: false }))[0]).toContain(`claimed ${first} for me`);
+    expect((await releaseItem(port, away, { item: first, by: "me", force: false }))[0]).toContain(`released ${first}`);
+    await linkItems(port, away, { from: first, kind: "relates", to: inApp, remove: false });
+    expect((await addRef(port, away, { item: first, target: "https://example.com/train" }))[0]).toContain("attached url");
+    expect((await addRef(port, away, { item: first, target: `${project}-A2` }))[0]).toContain("attached artifact");
+    expect((await removeRef(port, away, { item: first, ref: "https://example.com/train" }))[0]).toContain("removed url");
+    await expect(addRef(port, away, { item: first, target: "plan.md" })).rejects.toThrow();
+    expect(await json(showItem(port, away, first, true))).toMatchObject({ details: "Window seat.", refs: [{ type: "artifact" }], blocks: [{ key: second }], relates: [{ key: inApp }] });
+    await moveItem(port, away, first, "in_motion");
+    expect((await doneItem(port, away, first))[0]).toBe(`done ${first}: Book the train`);
+    expect((await json(nextItem(port, away, undefined, true, project))).item.key).toBe(second);
+  });
+
+  it("says to name a project where there is none, and refuses a name that is none's or two's", async () => {
+    const { port } = await setup();
+    const away = tempDir();
+    await expect(addItem(port, away, { title: "x", blockedBy: [] })).rejects.toThrow(/not inside a registered project; name one with --project <key>/);
+    await expect(listItems(port, away)).rejects.toThrow(/--project/);
+    await expect(nextItem(port, away)).rejects.toThrow(/--project/);
+    await expect(listArtifacts(port, away, { personal: false })).rejects.toThrow(/--personal .*--project/);
+    await expect(listItems(port, away, { project: "nope" })).rejects.toThrow(/no project named 'nope'/);
+    const list = [{ id: "1", key: "LIB", name: "Books" }, { id: "2", key: "BK", name: "lib" }];
+    expect(projectNamed(list, "LIB").id).toBe("1");
+    expect(projectNamed(list, "lib").id).toBe("2");
+    expect(() => projectNamed(list, "Lib")).toThrow(/2 projects go by 'Lib'; use the id/);
+  });
+
   it("search keeps to the project, and widens when asked or given an item's key", async () => {
     const { port, root, app, lib, add, json } = await setup();
     const here = await add(app, "Token refresh", { details: "Rotate it before it expires.", tags: ["auth"], priority: 3 });

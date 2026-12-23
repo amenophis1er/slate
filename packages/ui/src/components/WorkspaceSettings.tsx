@@ -4,6 +4,7 @@ import { type ReactNode, useState } from "react";
 import { ApiError, type ScanCandidate, type WorkspaceWithCounts, api } from "../api";
 import { Button } from "../vendor/strata";
 import { ConfirmDelete } from "./ConfirmDelete";
+import { NewProjectForm } from "./NewProjectForm";
 import { NewWorkspaceForm } from "./NewWorkspaceForm";
 import { Fields } from "./ProjectSettings";
 import styles from "./Settings.module.css";
@@ -12,14 +13,21 @@ interface Props {
   workspaces: WorkspaceWithCounts[];
   currentId: string | null;
   onSelect: (id: string) => void;
+  /** Opens a project just created here. */
+  onProject: (id: string) => void;
+  /** Asked for by the palette: the new-project form takes the focus, then says so. */
+  newProject: boolean;
+  onNewProject: () => void;
+  /** A workspace was deleted; `kept` are slate's folders that stay, as there are files in them. */
+  onDeleted: (kept: string[]) => void;
   /** The workspace's default statuses, after its details. */
   children?: ReactNode;
 }
 
 const count = (n: number) => `${n} ${n === 1 ? "project" : "projects"}`;
 
-/** Rename or move the current workspace, switch and create workspaces, scan for git repositories and register them as projects. */
-export function WorkspaceSettings({ workspaces, currentId, onSelect, children }: Props) {
+/** Rename or move the current workspace, switch and create workspaces, create a project, scan for git repositories and register them as projects. */
+export function WorkspaceSettings({ workspaces, currentId, onSelect, onProject, newProject, onNewProject, onDeleted, children }: Props) {
   const qc = useQueryClient();
   const [candidates, setCandidates] = useState<ScanCandidate[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +45,9 @@ export function WorkspaceSettings({ workspaces, currentId, onSelect, children }:
   const refresh = () => qc.invalidateQueries({ predicate: (q) => ["workspaces", "projects", "project", "board"].includes(String(q.queryKey[0])) });
 
   const remove = async () => {
-    if (!current || !(await run(() => api.deleteWorkspace(current.id)))) return;
+    const deleted = current && (await run(() => api.deleteWorkspace(current.id)));
+    if (!deleted) return;
+    onDeleted(deleted.keptFolders ?? []);
     setCandidates(null);
     const next = workspaces.find((w) => w.id !== current.id);
     await refresh();
@@ -63,6 +73,17 @@ export function WorkspaceSettings({ workspaces, currentId, onSelect, children }:
   );
   return (
     <>
+      {current && !current.personal && (
+        <div className="st-pref-group">
+          <h2>New project</h2>
+          <p className="st-artifact-note">
+            A name is enough: a trip, hiring or a client before there is code needs no repository. For one that has code, give its folder under{" "}
+            {current.rootPath}.
+          </p>
+          <NewProjectForm key={current.id} workspaceId={current.id} onCreated={onProject} focus={newProject} onFocused={onNewProject} />
+        </div>
+      )}
+
       {current && (
         <Fields
           key={current.id}

@@ -138,6 +138,9 @@ export function createRefService(ctx: Ctx) {
         if (same) return withArtifact(toRef(refRow(store, same.id)));
         target = artifactId;
       }
+      if (type === "file" && project.no_repository === 1) {
+        throw invalid(`${project.name} has no repository, so no file to point at; use a url or an artifact, or set the project's path first`);
+      }
       const id = ctx.newId();
       db.prepare("INSERT INTO refs (id, item_id, type, target, label, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(
         id,
@@ -191,18 +194,19 @@ export function createRefService(ctx: Ctx) {
    * The repositories commits are read from for an item of `project`: its own first, then the other
    * projects of the workspace by name, one per repository (projects sharing a repository count once),
    * skipping paths that are not repositories, at most MAX_WORKSPACE_REPOS. A workspace with one
-   * project reads only that project, as before.
+   * project reads only that project, as before. A project without a repository is never a source: its folder could sit
+   * in a repository that has nothing to do with it (a home directory kept in git).
    */
   function commitSources(project: ProjectRow): CommitSource[] {
-    const own: CommitSource = { id: project.id, name: project.name, path: project.path };
+    const own: CommitSource[] = project.no_repository === 1 ? [] : [{ id: project.id, name: project.name, path: project.path }];
     const others = db
-      .prepare("SELECT * FROM projects WHERE workspace_id = ? AND id <> ? ORDER BY name, id")
+      .prepare("SELECT * FROM projects WHERE workspace_id = ? AND id <> ? AND no_repository = 0 ORDER BY name, id")
       .all(project.workspace_id, project.id) as unknown as ProjectRow[];
-    if (others.length === 0) return [own];
+    if (others.length === 0) return own;
     const seen = new Set<string>();
-    const ownRepo = locateRepo(project.path);
+    const ownRepo = own.length > 0 ? locateRepo(project.path) : null;
     if (ownRepo) seen.add(ownRepo.gitdir);
-    const out = [own];
+    const out = [...own];
     for (const p of others) {
       if (out.length >= MAX_WORKSPACE_REPOS) break;
       const repo = locateRepo(p.path);

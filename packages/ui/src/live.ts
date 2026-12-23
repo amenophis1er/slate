@@ -36,7 +36,8 @@ function keysFor(e: SlateEvent): string[][] {
     case "workspace":
       return [overview, ["workspaces"], ["projects"], ["statuses"]];
     case "project":
-      return [overview, ["projects"], ["project", e.id], ["board", e.id]];
+      // Its folder may be another now, or its first: what is read from the repository goes with it.
+      return [overview, ["projects"], ["project", e.id], ["board", e.id], ["architecture", e.id]];
     case "statuses":
       return [overview, ["project"], ["board"], ["statuses"], ["item"]];
     default:

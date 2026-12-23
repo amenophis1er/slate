@@ -31,7 +31,7 @@ import {
   titleSchema,
 } from "@slate/core";
 import { z } from "zod";
-import { briefItem, briefOverview, briefProject } from "./brief.js";
+import { briefItem, briefOverview, briefProject, said } from "./brief.js";
 import { artifactFile } from "./export.js";
 import { Pictured, callerPath, fail, ok, withLinks } from "./format.js";
 import { ARTIFACT_GUIDES } from "./guide.js";
@@ -42,7 +42,7 @@ const cwd = z
   .string()
   .optional()
   .describe("Your absolute working directory.");
-const projectId = idSchema.optional().describe("Default: the project cwd is in.");
+const projectId = idSchema.optional().describe("Key or id. Default: cwd's project.");
 const confirm = z.literal(true).describe("The deletion is irreversible.");
 const expectedRevision = z
   .int()
@@ -199,8 +199,8 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     { workspace_id: idSchema, confirm },
     DESTROY,
     (a) => {
-      services.workspaces.remove(a.workspace_id);
-      return { ok: true };
+      const keptFolders = services.workspaces.remove(a.workspace_id);
+      return { ok: true, ...said({ keptFolders }) };
     },
   );
 
@@ -230,15 +230,20 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "create_project",
-    "Register a codebase directory inside a workspace root as a project. workspace_id is inferred when omitted. Registering an existing path returns the existing project.",
-    { name: z.string().min(1), path: z.string().min(1), workspace_id: idSchema.optional(), description: z.string().optional() },
+    "Register a directory inside a workspace root as a project; an existing one is returned. Without path it has no repository (a trip, hiring): reach it by key, not cwd.",
+    { name: z.string().min(1), path: z.string().min(1).optional(), workspace_id: idSchema.optional(), description: z.string().optional() },
     WRITE,
-    (a) => services.projects.create({ name: a.name, path: callerPath(a.path, a.cwd), workspaceId: a.workspace_id, description: a.description }),
+    (a) => {
+      if (a.path !== undefined) return services.projects.create({ name: a.name, path: callerPath(a.path, a.cwd), workspaceId: a.workspace_id, description: a.description });
+      // No path to tell the workspace from: the one the caller is in, else the only one.
+      const here = a.workspace_id === undefined && a.cwd ? services.projects.resolve(a.cwd).workspace : null;
+      return services.projects.create({ name: a.name, workspaceId: a.workspace_id ?? (here?.personal ? undefined : here?.id), description: a.description });
+    },
   );
 
   tool(
     "update_project",
-    "Change a project: name, folder, key, description, settings, milestone list, or archive/unarchive it. Removing a milestone that items still use fails with milestone_in_use unless remap maps it to another one (or null for unscheduled).",
+    "Change a project, or archive/unarchive it. Removing a milestone that items still use fails with milestone_in_use unless remap maps it to another one (or null for unscheduled).",
     {
       project_id: projectId,
       name: z.string().min(1).optional(),
@@ -246,7 +251,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
         .string()
         .optional()
         .describe(
-          "The folder the repository moved to, inside the workspace. Pass project_id: cwd no longer finds the project.",
+          "The folder the repository moved to, or a first one, inside the workspace. Pass project_id: cwd does not find it.",
         ),
       description: z.string().nullable().optional(),
       milestones: z.array(milestoneSchema).optional().describe("Full ordered milestone list for the roadmap view."),
@@ -279,7 +284,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     (a) => {
       const { id } = project(a);
       let result = services.projects.update({ id, name: a.name, path: a.path === undefined ? undefined : path.resolve(expandHome(callerPath(a.path, a.cwd))), key: a.key, description: a.description, milestones: a.milestones, remap: a.remap, gitTransitions: a.git_transitions, artifactCdns: a.artifact_cdns, roadmapFile: a.roadmap_file, archAuto: a.arch_auto });
-      if (a.archived !== undefined) result = services.projects.archive({ id, archived: a.archived });
+      if (a.archived !== undefined) result = { ...result, ...services.projects.archive({ id, archived: a.archived }) };
       return result;
     },
   );
@@ -290,8 +295,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     { project_id: idSchema, confirm },
     DESTROY,
     (a) => {
-      services.projects.remove(a.project_id);
-      return { ok: true };
+      return { ok: true, ...said({ keptFolder: services.projects.remove(a.project_id) }) };
     },
   );
 

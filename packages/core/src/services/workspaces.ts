@@ -6,6 +6,7 @@ import { idSchema, workspaceCreateSchema, workspaceUpdateSchema } from "../schem
 import type { WorkspaceCreateInput, WorkspaceUpdateInput } from "../schemas.js";
 import type { ScanCandidate, Workspace, WorkspaceWithCounts } from "../types.js";
 import { type Ctx, parse } from "./context.js";
+import { dropManagedFolder } from "./managed.js";
 import { type WorkspaceRow, toWorkspace, workspaceRow } from "./rows.js";
 
 export const DEFAULT_STATUSES = [
@@ -88,8 +89,9 @@ export function createWorkspaceService(ctx: Ctx) {
         if (row.personal === 1) throw invalid("the personal space's folder is slate's own and cannot be moved");
         requireDirectory(root);
         requireFreeRoot(root, row.id);
-        // Its projects keep their place inside it: <old root>/a/b becomes <new root>/a/b.
-        const projects = db.prepare("SELECT id, path FROM projects WHERE workspace_id = ?").all(id) as { id: string; path: string }[];
+        // Its projects keep their place inside it: <old root>/a/b becomes <new root>/a/b. One without a repository has
+        // its folder in slate's own, which does not move.
+        const projects = db.prepare("SELECT id, path FROM projects WHERE workspace_id = ? AND no_repository = 0").all(id) as { id: string; path: string }[];
         const now = ctx.now();
         const move = db.prepare("UPDATE projects SET path = ?, updated_at = ? WHERE id = ?");
         const moved = projects.map((p) => ({ id: p.id, path: path.join(root, path.relative(row.root_path, p.path)) }));
@@ -114,15 +116,19 @@ export function createWorkspaceService(ctx: Ctx) {
     });
   }
 
-  function remove(id: string): void {
+  /** Returns the folders slate kept for its projects without a repository that stay because there are files in them. */
+  function remove(id: string): string[] {
     parse(idSchema, id);
-    store.tx(() => {
+    const managed = store.tx(() => {
       workspaceRow(store, id);
+      const own = db.prepare("SELECT path FROM projects WHERE workspace_id = ? AND no_repository = 1").all(id) as { path: string }[];
       db.prepare("DELETE FROM statuses WHERE scope_type = 'project' AND scope_id IN (SELECT id FROM projects WHERE workspace_id = ?)").run(id);
       db.prepare("DELETE FROM statuses WHERE scope_type = 'workspace' AND scope_id = ?").run(id);
       db.prepare("DELETE FROM workspaces WHERE id = ?").run(id);
       ctx.emit("workspace.deleted", { workspaceId: id, id });
+      return own;
     });
+    return managed.map((p) => dropManagedFolder(p.path)).filter((p) => p !== null);
   }
 
   function scan(id: string): ScanCandidate[] {
@@ -131,7 +137,10 @@ export function createWorkspaceService(ctx: Ctx) {
       (db.prepare("SELECT path FROM projects").all() as { path: string }[]).map((r) => r.path),
     );
     const found: string[] = [];
+    const managed = normalizePath(ctx.managedRoot);
     const walk = (dir: string, depth: number) => {
+      // A workspace may hold $SLATE_HOME: what is in slate's own folders is no repository to register.
+      if (dir === managed) return;
       let entries;
       try {
         entries = readdirSync(dir, { withFileTypes: true });

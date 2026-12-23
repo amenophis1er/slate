@@ -41,7 +41,7 @@ async function callError(name: string, args: Json = {}): Promise<{ code: string;
 
 beforeEach(async () => {
   store = Store.open({ memory: true });
-  services = createServices(store);
+  services = createServices(store, { projectsRoot: path.join(tempDir(), "projects") });
   const server = createMcpServer(services, { version: "test" });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
@@ -55,6 +55,11 @@ afterEach(async () => {
   store.close();
   while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
 });
+
+function mkdir(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  return dir;
+}
 
 async function seed() {
   const ws = await call("create_workspace", { name: "personal", root_path: root });
@@ -486,6 +491,40 @@ describe("mcp tools", () => {
     const definitions = tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
     expect(JSON.stringify(definitions).length).toBeLessThan(40_000);
     await linked.close();
+  });
+
+  it("a project without a repository: made with no path, reached by key, given a path later", async () => {
+    const { ws, repo } = await seed();
+    const trip = await call("create_project", { name: "Trip", cwd: repo });
+    expect(trip).toMatchObject({ name: "Trip", no_repository: true, workspace_id: ws.id });
+    const again = await callError("create_project", { name: "Trip", cwd: repo });
+    expect(again.code).toBe("conflict");
+    expect(again.message).toContain(trip.key);
+    const item = await call("add_item", { project_id: trip.key, title: "Book the train" });
+    expect(item.key).toBe(`${trip.key}-1`);
+    expect(await call("move_item", { item_id: item.key, status: "in_motion" })).toMatchObject({ status: "in_motion" });
+    expect((await call("get_next", { project_id: trip.key })).item.key).toBe(item.key);
+
+    // In lists it has no path, and still its link's shape.
+    const listed = (await call("list_projects")).find((p: Json) => p.id === trip.id);
+    expect(listed).toMatchObject({ no_repository: true });
+    expect(listed).not.toHaveProperty("path");
+    // With nothing to resolve a project from, the error says a key will do.
+    expect((await callError("get_board", { cwd: tempDir() })).message).toMatch(/project's key/);
+    expect((await callError("get_board", { cwd: root })).message).toMatch(/project's key/);
+    expect((await callError("get_board")).message).toMatch(/project's key/);
+    expect((await callError("attach_ref", { item_id: item.key, type: "file", target: "a.md" })).message).toMatch(/no repository/);
+
+    // Several workspaces and no hint: it asks for one, by name and id.
+    const second = await call("create_workspace", { name: "work", root_path: tempDir() });
+    expect((await callError("create_project", { name: "Hiring" })).message).toContain(`work (${second.id})`);
+    expect((await call("create_project", { name: "Hiring", workspace_id: second.id })).workspace_id).toBe(second.id);
+
+    const moved = await call("update_project", { project_id: trip.key, path: mkdir(path.join(root, "trip")) });
+    expect(moved).toMatchObject({ id: trip.id, path: path.join(root, "trip"), no_repository: false });
+    expect((await call("get_item", { item_id: item.key })).title).toBe("Book the train");
+    expect(existsSync(trip.path)).toBe(false);
+    expect(await call("delete_project", { project_id: (await call("create_project", { name: "Gone", cwd: repo })).id, confirm: true })).toEqual({ ok: true });
   });
 
   it("set_statuses for workspace and project, with status_in_use and remap", async () => {

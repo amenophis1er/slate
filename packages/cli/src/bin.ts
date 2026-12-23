@@ -13,19 +13,23 @@ Usage:
   slate upgrade [--check]            back up, install the latest version, migrate, restart
   slate doctor                       check database, schema, lock, service unit, port, project paths
   slate mcp                          stdio MCP server for Claude Code; starts the server if needed
+  slate project add <name> [--path <folder>] [--workspace <workspace>]
+                                     create a project; without --path it has no repository (a trip, hiring) and
+                                     goes in --workspace, else the workspace this directory is in, else the only one
   slate project path <project> [<folder>]
-                                     the project's repository moved: point it at <folder> (default: here)
+                                     the project's repository moved, or it has one now: point it at <folder>
+                                     (default: here)
   slate ws add <name> <path>         create a workspace
   slate ws path <workspace> [<folder>]
                                      the workspace's folder moved: point it at <folder> (default: here); its projects follow
   slate ws scan <name> [--register]  find git repositories; --register adds them as projects
   slate add "title" [--details <text> | --details-file <file>|-] [--status <key>] [--milestone <name>]
-            [--priority 0-3] [--tags a,b] [--blocked-by <item>]...
+            [--priority 0-3] [--tags a,b] [--blocked-by <item>]... [--project <project>]
   slate edit [item] [--title <t>] [--details <text> | --details-file <file>|-] [--milestone <m>|none]
              [--priority 0-3] [--tags a,b] [--expect <revision>]
                                      change only the fields given; an empty --details or --tags clears them;
                                      --expect refuses when the item is no longer at that revision
-  slate search <text> [--all] [--all-projects] [--status <col>] [--milestone <m>] [--tag <t>] [--limit <n>]
+  slate search <text> [--all] [--all-projects | --project <project>] [--status <col>] [--milestone <m>] [--tag <t>] [--limit <n>]
                                      items of this directory's project with the text in their title or details;
                                      --all includes done ones, --all-projects looks everywhere
   slate start <item>                 branch slate/<key>-<title> for an item (key, number or id), checked
@@ -39,16 +43,17 @@ Usage:
   slate ref add [item] <target> [--type file|url|commit|pr|artifact] [--label <text>]
                                      attach a file (path#L40-80 for lines), URL, commit, PR or artifact to an item
   slate ref rm [item] <target>       detach it
-  slate ls [--all] [--status <col>] [--milestone <m>]
+  slate ls [--all] [--status <col>] [--milestone <m>] [--project <project>]
                                      the project's items by column (done columns only with --all)
   slate show [item]                  an item in full, with its commits (default: the branch's item)
   slate mv <item> <column> [--top]   move an item to a column (key or label)
   slate done [item] [--commit HEAD]  to the first done column; --commit attaches the sha (HEAD works)
   slate overview                     every project: how many items in each kind of column, and the next one
-  slate artifact ls [--item <item> | --personal]
+  slate artifact ls [--item <item>] [--project <project>] | [--personal]
   slate artifact show <artifact> [--revision <n>]
                                      its content, exactly
-  slate artifact create "title" <file>|- [--kind <kind>] [--item <item> | --personal] [--note <text>]
+  slate artifact create "title" <file>|- [--kind <kind>] [--note <text>]
+                        [--item <item>] [--project <project>] | [--personal]
                                      kinds: markdown (the default; html for an .html file), sheet, html, canvas, design, site
   slate artifact update <artifact> [<file>|- [--kind <kind>] | --edits <file>|- | --ops <file>|-] [--title <t>]
                         [--item <item>|none] [--note <text>] [--expect <revision>]
@@ -68,7 +73,8 @@ Usage:
                                      --require refuses a commit that names no item of this project
                                      ("slate: none" passes);
                                      --shipped-check lets the Claude Code plugin say when a tag's items are not done
-  slate next [--milestone <name>]    the next unblocked item for the project in this directory;
+  slate next [--milestone <name>] [--project <project>]
+                                     the next unblocked item for the project in this directory;
                                      --milestone none keeps to items without a milestone
   slate scan todos [--add]           TODO/FIXME comments in this directory's project (git-ignored files
                                      skipped); --add makes backlog items of the untracked ones
@@ -84,6 +90,8 @@ Usage:
                                      unsupported edges and writes components.json and components.md
 
 An <item> is a key (SLT-42), a number in this project (42) or an id; left out, the branch's item. "-" reads stdin.
+A <project> is a key (SLT), a name or an id. --project names it in place of this directory's, for a project without
+a repository or from anywhere; a bare item number in the same command is then that project's.
 ls, show, next, current, search, overview, artifact ls and artifact show take --json: one line, empty fields left out.
 
 Every command that talks to the server takes --port <n> (default 4848, or SLATE_PORT).
@@ -207,7 +215,8 @@ async function execute(cmd: Command): Promise<number> {
         health,
         projects: async (p) => {
           const spaces = new Map((await api<{ id: string; name: string; rootPath: string }[]>(p, "GET", "/workspaces")).map((w) => [w.id, w]));
-          return (await api<{ name: string; key: string | null; path: string; workspaceId: string }[]>(p, "GET", "/projects")).map(({ name, key, path, workspaceId }) => {
+          const all = await api<{ name: string; key: string | null; path: string; noRepository?: boolean; workspaceId: string }[]>(p, "GET", "/projects");
+          return all.filter((x) => !x.noRepository).map(({ name, key, path, workspaceId }) => {
             const ws = spaces.get(workspaceId);
             return { name, key, path, ...(ws ? { workspace: { name: ws.name, rootPath: ws.rootPath } } : {}) };
           });
@@ -247,6 +256,8 @@ async function execute(cmd: Command): Promise<number> {
     if (!(await health(port))) throw new Error(`no slate server on port ${port} (SLATE_NO_START is set)`);
   } else await ensureServer(port);
   switch (cmd.name) {
+    case "project-add":
+      return print(await client.projectAdd(port, process.cwd(), cmd.project, cmd));
     case "project-path":
       return print(await client.projectPath(port, cmd.project, cmd.dir));
     case "ws-path":
@@ -285,7 +296,7 @@ async function execute(cmd: Command): Promise<number> {
     case "artifact-update":
       return print(await (await artifacts()).updateArtifact(port, process.cwd(), author, cmd));
     case "next":
-      return print(await client.nextItem(port, process.cwd(), cmd.milestone, cmd.json));
+      return print(await client.nextItem(port, process.cwd(), cmd.milestone, cmd.json, cmd.project));
     case "scan-todos":
       return print(await client.scanTodos(port, process.cwd(), cmd.add));
     case "ls":

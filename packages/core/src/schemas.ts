@@ -54,14 +54,15 @@ export const projectCreateSchema = z.object({
   workspaceId: idSchema.optional(),
   name: nameSchema,
   key: projectKeySchema.optional(),
-  path: pathSchema,
+  /** The repository's folder; left out, the project has no repository and slate keeps a folder for it. */
+  path: pathSchema.optional(),
   description: z.string().max(10_000).nullable().optional(),
 });
 export const projectUpdateSchema = z
   .object({
   id: idSchema,
   name: nameSchema.optional(),
-  /** Where the repository is now, when it moved: an existing folder inside the project's workspace. */
+  /** Where the repository is now, when it moved, or the one a project without a repository now has: an existing folder inside the project's workspace. */
   path: pathSchema.optional(),
   key: projectKeySchema.optional(),
   gitTransitions: z.boolean().optional(),

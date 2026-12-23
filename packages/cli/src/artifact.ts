@@ -4,7 +4,7 @@ import { type Artifact, type ArtifactAuthor, type ArtifactKind, type ArtifactSum
 import { ARTIFACT_GUIDES } from "@slate/mcp/guide";
 import { said } from "@slate/mcp/brief";
 import { api } from "./http.js";
-import { contextOrNone, fullArtifactKey, itemFor, label } from "./client.js";
+import { contextOrNone, contextProject, fullArtifactKey, fullItemKey, itemFor, label } from "./client.js";
 
 const q = encodeURIComponent;
 
@@ -36,25 +36,31 @@ async function artifactRef(port: number, cwd: string, ref: string): Promise<stri
   return /^a\d{1,9}$/i.test(ref.trim()) ? fullArtifactKey(ref, (await contextOrNone(port, cwd))?.project?.key) : ref.trim();
 }
 
-/** The project the cwd is in, or what to do when it is in none. */
-async function projectHere(port: number, cwd: string): Promise<Project> {
-  const project = (await contextOrNone(port, cwd))?.project;
-  if (!project) throw new Error(`${cwd} is not inside a registered project; pass --personal for your personal space`);
-  return project;
+/** The project named, else the one the cwd is in, or what to do when it is in none. */
+const projectFor = (port: number, cwd: string, named?: string): Promise<Project> =>
+  contextProject(port, cwd, named, "; pass --personal for your personal space, or name a project with --project <key>");
+
+/** `--item`: a bare number is one of the project named (`--project`), and a key must be. */
+async function itemIn(port: number, cwd: string, ref: string, named?: string) {
+  if (named === undefined) return itemFor(port, cwd, ref);
+  const project = await projectFor(port, cwd, named);
+  const found = await itemFor(port, cwd, fullItemKey(ref, project.key));
+  if (found.project.id !== project.id) throw new Error(`${label(found.item)} is in ${found.project.name}, not in ${project.name}`);
+  return found;
 }
 
 const keyOf = (a: ArtifactSummary) => a.key ?? a.id;
 const where = (port: number, a: ArtifactSummary) => (a.key ? `  http://127.0.0.1:${port}/${a.key.replace(/-A\d+$/, "")}/artifacts/${a.key}` : "");
 
 /** `slate artifact ls`: the project's, or only those attached to one item. */
-export async function listArtifacts(port: number, cwd: string, options: { item?: string; personal: boolean; json?: boolean }): Promise<string[]> {
+export async function listArtifacts(port: number, cwd: string, options: { item?: string; personal: boolean; project?: string; json?: boolean }): Promise<string[]> {
   let project: Pick<Project, "id" | "name"> | null;
   let item: string | undefined;
   if (options.item) {
-    const found = await itemFor(port, cwd, options.item);
+    const found = await itemIn(port, cwd, options.item, options.project);
     project = found.project;
     item = found.item.id;
-  } else project = options.personal ? (await api<{ project: Project | null }>(port, "GET", "/personal")).project : await projectHere(port, cwd);
+  } else project = options.personal ? (await api<{ project: Project | null }>(port, "GET", "/personal")).project : await projectFor(port, cwd, options.project);
   const list = project ? await api<ArtifactSummary[]>(port, "GET", `/projects/${q(project.id)}/artifacts${item ? `?itemId=${q(item)}` : ""}`) : [];
   if (options.json) {
     return [JSON.stringify(list.map((a) => ({ key: a.key, id: a.id, kind: a.kind, title: a.title, revision: a.revision, author: a.author, size: a.size, updatedAt: a.updatedAt, ...(a.item ? { item: a.item.key ?? a.item.id } : {}) })))];
@@ -77,14 +83,16 @@ export interface CreateArtifactOptions {
   kind?: ArtifactKind;
   item?: string;
   personal: boolean;
+  /** Its project (key, name or id), wherever the cwd is. */
+  project?: string;
   note?: string;
 }
 
-/** `slate artifact create "title" <file|->`, in the cwd's project (or its item's), or the personal space. */
+/** `slate artifact create "title" <file|->`, in the project named, the cwd's (or its item's), or the personal space. */
 export async function createArtifact(port: number, cwd: string, author: ArtifactAuthor, options: CreateArtifactOptions, read = readInput): Promise<string[]> {
   const content = await read(options.file, cwd);
-  const on = options.item ? await itemFor(port, cwd, options.item) : null;
-  const project = on?.project ?? (options.personal ? (await api<{ project: Project }>(port, "POST", "/personal")).project : await projectHere(port, cwd));
+  const on = options.item ? await itemIn(port, cwd, options.item, options.project) : null;
+  const project = on?.project ?? (options.personal ? (await api<{ project: Project }>(port, "POST", "/personal")).project : await projectFor(port, cwd, options.project));
   const kind = options.kind ?? (/\.html?$/i.test(options.file) ? "html" : "markdown");
   const made = await api<Artifact>(port, "POST", `/projects/${q(project.id)}/artifacts`, {
     kind,

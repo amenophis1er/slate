@@ -77,7 +77,7 @@ describe("projects", () => {
     expect(services.projects.list({ workspaceId: workspace.id, includeArchived: true }).map((p) => p.name)).toEqual(["app", "lib"]);
     expect(services.projects.update({ id: project.id, name: "app2", description: "d" })).toMatchObject({ name: "app2", description: "d" });
     expect(services.projects.update({ id: project.id, description: null }).description).toBeNull();
-    expect(codeOf(() => services.projects.update({ id: project.id, name: "lib" }))).toBe("invalid_argument");
+    expect(codeOf(() => services.projects.update({ id: project.id, name: "lib" }))).toBe("conflict");
     services.projects.remove(lib.id);
     expect(codeOf(() => services.projects.get(lib.id))).toBe("not_found");
     expect(events.map((e) => e.type)).toEqual(["project.created", "project.updated", "project.updated", "project.updated", "project.deleted"]);

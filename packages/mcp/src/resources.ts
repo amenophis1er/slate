@@ -21,7 +21,7 @@ export function workspacesIndex(services: Services): string {
     for (const p of projects) {
       const open = services.items.list({ projectId: p.id, limit: 1000 }).length;
       const flags = [p.archived ? "archived" : "", p.missing ? "missing" : ""].filter(Boolean).join(", ");
-      out.push(`- **${p.name}** \`${p.id}\` · \`${p.path}\` · ${open} open item${open === 1 ? "" : "s"}${flags ? ` (${flags})` : ""}`);
+      out.push(`- **${p.name}** \`${p.id}\` · ${p.noRepository ? "no repository" : `\`${p.path}\``} · ${open} open item${open === 1 ? "" : "s"}${flags ? ` (${flags})` : ""}`);
     }
   }
   return `${out.join("\n")}\n`;
