@@ -1,10 +1,13 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { type Artifact, api, ApiError, type Sheet } from "./api";
+import { type Artifact, api, ApiError, type Sheet, type SheetOp } from "./api";
 import { SaveQueue } from "./inOrder";
 
 /** What an artifact's page shows of its saves. */
 interface Shown {
-  /** A sheet with the user's edits the server has not answered yet, so a cell shows what was typed at once. */
+  /**
+   * The sheet the user edits: with the edits the server has not answered yet, so a cell shows what was typed at once; and
+   * as it was when they began to type in a cell, which stays under the cursor until they are done.
+   */
   sheet: Sheet | null;
   /**
    * A web page, a document whose tasks are ticked, or a drawing, as the user has it while a save of it is not answered
@@ -22,6 +25,8 @@ interface Shown {
   lost: string | null;
   /** What someone else wrote, while the server was away or just before the user's save, which the user's version was then saved over. */
   over: (Pick<Artifact, "revision" | "author"> & { away: boolean }) | null;
+  /** The cells of a sheet the user's edits went over someone else's value in, until that is dismissed. */
+  overCells: NonNullable<Artifact["over"]>;
   /** The server does not answer, and what was changed here waits for it. */
   away: boolean;
 }
@@ -79,6 +84,16 @@ export function useGoneSaves(): { gone: GoneSaves[]; dismiss: (id: string) => vo
   return { gone: current, dismiss: (id) => setGone(gone.filter((g) => g.id !== id)) };
 }
 
+/** An op on a sheet, and what tells the server it is the same one when it is sent again. */
+export interface SheetEdit {
+  op: SheetOp;
+  id: string;
+}
+const page = Math.random().toString(36).slice(2);
+let edits = 0;
+/** The most ops one request takes. */
+const MAX_OPS = 2000;
+
 /**
  * The changes an artifact's page saves: one queue whatever the change, so that nothing passes another, and what to show
  * meanwhile. Kept by artifact rather than by page on show: a user who leaves the artifact and comes back while its saves
@@ -103,7 +118,17 @@ class ArtifactSaves {
   /** The artifact is no more. */
   gone = false;
   /** The edits not answered yet, by what they are made to. */
-  sheetRun = { unanswered: 0, refused: false };
+  sheetRun = {
+    unanswered: 0,
+    refused: false,
+    /** A cell or a column's name is being typed. */
+    held: false,
+    /** What `edits` number rows and columns on, each with those before it made. */
+    base: null as Artifact | null,
+    /** How the sheet they were made to differs from `base`, where others wrote. */
+    view: undefined as Artifact["view"],
+    edits: [] as SheetEdit[],
+  };
   frameRun = { unanswered: 0, unsaved: {} as Record<string, string> };
   /**
    * With the revision the last answered save made, whether the last one failed, and the texts sent of which it is not
@@ -115,7 +140,7 @@ class ArtifactSaves {
   /** The error on show is of a save that a later one can make good. */
   saveFailed = false;
 
-  shown: Shown = { sheet: null, text: null, frames: {}, chosen: {}, error: null, lost: null, over: null, away: false };
+  shown: Shown = { sheet: null, text: null, frames: {}, chosen: {}, error: null, lost: null, over: null, overCells: [], away: false };
   private listeners = new Set<() => void>();
   constructor(private readonly id: string) {}
   readonly subscribe = (listener: () => void) => {
@@ -247,6 +272,51 @@ class ArtifactSaves {
     setGone([...gone.filter((g) => g.id !== this.id), { id: this.id, title, version }]);
   }
 
+  /** Before the user edits a sheet: `served` is the artifact on show, unless edits to it still wait. */
+  beginSheet(served: Artifact | undefined): void {
+    const run = this.sheetRun;
+    if (run.unanswered === 0 && !run.held) Object.assign(run, { base: served ?? null, view: undefined, edits: [], refused: false });
+  }
+  /** Shows the sheet as the server has it, once nothing the user does is made to the one on show. */
+  endSheet(): void {
+    const run = this.sheetRun;
+    if (run.unanswered > 0 || run.held) return;
+    Object.assign(run, { base: null, view: undefined, edits: [], refused: false });
+    this.set({ sheet: null });
+  }
+  sheetEdits(ops: SheetOp[]): SheetEdit[] {
+    const made = ops.map((op) => ({ op, id: `${page}-${++edits}` }));
+    this.sheetRun.edits.push(...made);
+    return made;
+  }
+
+  /**
+   * Sends edits of a sheet, with those before them not known to be made. The server makes each where its row is by then,
+   * once, or refuses them; its answer says what the numbers of the next ones mean there.
+   */
+  async writeSheet(sent: SheetEdit[], signal: AbortSignal): Promise<Artifact> {
+    const run = this.sheetRun;
+    for (;;) {
+      const { base, view, edits } = run;
+      const left = edits.slice(0, edits.indexOf(sent.at(-1)!) + 1);
+      const all = left.slice(0, MAX_OPS);
+      const written = await api.updateArtifact(
+        this.id,
+        { expectedKind: "sheet", ops: all.map((e) => e.op), burst: this.made || false, ...(base ? { madeTo: base.revision, opIds: all.map((e) => e.id), ...(view ? { view } : {}) } : {}) },
+        signal,
+      );
+      this.answered(written);
+      // Those of edits answered before are told already.
+      const over = (written.over ?? []).filter((o) => sent.some((e) => e.id === o.opId));
+      if (over.length > 0) this.set({ overCells: [...this.shown.overCells, ...over] });
+      if (written.view !== null && run.base === base) {
+        if (base) Object.assign(run, { base: written, view: written.view });
+        edits.splice(0, all.length);
+      } else if (all.length < left.length) throw new Error("Where the rest of these edits goes is not known.");
+      if (all.length === left.length) return written;
+    }
+  }
+
   /** Something is still to be saved, or to be told. */
   get open(): boolean {
     return this.queue.busy || this.sheetRun.unanswered + this.frameRun.unanswered + this.textRun.unanswered > 0 || this.shown.text !== null;
@@ -254,7 +324,7 @@ class ArtifactSaves {
 
   /** Forgotten once no page shows it and nothing is left to do or tell. */
   private prune(): void {
-    if (this.listeners.size === 0 && !this.open && this.shown.error === null && this.shown.over === null && byArtifact.get(this.id) === this) byArtifact.delete(this.id);
+    if (this.listeners.size === 0 && !this.open && this.shown.error === null && this.shown.over === null && this.shown.overCells.length === 0 && byArtifact.get(this.id) === this) byArtifact.delete(this.id);
   }
 }
 
@@ -270,7 +340,7 @@ export function useSaves(id: string): ArtifactSaves {
     byArtifact.set(id, saves);
     return () => {
       // An error the user has seen goes with the page; that of a change still to be saved is there when they are back.
-      if (!saves.open) saves.set({ error: null, over: null });
+      if (!saves.open) saves.set({ error: null, over: null, overCells: [] });
     };
   }, [id, saves]);
   return saves;

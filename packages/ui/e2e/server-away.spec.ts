@@ -385,17 +385,17 @@ test("a page that cannot be saved over what an agent wrote meanwhile is there to
   await expect(page.getByRole("button", { name: "Copy your version" })).toBeVisible();
 });
 
-test("edits of a sheet an agent rewrote meanwhile are not saved over it: the page says so, and has them to copy", async ({ page, context }) => {
+test("edits of a sheet an agent rewrote meanwhile go to their rows; without a certain one the page says so, and has them to copy", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const { id } = await open(page, "sheet", "Rewritten sheet", SHEET);
   await stop();
   await type(page, 0, "Mine");
   await type(page, 1, "Mine too");
   await expect(away(page)).toBeVisible();
-  await writtenMeanwhile({ artifact_id: id, content: JSON.stringify({ columns: ["Name"], rows: [["zero"], ["a"], ["b"], ["c"]] }) });
+  await writtenMeanwhile({ artifact_id: id, content: JSON.stringify({ columns: ["Name"], rows: [["zero"], ["b"], ["c"]] }) });
   await start();
   const alert = page.getByRole("alert");
-  await expect(alert).toContainText("Rewritten by an agent while slate was not answering, so your last change was not saved.", SAVED);
+  await expect(alert).toContainText("it is not certain where your last change belongs now, so it was not saved.", SAVED);
   await expect(alert).toContainText("The edits made right after it were not saved either.");
   expect(await read(id)).toMatchObject({ revision: 2, author: "agent" });
   await expect(page.locator('[data-cell="0:0"]')).toHaveText("zero");
@@ -403,12 +403,29 @@ test("edits of a sheet an agent rewrote meanwhile are not saved over it: the pag
   await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Mine\nMine too\nc");
   // The next edit is made to it.
-  await type(page, 1, "A");
-  await expect.poll(() => rows(id)).toEqual(["zero", "A", "b", "c"]);
+  await type(page, 1, "B");
+  await expect.poll(() => rows(id)).toEqual(["zero", "B", "c"]);
   // The user's version stays to be copied until they are done with it.
   await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
   await page.getByRole("button", { name: "Dismiss" }).click();
   await gone(page);
+});
+
+test("cells an agent wrote in meanwhile take the user's edits, and the page says whose value that was", async ({ page }) => {
+  const { id } = await open(page, "sheet", "Same cells", SHEET);
+  const long = `agent ${"wrote a lot ".repeat(300)}`.trim();
+  await stop();
+  await type(page, 0, "Mine");
+  await type(page, 2, "Mine too");
+  await expect(away(page)).toBeVisible();
+  await writtenMeanwhile({ artifact_id: id, ops: [{ op: "insert", at: 1, rows: [["zero"]] }, { op: "set", row: 2, column: 1, value: long }, { op: "set", row: 4, column: 1, value: "agent too" }] });
+  await start();
+  await expect(page.getByRole("status").filter({ hasText: "Your edit of row 2, Name is saved over “agent wrote a lot wrote a lot wrote a lot wrote a lot wrote…”, written by an agent meanwhile, and so is 1 other cell. The history has what was there." })).toBeVisible(SAVED);
+  await gone(page);
+  expect(await rows(id)).toEqual(["zero", "Mine", "b", "Mine too"]);
+  expect((JSON.parse((await api<Kept>("GET", `/artifacts/${id}?revision=2`)).content) as { rows: unknown[][] }).rows.map((r) => r[0])).toEqual(["zero", long, "b", "agent too"]);
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "is saved over" })).toHaveCount(0);
 });
 
 test("edits that wait for an artifact deleted meanwhile are told of, with the user's version to copy", async ({ page }) => {
@@ -438,6 +455,21 @@ test("edits that wait for an artifact deleted meanwhile are told of, with the us
     await told.getByRole("button", { name: "Dismiss" }).click();
     await gone(page);
   }
+});
+
+test("edits to a sheet made while the server is stopped go to their rows, wherever an agent took them meanwhile", async ({ page }) => {
+  const { id, doc } = await open(page, "sheet", "Moved meanwhile", SHEET);
+  await stop();
+  await page.locator('[data-cell="0:0"]').click();
+  await doc.getByRole("button", { name: "Row", exact: true }).click();
+  await type(page, 1, "New");
+  await type(page, 3, "C");
+  await expect(away(page)).toBeVisible();
+  await writtenMeanwhile({ artifact_id: id, ops: [{ op: "insert", at: 1, rows: [["zero"]] }, { op: "remove_rows", rows: [3] }] });
+  await start();
+  await expect.poll(() => rows(id), SAVED).toEqual(["zero", "a", "New", "C"]);
+  await gone(page);
+  await expect(page.locator('[data-cell="3:0"]')).toHaveText("C");
 });
 
 test("a change that was saved before the server went away without an answer is not made twice", async ({ page }) => {

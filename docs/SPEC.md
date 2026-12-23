@@ -192,6 +192,15 @@ CREATE TABLE artifact_revisions (     -- every change of kind, title or content;
   created_at TEXT NOT NULL,
   PRIMARY KEY (artifact_id, revision)
 );
+CREATE TABLE sheet_changes (          -- a row per write of a sheet, the last 500 of each (schema 21)
+  seq INTEGER PRIMARY KEY,
+  artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+  revision INTEGER NOT NULL,          -- the one it made, or came to when it changed nothing
+  made INTEGER NOT NULL,              -- 0 when it changed nothing: kept for its op_ids
+  author TEXT NOT NULL,
+  moves TEXT NOT NULL,                -- JSON: where it took the rows and columns there were, and the cells it changed
+  op_ids TEXT NOT NULL                -- JSON: the ids of the edits it made, so that one sent again is made once
+);
 ```
 
 Statuses have no foreign key from `items.status` because a project may inherit
@@ -958,7 +967,7 @@ GET    /projects/:id/architecture-status   { components, source, supported, runn
 GET    /projects/:id/artifacts         ?itemId -> the project's artifacts (or one item's), most recently changed first, without content
 POST   /projects/:id/artifacts         { title, content, kind?, itemId?, note?, author? } -> artifact (201)
 GET    /artifacts/:id                  ?revision -> the artifact with its kind and content, now or at a kept revision
-PATCH  /artifacts/:id                  { title?, kind? (another one needs content), content? | edits?: [{ old, new }] | ops?: [op] (sheets), itemId?: id | null, expectedRevision?, expectedKind?, note?, author? } -> artifact; 409 `conflict` with the current artifact on a stale expectedRevision, or when it is not of expectedKind
+PATCH  /artifacts/:id                  { title?, kind? (another one needs content), content? | edits?: [{ old, new }] | ops?: [op] (sheets), itemId?: id | null, expectedRevision?, madeTo?, opIds?: [string] (sheet ops, below), expectedKind?, note?, author? } -> artifact; 409 `conflict` with the current artifact on a stale expectedRevision, when the ops have no certain place since `madeTo`, or when it is not of expectedKind
 DELETE /artifacts/:id                  -> ok
 GET    /artifacts/:id/revisions        [{ revision, kind, title, author, note, size, createdAt }], newest first
 POST   /artifacts/:id/restore          { revision } -> artifact, with that revision's kind, title and content as a new revision
@@ -1173,7 +1182,34 @@ sheet, applied in order with rows and columns numbered from 1 (a column also by 
 `set {row, column, value}`, `append {rows}`, `insert {at, rows}`, `remove_rows {rows}`,
 `add_column {name, type?, at?}`, `remove_column {column}`,
 `rename_column {column, name?, type?}`. Ops carry no expected revision by default, so
-a cell the user types and a row an agent appends both land. One author's ops less than
+a cell the user types and a row an agent appends both land.
+
+Ops may say which revision they number rows and columns on (`madeTo`, over HTTP; the grid
+always does): columns by number, and each op with those before it made. Each has an id
+(`opIds`): one made already, its answer lost, is not made again when it comes once more.
+The answer says how the sheet its author still has differs from the one there is now, when
+others wrote (`view`: where its rows and columns are, which were taken out, which cells
+others wrote): the next ops go with that and the revision answered as `madeTo`. When others
+wrote since, slate makes them where those rows and columns are now, in the same
+transaction, or refuses them all with `conflict` when the place of one is not certain; a
+row or column the sheet did not have then is `invalid_argument`. Each write of a sheet
+leaves where it took the rows and columns: exactly for ops, whatever the cells hold; for a
+sheet written whole (also edits of its text, and Restore), a column is the one of its
+name, and a row the only one with the same cells in the columns both have. Of several rows
+alike, and of empty ones, one is known only when the rows above and below it both lead
+there, and none is when a column was renamed or taken out. A row or column that is gone,
+was rewritten by a whole write, or was taken out and put back is not certain (putting back
+the same rows is a revision, though the text is the same); to take out what an op took
+out already is done, unless someone added rows (or columns) with that op or after it:
+it may have been moved. A write is not followed when it leaves more than 1000 runs, counting
+those of rows, of columns and of changed cells. A new row goes below the one it was put
+below; when that is gone, above the one that was below it; put at the top or the end of
+the sheet, there; else it is refused. A cell someone else wrote
+since takes the edit: that revision stays in the history, and the answer's `over` lists
+such cells with who wrote them and the value there was. Ops without `madeTo` go by number
+as the sheet is.
+
+One author's ops less than
 two minutes apart are kept as a single revision (unless one carries a note); so is a
 write with `burst: true`. With `burst` a revision, only that one is taken in: the page
 names the last it made, so what another tab of the user's saved in between stays. What
@@ -1375,7 +1411,15 @@ an absolute base, since pages are no longer all at the root.
   adding rows as needed. The bar above adds a row or a column, sets the active column's
   type, and deletes the active row or column; a double click on a header renames it.
   Each edit is shown at once and sent as ops, one after the other in the order made; if
-  one is refused, those made right after it are dropped with it, and the page says so.
+  one is refused, those made right after it are dropped with it, and the page says so. An
+  edit goes to the row it was made to when an agent adds, removes or reorders rows
+  meanwhile (`madeTo`); when that is not certain it is refused, the page says so and shows
+  the sheet as it is now, with the user's version to copy. An edit of a cell an agent (or
+  another tab) wrote at the same moment is saved over it, and the page says which cell and
+  what was there. While a cell or a name is typed the sheet on show does not
+  change, and the active cell follows its row, also
+  through a sheet written whole in another order; when it is not certain which row that is,
+  no cell is active, and what is typed next goes nowhere.
   Copy table copies tab-separated text; Edit as text opens the JSON. An earlier revision
   is read-only.
   A **web page** (`html`) runs in a frame in the document's place, as wide as the
@@ -1478,8 +1522,8 @@ an absolute base, since pages are no longer all at the root.
   is closed or left are sent then, as one save. That is not guaranteed to arrive: a
   browser lets about 64 KB outlive its page, so a larger save may be lost, and a save
   already on its way that does not reach the server is not sent again (a drawing, a web
-  page and a document's ticks hold it in the next one; edits of a sheet made after a row
-  it added are then a row off). Ticks and a Save waiting then never replace an agent's
+  page and a document's ticks hold it in the next one, and edits of a sheet go again with
+  those made after them, each made once). Ticks and a Save waiting then never replace an agent's
   revision the page has seen; one it has not heard of yet stays in the history. Those waiting behind a save
   refused because the artifact became another kind are dropped. Edits still waiting are
   there when the user leaves the artifact and comes back, and so is a stroke or a page's
@@ -1496,9 +1540,9 @@ an absolute base, since pages are no longer all at the root.
   with the server up, it stays in the history (a frame's as an iteration), and the page
   says which revision that was. A tick goes to its task where that is by then: the only
   one with its words, or the one under the same headings and list items. When the task is
-  gone, or several could be it, the page says so instead. Edits of a sheet are refused then, with
-  the user's version to copy, and so is what waited for an artifact deleted meanwhile,
-  which is told on whatever page the user is. Closing or
+  gone, or several could be it, the page says so instead. Edits of a sheet go where
+  their rows are by then, and those refused leave the user's version to copy; so does what
+  waited for an artifact deleted meanwhile, which is told on whatever page the user is. Closing or
   leaving slate meanwhile asks first. Cancel in the text editor calls off a Save that
   waits. HTML entities in a frame's name or note are decoded.
 - **Workspace view**: all `active` and `review` items across the workspace's

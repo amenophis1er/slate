@@ -1,5 +1,7 @@
 import type { CommitInfo } from "./git.js";
 import type { LinkKind, RefType, StatusKind } from "./schemas.js";
+import type { SheetCell } from "./sheet.js";
+import type { SheetView } from "./sheet-moves.js";
 
 export type { CommitInfo, MentioningCommit } from "./git.js";
 
@@ -372,6 +374,16 @@ export interface Artifact extends ArtifactSummary {
   content: string;
   /** The cards that point to it with an artifact ref (besides `item`, the one it is attached to), oldest ref first. */
   referencedBy: { id: string; key: string | null; projectId: string; title: string; status: string }[];
+  /**
+   * In the answer to ops with `madeTo`: the cells they were made to that someone else wrote since that revision, with the
+   * value there was (left out when the history no longer has it).
+   */
+  over?: { opId?: string; row: number; column: string; author: ArtifactAuthor; value?: SheetCell }[];
+  /**
+   * In the same answer: how the sheet their author has, those ops made, differs from this one. The next ops, numbered on
+   * theirs, go with it and this revision as `madeTo`. Left out when they are the same; null when it is not known.
+   */
+  view?: SheetView | null;
 }
 
 /** One kept revision of an artifact, without its content. */

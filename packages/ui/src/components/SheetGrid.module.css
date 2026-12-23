@@ -69,6 +69,11 @@
   border-radius: var(--radius-md);
   background: var(--bg-elevated);
 }
+/* The table has the focus itself when no cell is active; its own ring would be cut off by the box. */
+.scroll:has(> .grid:focus-visible) {
+  outline: var(--focus-ring) solid var(--accent);
+  outline-offset: 1px;
+}
 .grid {
   border-collapse: separate;
   border-spacing: 0;

@@ -329,6 +329,21 @@ function useJustUpdated(artifact: Artifact | undefined): boolean {
 
 const ALSO_DROPPED = "The edits made right after it were not saved either.";
 
+/** The start of a cell's value, in one line. */
+function excerpt(value: string | number | boolean): string {
+  const text = String(value).replace(/\s+/g, " ").trim();
+  return text.length > 60 ? `${text.slice(0, 60).trimEnd()}…` : text;
+}
+
+/** The cells the user's edits went over someone else's value in: the first of them by name, and how many more. */
+function overCellsText(cells: NonNullable<Artifact["over"]>): string {
+  const [{ row, column, author, value }, ...more] = cells as [(typeof cells)[number], ...typeof cells];
+  const who = author === "user" ? "elsewhere" : "by an agent";
+  const what = value === undefined ? `what was written there ${who} meanwhile` : value === null || value === "" ? `a cell emptied ${who} meanwhile` : `“${excerpt(value)}”, written ${who} meanwhile`;
+  const others = more.length === 0 ? "" : `, and so ${more.length === 1 ? "is 1 other cell" : `are ${more.length} other cells`}`;
+  return `Your edit of row ${row}, ${column} is saved over ${what}${others}.${value === undefined ? "" : " The history has what was there."}`;
+}
+
 /** A task ticked in a text that no longer has it. */
 class TaskGone extends Error {}
 
@@ -365,7 +380,7 @@ function ArtifactPage({
 }) {
   const served = useArtifact(summary.id).data;
   const saves = useSaves(summary.id);
-  const { sheet: sheetNow, text: textNow, frames: framesNow, chosen: chosenNow, error, lost, over, away } = saves.shown;
+  const { sheet: sheetNow, text: textNow, frames: framesNow, chosen: chosenNow, error, lost, over, overCells, away } = saves.shown;
   const setError = (next: string | null) => saves.set({ error: next });
   const artifact = useMemo(
     () => (served && textNow?.kind === served.kind && (textNow.unsavedAt ?? served.revision) === served.revision ? { ...served, content: textNow.content } : served),
@@ -432,9 +447,11 @@ function ArtifactPage({
     if (!now) return false;
     saves.refusals++;
     setError(
-      now.kind === saves.base?.kind
-        ? `Rewritten by ${by(now)} while slate was not answering, so your last change was not saved.`
-        : `This became ${A_KIND[now.kind]} while you were changing it, so your last change was not saved.`,
+      now.kind === "sheet" && now.kind === saves.base?.kind
+        ? "The sheet changed while you were editing it, and it is not certain where your last change belongs now, so it was not saved."
+        : now.kind === saves.base?.kind
+          ? `Rewritten by ${by(now)} while slate was not answering, so your last change was not saved.`
+          : `This became ${A_KIND[now.kind]} while you were changing it, so your last change was not saved.`,
     );
     void qc.invalidateQueries({ queryKey: keys.artifact(summary.id) });
     return true;
@@ -457,7 +474,8 @@ function ArtifactPage({
   const alsoDropped = () => {
     if (saves.gone) return;
     const e = saves.shown.error;
-    if (e && !e.endsWith(ALSO_DROPPED)) saves.set({ error: `${e.replace(/[.\s]*$/, "")}. ${ALSO_DROPPED}`, lost: saves.shown.lost });
+    if (!e) setError("The change before this one was not saved, so this one was not saved either.");
+    else if (!e.endsWith(ALSO_DROPPED)) saves.set({ error: `${e.replace(/[.\s]*$/, "")}. ${ALSO_DROPPED}`, lost: saves.shown.lost });
   };
   /** For a save made now: whether such a refusal came since, and it is to be dropped. */
   const unlessRefused = () => {
@@ -608,31 +626,26 @@ function ArtifactPage({
 
   const sendOps = (ops: SheetOp[]) => {
     if (!sheet) return;
+    const edits = saves.sheetRun;
+    // Typed while the one before it was refused: it counts rows with that one made.
+    if (edits.refused) {
+      alsoDropped();
+      return saves.set({ lost: toTsv(withOps(saves.shown.sheet ?? sheet, ops)) });
+    }
     saves.begin(served);
+    saves.beginSheet(served);
     saves.quiet();
     saves.set({ sheet: withOps(saves.shown.sheet ?? sheet, ops) });
-    const edits = saves.sheetRun;
     edits.unanswered++;
     // Ops name rows and columns by number, counted with the edits before them made: one goes once the last is answered,
     // and not at all when that was refused.
     void saves.queue
-      .ops(
-        ops,
-        (all, signal) =>
-          saves.write({
-            ops: all,
-            send: (expectedRevision, left) => api.updateArtifact(summary.id, { expectedKind: "sheet", ops: left, expectedRevision, burst: saves.made || false }, signal),
-            made: (now, before, sent) => JSON.stringify(readSheet(now.content)) === JSON.stringify(withOps(readSheet(before.content), sent)),
-            // Its rows are numbered as they were.
-            clash: () => "refused",
-          }),
-        {
-          dropped: () => {
-            if (edits.refused) alsoDropped();
-            return edits.refused;
-          },
+      .ops(saves.sheetEdits(ops), (all, signal) => saves.writeSheet(all, signal), {
+        dropped: () => {
+          if (edits.refused) alsoDropped();
+          return edits.refused;
         },
-      )
+      })
       .then(
         (written) => {
           if (written) qc.setQueryData(keys.artifact(summary.id), written);
@@ -645,10 +658,23 @@ function ArtifactPage({
         },
       )
       .finally(() => {
-        if (--edits.unanswered > 0) return;
-        edits.refused = false;
-        saves.set({ sheet: null });
+        edits.unanswered--;
+        saves.endSheet();
       });
+  };
+  /** While the user types in a cell the sheet stays as they see it: the cell is of that one, wherever its row goes. */
+  const holdSheet = (hold: boolean) => {
+    const run = saves.sheetRun;
+    if (hold === run.held) return;
+    if (hold && sheet) {
+      saves.begin(served);
+      saves.beginSheet(served);
+      run.held = true;
+      saves.set({ sheet: saves.shown.sheet ?? sheet });
+    } else if (!hold) {
+      run.held = false;
+      saves.endSheet();
+    }
   };
 
   /** A canvas saves itself as it is drawn: each save is the whole drawing and a step of one revision, and the last wins. */
@@ -1087,6 +1113,14 @@ function ArtifactPage({
           </button>
         </p>
       )}
+      {overCells.length > 0 && (
+        <p className={styles.notice} role="status">
+          <span>{overCellsText(overCells)}</span>
+          <button type="button" className="btn btn-link" onClick={() => saves.set({ overCells: [] })}>
+            Dismiss
+          </button>
+        </p>
+      )}
       {error && (
         <p className={styles.notice} role="alert">
           <span>{error}</span>
@@ -1188,7 +1222,7 @@ function ArtifactPage({
           </div>
         ) : sheet && mode === "document" ? (
           <div className={styles.fill}>
-            <SheetGrid sheet={viewing === null ? (sheetNow ?? sheet) : sheet} readOnly={viewing !== null} onOps={sendOps} />
+            <SheetGrid sheet={viewing === null ? (sheetNow ?? sheet) : sheet} readOnly={viewing !== null} onOps={sendOps} onHold={holdSheet} />
           </div>
         ) : design && mode === "document" ? (
         <DesignBoard

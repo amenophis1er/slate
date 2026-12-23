@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError, type Artifact, type ArtifactRevision, type DesignOp, type SheetOp } from "../src/api";
 import { framesChosen, opsMade, readDesign, sameFrames, withFrames } from "../src/design";
 import { Unreachable } from "../src/inOrder";
-import { useSaves } from "../src/saves";
+import { type SheetEdit, useSaves } from "../src/saves";
 import { readSheet, withOps } from "../src/sheet";
 
 // Outside a page: the saves of an artifact, without its drawing.
@@ -207,5 +207,48 @@ describe("a board's own ops", () => {
     expect(sameFrames(board(["a", "1"], ["b", "2"], ["c", "1"]), base, [edit("2")])).toBe(true);
     expect(sameFrames(board(["a", "9"], ["b", "1"]), base, [edit("2")])).toBe(false);
     expect(sameFrames(board(["b", "1"]), base, [branch])).toBe(false);
+  });
+});
+
+describe("edits of a sheet", () => {
+  it("go with those they were made after, until the sheet on show is the server's again", async () => {
+    const sheetOf = (rows: string[], revision: number) => ({ id: "s", kind: "sheet", revision, author: "user", content: JSON.stringify({ columns: [{ name: "Name", type: "text" }], rows: rows.map((r) => [r]) }) }) as Artifact;
+    const view = { rows: { of: 3, to: 4, runs: [[0, 1, 3]] } } as Artifact["view"];
+    const answers = [sheetOf(["b", "a"], 2), { ...sheetOf(["agent", "c", "b", "a"], 4), view }, sheetOf(["agent", "d", "c", "b", "a"], 5)];
+    const sent: unknown[] = [];
+    vi.spyOn(api, "updateArtifact").mockImplementation(async (_, patch) => {
+      sent.push([patch.madeTo, patch.ops?.map((op) => (op.op === "insert" ? op.rows[0]![0] : "?")), new Set(patch.opIds).size, patch.view]);
+      return answers.shift()!;
+    });
+    const saves = useSaves("sheet-edits");
+    const insert = (name: string) => {
+      saves.beginSheet(sheetOf(["a"], 1));
+      saves.sheetRun.unanswered++;
+      return saves.queue.ops(saves.sheetEdits([row(name)]), (all: SheetEdit[], signal) => saves.writeSheet(all, signal)).finally(() => {
+        saves.sheetRun.unanswered--;
+        saves.endSheet();
+      });
+    };
+    await Promise.all(["b", "c", "d"].map(insert));
+    expect(sent).toEqual([[1, ["b"], 1, undefined], [2, ["c"], 1, undefined], [4, ["d"], 1, view]]);
+    expect(saves.sheetRun).toMatchObject({ unanswered: 0, base: null, edits: [] });
+  });
+
+  it("go in requests of as many as one takes, and on from the last answered when they are sent again", async () => {
+    const sent: [number | undefined, number, string][] = [];
+    let revision = 1;
+    vi.spyOn(api, "updateArtifact").mockImplementation(async (_, patch) => {
+      sent.push([patch.madeTo, patch.ops!.length, patch.opIds![0]!]);
+      if (sent.length === 2) throw new Unreachable("away");
+      return { id: "s", kind: "sheet", revision: (revision += 2), content: "{}", view: { rows: { of: 1, to: 2, runs: [[0, 1, 1]] } } } as unknown as Artifact;
+    });
+    const saves = useSaves("sheet-many");
+    saves.beginSheet({ id: "s", kind: "sheet", revision: 1, content: "{}" } as Artifact);
+    const edits = saves.sheetEdits(Array.from({ length: 4500 }, () => ({ op: "set", row: 1, column: 1, value: "x" })));
+    const write = () => saves.writeSheet(edits, new AbortController().signal);
+    await expect(write()).rejects.toThrow("away");
+    await write();
+    expect(sent.map(([madeTo, n, id]) => [madeTo, n, id === edits[2000]!.id])).toEqual([[1, 2000, false], [3, 2000, true], [3, 2000, true], [5, 500, false]]);
+    expect(saves.sheetRun).toMatchObject({ edits: [], base: { revision: 7 } });
   });
 });

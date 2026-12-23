@@ -22,6 +22,8 @@ export interface Sheet {
 }
 
 export const MAX_SHEET_COLUMNS = 200;
+/** More rows than fit in an artifact's 1 MB: an empty one takes 8 bytes. */
+export const MAX_SHEET_ROWS = 131_072;
 
 const cellSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 const columnNameSchema = z.string().trim().min(1).max(200);
@@ -105,6 +107,12 @@ function columnIndex(sheet: Sheet, ref: string | number): number {
 /** The sheet with each op applied in order; one that cannot be applied fails and names itself, and nothing is kept. */
 export function applySheetOps(sheet: Sheet, ops: SheetOp[]): Sheet {
   const out: Sheet = { columns: sheet.columns.map((c) => ({ ...c })), rows: sheet.rows.map((r) => [...r]) };
+  changeSheet(out, ops);
+  return out;
+}
+
+/** The same, made to the sheet itself: a row or a column that stays is the object it was. */
+export function changeSheet(out: Sheet, ops: SheetOp[]): void {
   ops.forEach((op, i) => {
     const where = `op ${i + 1} (${op.op})`;
     const rowAt = (n: number) => {
@@ -155,7 +163,6 @@ export function applySheetOps(sheet: Sheet, ops: SheetOp[]): Sheet {
       throw err;
     }
   });
-  return out;
 }
 
 /** The sheet as tab-separated text, with a header row: what pastes into a spreadsheet. */

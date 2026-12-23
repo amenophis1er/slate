@@ -94,3 +94,48 @@ export function pasteOps(sheet: Sheet, text: string, row: number, column: number
   if (added.length > 0) ops.push({ op: "append", rows: added });
   return ops;
 }
+
+/**
+ * Where a cell (from 0) is once the sheet has changed: in the column of its name, or the one renamed in its place, and in
+ * its row. That is the one with the same cells in the columns both have, told from others like it by all the rows above it
+ * or all those below it, or by the two around it;
+ * for a row that was changed, the one that has the cells no other row had, or the one between the same two rows. Null when
+ * that is not certain: no cell is better than one of another row.
+ */
+export function follow(before: Sheet, after: Sheet, at: { row: number; column: number }): { row: number; column: number } | null {
+  const [names, newNames] = [before, after].map((s) => s.columns.map((c) => c.name.toLowerCase())) as [string[], string[]];
+  const columnTo = names.map((name, i) => {
+    const to = newNames.indexOf(name);
+    return to >= 0 || names.length !== newNames.length || names.includes(newNames[i]!) ? to : i;
+  });
+  const column = columnTo[at.column] ?? -1;
+  if (column < 0 || !before.rows[at.row]) return null;
+  const shared = columnTo.flatMap((to, from) => (to < 0 ? [] : [[from, to] as const]));
+  const old = before.rows.map((r) => JSON.stringify(shared.map(([from]) => r[from] ?? null)));
+  const now = after.rows.map((r) => JSON.stringify(shared.map(([, to]) => r[to] ?? null)));
+  const found = (row: number) => ({ row, column });
+
+  // All above it as it was, or all below it: it was not moved, or as far as what came or went above it.
+  const kept = (from: number, to: number, by: number) => old.slice(from, to).every((r, i) => r === now[from + by + i]);
+  const by = now.length - old.length;
+  if (kept(0, at.row + 1, 0)) return found(at.row);
+  if (at.row + by >= 0 && kept(at.row, old.length, by)) return found(at.row + by);
+  const like = (rows: string[]) => rows.flatMap((r, i) => (r === old[at.row] ? [i] : []));
+  const around = (rows: string[]) => (row: number) => rows[row - 1] === old[at.row - 1] && rows[row + 1] === old[at.row + 1];
+  const [was, is] = [like(old), like(now)];
+  if (is.length > 0) {
+    if (was.length === 1 && is.length === 1) return found(is[0]!);
+    const placed = is.filter(around(now));
+    if (old.length === now.length && placed.includes(at.row)) return found(at.row);
+    return placed.length === 1 && was.filter(around(old)).length === 1 ? found(placed[0]!) : null;
+  }
+  const own = new Set<number>();
+  for (const [from, to] of shared) {
+    const value = before.rows[at.row]![from] ?? null;
+    if (value === null || value === "" || before.rows.filter((r) => r[from] === value).length > 1) continue;
+    const rows = after.rows.flatMap((r, i) => (r[to] === value ? [i] : []));
+    if (rows.length === 1) own.add(rows[0]!);
+  }
+  if (own.size > 0) return own.size === 1 ? found([...own][0]!) : null;
+  return old.length === now.length && around(now)(at.row) ? found(at.row) : null;
+}

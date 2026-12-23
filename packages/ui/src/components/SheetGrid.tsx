@@ -1,7 +1,7 @@
 import { Plus, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Sheet, SheetCell, SheetColumnType, SheetOp } from "../api";
-import { cellFrom, cellText, nextColumnName, pasteOps } from "../sheet";
+import { cellFrom, cellText, follow, nextColumnName, pasteOps } from "../sheet";
 import styles from "./SheetGrid.module.css";
 
 const TYPES: { value: SheetColumnType; label: string }[] = [
@@ -18,6 +18,8 @@ interface Props {
   readOnly: boolean;
   /** Sends changes to cells, rows and columns. */
   onOps: (ops: SheetOp[]) => void;
+  /** Asks that the sheet stays as it is on show, while a cell or a name is typed in it; false when that is over. */
+  onHold: (hold: boolean) => void;
 }
 
 interface At {
@@ -30,22 +32,68 @@ interface At {
  * of tab-separated text lands from it. A column's name is edited by a double click; the bar above acts on the active
  * cell's row and column.
  */
-export function SheetGrid({ sheet, readOnly, onOps }: Props) {
+export function SheetGrid({ sheet, readOnly, onOps: send, onHold }: Props) {
+  /** Set while the next sheet differs by what is done here, which sets the active cell itself. */
+  const own = useRef(false);
+  const onOps = (ops: SheetOp[]) => {
+    own.current = true;
+    send(ops);
+  };
   const [active, setActive] = useState<At | null>(null);
   /** The cell being edited, and its text; `fresh` when typing started it, so the text replaces the cell's. */
   const [editing, setEditingState] = useState<(At & { text: string }) | null>(null);
   /** The same, readable at once: leaving the editor fires its blur while a commit is under way, which must not commit twice. */
   const editingNow = useRef<(At & { text: string }) | null>(null);
   const setEditing = (next: (At & { text: string }) | null) => {
+    if (next) onHold(true);
     editingNow.current = next;
     setEditingState(next);
   };
   /** Set when the active cell should take the focus once it is drawn (a row or column just added). */
   const focusNext = useRef(false);
-  const [renaming, setRenaming] = useState<{ column: number; text: string } | null>(null);
+  const [renaming, setRenamingState] = useState<{ column: number; text: string } | null>(null);
+  const setRenaming = (next: { column: number; text: string } | null) => {
+    if (next) onHold(true);
+    setRenamingState(next);
+  };
+  const hold = useRef(onHold);
+  hold.current = onHold;
+  const typing = editing !== null || renaming !== null;
+  // Over once what was typed is on its way.
+  useEffect(() => {
+    if (!typing) hold.current(false);
+  }, [typing]);
+  useEffect(() => () => hold.current(false), []);
   const grid = useRef<HTMLTableElement>(null);
+  /** The focus is in the grid, or was when its cell was taken out of the page, which tells nobody. */
+  const focusWithin = useRef(false);
+  /** With no cell active any more, the grid itself has the focus: what is typed next is not for the app's shortcuts. */
+  const [focusKept, setFocusKept] = useState(false);
+  useLayoutEffect(() => {
+    if (focusKept) grid.current?.focus({ preventScroll: true });
+  }, [focusKept]);
   const rows = sheet.rows.length > MAX_ROWS ? sheet.rows.slice(0, MAX_ROWS) : sheet.rows;
   const width = sheet.columns.length;
+
+  // Rows an agent adds or removes take the active cell along with its row; one that is gone, or not certain, leaves none.
+  const last = useRef(sheet);
+  useLayoutEffect(() => {
+    const before = last.current;
+    last.current = sheet;
+    if (active && before !== sheet && !own.current) {
+      const now = follow(before, sheet, active);
+      if (now?.row !== active.row || now.column !== active.column) {
+        setActive(now);
+        const focused = document.activeElement;
+        if (grid.current?.contains(focused) || (focusWithin.current && focused === document.body)) {
+          // Left in the focus, the cell there now would be the active one again when the window comes back.
+          if (now) focusNext.current = true;
+          else setFocusKept(true);
+        }
+      }
+    }
+    own.current = false;
+  });
 
   // The sheet may shrink under the active cell (a row removed here or by an agent).
   const at = active && active.row < rows.length && active.column < width ? active : null;
@@ -204,7 +252,28 @@ export function SheetGrid({ sheet, readOnly, onOps }: Props) {
         <p className={styles.empty}>{readOnly ? "This sheet has no columns." : "This sheet has no columns yet. Add one to start."}</p>
       ) : (
         <div className={styles.scroll}>
-          <table ref={grid} className={styles.grid} role="grid" aria-label="Sheet" aria-readonly={readOnly || undefined} aria-rowcount={rows.length + 1} aria-colcount={width} onKeyDown={onKeyDown} onPaste={onPaste}>
+          <table
+            ref={grid}
+            className={styles.grid}
+            role="grid"
+            aria-label="Sheet"
+            aria-readonly={readOnly || undefined}
+            aria-rowcount={rows.length + 1}
+            aria-colcount={width}
+            tabIndex={focusKept ? -1 : undefined}
+            data-keys-own={focusKept || undefined}
+            onFocus={(e) => {
+              focusWithin.current = true;
+              if (e.target !== e.currentTarget) setFocusKept(false);
+            }}
+            onBlur={(e) => {
+              // It goes from cell to cell, and stays when it is the window that loses it.
+              focusWithin.current = [e.relatedTarget, document.activeElement].some((el) => el !== null && e.currentTarget.contains(el));
+              if (!focusWithin.current) setFocusKept(false);
+            }}
+            onKeyDown={onKeyDown}
+            onPaste={onPaste}
+          >
             <thead>
               <tr>
                 <th className={styles.corner} aria-hidden="true" />
