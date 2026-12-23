@@ -59,7 +59,12 @@ export function createLinkService(ctx: Ctx) {
       const projects = endpoints(link.fromId, link.toId);
       if (projects.from.workspace_id !== projects.to.workspace_id) throw invalid("linked items must be in the same workspace");
       if (link.kind === "blocks" && reaches(link.toId, link.fromId)) {
-        throw new SlateError("link_cycle", `${link.fromId} blocking ${link.toId} would create a cycle`, link);
+        const name = (id: string, projectKey: string | null) => {
+          const item = itemRow(store, id);
+          return `${itemKey(projectKey, item.number) ?? id} '${item.title}'`;
+        };
+        const [from, to] = [name(link.fromId, projects.from.key), name(link.toId, projects.to.key)];
+        throw new SlateError("link_cycle", `${from} blocking ${to} would create a cycle: ${to} already blocks ${from}, directly or through others`, link);
       }
       const inserted = db
         .prepare("INSERT OR IGNORE INTO item_links (from_id, to_id, kind, created_at) VALUES (?, ?, ?, ?)")
