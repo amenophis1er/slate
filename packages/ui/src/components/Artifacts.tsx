@@ -10,6 +10,7 @@ import { FrameNetwork } from "./FrameNetwork";
 import { SiteView } from "./SiteView";
 import { toggleTask } from "../doc";
 import { since } from "../home";
+import { inOrder } from "../inOrder";
 import { useKeys } from "../keys";
 import { keys, useArtifact, useArtifactAt, useArtifactRevisions, useItemArtifacts } from "../queries";
 import { readDesign } from "../design";
@@ -360,7 +361,9 @@ function ArtifactPage({
   const qc = useQueryClient();
   /** A sheet with the user's edits the server has not answered yet, so a cell shows what was typed at once. */
   const [optimistic, setOptimistic] = useState<Sheet | null>(null);
-  const unanswered = useRef(0);
+  /** The edits not answered yet: how many, whether one was refused, and whether others were dropped with it. */
+  const run = useRef({ unanswered: 0, refused: false, dropped: false });
+  const inTurn = useRef(inOrder());
 
   // An artifact the user just made from text opens ready to be written.
   useEffect(() => {
@@ -445,12 +448,28 @@ function ArtifactPage({
     if (!sheet) return;
     setOptimistic(withOps(optimistic ?? sheet, ops));
     setError(null);
-    unanswered.current++;
-    api
-      .updateArtifact(summary.id, { ops })
-      .then((written) => qc.setQueryData(keys.artifact(summary.id), written), failed)
+    const edits = run.current;
+    edits.unanswered++;
+    // Ops name rows and columns by number, counted with the edits before them made: one goes once the last is answered,
+    // and not at all when that was refused.
+    void inTurn
+      .current(async () => {
+        if (edits.refused) {
+          edits.dropped = true;
+          return;
+        }
+        try {
+          qc.setQueryData(keys.artifact(summary.id), await api.updateArtifact(summary.id, { ops }));
+        } catch (err) {
+          edits.refused = true;
+          failed(err);
+        }
+      })
       .finally(() => {
-        if (--unanswered.current === 0) setOptimistic(null);
+        if (--edits.unanswered > 0) return;
+        if (edits.dropped) setError((e) => `${e?.replace(/[.\s]*$/, "")}. The edits made right after it were not saved either.`);
+        run.current = { unanswered: 0, refused: false, dropped: false };
+        setOptimistic(null);
       });
   };
 

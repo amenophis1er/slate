@@ -1,5 +1,5 @@
-import { type QueryClient, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type Board, type ItemDetail, type ItemPatch, type MoveInput, api } from "./api";
+import { type QueryClient, queryOptions, replaceEqualDeep, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type Artifact, type Board, type ItemDetail, type ItemPatch, type MoveInput, api } from "./api";
 import { moveCard, patchCard } from "./board";
 import { markLocalMove } from "./flip";
 
@@ -62,7 +62,18 @@ export const useArtifacts = (projectId: string | null) =>
 export const useItemArtifacts = (projectId: string, itemId: string) =>
   useQuery({ queryKey: keys.itemArtifacts(projectId, itemId), queryFn: () => api.artifacts(projectId, itemId) });
 
-export const useArtifact = (id: string | null) => useQuery({ queryKey: keys.artifact(id ?? ""), queryFn: () => api.artifact(id!), enabled: !!id });
+/**
+ * An artifact as it is now. A write's answer is put in its place at once, and a read that began before the write may end
+ * after it: the older revision does not replace the newer, or the next edit would be made to a page that is out of date.
+ */
+export const artifactQuery = (id: string | null) =>
+  queryOptions({
+    queryKey: keys.artifact(id ?? ""),
+    queryFn: () => api.artifact(id!),
+    enabled: !!id,
+    structuralSharing: (old, next) => (old && (old as Artifact).revision > (next as Artifact).revision ? old : replaceEqualDeep(old, next)),
+  });
+export const useArtifact = (id: string | null) => useQuery(artifactQuery(id));
 
 /** The artifact's kept revisions, newest first; asked for only while its history is open. */
 export const useArtifactRevisions = (id: string, enabled: boolean) => useQuery({ queryKey: keys.artifactRevisions(id), queryFn: () => api.artifactRevisions(id), enabled });
