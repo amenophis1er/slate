@@ -37,11 +37,14 @@ function board(remotes: Record<string, string> = { origin: "git@github.com:Ada/A
   const project = () => s.services.prs.forProject(s.project.id);
   /** What the board shows once nothing is on its way. */
   const settled = async () => {
-    await vi.waitFor(async () => expect((await project()).pending).toBe(false), { timeout: 5000, interval: 20 });
+    await vi.waitFor(async () => expect((await project()).pending).toBe(false), WAIT);
     return (await project()).items;
   };
   return { ...s, pr, project, settled };
 }
+
+/** `gh` is a process of its own, which takes its time on a busy machine. */
+const WAIT = { timeout: 5000, interval: 20 };
 
 /** Moves the clock without waiting, for what depends on age. */
 function later(ms: number): void {
@@ -119,7 +122,7 @@ describe("pull request status", () => {
     expect(await project()).toEqual({ items: {}, pending: false });
     expect(gh.lines()).toEqual([]);
     expect(await services.prs.forItem(done.id)).toEqual({ refs: {}, pending: true });
-    await vi.waitFor(async () => expect(await services.prs.forItem(done.id)).toEqual({ refs: { [done.refs[0]!.id]: { number: 3, state: "merged", checks: "failing" } }, pending: false }));
+    await vi.waitFor(async () => expect(await services.prs.forItem(done.id)).toEqual({ refs: { [done.refs[0]!.id]: { number: 3, state: "merged", checks: "failing" } }, pending: false }), WAIT);
     expect(await settled()).toEqual({});
   });
 
@@ -130,7 +133,7 @@ describe("pull request status", () => {
     later(PR_FRESH_MS + 1);
     await project();
     vi.useRealTimers();
-    await vi.waitFor(() => expect(gh.queries()).toHaveLength(2));
+    await vi.waitFor(() => expect(gh.queries()).toHaveLength(2), WAIT);
     expect(gh.queries()[1]!.join(" ")).not.toContain("404");
   });
 
@@ -143,7 +146,7 @@ describe("pull request status", () => {
     gh.set({ ...GITHUB, prs: { "github.com/ada/app#1": ["MERGED", false, "SUCCESS"] } });
     later(PR_FRESH_MS + 1);
     expect(await project()).toEqual({ items: { [item.id]: [{ number: 1, state: "open", checks: "passing" }] }, pending: true });
-    await vi.waitFor(async () => expect((await project()).items[item.id]).toEqual([{ number: 1, state: "merged", checks: "passing" }]));
+    await vi.waitFor(async () => expect((await project()).items[item.id]).toEqual([{ number: 1, state: "merged", checks: "passing" }]), WAIT);
     expect(gh.queries()).toHaveLength(2);
   });
 
@@ -260,7 +263,7 @@ describe("pull request status", () => {
     closes.push(s.services.prs.close);
     const trip = s.services.projects.create({ name: "Trip" });
     const item = s.services.items.create({ projectId: trip.id, title: "a", refs: [{ type: "pr", target: "1" }, { type: "pr", target: "https://github.com/ada/other/pull/1" }] });
-    await vi.waitFor(async () => expect((await s.services.prs.forItem(item.id)).pending).toBe(false), { timeout: 5000, interval: 20 });
+    await vi.waitFor(async () => expect((await s.services.prs.forItem(item.id)).pending).toBe(false), WAIT);
     expect((await s.services.prs.forItem(item.id)).refs).toEqual({ [item.refs[1]!.id]: { number: 1, state: "open", checks: "failing" } });
   });
 

@@ -235,6 +235,8 @@ test("List groups rows by lane and drags between them; Table sorts and changes s
   await page.mouse.up();
   await expect.poll(() => statusOf(alpha)).toBe("planned");
   await expect.poll(() => page.locator('[data-column="planned"] [data-card-id]').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.cardId))).toEqual([charlie, alpha]);
+  // dnd-kit takes no click in the 50 ms after a drop.
+  await page.waitForTimeout(200);
 
   await views.getByRole("button", { name: "Table" }).click();
   const rows = page.locator("tbody tr");
