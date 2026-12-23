@@ -145,6 +145,7 @@ CREATE TABLE item_links (
   to_id       TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
   kind        TEXT NOT NULL CHECK (kind IN ('blocks','relates')),
   created_at  TEXT NOT NULL,
+  in_roadmap  INTEGER NOT NULL DEFAULT 0, -- 1 once the roadmap file has listed the relation at both its ends
   PRIMARY KEY (from_id, to_id, kind),
   CHECK (from_id <> to_id)
 );
@@ -572,7 +573,8 @@ milestones: [v1, v2]
   order. Free text between items is ignored.
 - **Item line:** `- [ ]`, or `- [x]` in done columns, the id in a code span, the
   title, and an HTML comment `<!-- slate id:<id> rev:<revision> -->` that does
-  not render and is what import matches on.
+  not render and is what import matches on. The revision is a whole number from 1 to
+  1,000,000,000; an import refuses a line with another.
 - **Metadata sub-bullet**, segments joined by ` · `: the milestone as a code
   span, `low|medium|high`, `#tags` (a code span after `#` when the tag has
   spaces or punctuation), `blocked by` and `relates` with item ids, and
@@ -607,7 +609,9 @@ transaction, and a malformed file fails it with `invalid_argument` and the line 
   after the column's own items.
 - **Conflicts:** an item whose revision on the board is newer than the file's
   and whose content differs from the file is skipped and reported, unless
-  `force`. Identical content is never a conflict.
+  `force`. Identical content is never a conflict. An item takes the file's revision
+  when that is the higher, and one only put in another place keeps its own, so the
+  same item has the same revision on every machine the file goes to.
 - Links follow `blocked by` for the blocked item and `relates` for either end.
   Links touching a conflicted item are left alone. A link to an id not on this
   machine is skipped with a warning; a cycle fails the import.
@@ -632,8 +636,27 @@ project, e.g. `docs/ROADMAP.md`; null turns it off; MCP `update_project roadmap_
 a checkbox in project settings) makes the server keep that file in the board-file
 format, written about a second after each change to the project (debounced) and at
 startup. It writes only when the export differs from the file, and never over a hand
-edit: slate remembers the sha-256 of what it last wrote (`projects.roadmap_hash`,
-schema 5) and leaves a file with another hash alone. `GET /projects/:id/roadmap-file`
+edit, nor a file that was there before: slate remembers the sha-256 of what it last wrote,
+or of what the board last took in whole (`projects.roadmap_hash`, schema 5; kept when the
+file is turned off; line endings do not count), and a file with another hash that differs from the board is `edited`
+and left alone. The text goes to a temporary file, renamed into place if the file still
+holds what was compared; it keeps its mode, and CRLF line endings if it had them.
+
+Importing the file exactly as it is on disk (`slate import`, `import_board` or the API)
+settles it, when the board took in all it says: slate records that text's hash and writes
+the file afresh at once. It does not settle after a dry run, nor when writing the file
+would lose or bring back something: conflicts, a skipped ref or link, text the board has
+no place for (prose, YAML comments), a done date changed or typed on an item that is not
+done, a relation removed at one end,
+another project's name, or an item, milestone, column or description the board has and the
+file lacks (`prune` takes in the first three). Items and relations made since slate last wrote
+the file (told by `projects.roadmap_number` and `item_links.in_roadmap`, schema 15) do not
+count: they were never in it. The file then stays as it is, and a warning in the report, or in a dry run's,
+says why, and how many items `prune` would delete: every one the file lacks, those made
+since included. Deleting the file has slate write it afresh at the next change. One changed again after the import,
+by hand or by a git checkout, has another hash and is left alone.
+
+`GET /projects/:id/roadmap-file`
 reports `off | current | stale | edited | missing`; `slate doctor` warns on `edited`
 and suggests `slate import`. Nothing is committed. This replaces the v1 decision to
 export on demand only.

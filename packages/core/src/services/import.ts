@@ -1,13 +1,14 @@
 import { invalid } from "../errors.js";
 import { idSchema } from "../schemas.js";
-import type { ItemDetail, Status } from "../types.js";
-import { type BoardFileColumn, type BoardFileDocument, type BoardFileItem, type BoardFileRef, parseBoard } from "./board-format.js";
+import type { ItemDetail, ProjectDetail, Status } from "../types.js";
+import { type BoardFileColumn, type BoardFileDocument, type BoardFileItem, type BoardFileRef, headerLines, parseBoard } from "./board-format.js";
 import { isArtifactId } from "../keys.js";
 import { type Ctx, parse } from "./context.js";
 import type { ItemService } from "./items.js";
 import type { LinkService } from "./links.js";
 import type { ProjectService } from "./projects.js";
 import type { RefService } from "./refs.js";
+import type { RoadmapFileService } from "./roadmap-file.js";
 import { effectiveStatuses, projectRow } from "./rows.js";
 import type { StatusService } from "./statuses.js";
 
@@ -42,6 +43,8 @@ export interface ImportResult {
 }
 
 const ROLLBACK = Symbol("dry run");
+
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 function sameColumns(a: Status[], b: BoardFileColumn[]): boolean {
   return (
@@ -90,6 +93,7 @@ export function createImportService(
   items: ItemService,
   refs: RefService,
   links: LinkService,
+  roadmapFile: RoadmapFileService,
 ) {
   const { store } = ctx;
   const db = store.db;
@@ -107,9 +111,10 @@ export function createImportService(
    * from the board that has the artifact. What names no artifact, is no id (a mistyped key) and is not on the item
    * already (`held`) is skipped.
    */
-  function usableRefs(entry: BoardFileItem, project: { key: string | null }, held: { type: string; target: string }[]): { wanted: BoardFileRef[]; warnings: string[] } {
+  function usableRefs(entry: BoardFileItem, project: { key: string | null }, held: { type: string; target: string }[]): { wanted: BoardFileRef[]; warnings: string[]; skipped: boolean } {
     const wanted: BoardFileRef[] = [];
     const warnings: string[] = [];
+    let skipped = false;
     for (const ref of entry.refs) {
       if (ref.type !== "artifact") {
         wanted.push(ref);
@@ -117,16 +122,23 @@ export function createImportService(
       }
       const found = refs.findArtifact(ref.target, project);
       const target = found ?? ref.target;
-      if (wanted.some((w) => w.type === "artifact" && w.target === target)) continue;
+      const same = wanted.find((w) => w.type === "artifact" && w.target === target);
+      if (same) {
+        if (ref.label && ref.label !== same.label) skipped = true;
+        continue;
+      }
       if (!found) {
         const kept = isArtifactId(target) || held.some((h) => h.type === "artifact" && h.target === target);
         const name = `artifact ${ref.target}${ref.label ? ` (${ref.label})` : ""}`;
         warnings.push(`line ${ref.line}: ${name} is not on this machine; ref ${kept ? "kept without its artifact" : "skipped"}`);
-        if (!kept) continue;
+        if (!kept) {
+          skipped = true;
+          continue;
+        }
       }
       wanted.push({ ...ref, target });
     }
-    return { wanted, warnings };
+    return { wanted, warnings, skipped };
   }
 
   /** Replaces an item's refs with `wanted`, in order, when they differ. Returns whether anything changed. */
@@ -138,7 +150,11 @@ export function createImportService(
     return true;
   }
 
-  function run(projectId: string, doc: BoardFileDocument, options: ImportOptions): ImportResult {
+  /**
+   * Applies the file. `untaken`: what it says that the board did not take in, so that writing it from the board would undo
+   * it; `pruneNote`: when that is an item taken out, what prune would do. `onDisk`: it is the roadmap file, edited.
+   */
+  function run(projectId: string, doc: BoardFileDocument, options: ImportOptions, onDisk: boolean): { result: ImportResult; untaken: string[]; pruneNote: string } {
     const result: ImportResult = {
       dryRun: options.dryRun === true,
       created: [],
@@ -219,6 +235,8 @@ export function createImportService(
     // Create, update and move. `applied` maps file items to the board item ids they now are.
     const applied = new Map<BoardFileItem, string>();
     const conflicted = new Set<string>();
+    const revisions = new Map<string, number>();
+    const untaken: string[] = [];
     for (const { entry, target } of placed) {
       const fields = {
         title: entry.title,
@@ -228,7 +246,9 @@ export function createImportService(
         tags: entry.tags,
       };
       const existing = entry.id ? (db.prepare("SELECT 1 FROM items WHERE id = ?").get(entry.id) ? items.get(entry.id) : null) : null;
-      const { wanted, warnings } = usableRefs(entry, project, existing?.refs ?? []);
+      const { wanted, warnings, skipped } = usableRefs(entry, project, existing?.refs ?? []);
+
+      if (skipped) untaken.push(`a ref was skipped on '${entry.title}'`);
 
       if (!existing) {
         const completedAt = entry.completedOn ? `${entry.completedOn}T00:00:00.000Z` : undefined;
@@ -238,6 +258,8 @@ export function createImportService(
         syncRefs(created, wanted);
         result.warnings.push(...warnings);
         applied.set(entry, created.id);
+        revisions.set(created.id, created.revision);
+        if (target.kind !== "done" && entry.completedOn !== null) untaken.push(`'${entry.title}' has a done date and is not done`);
         result.created.push({ id: created.id, title: created.title });
         continue;
       }
@@ -272,10 +294,22 @@ export function createImportService(
         items.move({ id: existing.id, status: target.key });
         result.moved.push({ id: existing.id, title: entry.title, from: existing.status, to: target.key });
       }
+      // The date is the board's: one typed over it, or taken out, is not applied. A box just ticked has none yet.
+      if (target.kind === "done" && (entry.completedOn !== null || !statusChanged) && entry.completedOn !== (items.get(existing.id).completedAt?.slice(0, 10) ?? null)) {
+        untaken.push(`the done date of '${entry.title}' is not changed`);
+      }
+      // Unticked, an item leaves its date behind; any other date on one that is not done was typed.
+      if (target.kind !== "done" && entry.completedOn !== null && entry.completedOn !== existing.completedAt?.slice(0, 10)) {
+        untaken.push(`'${entry.title}' has a done date and is not done`);
+      }
+      // As the file has it, the item is what it was there at that revision. One only put in another place keeps its own.
+      if (entry.revision !== null && entry.revision > existing.revision) revisions.set(existing.id, entry.revision);
+      else if (changed.length === 0 && !statusChanged) revisions.set(existing.id, existing.revision);
     }
 
-    syncLinks(applied, conflicted, result);
+    untaken.push(...syncLinks(applied, conflicted, result, projectRow(store, projectId).roadmap_number !== null, onDisk));
     reorder(placed, applied, result);
+    for (const [id, revision] of revisions) items.setRevision(id, revision);
 
     if (options.prune) {
       const kept = new Set([...applied.values(), ...conflicted]);
@@ -298,16 +332,65 @@ export function createImportService(
         result.milestonesChanged = true;
       }
     }
-    return result;
+    const rest = missing(project, doc, new Set([...applied.values(), ...conflicted]), result);
+    return { result, untaken: [...untaken, ...rest.untaken], pruneNote: rest.pruneNote };
+  }
+
+  /** The rest of what the board did not take in: conflicts, text it has no place for, and what the file lacks and it keeps. */
+  function missing(before: ProjectDetail, doc: BoardFileDocument, inFile: Set<string>, result: ImportResult): { untaken: string[]; pruneNote: string } {
+    const out: string[] = [];
+    if (result.conflicts.length > 0) out.push(count(result.conflicts.length, "conflict"));
+    // The header repeats the frontmatter for readers; after an edit there, it still says what the board did.
+    const beyond = (description: string | null | undefined) => {
+      const known = headerLines(doc.project ?? before.name, description);
+      return doc.header.filter(({ text }) => {
+        const at = known.indexOf(text.trimEnd());
+        if (at >= 0) known.splice(at, 1);
+        return at < 0;
+      });
+    };
+    const [asRead, asWritten] = [beyond(doc.description), beyond(before.description)];
+    const prose = [...(asRead.length < asWritten.length ? asRead : asWritten), ...doc.ignored];
+    const lost = [...new Set(prose.map((l) => l.line))].sort((a, b) => a - b);
+    if (lost.length > 0) out.push(`the board has no place for the text on line${lost.length === 1 ? "" : "s"} ${lost.join(", ")}`);
+    if (doc.project !== null && doc.project !== before.name) out.push("it names another project");
+    const order = doc.sections.map((s) => doc.columns.findIndex((c) => c.key === s.column.key));
+    if (order.some((at, n) => n > 0 && at < order[n - 1]!)) out.push("its columns are not in the order its frontmatter gives");
+
+    // Items newer than the file were never in it. The others were taken out by hand, which only prune takes in. A file
+    // that lists a newer one is not as slate wrote it (`slate export > docs/ROADMAP.md`): what it lacks may all be taken out.
+    const created = new Set(result.created.map((c) => c.id));
+    const last = projectRow(store, before.id).roadmap_number;
+    const rows = db.prepare("SELECT id, number, milestone FROM items WHERE project_id = ?").all(before.id) as { id: string; number: number | null; milestone: string | null }[];
+    const listsNewer = last !== null && rows.some((r) => inFile.has(r.id) && !created.has(r.id) && (r.number ?? 0) >= last);
+    const written = listsNewer ? null : last;
+    const kept = rows.filter((r) => !inFile.has(r.id));
+    const newer = kept.filter((r) => written !== null && r.number !== null && r.number >= written);
+    const gone = kept.length - newer.length;
+    if (gone > 0) out.push(`${count(gone, "item")} on the board ${gone === 1 ? "is" : "are"} not in it`);
+    const after = projects.get(before.id);
+    const known = new Set([...doc.milestones, ...newer.map((r) => r.milestone), ...doc.sections.flatMap((s) => s.items.map((e) => e.milestone))]);
+    const lacks = [
+      ...after.milestones.filter((m) => !known.has(m)).map((m) => `the milestone '${m}'`),
+      ...after.statuses.filter((s) => !doc.columns.some((c) => c.key === s.key)).map((s) => `the column '${s.label}'`),
+      ...(doc.description === undefined && after.description ? ["the project's description"] : []),
+    ];
+    if (lacks.length > 0) out.push(`it lacks ${lacks.join(", ")}`);
+    const since = written === null ? "also any made since slate wrote it" : `${newer.length} of them made since slate wrote it`;
+    const pruneNote = gone > 0 ? `. An import with prune deletes from the board every item the file lacks: ${kept.length}, ${since}` : "";
+    return { untaken: out, pruneNote };
   }
 
   /**
    * Links follow the file for the items it applied. A blocks link belongs to the blocked item's
    * 'blocked by' list; a relates link exists when either end lists it. Links that touch a conflicted
-   * item are left alone.
+   * item are left alone. Returns what the file says of links that the board did not take in;
+   * `written`: slate has written the roadmap file, so it is known which relations that listed.
    */
-  function syncLinks(applied: Map<BoardFileItem, string>, conflicted: Set<string>, result: ImportResult): void {
+  function syncLinks(applied: Map<BoardFileItem, string>, conflicted: Set<string>, result: ImportResult, written: boolean, onDisk: boolean): string[] {
+    const untaken: string[] = [];
     const appliedIds = new Set(applied.values());
+    const byId = new Map([...applied].map(([entry, id]) => [id, entry]));
     const exists = (id: string) => db.prepare("SELECT 1 FROM items WHERE id = ?").get(id) !== undefined;
     const wantBlocks = new Set<string>();
     const wantRelates = new Set<string>();
@@ -315,11 +398,17 @@ export function createImportService(
     for (const [entry, id] of applied) {
       for (const blocker of entry.blockedBy) {
         if (exists(blocker)) wantBlocks.add(`${blocker} ${id}`);
-        else result.warnings.push(`line ${entry.line}: blocker ${blocker} is not on this machine; link skipped`);
+        else {
+          untaken.push(`a link was skipped on '${entry.title}'`);
+          result.warnings.push(`line ${entry.line}: blocker ${blocker} is not on this machine; link skipped`);
+        }
       }
       for (const other of entry.relates) {
         if (exists(other)) wantRelates.add(pair(id, other));
-        else result.warnings.push(`line ${entry.line}: related item ${other} is not on this machine; link skipped`);
+        else {
+          untaken.push(`a link was skipped on '${entry.title}'`);
+          result.warnings.push(`line ${entry.line}: related item ${other} is not on this machine; link skipped`);
+        }
       }
     }
 
@@ -329,13 +418,21 @@ export function createImportService(
       ids.length === 0
         ? []
         : (db
-            .prepare(`SELECT from_id, to_id, kind FROM item_links WHERE from_id IN (${placeholders}) OR to_id IN (${placeholders})`)
-            .all(...ids, ...ids) as { from_id: string; to_id: string; kind: "blocks" | "relates" }[]);
+            .prepare(`SELECT from_id, to_id, kind, in_roadmap FROM item_links WHERE from_id IN (${placeholders}) OR to_id IN (${placeholders})`)
+            .all(...ids, ...ids) as { from_id: string; to_id: string; kind: "blocks" | "relates"; in_roadmap: number }[]);
     for (const link of currentLinks) {
       if (conflicted.has(link.from_id) || conflicted.has(link.to_id)) continue;
       const wanted =
         link.kind === "blocks" ? !appliedIds.has(link.to_id) || wantBlocks.has(`${link.from_id} ${link.to_id}`) : wantRelates.has(pair(link.from_id, link.to_id));
-      if (wanted) continue;
+      if (wanted) {
+        // Taken out at one end while the other still lists it: the board keeps it. One the file never listed at both
+        // was added at one, and an import before this one took it in.
+        const [from, to] = [byId.get(link.from_id), byId.get(link.to_id)];
+        if (link.kind === "relates" && from && to && !(written && link.in_roadmap === 0) && !(from.relates.includes(link.to_id) && to.relates.includes(link.from_id))) {
+          untaken.push(`the relation of '${from.title}' and '${to.title}' is listed at one end only (take it out of both, or list it at both)`);
+        }
+        continue;
+      }
       links.remove({ fromId: link.from_id, toId: link.to_id, kind: link.kind });
       result.linksRemoved++;
     }
@@ -354,6 +451,15 @@ export function createImportService(
       links.add({ fromId: a, toId: b, kind: "relates" });
       result.linksAdded++;
     }
+    // Whatever becomes of the file, it now lists these at both ends.
+    if (onDisk) {
+      const listed = db.prepare("UPDATE item_links SET in_roadmap = 1 WHERE from_id = ? AND to_id = ? AND kind = 'relates'");
+      for (const key of wantRelates) {
+        const [a, b] = key.split(" ") as [string, string];
+        if (byId.get(a)?.relates.includes(b) && byId.get(b)?.relates.includes(a)) listed.run(a, b);
+      }
+    }
+    return untaken;
   }
 
   /** Puts each column in file order: items from its own section, then items ticked or unticked into it. */
@@ -386,11 +492,37 @@ export function createImportService(
     parse(idSchema, projectId);
     projectRow(store, projectId);
     const doc = parseBoard(text);
-    if (!options.dryRun) return store.tx(() => run(projectId, doc, options));
+    // What becomes of the roadmap file never fails an import.
+    const quietly = <T>(read: () => T, otherwise: T): T => {
+      try {
+        return read();
+      } catch {
+        return otherwise;
+      }
+    };
+    const apply = () => {
+      const edited = quietly(() => roadmapFile.holdsEdit(projectId, text), false);
+      const { result, untaken, pruneNote } = run(projectId, doc, options, edited);
+      if (edited && untaken.length > 0) {
+        // Its lines without an id made items, which a second import would make again.
+        const twice = !options.dryRun && doc.sections.some((s) => s.items.some((e) => e.id === null));
+        result.warnings.push(
+          `the roadmap file stays as it is on disk, and does not follow the board: ${[...new Set(untaken)].join("; ")}. To have slate write it afresh from the board at the next change, delete the file${twice ? "" : "; or correct it and import it again"}${pruneNote}`,
+        );
+      } else if (!edited && quietly(() => roadmapFile.status(projectId).state, "off") === "edited") {
+        result.warnings.push("what was imported is not the roadmap file as it is on disk, which was edited and stays as it is: import that file itself, or delete it to have slate write it afresh at the next change");
+      }
+      return { result, settles: edited && untaken.length === 0 };
+    };
+    if (!options.dryRun) {
+      const { result, settles } = store.tx(apply);
+      if (settles) roadmapFile.settle(projectId, text);
+      return result;
+    }
     let result: ImportResult | undefined;
     try {
       store.tx(() => {
-        result = run(projectId, doc, options);
+        result = apply().result;
         throw ROLLBACK;
       });
     } catch (err) {

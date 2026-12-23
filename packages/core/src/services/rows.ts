@@ -32,6 +32,7 @@ export interface ProjectRow {
   artifact_cdns: number;
   roadmap_file: string | null;
   roadmap_hash: string | null;
+  roadmap_number: number | null;
   arch_auto: number;
   arch_head: string | null;
   arch_at: string | null;

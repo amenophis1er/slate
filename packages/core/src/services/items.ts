@@ -346,6 +346,16 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     });
   }
 
+  /**
+   * For a board file just applied, by which the item is what it was at `revision` elsewhere: it takes that number, or two
+   * machines that hold the same item would each raise it in turn.
+   */
+  function setRevision(id: string, revision: number): void {
+    if (db.prepare("UPDATE items SET revision = ?1 WHERE id = ?2 AND revision <> ?1").run(revision, id).changes === 0) return;
+    const project = projectRow(store, itemRow(store, id).project_id);
+    ctx.emit("item.updated", { workspaceId: project.workspace_id, projectId: project.id, id, revision });
+  }
+
   function createMany(input: ItemCreateManyInput): ItemDetail[] {
     const { projectId, items } = parse(itemCreateManySchema, input);
     return store.tx(() => {
@@ -593,7 +603,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     });
   }
 
-  return { list, board, get, getResolved, withCommits, commits, relatedCommits, projectCommits, syncFromGit, create, createMany, restore, update, move, remove, next, claim, release };
+  return { list, board, get, getResolved, withCommits, commits, relatedCommits, projectCommits, syncFromGit, create, createMany, restore, setRevision, update, move, remove, next, claim, release };
 }
 
 export type ItemService = ReturnType<typeof createItemService>;

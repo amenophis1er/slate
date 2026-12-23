@@ -219,6 +219,15 @@ export async function exportProject(port: number, home: string, cwd: string, key
   });
 }
 
+/** After an export was written to a file: if that is the project's roadmap file, the server learns that it holds the board. */
+export async function exportWritten(port: number, cwd: string, key?: string): Promise<void> {
+  try {
+    if (await health(port)) await api(port, "GET", `/projects/${q((await contextProject(port, cwd, key)).id)}/roadmap-file`);
+  } catch {
+    // The file is written; the server finds out at the project's next change.
+  }
+}
+
 export interface ImportFlags {
   project?: string;
   dryRun: boolean;

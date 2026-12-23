@@ -193,8 +193,9 @@ file restores the board into an empty slate, with its ids. Agents get the same t
 `import_board`.
 
 To keep such a file in the repository, set a roadmap file in project settings (MCP `update_project roadmap_file`).
-The server rewrites it about a second after each change to the project, never over a hand edit, and never commits
-it. The format is specified in [docs/SPEC.md](docs/SPEC.md), section 3, "Board files".
+The server rewrites it about a second after each change to the project, and never commits it. It never writes over a
+hand edit, or a file that was there before: `slate import` the file, and once the board has taken in all of it, slate
+keeps it up to date again. The format is specified in [docs/SPEC.md](docs/SPEC.md), section 3, "Board files".
 
 ## Architecture map
 

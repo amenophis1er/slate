@@ -1,4 +1,4 @@
-import { parse as parseYaml } from "yaml";
+import { parseDocument, visit } from "yaml";
 import { z } from "zod";
 import { invalid } from "../errors.js";
 import { milestoneSchema, refTypeSchema, statusKeySchema, statusKindSchema } from "../schemas.js";
@@ -11,11 +11,14 @@ import type { ItemDetail, Status } from "../types.js";
 
 export const BOARD_FORMAT_VERSION = 1;
 
+/** Far more edits than an item gets; a number the database could not add to must not reach it. */
+const MAX_REVISION = 1_000_000_000;
+
 const PRIORITY = ["", "low", "medium", "high"] as const;
 // From the schema, so a ref type that can be exported can always be read back.
 const REF_LINE = new RegExp(`^- (${refTypeSchema.options.join("|")}) (.*)$`);
 const ITEM_LINE = /^- \[([ xX])\] (.*)$/;
-const ITEM_ANCHOR = /\s*<!--\s*slate\s+id:(\S+)\s+rev:(\d+)\s*-->\s*$/;
+const ITEM_ANCHOR = /\s*<!--\s*slate\s+id:(\S+)\s+rev:(\S+)\s*-->\s*$/;
 const DETAILS_OPEN = /^ {2}<details>\s*(<summary>.*<\/summary>)?\s*$/;
 const DETAILS_CLOSE = "  </details>";
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -65,6 +68,10 @@ export interface BoardFileDocument {
   columns: BoardFileColumn[];
   milestones: string[];
   sections: BoardFileSection[];
+  /** The lines between the frontmatter and the first column, which repeat the name and description for readers. */
+  header: { line: number; text: string }[];
+  /** Other text the board has no place for, so writing the file from the board loses it: prose, YAML comments, unknown settings. */
+  ignored: { line: number; text: string }[];
 }
 
 export interface BoardInput {
@@ -140,13 +147,19 @@ function itemBlock(item: ItemDetail, order: Map<string, number>, done: boolean):
   return out;
 }
 
+/** The name and description for readers, between the frontmatter and the first column. */
+export function headerLines(name: string, description: string | null | undefined): string[] {
+  const out = ["", `# ${oneLine(name)}`];
+  // A blockquote, so description lines can never read as a column heading or an item.
+  if (description) out.push("", ...description.trim().split("\n").map((l) => (l ? `> ${l}` : ">")));
+  return out;
+}
+
 export function renderBoard(board: BoardInput): string {
   const order = new Map<string, number>();
   for (const column of board.columns) for (const item of board.items.get(column.key) ?? []) order.set(item.id, order.size);
 
-  const out = [...frontmatter(board), "", `# ${oneLine(board.name)}`];
-  // A blockquote, so description lines can never read as a column heading or an item.
-  if (board.description) out.push("", ...board.description.trim().split("\n").map((l) => (l ? `> ${l}` : ">")));
+  const out = [...frontmatter(board), ...headerLines(board.name, board.description)];
   for (const column of board.columns) {
     out.push("", `## ${column.label}`);
     for (const item of board.items.get(column.key) ?? []) out.push("", ...itemBlock(item, order, column.kind === "done"));
@@ -296,13 +309,18 @@ function parseRef(type: string, rest: string, line: number): BoardFileRef {
   return { line, type: refTypeSchema.parse(type), target: span.value, label: label || null };
 }
 
-function parseFrontmatter(lines: string[]): { meta: z.output<typeof frontmatterSchema>; next: number } {
+const FRONTMATTER_KEYS = Object.keys(frontmatterSchema.shape);
+const COLUMN_KEYS = Object.keys(frontmatterSchema.shape.columns.element.shape);
+
+function parseFrontmatter(lines: string[]): { meta: z.output<typeof frontmatterSchema>; next: number; ignored: BoardFileDocument["ignored"] } {
   if (lines[0] !== "---") fail(1, "a board file starts with '---' frontmatter");
   const close = lines.indexOf("---", 1);
   if (close < 0) fail(1, "the frontmatter is not closed with '---'");
+  const yaml = parseDocument(lines.slice(1, close).join("\n"));
   let raw: unknown;
   try {
-    raw = parseYaml(lines.slice(1, close).join("\n"));
+    if (yaml.errors.length > 0) throw yaml.errors[0]!;
+    raw = yaml.toJS();
   } catch (err) {
     fail(2, `frontmatter is not valid YAML: ${(err as Error).message.split("\n")[0]}`);
   }
@@ -311,12 +329,21 @@ function parseFrontmatter(lines: string[]): { meta: z.output<typeof frontmatterS
     const issue = result.error.issues[0]!;
     fail(1, `frontmatter ${issue.path.join(".") || "root"}: ${issue.message}`);
   }
-  return { meta: result.data, next: close + 1 };
+
+  const ignored: BoardFileDocument["ignored"] = [];
+  const ignore = (text: string) => ignored.push({ line: Math.max(1, lines.findIndex((l) => l.includes(text.split("\n")[0]!)) + 1), text });
+  const comments = (at: { commentBefore?: string | null; comment?: string | null }) => [at.commentBefore, at.comment].forEach((c) => c && ignore(`#${c}`));
+  comments(yaml);
+  visit(yaml, { Node: (_, node) => comments(node) });
+  const unknown = (value: object, known: string[]) => Object.keys(value).forEach((k) => known.includes(k) || ignore(k));
+  unknown(raw as object, FRONTMATTER_KEYS);
+  for (const column of (raw as { columns: object[] }).columns) unknown(column, COLUMN_KEYS);
+  return { meta: result.data, next: close + 1, ignored };
 }
 
 export function parseBoard(text: string): BoardFileDocument {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
-  const { meta, next } = parseFrontmatter(lines);
+  const { meta, next, ignored } = parseFrontmatter(lines);
 
   const columns: BoardFileColumn[] = meta.columns.map((c) => ({ key: c.key, label: c.label, kind: c.kind, isDefault: c.default === true }));
   if (new Set(columns.map((c) => c.key)).size !== columns.length) fail(1, "column keys must be unique");
@@ -324,6 +351,7 @@ export function parseBoard(text: string): BoardFileDocument {
   if (columns.filter((c) => c.isDefault).length !== 1) fail(1, "exactly one column must be 'default: true'");
   const byLabel = new Map(columns.map((c) => [c.label, c]));
 
+  const header: BoardFileDocument["header"] = [];
   const sections: BoardFileSection[] = [];
   const seenIds = new Map<string, number>();
   let section: BoardFileSection | null = null;
@@ -355,6 +383,7 @@ export function parseBoard(text: string): BoardFileDocument {
       if (anchor) {
         id = anchor[1]!;
         revision = Number(anchor[2]);
+        if (!/^\d+$/.test(anchor[2]!) || revision < 1 || revision > MAX_REVISION) fail(lineNo, `rev:${anchor[2]!.slice(0, 30)} is not a revision, a whole number from 1 to ${MAX_REVISION}; put back the one slate wrote, or export again`);
         rest = rest.slice(0, anchor.index);
         if (seenIds.has(id)) fail(lineNo, `item ${id} also appears on line ${seenIds.get(id)}`);
         seenIds.set(id, lineNo);
@@ -384,11 +413,14 @@ export function parseBoard(text: string): BoardFileDocument {
 
     if (!text.startsWith(" ")) {
       if (/^[-*+] /.test(text)) fail(lineNo, "not an item line; items look like '- [ ] Title'");
+      (section ? ignored : header).push({ line: lineNo, text });
       continue; // free text between items is allowed and ignored
     }
     if (!item) fail(lineNo, "indented line outside an item");
 
-    if (DETAILS_OPEN.test(text)) {
+    const opening = DETAILS_OPEN.exec(text);
+    if (opening) {
+      if (opening[1] && opening[1] !== "<summary>Details</summary>") ignored.push({ line: lineNo, text });
       // The details run until the next line that starts at column 0; the last "  </details>" closes them.
       let end = i + 1;
       while (end < lines.length && (lines[end] === "" || lines[end]!.startsWith(" "))) end++;
@@ -427,5 +459,7 @@ export function parseBoard(text: string): BoardFileDocument {
     columns,
     milestones: meta.milestones ?? [],
     sections,
+    header,
+    ignored,
   };
 }
