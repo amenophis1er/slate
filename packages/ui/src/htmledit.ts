@@ -222,6 +222,21 @@ export function rgbToHex(value: string | null | undefined): string | null {
 }
 
 /**
+ * First in the page's head: takes an undo or a redo until the script below runs, at the end of the body. The page is
+ * loaded again for each undo, and the next key often comes while it is; one that nobody hears is lost.
+ */
+const EARLY = (version: number) => `(() => {
+  const onKey = (e) => {
+    const t = e.target;
+    if (!(e.metaKey || e.ctrlKey) || !["z", "y", "Z", "Y"].includes(e.key) || (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName)))) return;
+    e.preventDefault();
+    parent.postMessage({ slate: 1, v: ${version}, type: "key", key: e.key, code: e.code, metaKey: e.metaKey, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey }, "*");
+  };
+  addEventListener("keydown", onKey, true);
+  addEventListener("slate-ready", () => removeEventListener("keydown", onKey, true), { once: true });
+})();`;
+
+/**
  * The script added to the page in the frame. It speaks with slate by messages only (the frame is an origin of its own):
  * it says which element a click picked and how it looks, outlines the selection and what is under the pointer, applies
  * a change slate previews, and edits an element's words in place on a double-click. In "try" mode it stays out of the way.
@@ -317,16 +332,21 @@ const AGENT = (version: number) => `(() => {
     else if (m.type === "text") { const el = find(m.path); if (el && el.children.length === 0) el.textContent = m.text; }
   });
   addEventListener("resize", tell);
+  dispatchEvent(new Event("slate-ready"));
   post({ type: "ready" });
 })();`;
 
 /**
- * The page as it runs in the editor: its source stamped with paths, and the editor's script last in its body. Its
- * messages carry `version`, so one from a page about to be replaced (its paths out of date) can be told apart.
+ * The page as it runs in the editor: its source stamped with paths, the editor's script last in its body, and what
+ * hears an undo before that script runs first in its head. Its messages carry `version`, so one from a page about to be
+ * replaced (its paths out of date) can be told apart.
  */
 export function editablePage(content: string, version = 0): string {
   const doc = parseHtml(content);
   stamp(doc);
+  const early = doc.createElement("script");
+  early.textContent = EARLY(version);
+  doc.head.prepend(early);
   const script = doc.createElement("script");
   script.textContent = AGENT(version);
   doc.body.append(script);
