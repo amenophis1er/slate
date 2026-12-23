@@ -108,7 +108,7 @@ function hangs(key: string): string | undefined {
   return undefined;
 }
 
-/** Pictures of pages that had not all loaded, kept for the next go at the same job only: nobody else may take them as final. */
+/** Pictures of pages that had not all loaded, kept for the next go at the same job, or the same job again: nobody else may take them as final. */
 const partial = new Map<string, { png: Buffer; timer: NodeJS.Timeout }>();
 const PARTIAL_MS = 5 * 60_000;
 const PARTIAL_BYTES = 100 * 1024 * 1024;
@@ -136,6 +136,9 @@ export function keepForRetry(key: string, png: Buffer): void {
 /** What is kept for retries, for tests. */
 export const keptForRetry = (): { pictures: number; bytes: number } => ({ pictures: partial.size, bytes: partials });
 
+/** With less of a call's time left, a browser is not started: it would hardly be there before the time is over. */
+const START_MIN_MS = 1_000;
+
 const NO_TIME = "no time was left for it; draw it on its own";
 export const BUSY = "the browser was busy with other pages; ask again";
 export const NOT_STARTED = "the browser took too long to start; ask again";
@@ -145,7 +148,7 @@ export const outOfTime = (answer: Buffer | string): boolean => answer === NO_TIM
 /**
  * These pages as pictures, in order; for one that could not be drawn, why. Drawn before, a page is not drawn again.
  * With `goesOn`, a job too long for one call goes on in the next, also past pages that never finish loading: their
- * pictures are kept too, until all are there.
+ * pictures are kept too, for a while. Without `cdns`, the same job done again soon takes them rather than wait for each once more.
  */
 export async function drawPages(browser: BrowserInfo, shots: Shot[], cdns: boolean, limits: ShotLimits = SHOT_LIMITS, goesOn = false): Promise<(Buffer | string)[]> {
   const keys = shots.map((s) => createHash("sha256").update(JSON.stringify([browser.path, cdns, s.width, s.height, s.scale, s.jpeg ?? false, s.content])).digest("hex"));
@@ -163,16 +166,19 @@ export async function drawPages(browser: BrowserInfo, shots: Shot[], cdns: boole
     let run: Browser | null = null;
     try {
       for (const [i, shot] of shots.entries()) {
+        // The same page may have hung earlier in this call.
+        out[i] ??= hangs(hungKeys[i]!);
         if (out[i]) continue;
         let left = end - Date.now();
-        if (left <= 0) {
+        if (left <= 0 || (!run && left < START_MIN_MS)) {
           out[i] = late;
           continue;
         }
         try {
           if (!run) {
             run = new Browser(browser, cdns);
-            await within(Math.min(left, limits.startMs), NOT_STARTED, Promise.race([run.ready, run.ended]));
+            // Cut well short by the call's time, it is not the browser that was slow.
+            await within(Math.min(left, limits.startMs), left < limits.startMs / 2 ? late : NOT_STARTED, Promise.race([run.ready, run.ended]));
             left = end - Date.now();
           }
           const { png, whole } = await within(Math.min(left, limits.pageMs), HUNG, Promise.race([drawPage(run, shot, cdns, limits.settleMs), run.ended]));
@@ -203,8 +209,10 @@ export async function drawPages(browser: BrowserInfo, shots: Shot[], cdns: boole
   if (goesOn) {
     for (const key of keys) {
       const kept = partial.get(key);
-      if (!out.some(outOfTime)) drop(key);
-      else if (kept) keepForRetry(key, kept.png);
+      if (!kept) continue;
+      if (out.some(outOfTime)) keepForRetry(key, kept.png);
+      // All are there. A CDN may have failed or been slow just then: the next time they may be whole. Without one, they would be the same again.
+      else if (cdns) drop(key);
     }
   }
   return out;

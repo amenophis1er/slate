@@ -4,6 +4,7 @@
  */
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { createServer as createHttp } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -2424,6 +2425,37 @@ test("a design printed from a tab waits for its pages: their pictures and fonts 
     expect([...printed!].sort()).toEqual(["https://unpkg.com/slow.png", "https://unpkg.com/slow.woff2"]);
   } finally {
     await api("PATCH", `/projects/${projectId}`, { artifactCdns: false });
+  }
+});
+
+test("another local page cannot hold slate's pages in a frame, nor tell which there are", async ({ page }) => {
+  const board = await mcp<{ key: string }>("create_artifact", { project_id: projectId, kind: "design", title: "Paper framed", picture: false, content: JSON.stringify({ frames: [{ name: "Home", kind: "html", width: 300, height: 200, content: "<p>Words</p>" }] }) });
+  const paths = [`/pages/${board.key}/home?print`, `/pages/${board.key}/none?print`, `/print.html?artifact=${board.key}`];
+  // What a page elsewhere sees of each address, in a frame and in an object, which shows its own content for one that fails.
+  const probe = `<script>
+    const see = (tag, url) => new Promise((done) => {
+      const el = document.createElement(tag), seen = [];
+      for (const type of ["load", "error"]) el.addEventListener(type, () => seen.push(type));
+      addEventListener("message", (e) => e.source === el.contentWindow && seen.push(e.data));
+      el[tag === "object" ? "data" : "src"] = url;
+      document.body.append(el);
+      setTimeout(() => done([tag, ...seen, el.contentWindow?.length ?? null].join(" ")), 1500);
+    });
+    onload = async () => { document.title = JSON.stringify(await Promise.all(${JSON.stringify(paths.map((p) => base + p))}.map((u) => Promise.all(["iframe", "object"].map((t) => see(t, u)))))); };
+  </script><body>`;
+  const elsewhere = createHttp((req, res) => void res.setHeader("content-type", "text/html").setHeader("content-security-policy", req.url === "/sandboxed" ? "sandbox allow-scripts" : "").end(probe));
+  await new Promise<void>((done) => void elsewhere.listen(0, "127.0.0.1", done));
+  try {
+    for (const from of ["/", "/sandboxed"]) {
+      await page.goto(`http://127.0.0.1:${(elsewhere.address() as { port: number }).port}${from}`);
+      await expect(page).toHaveTitle(/^\[/);
+      const [there, none, layout] = JSON.parse(await page.title()) as string[][];
+      expect(there, from).toEqual(none);
+      expect(there!.join(), from).not.toContain("ready to print");
+      expect(page.frames().slice(1).filter((f) => f.url().startsWith(base)), `${from} ${String(layout)}`).toEqual([]);
+    }
+  } finally {
+    elsewhere.close();
   }
 });
 

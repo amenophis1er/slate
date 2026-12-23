@@ -24,6 +24,7 @@ import {
   within,
 } from "@slate/mcp";
 import { inlineFonts } from "./fonts.js";
+import { OWN_FRAMES } from "./sites.js";
 
 /**
  * An artifact as a PDF: the UI's print layout (packages/ui/src/print, built as print.html), turned into a PDF by the
@@ -117,6 +118,7 @@ function printCsp(cdns: boolean): string {
     "frame-src 'self'",
     "form-action 'none'",
     "base-uri 'none'",
+    OWN_FRAMES,
   ].join("; ");
 }
 

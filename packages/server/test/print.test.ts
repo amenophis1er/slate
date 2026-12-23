@@ -155,6 +155,7 @@ it.skipIf(!existsSync(path.join(DEFAULT_UI_DIR, "print.html")))("serves the layo
   const policy = async (url: string) => (await get(url)).headers.get("content-security-policy");
   const inSlates = (cdns: boolean) => (printAnswer({ data: {}, pictures: [] }, DEFAULT_UI_DIR, cdns)("https://print.slate.invalid/print.html", "Document") as { headers: Record<string, string> }).headers["Content-Security-Policy"];
   expect(inSlates(false)).toContain("img-src 'self' data: blob:;");
+  expect(inSlates(false)).toContain("frame-ancestors 'self'");
   for (const url of [`/print.html?artifact=${doc.key}&print`, "/print.html", "/print.html?artifact=SLT-A999", `/%70rint.html?artifact=${doc.key}`]) expect(await policy(url), url).toBe(inSlates(false));
   // However it is spelled: not every disk tells PRINT.html from print.html.
   for (const url of ["//print.html", "/PRINT.html", "/./print.html/", "/print.html%20"]) {
@@ -172,9 +173,15 @@ it.skipIf(!existsSync(path.join(DEFAULT_UI_DIR, "print.html")))("serves the layo
 
 it("serves a design's page by its id before another's name", async () => {
   const page = (id: string, name: string) => ({ id, name, kind: "html", width: 300, height: 200, content: `<p>content of ${id}</p>` });
-  const board = make("design", "Names", { frames: [page("y", "x"), page("x", "A")] });
+  const board = make("design", "Names", { frames: [page("y", "x"), page("x", "A"), page("z1", "50% off")] });
+  expect(await (await get(`/pages/${board.key}/${encodeURIComponent("50% off")}`)).text()).toContain("content of z1");
   expect(await (await get(`/pages/${board.key}/x`)).text()).toContain("content of x");
   expect(await (await get(`/pages/${board.key}/A`)).text()).toContain("content of x");
+  // Another origin can frame neither one that is there nor one that is not, so it cannot tell them apart.
+  for (const [url, status] of [[`/pages/${board.key}/x`, 200], [`/pages/${board.key}/z`, 404], [`/pages/${board.key}/%E0%A4%A`, 404], ["/pages/%E0%A4%A", 404], [`/pages/${board.key}`, 404], ["/pages/SLT-A999", 404]] as const) {
+    const res = await get(url);
+    expect([res.status, res.headers.get("content-security-policy")], url).toEqual([status, expect.stringMatching(/(^|; )frame-ancestors 'self'$/)]);
+  }
 });
 
 it.skipIf(process.platform === "win32")("gets further with each ask on a board of pages that never finish loading, and counts those drawn", async () => {

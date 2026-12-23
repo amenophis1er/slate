@@ -62,6 +62,9 @@ export function serveSite(c: Context, services: Services): Response {
   });
 }
 
+/** Only slate's own pages may hold it in a frame: the print layout does. */
+export const OWN_FRAMES = "frame-ancestors 'self'";
+
 /** Ahead of a page's own content on paper: tells the print layout (packages/ui/src/print/PrintDesign.tsx) when it has loaded, its pictures and fonts too, which nothing outside its sandbox can see. */
 const SAYS_READY = `<script>addEventListener("load", () => document.fonts.ready.then(() => requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage("ready to print", "*")))))</script>`;
 
@@ -72,24 +75,27 @@ const SAYS_READY = `<script>addEventListener("load", () => document.fonts.ready.
  */
 export function servePage(c: Context, services: Services): Response {
   const revision = c.req.query("revision");
+  // Sent when there is none too: another page on the machine that puts this address in a frame sees the same either way.
+  const none = (why: string) => c.text(why, 404, { "Content-Security-Policy": OWN_FRAMES });
   let artifact;
   try {
     artifact = services.artifacts.get(decodeURIComponent(c.req.param("ref") ?? ""), revision ? Number(revision) : undefined);
   } catch {
-    return c.text("No such page.", 404);
+    return none("No such page.");
   }
-  const ref = c.req.param("frame") === undefined ? null : decodeURIComponent(c.req.param("frame")!);
+  // Decoded already; one that cannot be is taken as it is, and names no frame.
+  const ref = c.req.param("frame") ?? null;
   let content: string;
   let name = artifact.title;
   if (ref === null) {
     // A web page, as it is.
-    if (artifact.kind !== "html") return c.text("This artifact is not a web page.", 404);
+    if (artifact.kind !== "html") return none("This artifact is not a web page.");
     content = artifact.content;
   } else {
-    if (artifact.kind !== "design") return c.text("This artifact is not a design.", 404);
+    if (artifact.kind !== "design") return none("This artifact is not a design.");
     const { frames } = parseDesign(artifact.content);
     const frame = frames.find((f) => f.id === ref) ?? frames.find((f) => f.name === ref);
-    if (!frame || frame.kind !== "html") return c.text("No such page in this design.", 404);
+    if (!frame || frame.kind !== "html") return none("No such page in this design.");
     const iteration = Number(c.req.query("iteration"));
     content = Number.isInteger(iteration) && iteration >= 1 && iteration <= frame.iterations.length ? frame.iterations[iteration - 1]!.content : frame.content;
     name = frame.name;
@@ -100,7 +106,7 @@ export function servePage(c: Context, services: Services): Response {
   } catch {
     cdns = false;
   }
-  const csp = `sandbox allow-scripts allow-downloads; ${pageCsp(cdns)}`;
+  const csp = `sandbox allow-scripts allow-downloads; ${pageCsp(cdns)}; ${OWN_FRAMES}`;
   const page = c.req.query("print") !== undefined ? `<!doctype html><meta charset="utf-8">${SAYS_READY}${content}` : /^\s*(?:<!--[\s\S]*?-->\s*)*<(?:!doctype|html[\s>])/i.test(content)
     ? content
     : `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${name.replace(/[<&]/g, "")}</title></head><body>${content}</body></html>`;
