@@ -30,7 +30,7 @@ export function outlineOf(headings: { id: string; depth: number; text: string }[
   return headings.map((h) => ({ id: h.id, level: h.depth - top + 1, text: h.text.trim() })).filter((h) => h.level <= 3 && h.text !== "");
 }
 
-const TASK = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/;
+export const TASK = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/;
 
 /**
  * The markdown with the task on `line` (from 1) ticked or unticked; null when that line is not a task. The line comes

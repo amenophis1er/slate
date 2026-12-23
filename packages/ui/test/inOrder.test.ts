@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ANSWER_LIMIT_MS, leaving, SaveQueue } from "../src/inOrder";
+import { ANSWER_LIMIT_MS, leaving, SaveQueue, serverBack, Unreachable } from "../src/inOrder";
 
 afterEach(() => vi.useRealTimers());
 const never = () => new Promise<never>(() => {});
@@ -122,5 +122,100 @@ describe("SaveQueue", () => {
     expect(await Promise.all([one, two, three])).toEqual([null, "three", "three"]);
     expect(first.aborted).toBe(true);
     expect(log).toEqual(["three true"]);
+  });
+});
+
+describe("SaveQueue, with the server away", () => {
+  /** A server that can be stopped: what is sent to it, and when. */
+  const server = () => {
+    const at = { up: false, sent: [] as unknown[] };
+    const send = async (what: unknown) => {
+      at.sent.push(what);
+      if (!at.up) throw new Unreachable("Failed to fetch");
+      return what;
+    };
+    return { at, send };
+  };
+
+  it("sends the first again, less and less often, with the rest behind it, until the server is back", async () => {
+    vi.useFakeTimers();
+    const { at, send } = server();
+    const told: string[] = [];
+    const queue = new SaveQueue(() => told.push("idle"), (away) => told.push(`away ${away}`));
+    const saves = [1, 2, 3].map((n) => queue.whole(() => send(n)));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(queue.away).toBe(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    // At 0, 1, 3, 7, 15, 30, 45 and 60 seconds.
+    expect(at.sent).toEqual(Array(8).fill(1));
+    // A new one is no reason to knock.
+    saves.push(queue.whole(() => send(4)));
+    expect(at.sent).toHaveLength(8);
+    at.up = true;
+    at.sent = [];
+    serverBack();
+    expect(await Promise.all(saves)).toEqual([1, 2, 3, 4]);
+    expect(at.sent).toEqual([1, 2, 3, 4]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(told).toEqual(["away true", "away false", "idle"]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(at.sent).toHaveLength(4);
+  });
+
+  it("fails one the server refuses when it is back, and goes on", async () => {
+    vi.useFakeTimers();
+    const { at, send } = server();
+    const queue = new SaveQueue();
+    const one = queue.whole(async () => {
+      await send(1);
+      throw new Error("refused");
+    });
+    const failed = expect(one).rejects.toThrow("refused");
+    const two = queue.whole(() => send(2));
+    await vi.advanceTimersByTimeAsync(0);
+    at.up = true;
+    await vi.advanceTimersByTimeAsync(1000);
+    await failed;
+    expect(await two).toBe(2);
+    expect(queue.away).toBe(false);
+  });
+
+  it("keeps what the page's going away failed for when it stays, and does not send it twice on the way out", async () => {
+    vi.useFakeTimers();
+    const { at, send } = server();
+    const queue = new SaveQueue();
+    let end!: (answer: unknown) => void;
+    void queue.ops([0], () => new Promise((resolve) => (end = resolve)));
+    const saves = [queue.ops([1], send), queue.ops([2], send)];
+    window.dispatchEvent(new Event("beforeunload"));
+    await vi.advanceTimersByTimeAsync(0);
+    window.dispatchEvent(new Event("pagehide"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(at.sent).toEqual([[1, 2]]);
+    at.up = true;
+    // Still here: it goes once the one before it has ended, as the one write it was.
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(at.sent).toHaveLength(1);
+    end("saved");
+    expect(await Promise.all(saves)).toEqual([[1, 2], [1, 2]]);
+    expect(at.sent).toEqual([[1, 2], [1, 2]]);
+  });
+
+  it("asks before the page is left while it holds what the server did not take, and sends it when it goes", async () => {
+    vi.useFakeTimers();
+    const { at, send } = server();
+    const queue = new SaveQueue();
+    const saves = [queue.ops([1], send), queue.ops([2], send)];
+    await vi.advanceTimersByTimeAsync(0);
+    const asked = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(asked);
+    expect(asked.defaultPrevented).toBe(true);
+    expect(at.sent).toEqual([[1]]);
+    at.up = true;
+    window.dispatchEvent(new Event("pagehide"));
+    expect(await Promise.all(saves)).toEqual([[1, 2], [1, 2]]);
+    const free = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(free);
+    expect(free.defaultPrevented).toBe(false);
   });
 });

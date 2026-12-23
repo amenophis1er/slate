@@ -248,8 +248,11 @@ export const artifactUpdateSchema = z
     expectedKind: artifactKindSchema.optional(),
     author: artifactAuthorSchema.optional(),
     note: artifactNoteSchema.optional(),
-    /** One step of a run of saves (a drawing saved as it is drawn): kept with the author's last revision when that is recent. */
-    burst: z.boolean().optional(),
+    /**
+     * One step of a run of saves (a drawing saved as it is drawn): kept with the author's last revision when that is
+     * recent; given a revision, only when that is still the last. Ops are such steps unless this is false.
+     */
+    burst: z.union([z.boolean(), z.int().min(1)]).optional(),
   })
   .refine((u) => [u.content, u.edits, u.ops].filter((x) => x !== undefined).length <= 1, { message: "pass one of content, edits or ops" });
 export const artifactListSchema = z.object({ projectId: idSchema, itemId: idSchema.optional() });

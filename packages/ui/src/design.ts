@@ -13,10 +13,10 @@ export function readDesign(content: string): Design {
   }
 }
 
-/** The board with other content in some of its frames, by their ids. */
-export function withFrames(design: Design, contents: Record<string, string>): Design {
-  if (Object.keys(contents).length === 0) return design;
-  return { ...design, frames: design.frames.map((f) => ({ ...f, content: contents[f.id] ?? f.content })) };
+/** The board with other content in some of its frames, and others chosen, by their ids. */
+export function withFrames(design: Design, contents: Record<string, string>, chosen: Record<string, boolean> = {}): Design {
+  if (Object.keys(contents).length + Object.keys(chosen).length === 0) return design;
+  return { ...design, frames: design.frames.map((f) => ({ ...f, content: contents[f.id] ?? f.content, chosen: chosen[f.id] ?? f.chosen })) };
 }
 
 /** The content each frame is given by `ops`, by frame: written, or an earlier iteration kept. */
@@ -35,6 +35,47 @@ export function newestEdits(ops: DesignOp[]): DesignOp[] {
     const next = ops[i + 1];
     return !(op.op === "update_frame" && next?.op === "update_frame" && next.frame === op.frame && next.content !== undefined);
   });
+}
+
+/** Which frames `ops` make chosen or not, by frame: choosing one lets go of the others of its family (its root and all variants). */
+export function framesChosen(design: Design, ops: DesignOp[]): Record<string, boolean> {
+  const parents = new Map(design.frames.map((f) => [f.id, f.parent]));
+  const root = (id: string): string => {
+    const seen = new Set<string>();
+    for (let up = parents.get(id); up && !seen.has(id); up = parents.get(id)) {
+      seen.add(id);
+      id = up;
+    }
+    return id;
+  };
+  const out: Record<string, boolean> = {};
+  for (const op of ops) {
+    if (op.op !== "choose_frame") continue;
+    const chosen = op.chosen ?? true;
+    if (chosen) for (const f of design.frames) if (root(f.id) === root(op.frame)) out[f.id] = false;
+    out[op.frame] = chosen;
+  }
+  return out;
+}
+
+/** Whether `now` is what the board's own `ops` make of `base`, in the frames they name; false for any it cannot tell. */
+export function opsMade(now: Design, base: Design, ops: DesignOp[]): boolean {
+  const told = ops.every((op) => ["duplicate_frame", "choose_frame", "restore_iteration"].includes(op.op) || (op.op === "update_frame" && op.content !== undefined));
+  const frame = (id: string) => now.frames.find((f) => f.id === id);
+  const branches = ops.flatMap((op) => (op.op === "duplicate_frame" ? [op.frame] : []));
+  const variants = (design: Design, of: string) => design.frames.filter((f) => f.parent === of).length;
+  return (
+    told &&
+    Object.entries(framesWritten(base, ops)).every(([id, content]) => frame(id)?.content === content) &&
+    Object.entries(framesChosen(base, ops)).every(([id, chosen]) => (frame(id)?.chosen ?? false) === chosen) &&
+    branches.every((id) => variants(now, id) === variants(base, id) + branches.filter((b) => b === id).length)
+  );
+}
+
+/** Whether the frames `ops` name are in `now` as they are in `base`, so that they can be made to it all the same. */
+export function sameFrames(now: Design, base: Design, ops: DesignOp[]): boolean {
+  const as = (design: Design, id: string) => design.frames.find((f) => f.id === id)?.content;
+  return ops.every((op) => "frame" in op && as(now, op.frame) !== undefined && as(now, op.frame) === as(base, op.frame));
 }
 
 /** The page a frame's content makes: an SVG fills it, an HTML frame is its own page. */

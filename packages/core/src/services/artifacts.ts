@@ -153,7 +153,8 @@ export function createArtifactService(ctx: Ctx) {
       note ?? null,
       at,
     );
-    db.prepare("DELETE FROM artifact_revisions WHERE artifact_id = ? AND revision <= ?").run(id, revision - MAX_ARTIFACT_REVISIONS);
+    // By how many there are, not by their numbers: the steps of a run take numbers and leave no revision.
+    db.prepare("DELETE FROM artifact_revisions WHERE artifact_id = ?1 AND revision NOT IN (SELECT revision FROM artifact_revisions WHERE artifact_id = ?1 ORDER BY revision DESC LIMIT ?2)").run(id, MAX_ARTIFACT_REVISIONS);
     // Sites are large, so fewer of them are kept; what the artifact was before it became one stays.
     if (kind === "site") {
       db.prepare(
@@ -255,8 +256,10 @@ export function createArtifactService(ctx: Ctx) {
       const siteNote = current.kind === "site" && parsed.ops ? describeSiteOps(parsed.ops as SiteOp[]) : undefined;
       const note = parsed.note ?? (rekinded ? `Changed from ${KIND_NAMES[current.kind]} to ${KIND_NAMES[kind]}` : undefined) ?? siteNote ?? (quiet ? `Changed what shows in frame ${frames.join(", ")}` : designOps ? describeDesignOps(designOps) : undefined);
       // A change of kind is no step of a run: what it was before stays in the history.
-      const burst = !rekinded && (parsed.ops !== undefined || parsed.burst === true);
-      if (rewritten) keep(current.id, revision, kind, title, content, parsed.author ?? "agent", note, now, burst, quiet && parsed.note === undefined);
+      // Nor is one that says which revision it goes on with, when another was written since: that one stays too.
+      const goesOn = typeof parsed.burst === "number" ? parsed.burst === current.revision : (parsed.burst ?? parsed.ops !== undefined);
+      const burst = !rekinded && goesOn;
+      if (rewritten) keep(current.id, revision, kind, title, content, parsed.author ?? "agent", note, now, burst, quiet && parsed.note === undefined && goesOn);
       ctx.emit("artifact.updated", { workspaceId: project.workspace_id, projectId: project.id, id: current.id, revision });
       return get(current.id);
     });

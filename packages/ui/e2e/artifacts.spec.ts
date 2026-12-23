@@ -20,6 +20,9 @@ let projectId: string;
 let itemId: string;
 let itemKey: string;
 
+/** A save the server answers that it could not make; one it does not answer is sent again (server-away.spec.ts). */
+const BROKEN = { status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "internal", message: "disk I/O error" } }) };
+
 const freePort = () =>
   new Promise<number>((resolve) => {
     const s = createServer().listen(0, "127.0.0.1", () => {
@@ -544,7 +547,7 @@ test("tasks ticked one right after the other in a document are all kept", async 
   expect(await content()).toBe("- [x] One\n- [x] Two\n- [x] Three\n");
   await expect(doc.getByRole("checkbox", { checked: true })).toHaveCount(3);
 
-  // A tick made to text an agent has rewritten is not written over it, nor is the one waiting behind it.
+  // Ticks made to text an agent has rewritten go to their tasks in the new text, which stays as it is otherwise.
   await page.unroute(`**/api/artifacts/${made.id}`);
   let rewrite!: () => void;
   const rewritten = new Promise<void>((r) => (rewrite = r));
@@ -559,10 +562,36 @@ test("tasks ticked one right after the other in a document are all kept", async 
   await mcp("update_artifact", { artifact_id: made.id, content: "- [x] One\n- [x] Two\n- [x] Mine\n" });
   rewrite();
   await expect(box("Mine")).toBeChecked();
-  await expect(doc.getByRole("checkbox", { checked: true })).toHaveCount(3);
-  await page.waitForTimeout(300);
-  expect(await content()).toBe("- [x] One\n- [x] Two\n- [x] Mine\n");
-  expect(sent).toBe(1);
+  await expect.poll(content).toBe("- [ ] One\n- [ ] Two\n- [x] Mine\n");
+  await expect(doc.getByRole("checkbox", { checked: true })).toHaveCount(1);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("two tabs writing one page at once leave both their versions in the history", async ({ page }) => {
+  const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "html", title: "Two tabs", content: "<h1>Welcome</h1><p>Body</p>" });
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+  await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
+  const write = async (text: string) => {
+    const el = page.frameLocator('[data-testid="html-page"]').locator("h1");
+    await el.dblclick();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+    await expect(el).toHaveText(text);
+  };
+  const kept = async () => (await api<{ revision: number }[]>("GET", `/artifacts/${made.id}/revisions`)).map((r) => r.revision);
+  await write("One");
+  await expect.poll(kept).toEqual([2, 1]);
+  await write("Two");
+  await expect.poll(kept).toEqual([3, 1]);
+  // Just before the next save arrives, which has not heard of it.
+  await page.route(`**/api/artifacts/${made.id}`, async (route) => {
+    if (route.request().method() === "PATCH") await api("PATCH", `/artifacts/${made.id}`, { content: "<h1>Other tab</h1>" });
+    await route.continue();
+  });
+  await write("Three");
+  await expect.poll(kept).toEqual([5, 4, 3, 1]);
+  expect((await api<{ content: string }>("GET", `/artifacts/${made.id}?revision=4`)).content).toBe("<h1>Other tab</h1>");
 });
 
 test("a sheet artifact is a grid an agent and the user both write in", async ({ page }) => {
@@ -1780,6 +1809,9 @@ test("a save that is never answered is given up on, says so, and lets the page g
   await expect(cell(1)).toHaveText("Two");
   await type(1, "Again");
   await expect.poll(async () => (JSON.parse((await api<{ content: string }>("GET", `/artifacts/${sheet.id}`)).content) as { rows: unknown[][] }).rows).toEqual([["One"], ["Again"]]);
+  // It has the user's version to copy, which nothing else holds: it stays until they are done with it.
+  await expect(page.getByRole("button", { name: "Copy your version" })).toBeVisible();
+  await page.getByRole("button", { name: "Dismiss" }).click();
   await expect(alert).toHaveCount(0);
 
   // A web page's next save is the whole page: it goes, and makes good the one before it.
@@ -1871,7 +1903,7 @@ test("a save that failed is no longer spoken of once a later one of the whole pa
     if (route.request().method() !== "PATCH") return route.continue();
     const n = ++sent;
     await new Promise((r) => setTimeout(r, 600));
-    return n === 1 ? route.abort("connectionrefused") : route.continue();
+    return n === 1 ? route.fulfill(BROKEN) : route.continue();
   });
   await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
   await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
@@ -1882,7 +1914,7 @@ test("a save that failed is no longer spoken of once a later one of the whole pa
     await page.keyboard.type(text);
     await page.keyboard.press("Enter");
   }
-  await expect(page.getByRole("alert")).toContainText("Failed to fetch");
+  await expect(page.getByRole("alert")).toContainText("disk I/O error");
   await expect.poll(async () => (await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content).toBe("<h1>Hello</h1><p>Text</p>");
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
@@ -2230,7 +2262,7 @@ test("a drawing left and opened again keeps a stroke whose save then failed, and
   await page.route(`**/api/artifacts/${made.id}`, async (route) => {
     if (route.request().method() !== "PATCH" || ++sent > 1) return route.continue();
     await new Promise((r) => setTimeout(r, 2500));
-    await route.abort("connectionrefused");
+    await route.fulfill(BROKEN);
   });
   await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
   const surface = page.locator(".excalidraw canvas.interactive");
@@ -2251,10 +2283,10 @@ test("a drawing left and opened again keeps a stroke whose save then failed, and
   };
   await draw(0);
   await back();
-  await expect(page.getByRole("alert")).toContainText("Failed to fetch", { timeout: 8000 });
+  await expect(page.getByRole("alert")).toContainText("disk I/O error", { timeout: 8000 });
   // It is told, and there, also when the page is left once more.
   await back();
-  await expect(page.getByRole("alert")).toContainText("Failed to fetch");
+  await expect(page.getByRole("alert")).toContainText("disk I/O error");
   await draw(1);
   await expect.poll(async () => JSON.parse((await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content).elements.length).toBe(2);
   await expect(page.getByRole("alert")).toHaveCount(0);
