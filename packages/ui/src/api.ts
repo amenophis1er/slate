@@ -1,3 +1,4 @@
+import { leaving } from "./inOrder";
 import type {
   DesignOp,
   SheetOp,
@@ -96,12 +97,36 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    method,
-    headers: body === undefined ? {} : { "content-type": "application/json" },
-    body: body === undefined ? null : JSON.stringify(body),
-  });
+/** The bytes of the requests out that outlive the page: a browser holds 64 KB of them in all, and refuses what goes over. */
+let outliving = 0;
+const OUTLIVING_MAX = 60_000;
+
+/**
+ * `fetch`, for a write that may be made as the page is left: it then outlives the page if the browser has room for it;
+ * else it goes as any other, and may still arrive before the page is gone. One that fails is not sent again: a page
+ * going away fails those that arrive too, and changes to rows would be made twice.
+ */
+async function send(url: string, init: RequestInit, text: string | null): Promise<Response> {
+  const size = leaving && text !== null ? new Blob([text]).size : 0;
+  if (size === 0 || outliving + size > OUTLIVING_MAX) return fetch(url, init);
+  outliving += size;
+  let out = true;
+  const ended = () => {
+    if (out) outliving -= size;
+    out = false;
+  };
+  // At once when it is cut short: the save that takes its place is sent in the same moment.
+  init.signal?.addEventListener("abort", ended);
+  try {
+    return await fetch(url, { ...init, keepalive: true });
+  } finally {
+    ended();
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const text = body === undefined ? null : JSON.stringify(body);
+  const res = await send(`/api${path}`, { method, headers: text === null ? {} : { "content-type": "application/json" }, body: text, signal: signal ?? null }, text);
   const data = res.headers.get("content-type")?.includes("json") ? await res.json() : await res.text();
   if (!res.ok) {
     const error = (data as { error?: { code: string; message: string; data?: unknown } }).error;
@@ -203,13 +228,13 @@ export const api = {
   /** The project's artifacts (or one item's), most recently changed first, without their content. */
   artifacts: (projectId: string, itemId?: string) => request<ArtifactSummary[]>("GET", `/projects/${projectId}/artifacts${itemId ? `?itemId=${encodeURIComponent(itemId)}` : ""}`),
   artifact: (id: string, revision?: number) => request<Artifact>("GET", `/artifacts/${id}${revision ? `?revision=${revision}` : ""}`),
-  updateArtifact: (id: string, patch: { title?: string; kind?: ArtifactKind; content?: string; ops?: (SheetOp | DesignOp)[]; itemId?: string | null; expectedRevision?: number; expectedKind?: ArtifactKind; note?: string; burst?: boolean }) =>
-    request<Artifact>("PATCH", `/artifacts/${id}`, patch),
+  updateArtifact: (id: string, patch: { title?: string; kind?: ArtifactKind; content?: string; ops?: (SheetOp | DesignOp)[]; itemId?: string | null; expectedRevision?: number; expectedKind?: ArtifactKind; note?: string; burst?: boolean }, signal?: AbortSignal) =>
+    request<Artifact>("PATCH", `/artifacts/${id}`, patch, signal),
   deleteArtifact: (id: string) => request<{ ok: true }>("DELETE", `/artifacts/${id}`),
   artifactRevisions: (id: string) => request<ArtifactRevision[]>("GET", `/artifacts/${id}/revisions`),
   /** To another project (it takes that project's next key), and onto one of its items, or none. */
   moveArtifact: (id: string, to: { projectId: string; itemId: string | null }) => request<Artifact>("POST", `/artifacts/${id}/move`, to),
-  restoreArtifact: (id: string, revision: number) => request<Artifact>("POST", `/artifacts/${id}/restore`, { revision }),
+  restoreArtifact: (id: string, revision: number, signal?: AbortSignal) => request<Artifact>("POST", `/artifacts/${id}/restore`, { revision }, signal),
   /** Generate the views now (the tab's Generate button); 409 when the project is not TypeScript or JavaScript. */
   generateArchitecture: (id: string) => request<ArchitectureStatus & { queued: boolean }>("POST", `/projects/${id}/architecture-generate`),
   architectureView: (id: string, name: string) => request<string>("GET", `/projects/${id}/architecture/${encodeURIComponent(name)}`),
