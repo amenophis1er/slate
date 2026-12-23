@@ -401,8 +401,12 @@ function itemJson(item: ItemDetail, project: Project) {
 /** `slate ls`: the project named, else the cwd's, column by column; done columns only with `all`. */
 export async function listItems(port: number, cwd: string, options: { all?: boolean; status?: string; milestone?: string; json?: boolean; project?: string } = {}): Promise<string[]> {
   const project = await contextProject(port, cwd, options.project, PROJECT_HINT);
-  const board = await api<Board>(port, "GET", `/projects/${q(project.id)}/board?includeDone=${options.all || options.status ? "true" : "false"}`);
-  const columns = options.status ? [statusNamed(board.columns, options.status).key] : null;
+  const read = (done: boolean) => api<Board>(port, "GET", `/projects/${q(project.id)}/board?includeDone=${done}`);
+  let board = await read(options.all === true);
+  const only = options.status ? board.columns.find((c) => c.key === statusNamed(board.columns, options.status!).key)! : null;
+  // Done items can be many: only when theirs is the column asked for.
+  if (only?.kind === "done" && !options.all) board = await read(true);
+  const columns = only && [only.key];
   if (options.json) {
     const inMilestone = (i: Board["columns"][number]["items"][number]) => !options.milestone || (i.milestone ?? "").toLowerCase() === options.milestone.toLowerCase();
     const shown = board.columns

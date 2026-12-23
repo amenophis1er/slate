@@ -263,8 +263,8 @@ async function execute(cmd: Command): Promise<number> {
   const [{ ensureServer }, client, items] = await Promise.all([import("./commands.js"), import("./client.js"), import("./items.js")]);
   // Only when it is needed: `slate current` runs on every status line.
   const artifacts = () => import("./artifact.js");
-  const withDetails = async <C extends { details?: string; detailsFile?: string }>(c: C): Promise<C> =>
-    c.detailsFile === undefined ? c : { ...c, details: await artifacts().then(async (a) => a.someText(await a.readInput(c.detailsFile!, process.cwd()), `no text in ${c.detailsFile === "-" ? "stdin" : c.detailsFile}, so nothing was changed; --details "" clears the details`)) };
+  const withDetails = async <C extends { name: string; details?: string; detailsFile?: string }>(c: C): Promise<C> =>
+    c.detailsFile === undefined ? c : { ...c, details: await artifacts().then(async (a) => a.someText(await a.readInput(c.detailsFile!, process.cwd()), `no text in ${c.detailsFile === "-" ? "stdin" : c.detailsFile}, ${c.name === "add" ? "so no item was added; leave the option out for an item without details" : `so nothing was changed; --details "" clears the details`}`)) };
   // Someone at a terminal is the user; output that goes to a program is an agent's (or a script's).
   const author = process.stdout.isTTY ? "user" : "agent";
   if (process.env.SLATE_NO_START) {

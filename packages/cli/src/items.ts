@@ -169,6 +169,9 @@ async function projectFile(target: string, cwd: string, projectPath: string, git
   return abs + lines;
 }
 
+/** Whose artifact a bare `A3` is: the cwd's project's, else the item's. */
+const artifactHome = async (port: number, cwd: string, own: { key: string | null }) => (await contextOrNone(port, cwd))?.project?.key ?? own.key;
+
 /** `slate ref add [item] <target>`: a file is given from the cwd, an artifact as `A3` in the cwd's project; `HEAD` and the like with --type commit. */
 export async function addRef(port: number, cwd: string, options: { item?: string; target: string; type?: RefType; label?: string }, git: Runner = run): Promise<string[]> {
   const { item, project } = await itemFor(port, cwd, options.item);
@@ -177,7 +180,7 @@ export async function addRef(port: number, cwd: string, options: { item?: string
   // Only a guess is checked: --type file may name one still to be written.
   if (type === "file" && !options.type && !isFile(target, cwd)) throw new Error(`no file '${target}' here; --type says what it is (file, url, commit, pr or artifact)`);
   if (type === "commit") target = await commitSha(cwd, target, git);
-  if (type === "artifact") target = fullArtifactKey(target, (await contextOrNone(port, cwd))?.project?.key);
+  if (type === "artifact") target = fullArtifactKey(target, await artifactHome(port, cwd, project));
   if (type === "file") target = await projectFile(target, cwd, project.path, git);
   const ref = await api<Ref>(port, "POST", `/items/${q(item.id)}/refs`, { type, target, ...(options.label ? { label: options.label } : {}) });
   return [`attached ${ref.type} ${refName(ref)} to ${label(item)}: ${item.title}`];
@@ -189,13 +192,13 @@ const refName = (ref: Ref) => (ref.artifact ? `${ref.artifact.key ?? ref.artifac
 export async function removeRef(port: number, cwd: string, options: { item?: string; ref: string }, git: Runner = run): Promise<string[]> {
   const { item, project } = await itemFor(port, cwd, options.item);
   const wanted = options.ref.toLowerCase();
-  const key = fullArtifactKey(options.ref, (await contextOrNone(port, cwd))?.project?.key).toUpperCase();
+  const key = fullArtifactKey(options.ref, await artifactHome(port, cwd, project)).toUpperCase();
   const file = path.relative(project.path, await projectFile(options.ref, cwd, project.path, git)).split(path.sep).join("/");
   const ways: ((r: Ref) => boolean)[] = [
     (r) => r.id === options.ref,
-    (r) => r.target === options.ref || r.target === wanted,
+    // A file as it is stored and as it is from the cwd may be two refs: neither is the likelier one.
+    (r) => r.target === options.ref || r.target === wanted || (r.type === "file" && r.target === file),
     (r) =>
-      (r.type === "file" && r.target === file) ||
       (r.type === "pr" && `#${r.target}` === options.ref) ||
       (r.type === "commit" && /^[0-9a-f]{7,}$/.test(wanted) && (r.target.startsWith(wanted) || wanted.startsWith(r.target))) ||
       (r.type === "artifact" && r.artifact?.key === key),
@@ -206,7 +209,7 @@ export async function removeRef(port: number, cwd: string, options: { item?: str
     const has = item.refs.length ? `its refs: ${item.refs.map(refName).join(", ")}` : "it has none";
     throw new Error(`no ref '${options.ref}' on ${label(item)}; ${has}`);
   }
-  if (found.length > 1) throw new Error(`${found.length} refs of ${label(item)} are '${options.ref}'; name one by id: ${found.map((r) => `${r.id} (${r.type}${r.label ? `, ${r.label}` : ""})`).join(", ")}`);
+  if (found.length > 1) throw new Error(`${found.length} refs of ${label(item)} are '${options.ref}'; name one by id: ${found.map((r) => `${r.id} (${r.type} ${refName(r)}${r.label ? `, ${r.label}` : ""})`).join(", ")}`);
   await api(port, "DELETE", `/items/${q(item.id)}/refs/${q(found[0]!.id)}`);
   return [`removed ${found[0]!.type} ${refName(found[0]!)} from ${label(item)}: ${item.title}`];
 }

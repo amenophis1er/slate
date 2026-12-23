@@ -31,6 +31,7 @@ describe("parseCommand", () => {
     expect(parseCommand(["current"])).toEqual({ name: "current" });
     expect(parseCommand(["hooks", "install"])).toEqual({ name: "hooks", action: "install" });
     expect(parseCommand(["ls", "--all", "--status", "planned"])).toEqual({ name: "ls", all: true, status: "planned" });
+    for (const flag of ["--status", "--milestone"]) expect(() => parseCommand(["ls", flag, ""])).toThrow(`${flag} cannot be empty`);
     expect(parseCommand(["show"])).toEqual({ name: "show" });
     expect(parseCommand(["show", "SLT-3"])).toEqual({ name: "show", item: "SLT-3" });
     expect(parseCommand(["mv", "42", "in_motion", "--top"])).toEqual({ name: "mv", item: "42", column: "in_motion", top: true });

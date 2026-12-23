@@ -71,7 +71,7 @@ describe("a project without a repository", () => {
   it("tells names apart as people do, when a project is made and when one is renamed", () => {
     const { services, trip } = withTrip();
     const cafe = services.projects.create({ name: "Caf\u00e9  menu" });
-    for (const name of ["Cafe\u0301 menu", "caf\u00e9 menu", "Caf\u00e9\u00a0menu", "Caf\u00e9 menu\u200b"]) {
+    for (const name of ["Cafe\u0301 menu", "caf\u00e9 menu", "Caf\u00e9\u00a0menu", "Caf\u00e9 menu\u200b", "\ufeffCaf\u00e9 menu", "Caf\u00e9 me\u00adnu"]) {
       expect(errorOf(() => services.projects.create({ name })).message).toContain(`(${cafe.key})`);
       expect(codeOf(() => services.projects.update({ id: trip.id, name }))).toBe("conflict");
     }
@@ -85,6 +85,12 @@ describe("a project without a repository", () => {
     expect(services.artifacts.create({ projectId: trip.id, title: "Budget", content: "x" }).key).toBe(`${trip.key}-A1`);
     const file = services.export.project(trip.id);
     expect(services.import.project(trip.id, file)).toMatchObject({ created: [], updated: [] });
+    // From a project that has one: its file refs are left out, and said so, and the rest is taken in.
+    const others = file.replace(/^  - url .*$/m, "$&\n  - file `docs/plan.md#L3`");
+    expect(others).not.toBe(file);
+    const taken = services.import.project(trip.id, others.replace("Book the train", "Book two trains"));
+    expect(taken.warnings).toEqual([expect.stringMatching(/^line \d+: Trip has no repository, so no file docs\/plan\.md#L3; ref skipped$/)]);
+    expect(services.items.get(item.id)).toMatchObject({ title: "Book two trains", refs: [{ type: "url" }] });
     expect(services.export.workspace(trip.workspaceId)).toContain("No repository.");
     expect(services.export.workspace(trip.workspaceId)).not.toContain(trip.path);
 

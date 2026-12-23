@@ -24,6 +24,8 @@ export const MAX_ARCHITECTURE_WATCHES = 32;
 const MAX_MODEL_BYTES = 8 * 1024 * 1024;
 /** How long after the last change in the directory `architecture.changed` is published. */
 export const ARCHITECTURE_DEBOUNCE_MS = 200;
+/** When the watches look for themselves after one started or closed: soon, and once more for a busy machine. */
+const RECHECK_MS = [100, 500, 2000];
 
 /** One markdown view in the project's `docs/architecture`. */
 export interface ArchitectureView {
@@ -105,6 +107,24 @@ const rank = (name: string) => {
 function titleOf(markdown: string, name: string): string {
   const m = /^#[ \t]+(.+?)[ \t#]*$/m.exec(markdown);
   return m ? m[1]!.trim() : name;
+}
+
+/** What is at `file`, or null when that cannot be told. */
+function statOf(file: string) {
+  try {
+    return statSync(file);
+  } catch {
+    return null;
+  }
+}
+
+/** The names in `dir`, sorted; none when it cannot be read (it may go away meanwhile). */
+function entries(dir: string): string[] {
+  try {
+    return readdirSync(dir).sort();
+  } catch {
+    return [];
+  }
 }
 
 /** The project's architecture directory with symlinks resolved, or null when there is none inside the project. */
@@ -292,7 +312,21 @@ export function createArchitectureService(ctx: Ctx, events: EventBus) {
     return behind ? "behind" : "current";
   }
 
-  const watches = new Map<string, { root: string; close(): void }>();
+  const watches = new Map<string, { root: string; check(): void; close(): void }>();
+
+  /**
+   * On macOS a watch reports nothing for a moment after it starts, and starting or closing one restarts the others: what
+   * is written then is never reported. So every watch looks for itself a few times after that.
+   */
+  let rechecks: NodeJS.Timeout[] = [];
+  function recheck(): void {
+    for (const timer of rechecks) clearTimeout(timer);
+    rechecks = RECHECK_MS.map((ms) =>
+      setTimeout(() => {
+        for (const w of [...watches.values()]) w.check();
+      }, ms).unref(),
+    );
+  }
 
   // While anything is watched: a removed project needs no watch, and one whose path changed watches its new path.
   const pathOf = (id: string) => (store.db.prepare("SELECT path FROM projects WHERE id = ?").get(id) as { path: string } | undefined)?.path;
@@ -310,7 +344,9 @@ export function createArchitectureService(ctx: Ctx, events: EventBus) {
   function unwatch(projectId: string): void {
     watches.get(projectId)?.close();
     watches.delete(projectId);
-    if (watches.size === 0) {
+    if (watches.size > 0) recheck();
+    else {
+      for (const timer of rechecks) clearTimeout(timer);
       unsubscribe?.();
       unsubscribe = null;
     }
@@ -328,7 +364,7 @@ export function createArchitectureService(ctx: Ctx, events: EventBus) {
     const root = project.path;
     const levels = [path.join(root, ARCHITECTURE_DIR), path.join(root, "docs"), root];
     let watcher: FSWatcher | null = null;
-    let watching = -1;
+    let watched = { level: -1, id: "" };
     let timer: NodeJS.Timeout | null = null;
     let closed = false;
 
@@ -341,40 +377,62 @@ export function createArchitectureService(ctx: Ctx, events: EventBus) {
       }, ARCHITECTURE_DEBOUNCE_MS);
       timer.unref?.();
     };
-    const deepest = () => levels.findIndex((l) => existsSync(l));
+    /** The deepest existing level and which directory it is: one made again under the same name needs a new watch. */
+    const deepest = () => {
+      for (const [level, dir] of levels.entries()) {
+        const stat = statOf(dir);
+        if (stat) return { level, id: `${stat.dev}:${stat.ino}:${stat.birthtimeMs}` };
+      }
+      return { level: -1, id: "" };
+    };
+    const isWatched = (place: { level: number; id: string }) => place.level === watched.level && place.id === watched.id;
     /** Watches the deepest existing level; again when a deeper one appeared while the watch started. */
     const arm = () => {
       for (;;) {
         watcher?.close();
         watcher = null;
-        watching = deepest();
-        if (watching < 0) return;
+        watched = deepest();
+        if (watched.level < 0) return;
         try {
-          watcher = watch(levels[watching]!, { persistent: false }, onChange);
+          watcher = watch(levels[watched.level]!, { persistent: false }, check);
           watcher.on("error", () => {
-            if (!closed) arm();
+            if (closed) return;
+            arm();
+            check();
           });
         } catch {
           watcher = null;
         }
-        if (deepest() === watching) return;
+        recheck();
+        if (isWatched(deepest())) return;
       }
     };
-    const onChange = () => {
+    /** What the views are, short of reading them: the directory, and its files with their sizes and times. */
+    const look = () => {
+      const place = deepest();
+      if (place.level !== 0) return `${place.level} ${place.id}`;
+      const files = entries(levels[0]!).map((name) => {
+        const stat = statOf(path.join(levels[0]!, name));
+        return stat ? `${name}:${stat.ino}:${stat.size}:${stat.mtimeMs}` : name;
+      });
+      return [place.id, ...files].join("\n");
+    };
+    let seen = look();
+    /** On an event, or a look without one: nothing is said twice, whichever comes first. */
+    const check = () => {
       if (closed) return;
-      // The directory appeared or went away: watch the new level, and say so when the views changed.
-      if (deepest() !== watching) {
-        const had = watching === 0;
-        arm();
-        if (had || watching === 0) publish();
-        return;
-      }
-      if (watching === 0) publish();
+      const now = look();
+      if (now === seen) return;
+      seen = now;
+      const had = watched.level === 0;
+      if (!isWatched(deepest())) arm();
+      if (had || watched.level === 0) publish();
     };
     arm();
     unsubscribe ??= events.subscribe(onEvent);
     watches.set(projectId, {
       root,
+      check,
       close() {
         closed = true;
         if (timer) clearTimeout(timer);

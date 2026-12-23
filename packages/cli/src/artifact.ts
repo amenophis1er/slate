@@ -90,7 +90,7 @@ export interface CreateArtifactOptions {
 
 /** `slate artifact create "title" <file|->`, in the project named, the cwd's (or its item's), or the personal space. */
 export async function createArtifact(port: number, cwd: string, author: ArtifactAuthor, options: CreateArtifactOptions, read = readInput): Promise<string[]> {
-  const content = await read(options.file, cwd);
+  const content = someText(await read(options.file, cwd), `no text in ${options.file === "-" ? "stdin" : options.file}, so no artifact was created`);
   const on = options.item ? await itemIn(port, cwd, options.item, options.project) : null;
   const project = on?.project ?? (options.personal ? (await api<{ project: Project }>(port, "POST", "/personal")).project : await projectFor(port, cwd, options.project));
   const kind = options.kind ?? (/\.html?$/i.test(options.file) ? "html" : "markdown");
