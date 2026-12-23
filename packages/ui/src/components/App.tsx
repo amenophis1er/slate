@@ -13,7 +13,7 @@ import { useTheme } from "../theme";
 import { TOUCH_VIEW, type TouchScope, commitStamp, scopeParam } from "../touch";
 import { type View, learn, useUrlState } from "../url";
 import styles from "./App.module.css";
-import { Artifacts, NEW_KINDS, names, newArtifact } from "./Artifacts";
+import { Artifacts, GoneNotices, names, NEW_KINDS, newArtifact } from "./Artifacts";
 import { Architecture, ArchitectureEmpty } from "./Architecture";
 import { Board, BoardKeys } from "./Board";
 import { CommitIndex } from "./Commits";
@@ -352,6 +352,7 @@ export function App() {
   );
   const content = (
     <ErrorBoundary resetKey={`${location.pathname}${location.search}`}>
+      <GoneNotices />
       {firstRun && <Page><FirstRun onCreated={selectWorkspace} /></Page>}
       {home && overview.data && (
         <Page>

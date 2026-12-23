@@ -252,6 +252,33 @@ describe("artifacts", () => {
     store.close();
   });
 
+  it("counts the revisions it keeps, not their numbers, which the steps of a run take too", () => {
+    const { services, project } = setup();
+    const a = services.artifacts.create({ projectId: project.id, title: "Page", kind: "html", content: "<p>0</p>" });
+    services.artifacts.update({ id: a.id, content: "<p>agent</p>", author: "agent" });
+    for (let i = 1; i <= MAX_ARTIFACT_REVISIONS + 10; i++) services.artifacts.update({ id: a.id, content: `<p>${i}</p>`, author: "user", burst: true });
+    expect(services.artifacts.revisions(a.id).map((r) => r.revision)).toEqual([MAX_ARTIFACT_REVISIONS + 12, 2, 1]);
+  });
+
+  it("keeps a step of a run as one with the revision it goes on with only, not with another of the same author", () => {
+    const { services, project } = setup();
+    const { artifacts } = services;
+    const write = (id: string, content: string, burst: boolean | number) => artifacts.update({ id, content, author: "user", burst }).revision;
+    const a = artifacts.create({ projectId: project.id, title: "Page", kind: "html", content: "0" });
+    const mine = write(a.id, "mine", false);
+    const next = write(a.id, "mine 2", mine);
+    write(a.id, "other tab", false);
+    write(a.id, "mine 3", next);
+    expect(artifacts.revisions(a.id).map((r) => artifacts.get(a.id, r.revision).content)).toEqual(["mine 3", "other tab", "mine 2", "0"]);
+
+    const s = artifacts.create({ projectId: project.id, title: "Sheet", kind: "sheet", content: JSON.stringify({ columns: ["Name"], rows: [["a"]] }) });
+    const set = (value: string, burst?: boolean | number) => artifacts.update({ id: s.id, ops: [{ op: "set", row: 1, column: 1, value }], author: "user", ...(burst === undefined ? {} : { burst }) }).revision;
+    set("b");
+    set("c", set("other tab") - 1);
+    set("d");
+    expect(artifacts.revisions(s.id).map((r) => r.revision)).toEqual([5, 3, 1]);
+  });
+
   it("keep only the last revisions", () => {
     const { services, project } = setup();
     const a = services.artifacts.create({ projectId: project.id, title: "Log", content: "0" });

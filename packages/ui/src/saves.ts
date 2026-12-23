@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
-import type { Artifact, Sheet } from "./api";
+import { type Artifact, api, ApiError, type Sheet } from "./api";
 import { SaveQueue } from "./inOrder";
 
 /** What an artifact's page shows of its saves. */
@@ -14,8 +14,69 @@ interface Shown {
   text: { kind: Artifact["kind"]; content: string; unsavedAt?: number } | null;
   /** The content of a design's frames edited here, by frame, while a change to the board is not answered yet. */
   frames: Record<string, string>;
+  /** Which of them are chosen, for those a choice not answered yet changes. */
+  chosen: Record<string, boolean>;
   /** What went wrong, for the user. */
   error: string | null;
+  /** With an error: the user's version of what was not saved, when nothing else holds it. */
+  lost: string | null;
+  /** What someone else wrote, while the server was away or just before the user's save, which the user's version was then saved over. */
+  over: (Pick<Artifact, "revision" | "author"> & { away: boolean }) | null;
+  /** The server does not answer, and what was changed here waits for it. */
+  away: boolean;
+}
+
+/** What an artifact had become when it refused a write; null when that is not what `err` says. */
+export function became(err: unknown): Artifact | null {
+  return err instanceof ApiError && err.code === "conflict" ? ((err.data as { artifact?: Artifact } | undefined)?.artifact ?? null) : null;
+}
+
+/** A write of an artifact, as `ArtifactSaves.write` sends it: of the whole content, or of `ops`. */
+interface Write<Op = unknown> {
+  ops?: Op[];
+  /** Sends it, against a revision if one is given; with `ops`, those still to be made. */
+  send: (expectedRevision: number | undefined, ops: Op[]) => Promise<Artifact>;
+  /** Whether `now` is what it makes of the revision before it. */
+  made: (now: Artifact, before: Artifact, ops: Op[]) => boolean;
+  /**
+   * What is to be done when someone else wrote `now` since `base`: it goes over that, which is said; or beside it, as
+   * what they changed is something else; or it is refused. Over it when left out.
+   */
+  clash?: (now: Artifact, base: Artifact, ops: Op[]) => "over" | "beside" | "refused";
+  /** Whether making an op twice adds something twice; when left out, none does. */
+  adds?: (op: Op) => boolean;
+}
+interface Sent {
+  write: Write;
+  ops: unknown[];
+}
+const alike = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((op, i) => op === b[i]);
+const same = (a: Sent, b: Sent) => a.write === b.write || (a.ops.length > 0 && alike(a.ops, b.ops));
+/** `ops` without the ones they begin with that are `made`. */
+const after = (made: unknown[], ops: unknown[]) => (alike(made, ops.slice(0, made.length)) ? ops.slice(made.length) : ops);
+
+/** Changes that waited for an artifact that was deleted meanwhile, whose page is gone: told wherever the user is. */
+export interface GoneSaves {
+  id: string;
+  title: string;
+  /** What the user had, to copy. */
+  version: string | null;
+}
+let gone: GoneSaves[] = [];
+const goneListeners = new Set<() => void>();
+const setGone = (next: GoneSaves[]) => {
+  gone = next;
+  for (const listener of goneListeners) listener();
+};
+export function useGoneSaves(): { gone: GoneSaves[]; dismiss: (id: string) => void } {
+  const current = useSyncExternalStore(
+    (listener) => {
+      goneListeners.add(listener);
+      return () => void goneListeners.delete(listener);
+    },
+    () => gone,
+  );
+  return { gone: current, dismiss: (id) => setGone(gone.filter((g) => g.id !== id)) };
 }
 
 /**
@@ -24,21 +85,37 @@ interface Shown {
  * wait goes on with the same queue, and sees what they had made.
  */
 class ArtifactSaves {
-  readonly queue = new SaveQueue(() => this.prune());
+  readonly queue = new SaveQueue(
+    () => this.prune(),
+    (away) => this.set({ away }),
+  );
+  /** The artifact as the server last answered here, or as it was served when these saves began: what the next is made to. */
+  base: Artifact | null = null;
+  /** The writes sent since then of which it is not known whether they were made. */
+  private unsure: Sent[] = [];
+  /** The first ops of those sent now that `base` holds already. */
+  private done: unknown[] = [];
+  /**
+   * The last revision this page made: only with that one is the next step of a run kept as one. Another may be the
+   * user's too, from another tab, and is to stay in the history.
+   */
+  made = 0;
+  /** The artifact is no more. */
+  gone = false;
   /** The edits not answered yet, by what they are made to. */
   sheetRun = { unanswered: 0, refused: false };
   frameRun = { unanswered: 0, unsaved: {} as Record<string, string> };
   /**
    * With the revision the last answered save made, whether the last one failed, and the texts sent of which it is not
-   * known whether they were saved.
+   * known whether they were saved. `moved`: it was rewritten since the ticks of this run were made.
    */
-  textRun = { unanswered: 0, revision: 0, failed: false, unsure: [] as string[] };
+  textRun = { unanswered: 0, revision: 0, failed: false, unsure: [] as string[], moved: false };
   /** How many saves were refused because of what the artifact had become: each takes those waiting behind it along. */
   refusals = 0;
   /** The error on show is of a save that a later one can make good. */
   saveFailed = false;
 
-  shown: Shown = { sheet: null, text: null, frames: {}, error: null };
+  shown: Shown = { sheet: null, text: null, frames: {}, chosen: {}, error: null, lost: null, over: null, away: false };
   private listeners = new Set<() => void>();
   constructor(private readonly id: string) {}
   readonly subscribe = (listener: () => void) => {
@@ -48,9 +125,126 @@ class ArtifactSaves {
   readonly current = () => this.shown;
   set(change: Partial<Shown>): void {
     if ("error" in change) this.saveFailed = false;
-    this.shown = { ...this.shown, ...change };
+    this.shown = { ...this.shown, ...("error" in change ? { lost: null } : {}), ...change };
     for (const listener of this.listeners) listener();
     this.prune();
+  }
+
+  /** The user's version went over what someone else wrote. */
+  wroteOver({ revision, author }: Artifact): void {
+    this.set({ over: { revision, author, away: this.queue.away } });
+  }
+  /** What is said of a save goes, unless it has the user's version of what was not saved: that stays until it is dismissed. */
+  quiet(): void {
+    if (this.shown.lost === null) this.set({ error: null });
+  }
+  /** Before a save is asked for: `served` is the artifact on show. */
+  begin(served: Artifact | undefined): void {
+    if (!this.queue.busy) this.rebased(served ?? null);
+  }
+  /** The answer to a save. */
+  answered(now: Artifact): void {
+    this.made = now.revision;
+    this.rebased(now);
+  }
+  /** What is to be saved next is made to `now`. */
+  rebased(now: Artifact | null): void {
+    this.base = now;
+    this.unsure = [];
+    this.done = [];
+  }
+
+  /**
+   * Sends a write the page makes by itself. While the server goes away and comes back, any may have been made without its
+   * answer, and someone else may have written meanwhile. So each then goes against the revision it was made to: it is
+   * never made twice, and what someone else wrote is told of and stays in the history.
+   */
+  async write<Op>(what: Write<Op>): Promise<Artifact> {
+    const write = what as unknown as Write;
+    const { base, unsure } = this;
+    const sent = { write, ops: after(this.done, write.ops ?? []) };
+    // Sent once more, it is the same one still.
+    if (!unsure.some((s) => same(s, sent))) this.unsure = [...unsure, sent];
+    const written = this.queue.away && base ? await this.against(sent, base, unsure) : await write.send(undefined, sent.ops);
+    this.answered(written);
+    return written;
+  }
+
+  /** Sends a write against `base`; `before` were sent since without an answer. */
+  private async against(sent: Sent, base: Artifact, before: Sent[]): Promise<Artifact> {
+    const { write } = sent;
+    let to = base.revision;
+    let over: Artifact | null = null;
+    for (let tries = 1; ; tries++) {
+      try {
+        const written = await write.send(to, sent.ops);
+        if (over) this.wroteOver(over);
+        return written;
+      } catch (err) {
+        if (!became(err) || tries === 10) throw err;
+        const now = await api.artifact(this.id);
+        if (now.kind !== base.kind) throw err;
+        const landed = before.length > 0 ? await this.landed(before, base, now) : null;
+        if (landed === "unknown") {
+          if (sent.ops.some((op) => write.adds?.(op) && before.some((s) => s.ops.includes(op)))) {
+            this.rebased(now);
+            throw new Error("Too much was written since slate stopped answering to tell whether your last change was saved. It is not certain, so it was not made again.");
+          }
+        } else if (landed) {
+          if (same(landed.sent, sent)) {
+            // Saved over someone else's already, by a send whose answer was lost.
+            const { before: under } = landed;
+            if (under && under.revision > base.revision && (write.clash?.(under, base, sent.ops) ?? "over") === "over") this.wroteOver(under);
+            return landed.at;
+          }
+          // It is made to that one, also if it has to be sent once more: without what is in it already.
+          const done = write.ops ? [...this.done, ...landed.sent.ops] : [];
+          base = landed.at;
+          sent = { write, ops: after(landed.sent.ops, sent.ops) };
+          before = [];
+          this.answered(base);
+          this.done = done;
+          this.unsure = [sent];
+        }
+        to = now.revision;
+        const clash = to === base.revision ? "beside" : (write.clash?.(now, base, sent.ops) ?? "over");
+        if (clash === "refused") throw err;
+        over = clash === "over" ? now : null;
+      }
+    }
+  }
+
+  /**
+   * The revision since `base` that one of those `sent` without an answer made, if one did: what it makes of the one
+   * before. Unknown when none is found and the history does not reach back to `base`.
+   */
+  private async landed(sent: Sent[], base: Artifact, now: Artifact): Promise<{ sent: Sent; at: Artifact; before: Artifact | null } | "unknown" | null> {
+    const read = async (revision: number) => {
+      if (revision === base.revision) return base;
+      if (revision === now.revision) return now;
+      return api.artifact(this.id, revision).catch((err: unknown) => {
+        // No longer kept.
+        if (err instanceof ApiError) return null;
+        throw err;
+      });
+    };
+    const kept = await api.artifactRevisions(this.id);
+    const since = kept.filter((r) => r.revision > base.revision && r.revision <= now.revision && r.author === "user");
+    for (const { revision } of since.reverse()) {
+      const [at, before] = [await read(revision), await read(revision - 1)];
+      const found = at && sent.findLast((s) => (before || !s.write.ops) && s.write.made(at, before ?? at, s.ops));
+      if (found) return { sent: found, at, before };
+    }
+    // The steps of a run leave gaps, but never take the first revision: with none so old, the oldest were dropped.
+    return kept.some((r) => r.revision <= base.revision) ? null : "unknown";
+  }
+
+  /** The artifact is deleted: what waited for it is told where the user is, with their `version` to copy. */
+  deleted(title: string, version: string | null): void {
+    this.gone = true;
+    this.refusals++;
+    this.set({ error: null });
+    setGone([...gone.filter((g) => g.id !== this.id), { id: this.id, title, version }]);
   }
 
   /** Something is still to be saved, or to be told. */
@@ -60,7 +254,7 @@ class ArtifactSaves {
 
   /** Forgotten once no page shows it and nothing is left to do or tell. */
   private prune(): void {
-    if (this.listeners.size === 0 && !this.open && this.shown.error === null && byArtifact.get(this.id) === this) byArtifact.delete(this.id);
+    if (this.listeners.size === 0 && !this.open && this.shown.error === null && this.shown.over === null && byArtifact.get(this.id) === this) byArtifact.delete(this.id);
   }
 }
 
@@ -76,7 +270,7 @@ export function useSaves(id: string): ArtifactSaves {
     byArtifact.set(id, saves);
     return () => {
       // An error the user has seen goes with the page; that of a change still to be saved is there when they are back.
-      if (!saves.open) saves.set({ error: null });
+      if (!saves.open) saves.set({ error: null, over: null });
     };
   }, [id, saves]);
   return saves;

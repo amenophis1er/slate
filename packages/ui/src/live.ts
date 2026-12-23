@@ -1,6 +1,7 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { SlateEvent } from "./api";
+import { serverBack } from "./inOrder";
 
 const TYPES = [
   "item.created",
@@ -81,6 +82,7 @@ const listeners = new Set<(m: Message) => void>();
 let started = false;
 
 function deliver(m: Message): void {
+  if (m.kind === "open") serverBack();
   for (const listener of listeners) listener(m);
 }
 

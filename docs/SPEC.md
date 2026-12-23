@@ -1175,7 +1175,8 @@ sheet, applied in order with rows and columns numbered from 1 (a column also by 
 `rename_column {column, name?, type?}`. Ops carry no expected revision by default, so
 a cell the user types and a row an agent appends both land. One author's ops less than
 two minutes apart are kept as a single revision (unless one carries a note); so is a
-write with `burst: true`, which the page sends as it saves a canvas being drawn. What
+write with `burst: true`. With `burst` a revision, only that one is taken in: the page
+names the last it made, so what another tab of the user's saved in between stays. What
 the page saves by itself (a drawing, a cell, a frame, a web page's text) also carries
 `expectedKind`: when an agent has made the artifact another kind meanwhile, that save is
 refused rather than turning it back, and the page says the change was not saved.
@@ -1353,7 +1354,8 @@ an absolute base, since pages are no longer all at the root.
   design tokens' colours) with its language and a Copy button; GitHub's alerts
   (`> [!NOTE]`, TIP, IMPORTANT, WARNING, CAUTION) as callouts; wide tables scrolling in
   place. A task's checkbox ticks the task in the markdown, as a step of the user's
-  revision, refused if the artifact was rewritten meanwhile. A first heading that
+  revision; in a text rewritten meanwhile it goes to the task where that is by then, and is
+  told of when the task is gone. A first heading that
   repeats the title is not shown twice. Raw HTML is still shown as text, and everything
   is sanitized before it is highlighted.
   **History** (or the revision in the bar) opens the kept revisions in a panel on the
@@ -1482,7 +1484,23 @@ an absolute base, since pages are no longer all at the root.
   refused because the artifact became another kind are dropped. Edits still waiting are
   there when the user leaves the artifact and comes back, and so is a stroke or a page's
   edit whose save failed, until the next save or revision. A save not answered within 30
-  seconds counts as failed. HTML entities in a frame's name or note are decoded.
+  seconds counts as failed. One that does not reach the server, because slate is stopped
+  or restarting, does not: the page says that slate is not answering, keeps the edits and
+  those made after them on show, and sends the first again after 1, 2, 4, 8 and then every
+  15 seconds, and at once when its event stream opens again; the rest follow in order, and
+  the notice goes when all are saved. Each is then sent against the revision it was made
+  to, so one that had been saved without its answer is not made twice. When the history no longer
+  reaches back to tell, a new variant is not made again, and the page says that it is not
+  certain. What someone else wrote
+  meanwhile is not lost: a web page, a drawing and a board's edits are saved over it, as
+  with the server up, it stays in the history (a frame's as an iteration), and the page
+  says which revision that was. A tick goes to its task where that is by then: the only
+  one with its words, or the one under the same headings and list items. When the task is
+  gone, or several could be it, the page says so instead. Edits of a sheet are refused then, with
+  the user's version to copy, and so is what waited for an artifact deleted meanwhile,
+  which is told on whatever page the user is. Closing or
+  leaving slate meanwhile asks first. Cancel in the text editor calls off a Save that
+  waits. HTML entities in a frame's name or note are decoded.
 - **Workspace view**: all `active` and `review` items across the workspace's
   projects, blocked items flagged.
 - **Item layouts**: an open item shows as a sidebar beside the page (the default), a modal

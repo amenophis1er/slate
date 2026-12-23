@@ -1,7 +1,7 @@
 import { Excalidraw, getSceneVersion } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { isSkeleton, readScene, writeScene } from "../canvas";
+import { isSkeleton, readScene, wording, writeScene } from "../canvas";
 import { type Elements, drawn } from "../canvasdraw";
 import styles from "./CanvasBoard.module.css";
 
@@ -22,9 +22,6 @@ async function fontLoaded(family: string, ms = 3000): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }
-
-/** A scene's content in one wording, to tell whether two are the same. */
-const sameScene = (content: string) => JSON.stringify(readScene(content));
 
 interface Props {
   /** The artifact's content, an Excalidraw scene. */
@@ -61,7 +58,7 @@ export default function CanvasBoard({ content, title, readOnly, onSave }: Props)
   const own = useRef<string | null>(null);
   /** The content last looked at, on show or the user's own, and that of the last save; the server words it its own way. */
   const taken = useRef<string | null>(null);
-  taken.current ??= sameScene(content);
+  taken.current ??= wording(content);
   const sent = useRef<string | null>(null);
 
   const flush = () => {
@@ -72,9 +69,9 @@ export default function CanvasBoard({ content, title, readOnly, onSave }: Props)
     settled.current = getSceneVersion(elements);
     setUnanswered((n) => n + 1);
     const text = writeScene(elements as never, api.current.getAppState().viewBackgroundColor, api.current.getFiles() as never);
-    sent.current = sameScene(text);
+    sent.current = wording(text);
     void save.current(text).then((kept) => {
-      if (kept !== null) own.current = sameScene(kept);
+      if (kept !== null) own.current = wording(kept);
       setUnanswered((n) => n - 1);
     });
   };
@@ -120,7 +117,7 @@ export default function CanvasBoard({ content, title, readOnly, onSave }: Props)
       first.current = false;
       return;
     }
-    const arrived = sameScene(content);
+    const arrived = wording(content);
     if (!api.current || unanswered > 0 || arrived === taken.current) return;
     taken.current = arrived;
     if (arrived === sent.current || arrived === own.current) return;

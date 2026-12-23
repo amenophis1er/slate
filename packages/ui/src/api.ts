@@ -1,4 +1,4 @@
-import { leaving } from "./inOrder";
+import { leaving, Unreachable } from "./inOrder";
 import type {
   DesignOp,
   SheetOp,
@@ -103,8 +103,8 @@ const OUTLIVING_MAX = 60_000;
 
 /**
  * `fetch`, for a write that may be made as the page is left: it then outlives the page if the browser has room for it;
- * else it goes as any other, and may still arrive before the page is gone. One that fails is not sent again: a page
- * going away fails those that arrive too, and changes to rows would be made twice.
+ * else it goes as any other, and may still arrive before the page is gone. One that fails is not sent again here: a page
+ * going away fails those that arrive too, and changes to rows would be made twice (see SaveQueue, and `write` of saves.ts).
  */
 async function send(url: string, init: RequestInit, text: string | null): Promise<Response> {
   const size = leaving && text !== null ? new Blob([text]).size : 0;
@@ -125,11 +125,22 @@ async function send(url: string, init: RequestInit, text: string | null): Promis
 }
 
 async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  try {
+    return await answer<T>(method, path, body, signal);
+  } catch (err) {
+    // What a browser throws when no connection is made, or it breaks before the whole answer is in.
+    throw err instanceof TypeError ? new Unreachable(err.message) : err;
+  }
+}
+
+async function answer<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const text = body === undefined ? null : JSON.stringify(body);
   const res = await send(`/api${path}`, { method, headers: text === null ? {} : { "content-type": "application/json" }, body: text, signal: signal ?? null }, text);
   const data = res.headers.get("content-type")?.includes("json") ? await res.json() : await res.text();
   if (!res.ok) {
     const error = (data as { error?: { code: string; message: string; data?: unknown } }).error;
+    // A proxy before slate, with no slate behind it.
+    if (!error && [502, 503, 504].includes(res.status)) throw new Unreachable(res.statusText || `HTTP ${res.status}`);
     throw new ApiError(res.status, error?.code ?? "http_error", error?.message ?? res.statusText, error?.data);
   }
   return data as T;
@@ -243,7 +254,7 @@ export const api = {
   /** The project's artifacts (or one item's), most recently changed first, without their content. */
   artifacts: (projectId: string, itemId?: string) => request<ArtifactSummary[]>("GET", `/projects/${projectId}/artifacts${itemId ? `?itemId=${encodeURIComponent(itemId)}` : ""}`),
   artifact: (id: string, revision?: number) => request<Artifact>("GET", `/artifacts/${id}${revision ? `?revision=${revision}` : ""}`),
-  updateArtifact: (id: string, patch: { title?: string; kind?: ArtifactKind; content?: string; ops?: (SheetOp | DesignOp)[]; itemId?: string | null; expectedRevision?: number; expectedKind?: ArtifactKind; note?: string; burst?: boolean }, signal?: AbortSignal) =>
+  updateArtifact: (id: string, patch: { title?: string; kind?: ArtifactKind; content?: string; ops?: (SheetOp | DesignOp)[]; itemId?: string | null; expectedRevision?: number; expectedKind?: ArtifactKind; note?: string; burst?: boolean | number }, signal?: AbortSignal) =>
     request<Artifact>("PATCH", `/artifacts/${id}`, patch, signal),
   deleteArtifact: (id: string) => request<{ ok: true }>("DELETE", `/artifacts/${id}`),
   artifactRevisions: (id: string) => request<ArtifactRevision[]>("GET", `/artifacts/${id}/revisions`),

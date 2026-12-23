@@ -19,6 +19,9 @@ export function readScene(content: string): StoredScene {
   }
 }
 
+/** A scene's content in one wording, to tell whether two are the same: the server words it its own way. */
+export const wording = (content: string) => JSON.stringify(readScene(content));
+
 /**
  * Whether the elements are in the short form an agent writes, which the canvas has to complete before drawing: one
  * that lacks what every drawn element has (a version and a seed) makes the whole list short.
