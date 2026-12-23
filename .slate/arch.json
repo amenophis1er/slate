@@ -48,7 +48,7 @@
       "maxNodes": 15,
       "intro": "The workspace packages and the outside world they meet: who drives the system (CLI user, browser, MCP client) and what it drives (the SQLite database, git repositories). Package edges come from package.json dependencies and module imports; surface edges from the imports and call sites listed in facts.json."
     },
-    "packages": { "sources": ["packages/*/package.json", "packages/*/src/**/*.ts", "packages/*/src/**/*.tsx"], "maxNodes": 15 }
+    "packages": { "sources": ["packages/*/package.json", "packages/*/src/**/*.ts", "packages/*/src/**/*.tsx"], "maxNodes": 16 }
   },
   "flows": [
     {
