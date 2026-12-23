@@ -109,13 +109,18 @@ export function createImportService(
    * The entry's refs as the board can hold them: an artifact by its id, once. The file does not carry artifacts, so one
    * may not be on this machine: its id is kept all the same, or this board's next export would drop the ref and take it
    * from the board that has the artifact. What names no artifact, is no id (a mistyped key) and is not on the item
-   * already (`held`) is skipped.
+   * already (`held`) is skipped, as is a file in a project without a repository.
    */
-  function usableRefs(entry: BoardFileItem, project: { key: string | null }, held: { type: string; target: string }[]): { wanted: BoardFileRef[]; warnings: string[]; skipped: boolean } {
+  function usableRefs(entry: BoardFileItem, project: { key: string | null; name: string; noRepository: boolean }, held: { type: string; target: string }[]): { wanted: BoardFileRef[]; warnings: string[]; skipped: boolean } {
     const wanted: BoardFileRef[] = [];
     const warnings: string[] = [];
     let skipped = false;
     for (const ref of entry.refs) {
+      if (ref.type === "file" && project.noRepository) {
+        warnings.push(`line ${ref.line}: ${project.name} has no repository, so no file ${ref.target}; ref skipped`);
+        skipped = true;
+        continue;
+      }
       if (ref.type !== "artifact") {
         wanted.push(ref);
         continue;

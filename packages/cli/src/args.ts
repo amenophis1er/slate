@@ -158,9 +158,7 @@ export function parseCommand(argv: string[]): Command {
       return {
         name: "ls",
         all: values.all === true,
-        ...(str(values.status) ? { status: str(values.status)! } : {}),
-        ...(str(values.milestone) ? { milestone: str(values.milestone)! } : {}),
-        ...strings(values, "project"),
+        ...strings(values, "status", "milestone", "project"),
         ...withJson(values),
         ...withPort(values),
       };

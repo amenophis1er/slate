@@ -284,7 +284,8 @@ project is marked (`projects.no_repository`, schema 14; `noRepository` in answer
 is never `missing`. Its workspace is the one given, else the only one there is, else an
 error that names them (MCP and the CLI first try the one the cwd is in).
 
-Board, roadmap, overview, artifacts, export and import work as for any project. What
+Board, roadmap, overview, artifacts, export and import work as for any project (an
+import skips the file refs, with a warning for each). What
 needs a repository is empty or refused: no architecture views, no TODO comments, no file
 refs, and `roadmapFile`, `archAuto` and `gitTransitions` cannot be turned on. Commits are
 read from the workspace's other repositories only, as slate's folder may sit in one that
@@ -798,7 +799,8 @@ type ∈ item.created | item.updated | item.moved | item.deleted
 
 `architecture.changed` is the one event no transaction emits: it comes from the
 watch on a project's `docs/architecture` (see the Architecture view), debounced,
-with the project's id as `id`.
+with the project's id as `id`. After a watch starts or closes, all of them also look at
+their directory a few times, since macOS reports nothing written in that moment.
 
 ### Service layer (core)
 
@@ -988,8 +990,8 @@ tools again rather than keep the old ones until it restarts.
 | `create_artifact` | project_id?, cwd?, item_id?, kind?, title, content or content_file, note?, picture? | artifact; a site's or a design's without its content, with `site` (entry, file count, paths) or `board` (frames in short), and a design's with a picture of its frames; with item_id, a `note` naming an artifact of a similar title already on the item |
 | `get_artifact_guide` | kind | markdown: that kind's content format, its ops, and how to do it well |
 | `update_artifact` | artifact_id, title?, kind? (with content), content? or content_file? or edits?: {old,new}[] or ops?: op[] (sheets), item_id?: id \| null, expected_revision?, note?, picture? | artifact, a site or a design in short as for create (a design's with a picture of the frames it drew anew); `conflict` returns the current one |
-| `read_artifact` | artifact_id, revision?, include_revisions?, draw?: frame[] | artifact with content (and its kept revisions; with draw, a picture of those frames in the order named, all for [], and those frames in short in place of the content) |
-| `export_artifact` | artifact_id, path, revision?, overwrite? | writes the file Download gives (document `.md`, web page, sheet or design `.html`, canvas `.excalidraw`, site `.zip`) to path, a file or a folder (then `<title>.<ext>`); relative to cwd, folders made, an existing file kept unless overwrite (`conflict`); returns path, format, bytes, never the content |
+| `read_artifact` | artifact_id, revision?, include_revisions?, draw?: frame[] | artifact with content (and its kept revisions; with draw, a picture of those frames in the order named, all for [], and those frames in short in place of the content); `current_kind` on an earlier revision when the artifact is another kind now |
+| `export_artifact` | artifact_id, path, revision?, overwrite? | writes the file Download gives (document `.md`, web page, sheet or design `.html`, canvas `.excalidraw`, site `.zip`) to path, a file or a folder (then `<title>.<ext>`); relative to cwd, folders made, an existing file kept unless overwrite (`conflict`); returns path, format, bytes (and `current_kind`, as `read_artifact`), never the content |
 | `list_artifacts` | project_id?, cwd?, item_id? | artifacts without content |
 | `move_artifact` | artifact_id, project_id? or cwd, item_id?: id \| null | the artifact in short, under the target project's next key (the old key still opens it; revisions go with it); within its own project, item_id alone attaches it. The page's Move does the same (`POST /api/artifacts/:id/move`) |
 | `delete_artifact` | artifact_id, confirm: true | ok |
@@ -1108,7 +1110,7 @@ item, the refs to it and its history. It needs the whole new content (not `edits
 `ops`), checked as the new kind's: a sheet, canvas, design or site that does not parse
 is refused and nothing is written. Each revision holds its own kind, so an earlier one
 is shown, compared, downloaded and restored as what it was; the revision of a change
-says "Changed from markdown to html" unless the write has a note.
+says "Changed from a document to a web page" unless the write has a note.
 
 `get_next` rule: walk the project's effective columns in position order,
 `active` kinds first, then `backlog` kinds. Within each column walk items by
@@ -1444,7 +1446,7 @@ slate claim [item] [--minutes <n>] [--by <who>] [--force]   claim it, by default
 slate release [item] [--by <who>] [--force]
 slate link|unlink <item> blocks|blocked-by|relates <item>
 slate ref add [item] <target> [--type <t>] [--label <text>]   the type is read off the target (a URL, a pull request, an artifact key, a sha, else a file that exists); a file is given from the cwd, and from a worktree it is the project's own copy
-slate ref rm [item] <target>       by target, artifact key, sha prefix or ref id
+slate ref rm [item] <target>       by target, artifact key, sha prefix or ref id; a file is given from the cwd, as in ref add, or as it is stored; refused with the ids when those are two refs
 slate overview                     every project's counts and next item
 slate artifact ls [--item <item>] [--project <project>] | [--personal]
 slate artifact show <artifact> [--revision <n>]   its content, byte for byte

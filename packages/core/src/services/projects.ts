@@ -146,7 +146,7 @@ export function createProjectService(ctx: Ctx) {
   }
 
   /** A name as people compare it: case, how an accent is stored, and the kind and number of spaces do not tell two apart. */
-  const plainName = (name: string) => name.normalize("NFC").replace(/[\u200B-\u200D\u2060]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+  const plainName = (name: string) => name.normalize("NFC").replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 
   /** With no path to tell a retry from a new project, the name does: a second board for the same thing would go unnoticed. */
   function requireNewName(ws: WorkspaceRow, name: string, exceptId?: string): void {

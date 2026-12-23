@@ -967,6 +967,8 @@ describe("mcp git commits", () => {
     await ask("update_artifact", { artifact_id: site.key, kind: "design", content: JSON.stringify({ frames: [{ name: "Drop coal", content: svg }] }) });
     await ask("update_artifact", { artifact_id: site.key, kind: "markdown", content: "# App" });
     expect(await ask("read_artifact", { artifact_id: site.key, revision: 1 })).toMatchObject({ kind: "site", current_kind: "markdown", site_url: `http://127.0.0.1:4848/sites/${site.key}@1/` });
+    const saved = await ask("export_artifact", { artifact_id: site.key, revision: 1, path: `${tempDir()}/` });
+    expect(saved).toMatchObject({ kind: "site", current_kind: "markdown", site_url: `http://127.0.0.1:4848/sites/${site.key}@1/` });
     const drawn = await ask("read_artifact", { artifact_id: site.key, revision: 3 });
     expect(drawn.kit_url).toBe(`http://127.0.0.1:4848/api/artifacts/${site.key}/kit?revision=3`);
     expect(drawn).not.toHaveProperty("frame_urls");

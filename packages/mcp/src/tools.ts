@@ -724,7 +724,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "read_artifact",
-    "Read an artifact with its content, now or at an earlier revision. author is who wrote that revision ('agent' or 'user'). include_revisions adds the kept revisions, newest first. For a design, draw returns a picture of frames as slate draws them, with those frames in short instead of their SVGs. Read-only.",
+    "Read an artifact with its content, now or at an earlier revision. author wrote that revision ('agent' or 'user'). current_kind: its kind now, when another. include_revisions adds the kept ones, newest first. For a design, draw returns a picture of frames as slate draws them, with those frames in short instead of their SVGs. Read-only.",
     {
       artifact_id: artifactId,
       revision: z.int().min(1).optional(),
@@ -732,7 +732,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
       draw: z
         .array(z.string())
         .optional()
-        .describe(`Designs: a picture of these frames (ids or names) as slate draws them, up to ${MAX_SHEET_FRAMES}; [] for the whole board.`),
+        .describe(`Designs: these frames (ids or names), up to ${MAX_SHEET_FRAMES}; [] for the whole board.`),
     },
     READ,
     async (a) => {
@@ -767,6 +767,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     WRITE,
     (a) => {
       const artifact = services.artifacts.get(a.artifact_id, a.revision);
+      const now = services.artifacts.get(a.artifact_id);
       const file = artifactFile(artifact);
       const asked = path.resolve(expandHome(callerPath(a.path, a.cwd)));
       const folder = /[\\/]$/.test(a.path) || (existsSync(asked) && statSync(asked).isDirectory());
@@ -777,7 +778,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
       mkdirSync(path.dirname(target), { recursive: true });
       const body = typeof file.body === "string" ? Buffer.from(file.body, "utf8") : file.body;
       writeFileSync(target, body);
-      return { path: target, key: artifact.key, kind: artifact.kind, revision: artifact.revision, format: file.ext, bytes: body.byteLength };
+      return { path: target, key: artifact.key, kind: artifact.kind, revision: artifact.revision, ...(now.kind === artifact.kind ? {} : { currentKind: now.kind }), format: file.ext, bytes: body.byteLength };
     },
   );
 

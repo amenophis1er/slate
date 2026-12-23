@@ -229,6 +229,29 @@ describe("the daily loop in a terminal", () => {
     await expect(removeRef(port, app, { item: key, ref: "x" })).rejects.toThrow(`no ref 'x' on ${key}; it has none`);
   });
 
+  it("refuses a file that is one ref as stored and another from the cwd, and reads a bare A1 alike in add and rm", async () => {
+    const { port, app, add, json } = await setup();
+    const key = await add(app, "A");
+    writeFileSync(path.join(app, "a.ts"), "top\n");
+    await addRef(port, app, { item: key, target: "a.ts" });
+    await addRef(port, app, { item: key, target: "src/a.ts" });
+    const refs = async () => ((await json(showItem(port, app, key, true))).refs ?? []) as { id: string; target: string }[];
+    const [top, inner] = await refs();
+    const src = path.join(app, "src");
+    await expect(removeRef(port, src, { item: key, ref: "a.ts" })).rejects.toThrow(`2 refs of ${key} are 'a.ts'; name one by id: ${top!.id} (file a.ts), ${inner!.id} (file src/a.ts)`);
+    await removeRef(port, src, { item: key, ref: inner!.id });
+    // The one left is meant, as stored.
+    expect((await refs()).map((r) => r.target)).toEqual(["a.ts"]);
+    await removeRef(port, src, { item: key, ref: "a.ts" });
+
+    // In no project, it is the item's project's.
+    const made = /^created (\S+) /.exec((await createArtifact(port, app, "agent", { title: "Plan", file: "a.ts", personal: false }))[0]!)![1]!;
+    const away = tempDir();
+    expect(await addRef(port, away, { item: key, target: "A1" })).toEqual([`attached artifact ${made} to ${key}: A`]);
+    expect(await removeRef(port, away, { item: key, ref: "a1" })).toEqual([`removed artifact ${made} from ${key}: A`]);
+    await expect(createArtifact(port, app, "agent", { title: "Empty", file: "-", personal: false }, async () => "\n")).rejects.toThrow("no text in stdin, so no artifact was created");
+  });
+
   it("tells what a ref target is", () => {
     const cwd = tempDir();
     writeFileSync(path.join(cwd, "deadbeef"), "");
@@ -363,6 +386,7 @@ describe("the program", () => {
     expect(JSON.parse(shown.stdout).details).toBe("Line one.\n\n- é\n");
     expect(await slate(["edit", key, "--details-file", "-"], "")).toMatchObject({ code: 1, stderr: expect.stringContaining("nothing was changed") });
     expect(JSON.parse((await slate(["show", key, "--json"])).stdout).details).toBe("Line one.\n\n- é\n");
+    expect(await slate(["add", "Nothing piped", "--details-file", "-"], "")).toMatchObject({ code: 1, stderr: expect.stringContaining("no text in stdin, so no item was added") });
     const big = `${"0123456789abcde\n".repeat(50_000)}end`;
     expect((await slate(["artifact", "create", "Big", "-"], big)).stdout).toMatch(/^created \S+-A1 \(markdown\)/);
     const child = spawn(tsx, ["--conditions=@slate/source", path.join(cli, "src/bin.ts"), "artifact", "show", "A1"], { cwd: app, env });
