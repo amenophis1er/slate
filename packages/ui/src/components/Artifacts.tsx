@@ -347,7 +347,13 @@ function ArtifactPage({
   onBack: () => void;
   onItem: (id: string) => void;
 }) {
-  const artifact = useArtifact(summary.id).data;
+  const served = useArtifact(summary.id).data;
+  /**
+   * A web page as the user has it, while a save of it is not answered yet: the answers to earlier saves, and reads begun
+   * before the last, still tell of the page as it was.
+   */
+  const [pageNow, setPageNow] = useState<string | null>(null);
+  const artifact = useMemo(() => (served && pageNow !== null ? { ...served, content: pageNow } : served), [served, pageNow]);
   const fresh = useJustUpdated(artifact);
   const [history, setHistory] = useState(false);
   /** An earlier revision on show; null is the current one. */
@@ -481,12 +487,29 @@ function ArtifactPage({
 
   /** A web page edited in place: shown at once, saved as a step of the user's revision. */
   const [pageSelection, setPageSelection] = useState<string | null>(null);
+  const pagesInTurn = useRef(inOrder());
+  /** The saves of the page not answered yet. */
+  const pageSaves = useRef(0);
   const writePage = (content: string) => {
     if (!artifact) return;
     setError(null);
     pageWritten.current = content;
-    qc.setQueryData(keys.artifact(summary.id), { ...artifact, content });
-    api.updateArtifact(summary.id, { content, burst: true }).then((written) => qc.setQueryData(keys.artifact(summary.id), written), failed);
+    setPageNow(content);
+    pageSaves.current++;
+    // In the order made: each save is the whole page, so an earlier one arriving last would bring the old page back.
+    void pagesInTurn
+      .current(() => api.updateArtifact(summary.id, { content, burst: true }))
+      .then(
+        (written) => qc.setQueryData(keys.artifact(summary.id), written),
+        (err: unknown) => {
+          failed(err);
+          // The page keeps what was not saved, and the next edit saves it too.
+          if (pageSaves.current === 1) qc.setQueryData<Artifact>(keys.artifact(summary.id), (a) => a && { ...a, content });
+        },
+      )
+      .finally(() => {
+        if (--pageSaves.current === 0) setPageNow(null);
+      });
   };
   /**
    * Undo and redo of the edits made to the page here, in this visit (⌘Z, ⇧⌘Z / Ctrl+Y): each writes the earlier content
@@ -505,7 +528,8 @@ function ArtifactPage({
   }, [artifact?.content]);
   const savePage = (content: string) => {
     if (!artifact) return;
-    pageUndo.current.push(artifact.content);
+    // What was last written, which a second key or edit may follow before the page is drawn with it.
+    pageUndo.current.push(pageWritten.current ?? artifact.content);
     pageRedo.current = [];
     writePage(content);
   };
@@ -523,7 +547,7 @@ function ArtifactPage({
       const content = from.pop();
       if (content === undefined) return;
       e.preventDefault();
-      to.push(artifact.content);
+      to.push(pageWritten.current ?? artifact.content);
       writePage(content);
     };
     window.addEventListener("keydown", onKey);

@@ -1299,6 +1299,95 @@ test("a web page works like a page frame: screen sizes, a tab of its own, and it
   await expect.poll(content).toContain("<h1>Hello there</h1>");
 });
 
+test("undo and redo in a web page hold while its saves are on their way", async ({ page }) => {
+  const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "html", title: "Slow saves", content: "<h1>Welcome</h1>" });
+  const content = async () => (await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content;
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+  const frame = page.frameLocator('[data-testid="html-page"]');
+  await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
+  // The edit is saved, but its answer reaches the page only after the undo made meanwhile was saved and answered too.
+  let undone!: () => void;
+  const undo = new Promise<void>((r) => (undone = r));
+  let saves = 0;
+  await page.route(`**/api/artifacts/${made.id}`, async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    const n = ++saves;
+    const response = await route.fetch();
+    if (n === 1) await Promise.race([undo, new Promise((r) => setTimeout(r, 1000))]);
+    await route.fulfill({ response });
+    if (n === 2) undone();
+  });
+  await frame.locator("h1").dblclick();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Hello there");
+  await page.keyboard.press("Enter");
+  await expect.poll(content).toContain("<h1>Hello there</h1>");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(content).toContain("<h1>Welcome</h1>");
+  await expect(frame.locator("h1")).toHaveText("Welcome");
+  await expect.poll(() => saves).toBe(2);
+  await page.waitForTimeout(100); // The late answer has been read by the page.
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(content).toContain("<h1>Hello there</h1>");
+  await expect(frame.locator("h1")).toHaveText("Hello there");
+
+  // An undo and a redo pressed one after the other, before the page has reloaded; the undo's save is slow to arrive.
+  await page.unroute(`**/api/artifacts/${made.id}`);
+  saves = 0;
+  await page.route(`**/api/artifacts/${made.id}`, async (route) => {
+    if (route.request().method() === "PATCH" && ++saves === 1) await new Promise((r) => setTimeout(r, 500));
+    await route.continue();
+  });
+  await frame.locator("h1").evaluate(async () => {
+    const press = (shiftKey: boolean) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "z", code: "KeyZ", metaKey: true, shiftKey, bubbles: true, cancelable: true }));
+    press(false);
+    for (const end = Date.now() + 50; Date.now() < end; );
+    press(true);
+  });
+  await expect.poll(() => saves).toBe(2);
+  await page.waitForTimeout(700);
+  expect(await content()).toContain("<h1>Hello there</h1>");
+  await expect(frame.locator("h1")).toHaveText("Hello there");
+  // Both are still in the history.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(content).toContain("<h1>Welcome</h1>");
+});
+
+test("a redo pressed while the undo's page is loading is not lost", async ({ page }) => {
+  // The page presses redo itself, as the user would: while the undone page loads, before the editor's script has run.
+  const redo = 'dispatchEvent(new KeyboardEvent("keydown", { key: "z", code: "KeyZ", metaKey: true, shiftKey: true }))';
+  const made = await mcp<{ id: string }>("create_artifact", {
+    project_id: projectId,
+    kind: "html",
+    title: "Quick keys",
+    content: `<h1>Welcome</h1><script>if (document.querySelector("h1").textContent === "Welcome") ${redo};</script>`,
+  });
+  const saved: string[] = [];
+  page.on("request", (r) => r.method() === "PATCH" && saved.push(/<h1>(.*)<\/h1>/.exec(JSON.parse(r.postData()!).content)![1]!));
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+  const frame = page.frameLocator('[data-testid="html-page"]');
+  await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
+  const type = async (text: string) => {
+    await frame.locator("h1").dblclick();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+  };
+  await type("Hello there");
+  await expect.poll(() => saved).toEqual(["Hello there"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => saved).toEqual(["Hello there", "Welcome", "Hello there"]);
+  await expect(frame.locator("h1")).toHaveText("Hello there");
+
+  // And in the last moment of the page the undo replaces.
+  await type("Hello again");
+  await expect.poll(() => saved.length).toBe(4);
+  await frame.locator("h1").evaluate(() => addEventListener("pagehide", () => dispatchEvent(new KeyboardEvent("keydown", { key: "z", code: "KeyZ", metaKey: true, shiftKey: true }))));
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => saved.slice(3)).toEqual(["Hello again", "Hello there", "Hello again"]);
+  await expect(frame.locator("h1")).toHaveText("Hello again");
+});
+
 test("a site of several files runs from its own path, sandboxed: its module script, styles, image and pages, but not slate's API", async ({ page }) => {
   const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
   const files = {

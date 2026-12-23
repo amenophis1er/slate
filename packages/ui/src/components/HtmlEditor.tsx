@@ -143,8 +143,14 @@ export const HtmlEditor = forwardRef(function HtmlEditor({ content, fill = false
   };
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
-      // Only the page on show now: one being replaced has paths that no longer match the source.
-      if (e.source !== frame.current?.contentWindow || !e.data || e.data.slate !== 1 || e.data.v !== version.current) return;
+      if (!e.data || e.data.slate !== 1) return;
+      // Only the page on show now: one being replaced has paths that no longer match the source. An undo or a redo names
+      // none, and often comes right after the one that is replacing the page: it is taken from that page too, whose
+      // window may be gone (a null source) by the time it is read.
+      const shown = e.source === frame.current?.contentWindow;
+      const replaced = (shown || e.source === null) && e.data.v < version.current;
+      const history = e.data.type === "key" && ["z", "y"].includes(String(e.data.key).toLowerCase());
+      if (!(shown && e.data.v === version.current) && !(replaced && history)) return;
       handlers.current(e.data);
     };
     window.addEventListener("message", onMessage);
