@@ -31,9 +31,10 @@ import type {
   ItemUpdateInput,
   StatusKind,
 } from "../schemas.js";
-import type { Board, Item, ItemCommit, ItemCommitSummary, ItemDetail, ItemSummary, NextResult, ProjectCommits, ProjectRecentCommit } from "../types.js";
+import type { Board, Item, ItemCommit, ItemCommitSummary, ItemDetail, ItemSummary, NextResult, ProjectCommits, ProjectRecentCommit, Status } from "../types.js";
 import { type Ctx, parse } from "./context.js";
 import type { LinkService } from "./links.js";
+import { movedBy, recordMove } from "./moves.js";
 import { keyFor, toPlace, writeWithKey } from "./ordering.js";
 import type { RefService } from "./refs.js";
 import {
@@ -57,6 +58,28 @@ export interface Restored {
   revision?: number;
   /** Used only when the item lands in a done column. */
   completedAt?: string;
+}
+
+/**
+ * Puts an item at `sortKey` in column `to`. Every change of an item's column is written here, whoever asks for it (a
+ * move, an import, git, columns replaced in the settings), so its completion and the record of the move go with it.
+ * Within a column it only reorders, which is no move to record.
+ */
+export function putInColumn(
+  ctx: Ctx,
+  item: Pick<ItemRow, "id" | "project_id" | "status" | "completed_at">,
+  workspaceId: string,
+  from: Status | undefined,
+  to: Status,
+  sortKey: string,
+  now: string,
+): void {
+  const completedAt = to.kind === "done" ? (item.completed_at ?? now) : null;
+  const { revision } = ctx.store.db
+    .prepare("UPDATE items SET status = ?, sort_key = ?, completed_at = ?, revision = revision + 1, updated_at = ? WHERE id = ? RETURNING revision")
+    .get(to.key, sortKey, completedAt, now, item.id) as { revision: number };
+  if (to.key !== item.status) recordMove(ctx, { id: item.id, projectId: item.project_id }, from ?? { key: item.status }, to, now);
+  ctx.emit("item.moved", { workspaceId, projectId: item.project_id, id: item.id, revision });
 }
 
 export function createItemService(ctx: Ctx, refs: RefService, links: LinkService) {
@@ -225,7 +248,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
       const onDefault = related.some((c) => landed.has(c.sha) && !partials.has(`${c.sha} ${id}`));
       const to = kind === "backlog" ? (onDefault && review ? review : active) : kind === "active" && onDefault ? review : null;
       if (!to || to.key === row.status) continue;
-      move({ id, status: to.key });
+      movedBy("slate", () => move({ id, status: to.key }));
       moved.push({ id, key: itemKey(row.project_key ?? null, row.number), from: row.status, to: to.key });
     }
     return moved;
@@ -320,6 +343,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
           number,
         ),
     );
+    recordMove(ctx, { id, projectId: project.id }, null, status, now);
     ctx.emit("item.created", { workspaceId: project.workspace_id, projectId: project.id, id, revision });
     for (const ref of fields.refs ?? []) refs.add({ itemId: id, ...ref });
     for (const blocker of fields.blockedBy ?? []) links.add({ fromId: resolveItemId(store, blocker, project.id), toId: id, kind: "blocks" });
@@ -435,28 +459,22 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     return store.tx(() => {
       const row = itemRow(store, parsed.id);
       if (parsed.expectedRevision !== undefined && parsed.expectedRevision !== row.revision) throw conflict(row, parsed.expectedRevision);
-      const target = requireStatus(effectiveStatuses(store, row.project_id), parsed.status ?? row.status);
+      const statuses = effectiveStatuses(store, row.project_id);
+      const target = requireStatus(statuses, parsed.status ?? row.status);
       if (commitSha && target.kind !== "done") throw invalid(`commit is only recorded when moving into a done column`);
       if (commitSha) attachCommit(row.id, commitSha);
       const changesStatus = target.key !== row.status;
       if (!changesStatus && !place) return detail(row);
       const now = ctx.now();
-      const completedAt = target.kind === "done" ? (row.completed_at ?? now) : null;
-      const stmt = db.prepare(
-        "UPDATE items SET status = ?, sort_key = ?, completed_at = ?, revision = revision + 1, updated_at = ? WHERE id = ? RETURNING revision",
-      );
-      let revision = 0;
+      const { workspace_id: workspaceId } = projectRow(store, row.project_id);
+      const from = statuses.find((s) => s.key === row.status);
       writeWithKey(
         ctx,
         row.project_id,
         target.key,
         () => keyFor(ctx, row.project_id, target.key, place ?? { position: "bottom" }, row.id),
-        (key) => {
-          revision = (stmt.get(target.key, key, completedAt, now, row.id) as { revision: number }).revision;
-        },
+        (key) => putInColumn(ctx, row, workspaceId, from, target, key, now),
       );
-      const project = projectRow(store, row.project_id);
-      ctx.emit("item.moved", { workspaceId: project.workspace_id, projectId: project.id, id: row.id, revision });
       return get(row.id);
     });
   }

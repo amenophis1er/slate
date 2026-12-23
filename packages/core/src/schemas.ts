@@ -169,6 +169,12 @@ export const projectCommitsSchema = z.object({
   recent: z.int().min(0).max(100).optional(),
 });
 
+/** A date (midnight UTC) or a time with its zone, as the UTC time the store's are written in, which compare as text. */
+const instantSchema = z.union([z.iso.date(), z.iso.datetime({ offset: true })], { error: "a date (2026-12-23) or an ISO time with its zone (2026-12-23T09:00:00Z)" }).transform((t) => new Date(t).toISOString())
+  // A zone can put the first or last hours of the four-digit years in another one, whose text does not compare.
+  .refine((t) => /^\d{4}-/.test(t), "a time in the years 0000 to 9999, in UTC");
+export const projectMovesSchema = z.object({ projectId: idSchema, since: instantSchema.optional(), until: instantSchema.optional() });
+
 export const refAddSchema = refInputSchema.extend({ itemId: idSchema });
 export const linkSchema = z.object({ fromId: idSchema, toId: idSchema, kind: linkKindSchema });
 
@@ -196,6 +202,7 @@ export type ItemBoardInput = z.input<typeof itemBoardSchema>;
 export type ItemNextOptions = Omit<z.input<typeof itemNextSchema>, "projectId">;
 export type ItemClaimInput = z.input<typeof itemClaimSchema>;
 export type ItemReleaseInput = z.input<typeof itemReleaseSchema>;
+export type ProjectMovesOptions = Omit<z.input<typeof projectMovesSchema>, "projectId">;
 export type RefAddInput = z.input<typeof refAddSchema>;
 export type LinkInput = z.input<typeof linkSchema>;
 

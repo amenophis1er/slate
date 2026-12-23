@@ -24,7 +24,7 @@ if (!existsSync(`${ui}/index.html`)) {
 rmSync(at("dist"), { recursive: true, force: true });
 rmSync(at("migrations"), { recursive: true, force: true });
 
-await build({
+const { metafile } = await build({
   entryPoints: [at("src/bin.ts")],
   outdir: at("dist"),
   bundle: true,
@@ -38,7 +38,29 @@ await build({
   // A few CommonJS dependencies call require(); give every ESM chunk one.
   banner: { js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);' },
   logLevel: "warning",
+  metafile: true,
 });
+
+// What `slate mcp` loads, one process per agent session: bin.ts, what it awaits on the way, and the proxy, each with all
+// it imports. With node:sqlite in there every session starts slower, and older Node versions print a warning.
+const seen = new Set();
+const load = (file, via) => {
+  if (seen.has(file)) return;
+  seen.add(file);
+  for (const i of metafile.outputs[file].imports) {
+    if (i.kind === "dynamic-import") continue;
+    if (/^(node:)?sqlite$/.test(i.path)) {
+      console.error(`slate build: \`slate mcp\` would load ${i.path}: ${[...via, file].join(" > ")}. Something it imports pulls in @slate/core; see packages/core/src/client-name.ts`);
+      process.exit(1);
+    }
+    if (!i.external) load(i.path, [...via, file]);
+  }
+};
+for (const entry of ["bin", "local", "service", "commands"]) {
+  const output = Object.keys(metafile.outputs).find((o) => metafile.outputs[o].entryPoint?.endsWith(`src/${entry}.ts`));
+  if (!output) throw new Error(`slate build: no chunk for src/${entry}.ts, which \`slate mcp\` loads; correct the list here`);
+  load(output, []);
+}
 
 cpSync(at("../core/migrations"), at("migrations"), { recursive: true });
 cpSync(ui, at("dist/ui"), { recursive: true });

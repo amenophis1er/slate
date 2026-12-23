@@ -5,6 +5,8 @@ export * from "./schemas.js";
 export * from "./store.js";
 export * from "./types.js";
 export { createServices, type Services, type ServiceOptions } from "./services/index.js";
+export { CLIENT_META } from "./client-name.js";
+export { movedBy } from "./services/moves.js";
 export { DEFAULT_STATUSES } from "./services/workspaces.js";
 export { MAX_REF_BYTES, MAX_WORKSPACE_REPOS, type CommitSource, type LineRange, lineSuffix, splitFileTarget } from "./services/refs.js";
 export { itemMarkdown } from "./services/export.js";

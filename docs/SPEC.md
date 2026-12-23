@@ -151,6 +151,24 @@ CREATE TABLE item_links (
 );
 CREATE INDEX item_links_to ON item_links(to_id, kind);
 
+-- Every change of an item's column (section 3, "Moves").
+CREATE TABLE item_moves (
+  id          INTEGER PRIMARY KEY,
+  item_id     TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  project_id  TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  from_key    TEXT,                         -- null: the item was made in the column it is `to`
+  from_label  TEXT,
+  from_kind   TEXT,
+  to_key      TEXT NOT NULL,
+  to_label    TEXT NOT NULL,                -- label and kind as they were then
+  to_kind     TEXT NOT NULL,
+  moved_by    TEXT,                         -- 'user', 'agent', 'slate' (following git), or null: not known
+  client      TEXT,                         -- the program an agent used, as it names itself, or null
+  at          TEXT NOT NULL
+);
+CREATE INDEX item_moves_item ON item_moves(item_id);
+CREATE INDEX item_moves_project ON item_moves(project_id, at);
+
 -- Artifacts: documents made in a project, optionally attached to one of its items.
 CREATE TABLE artifacts (
   id TEXT PRIMARY KEY,
@@ -222,6 +240,37 @@ its status rows.
 - Moving between two `done` columns preserves `completed_at`.
 - Moving out of a `done` kind clears `completed_at`.
 - Creating an item directly in a `done` column sets `completed_at = now`.
+
+### Moves
+
+Each change of an item's column is recorded in `item_moves`, in the transaction that
+makes it, whatever asks for it: a move from the page, MCP, the CLI or the HTTP API, an
+import, `slate shipped`, git transitions, and columns replaced with a `remap`. Making an
+item records the column it starts in, with no `from`. Nothing on screen shows it yet.
+
+- Reordering inside a column records nothing, nor does a column that gets another label,
+  position or kind and keeps its key: the item did not leave it. An import that changes
+  nothing or is a dry run records nothing.
+- A record holds the label and kind its columns had then, so it reads the same after the
+  column is renamed or removed. Items a `remap` moves are recorded as moved, by whoever
+  changed the columns.
+- `by` is what slate is told, never a guess: `user` for the page (its requests carry its
+  origin), `agent` for MCP, `slate` for git transitions. The CLI and other HTTP clients
+  do not say, so theirs is null. A claim's holder need not be who moves the item, so it
+  is not taken for it.
+- `client` is the program an agent moved it with (`claude-code`), by the name it gave
+  `slate mcp` when it connected; the proxy passes it on in each tool call's `_meta`
+  (`slateboard/client`), kept printable and to 100 characters. It names a program, not a
+  session, and is what the caller claims, not proof. Null for a client that posts to
+  `/mcp` directly, whose requests do not repeat its name, and for an older proxy.
+- Items made before moves were recorded have no record until they next move, whose
+  `from` shows that they existed before. None is made up from `created_at` or `completed_at`.
+- Records last as long as the item and go with it (or its project). Deleting is final, so
+  an item that an import brings back under its old id starts a new history: the column it
+  was imported in, at the time of the import. Board files carry no moves.
+
+`moves.forItem` and `moves.forProject` read them, oldest first:
+`{ itemId, projectId, from: { key, label, kind } | null, to: { key, label, kind }, by, client, at }`.
 
 ### Ordering
 
@@ -834,6 +883,8 @@ one and add no behavior. The table doubles as the operation matrix.
 | `items.update` | id, title?, details?, milestone?, priority?, tags?, expectedRevision? | `null` clears a nullable field; omitted leaves it | item.updated |
 | `items.move` | id, status?, placement?, expectedRevision?, commit? | section 3 ordering and completion; `commit` needs a `done` destination, must exist in a repository of the workspace (own project first), and is attached as a commit ref in the same transaction (idempotent) | item.moved, ref.added |
 | `items.remove` | id | hard delete; refs and links cascade | item.deleted |
+| `moves.forItem` | id | the item's changes of column, oldest first (section 3, "Moves") | |
+| `moves.forProject` | projectId, since?, until? | the same for the project's items, from `since` up to but not including `until`: a date (midnight UTC) or an ISO time with its zone | |
 | `items.next` | projectId, milestone? | section 6 `get_next` rule; `milestone` keeps to that milestone, `null` to items without one; an unknown milestone returns no item, not an error | |
 | `refs.add` | itemId, type, target, label? | file targets validated against sandbox; `path#L40` / `path#L40-80` line ranges (section 3, "File refs") | ref.added |
 | `refs.resolveForItem` | itemId | the item's refs with commit refs resolved across the workspace's repositories (section 3 "Commits") | |
@@ -909,6 +960,8 @@ GET    /items/:id/prs                 { refs: { [refId]: status }, pending }
 PATCH  /items/:id                     { ..., expectedRevision? }
 DELETE /items/:id
 POST   /items/:id/move                { status?, position?|after?|before?, expectedRevision?, commit? }   commit needs a done status; sha from any workspace repository
+GET    /items/:id/moves               [{ itemId, projectId, from, to, by, client, at }], oldest first
+GET    /projects/:id/moves?since=&until=   the same for the project's items; until is not included
 POST   /items/:id/refs                { type, target, label? }
 DELETE /items/:id/refs/:refId
 GET    /items/:id/refs/:refId/content?full=   file refs only; a line range returns only its lines with lines: { start, end, total }; full=true the whole file

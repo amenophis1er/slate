@@ -29,6 +29,8 @@ import {
   statusKindSchema,
   tagsSchema,
   titleSchema,
+  CLIENT_META,
+  movedBy,
 } from "@slate/core";
 import { z } from "zod";
 import { briefItem, briefOverview, briefProject, said } from "./brief.js";
@@ -122,9 +124,10 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     handler: (args: z.output<z.ZodObject<S & { cwd: typeof cwd }>>) => unknown,
   ): void {
     definitions.push({ name, description, shape: { ...shape, cwd }, annotations });
-    server.registerTool(name, { description, inputSchema: { ...shape, cwd }, annotations }, (async (args: never) => {
+    server.registerTool(name, { description, inputSchema: { ...shape, cwd }, annotations }, (async (args: never, extra?: { _meta?: Record<string, unknown> }) => {
       try {
-        const out = await handler(withKeys(args));
+        // Whoever calls over MCP is an agent, as for the artifacts it writes; the proxy adds which program it is.
+        const out = await movedBy("agent", async () => handler(withKeys(args)), extra?._meta?.[CLIENT_META]);
         const [result, image] = out instanceof Pictured ? [out.value, out.image] : [out, null];
         return ok(baseUrl && typeof result !== "string" ? withLinks(result, baseUrl) : result, image);
       } catch (err) {

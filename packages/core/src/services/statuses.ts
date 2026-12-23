@@ -4,6 +4,7 @@ import { idSchema, setStatusesSchema } from "../schemas.js";
 import type { SetStatusesInput } from "../schemas.js";
 import type { Status } from "../types.js";
 import { type Ctx, parse } from "./context.js";
+import { putInColumn } from "./items.js";
 import { effectiveStatuses, projectRow, scopeStatuses, workspaceRow } from "./rows.js";
 
 interface AffectedItem {
@@ -60,8 +61,8 @@ export function createStatusService(ctx: Ctx) {
       }
 
       const byKey = new Map(effective.map((s) => [s.key, s]));
-      const oldPosition = new Map<string, Map<string, number>>(
-        affected.map((pid) => [pid, new Map(effectiveStatuses(store, pid).map((s) => [s.key, s.position]))]),
+      const before = new Map<string, Map<string, Status>>(
+        affected.map((pid) => [pid, new Map(effectiveStatuses(store, pid).map((s) => [s.key, s]))]),
       );
       const items = affected.flatMap(
         (pid) =>
@@ -94,16 +95,13 @@ export function createStatusService(ctx: Ctx) {
       for (const s of next) insert.run(ctx.newId(), scope.type, scope.id, s.key, s.label, s.position, s.kind, s.isDefault ? 1 : 0);
 
       const now = ctx.now();
-      const update = db.prepare(
-        "UPDATE items SET status = ?, sort_key = ?, completed_at = ?, revision = revision + 1, updated_at = ? WHERE id = ? RETURNING revision",
-      );
       const setCompleted = db.prepare("UPDATE items SET completed_at = ?, revision = revision + 1, updated_at = ? WHERE id = ? RETURNING revision");
       for (const pid of affected) {
-        const positions = oldPosition.get(pid)!;
+        const old = before.get(pid)!;
         const mine = items.filter((i) => i.project_id === pid);
         const stranded = mine
           .filter((i) => !byKey.has(i.status))
-          .sort((a, b) => (positions.get(a.status) ?? 0) - (positions.get(b.status) ?? 0) || (a.sort_key < b.sort_key ? -1 : 1));
+          .sort((a, b) => (old.get(a.status)?.position ?? 0) - (old.get(b.status)?.position ?? 0) || (a.sort_key < b.sort_key ? -1 : 1));
         const byTarget = new Map<string, AffectedItem[]>();
         for (const item of stranded) {
           const target = remap[item.status]!;
@@ -114,12 +112,7 @@ export function createStatusService(ctx: Ctx) {
             .prepare("SELECT max(sort_key) AS k FROM items WHERE project_id = ? AND status = ?")
             .get(pid, target) as { k: string | null };
           const keys = generateNKeysBetween(last.k, null, group.length);
-          const done = byKey.get(target)!.kind === "done";
-          group.forEach((item, i) => {
-            const completedAt = done ? (item.completed_at ?? now) : null;
-            const { revision } = update.get(target, keys[i]!, completedAt, now, item.id) as { revision: number };
-            ctx.emit("item.moved", { workspaceId, projectId: pid, id: item.id, revision });
-          });
+          group.forEach((item, i) => putInColumn(ctx, item, workspaceId, old.get(item.status), byKey.get(target)!, keys[i]!, now));
         }
         // Keep completed_at consistent for items whose column kept its key but changed kind.
         for (const item of mine) {

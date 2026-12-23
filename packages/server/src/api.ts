@@ -1,4 +1,4 @@
-import { type ErrorCode, type LinkKind, SlateError, type Services, isSlateError } from "@slate/core";
+import { type ErrorCode, type LinkKind, SlateError, type Services, isSlateError, movedBy } from "@slate/core";
 import { artifactFile, artifactFileName, zip } from "@slate/mcp";
 import { type Context, type ErrorHandler, Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -88,6 +88,10 @@ export function createApi(services: Services, uiDir = DEFAULT_UI_DIR): Hono {
   const projectId = (c: Context) => projects.get(c.req.param("id")!).id;
 
   api.onError(handleError);
+
+  // A browser names its page's origin on every write, and app.ts lets in none but slate's own: this is the user. The CLI
+  // and other clients name none, and may be the user, an agent or a script, so who moved the item stays unknown.
+  api.use("*", (c, next) => (c.req.header("origin") ? movedBy("user", next) : next()));
 
   api.get("/context", (c) => {
     const cwd = c.req.query("cwd");
@@ -214,6 +218,14 @@ export function createApi(services: Services, uiDir = DEFAULT_UI_DIR): Hono {
   });
   api.get("/items/:id/prs", async (c) => c.json(await services.prs.forItem(c.req.param("id"))));
   api.get("/items/:id/components", async (c) => c.json(await services.touch.forItem(c.req.param("id"))));
+  // Every change of column recorded, oldest first; a project's from `since` up to but not including `until`.
+  api.get("/items/:id/moves", (c) => c.json(services.moves.forItem(c.req.param("id"))));
+  api.get("/projects/:id/moves", (c) => {
+    // The + of a zone reads as a space when it was not encoded; put back, it is the time that was meant.
+    const time = (name: string) => c.req.query(name)?.replace(/ (?=\d\d:\d\d$)/, "+");
+    const [since, until] = [time("since"), time("until")];
+    return c.json(services.moves.forProject(projectId(c), { ...(since ? { since } : {}), ...(until ? { until } : {}) }));
+  });
   api.patch("/items/:id", async (c) => c.json(await items.withCommits(items.update({ ...(await body(c.req)), id: c.req.param("id") }))));
   api.delete("/items/:id", (c) => {
     items.remove(c.req.param("id"));

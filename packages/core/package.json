@@ -8,6 +8,11 @@
       "@slate/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./client-name": {
+      "@slate/source": "./src/client-name.ts",
+      "types": "./dist/client-name.d.ts",
+      "default": "./dist/client-name.js"
     }
   },
   "files": [
