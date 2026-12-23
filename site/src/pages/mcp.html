@@ -24,6 +24,18 @@
 <h2>How it finds your project</h2>
 <p>Tools work out the project from the folder the agent was started in, so you don’t have to give it an id. <code>slate mcp</code> connects to the running server, and starts one if there isn’t one. That’s why Codex in one terminal and Claude Code in another share a board instead of each keeping their own.</p>
 
+<h2>An agent with only a terminal</h2>
+<p>MCP is not required. The <code>slate</code> command covers the same daily work, and works out the project from the folder it runs in:</p>
+<pre><code>slate next                              # what to work on
+slate start 42                          # a branch for it, claimed for this worktree
+slate search "token refresh" --json
+slate edit 42 --details-file notes.md
+slate ref add 42 docs/plan.md
+slate link 42 blocks 43
+slate artifact create "Plan" plan.md --item 42
+slate done 42 --commit HEAD</code></pre>
+<p>There are also <code>claim</code> and <code>release</code>, <code>overview</code>, and commands to list, read and update artifacts. The read commands take <code>--json</code>. <code>slate help</code> lists them all.</p>
+
 <h2>All {{TOOL_COUNT}} tools</h2>
 {{TOOLS}}
 <p>Tools that delete things need an explicit confirmation argument, and tell the agent to use them only when you ask.</p>

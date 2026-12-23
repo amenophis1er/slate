@@ -1,0 +1,306 @@
+import { execFile, execFileSync, spawn } from "node:child_process";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { artifactKindSchema, refTypeSchema } from "@slate/core";
+import { start } from "@slate/server";
+import { describe, expect, it } from "vitest";
+import { KINDS, REF_TYPES, parseCommand, UsageError } from "../src/args.js";
+import { artifactGuide, createArtifact, listArtifacts, showArtifact, updateArtifact } from "../src/artifact.js";
+import { addItem, currentItem, itemFor, listItems, moveItem, nextItem, showItem, wsAdd, wsScan } from "../src/client.js";
+import { addRef, claimItem, editItem, linkItems, overview, refTypeOf, releaseItem, removeRef, searchItems } from "../src/items.js";
+import { cleanups, freePort, tempDir } from "./helpers.js";
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd, encoding: "utf8" }).trim();
+
+/** A server with two git projects, `app` and `lib`, and a way to add an item and get its key. */
+async function setup() {
+  const home = tempDir();
+  const port = await freePort();
+  const server = await start({ home, port, version: "test" });
+  if (server.status !== "started") throw new Error("expected start");
+  cleanups.push(() => server.close());
+  const root = tempDir();
+  for (const repo of ["app", "lib"]) {
+    mkdirSync(path.join(root, repo, "src"), { recursive: true });
+    git(path.join(root, repo), "init", "-q", "-b", "main");
+    writeFileSync(path.join(root, repo, "src", "a.ts"), "one\ntwo\n");
+    git(path.join(root, repo), "add", ".");
+    git(path.join(root, repo), "commit", "-qm", "first");
+  }
+  await wsAdd(port, "mine", root);
+  await wsScan(port, "mine", true);
+  const [app, lib] = [path.join(root, "app"), path.join(root, "lib")];
+  const add = async (cwd: string, title: string, more: Partial<Parameters<typeof addItem>[2]> = {}) =>
+    /^added (\S+) /.exec((await addItem(port, cwd, { title, blockedBy: [], ...more }))[0]!)![1]!;
+  const json = async (lines: Promise<string[]>) => {
+    const out = await lines;
+    expect(out).toHaveLength(1);
+    return JSON.parse(out[0]!);
+  };
+  return { home, port, root, app, lib, add, json };
+}
+
+describe("the daily loop in a terminal", () => {
+  it("search keeps to the project, and widens when asked or given an item's key", async () => {
+    const { port, root, app, lib, add, json } = await setup();
+    const here = await add(app, "Token refresh", { details: "Rotate it before it expires.", tags: ["auth"], priority: 3 });
+    const there = await add(lib, "Token cache");
+    await add(app, "Read utf-8 files");
+    await add(lib, "Write utf-8 files");
+    const base = { all: false, allProjects: false };
+    expect(await searchItems(port, app, { ...base, query: "token" })).toEqual([`${here.padEnd(9)} Token refresh  [backlog · high]`]);
+    expect(await searchItems(port, path.join(app, "src"), { ...base, query: "expires" })).toEqual([expect.stringContaining(here), "          Rotate it before it expires."]);
+    const all = await json(searchItems(port, app, { ...base, query: "token", allProjects: true, json: true }));
+    expect(all).toMatchObject({ more: false });
+    expect(all.items.map((i: { key: string }) => i.key).sort()).toEqual([here, there].sort());
+    expect(all.items.find((i: { key: string }) => i.key === here)).toEqual({ key: here, title: "Token refresh", status: "backlog", priority: 3, tags: ["auth"] });
+    // Outside every project it looks everywhere.
+    expect((await json(searchItems(port, tempDir(), { ...base, query: "token", json: true }))).items).toHaveLength(2);
+    // Shaped like a key, but no item's.
+    expect((await json(searchItems(port, app, { ...base, query: "utf-8", json: true }))).items).toHaveLength(1);
+    await editItem(port, app, { item: here, details: `After ${there}.` });
+    expect(await searchItems(port, lib, { ...base, query: there.toLowerCase() })).toEqual([expect.stringContaining(here), `          After ${there}.`, expect.stringContaining(there)]);
+
+    expect(await searchItems(port, app, { ...base, query: "e", limit: 1 })).toEqual(expect.arrayContaining(["the first 1 in app; --limit <n> shows more"]));
+    await moveItem(port, app, here, "done");
+    expect(await searchItems(port, app, { ...base, query: "token" })).toEqual(["no items match 'token' in app (done items left out; --all includes them)"]);
+    expect(await searchItems(port, app, { ...base, query: "token", all: true })).toHaveLength(1);
+    // A column by its label, as in slate ls.
+    const label = (JSON.parse((await listItems(port, app, { json: true }))[0]!) as { columns: { kind: string; label: string }[] }).columns.find((c) => c.kind === "done")!.label;
+    expect(await searchItems(port, app, { ...base, query: "token", status: label })).toHaveLength(1);
+    await expect(searchItems(port, app, { ...base, query: "token", status: label.toUpperCase(), allProjects: true })).rejects.toThrow(/takes a column's key/);
+    // The done column by name lists its items, in both forms.
+    expect(await listItems(port, app, { status: "done" })).toEqual([`${label} (1)`, expect.stringContaining(here)]);
+    expect((await json(listItems(port, app, { status: "done", json: true }))).columns).toMatchObject([{ count: 1, items: [{ key: here }] }]);
+    await expect(searchItems(port, app, { ...base, query: "token", status: "nope" })).rejects.toThrow(/no column 'nope'/);
+    expect(await searchItems(port, root, { ...base, query: "token" })).toHaveLength(1);
+  });
+
+  it("edits only what is given, and refuses an edit made from an older revision", async () => {
+    const { port, app, lib, add, json } = await setup();
+    const key = await add(app, "Walls", { details: "Brick.", milestone: "v1", tags: ["a"], priority: 1 });
+    const show = () => json(showItem(port, app, key, true));
+    expect(await show()).toMatchObject({ key, title: "Walls", details: "Brick.", milestone: "v1", tags: ["a"], priority: 1, revision: 1 });
+    expect(await editItem(port, app, { item: key.split("-")[1]!, title: "Walls and roof", tags: ["b", "c"] })).toEqual([`edited ${key} (title, tags), revision 2: Walls and roof`]);
+    expect(await show()).toMatchObject({ title: "Walls and roof", details: "Brick.", milestone: "v1", tags: ["b", "c"], priority: 1 });
+    await expect(editItem(port, app, { item: key, title: "x", expect: 1 })).rejects.toThrow(/revision|changed/i);
+    await editItem(port, app, { item: key, details: "", milestone: null, tags: [], priority: 0, expect: 2 });
+    const cleared = await show();
+    for (const field of ["details", "milestone", "tags", "priority"]) expect(cleared).not.toHaveProperty(field);
+    // A key works from another project, and from no project at all.
+    await editItem(port, lib, { item: key, title: "From lib" });
+    await editItem(port, tempDir(), { item: key, title: "From nowhere" });
+    expect((await show()).title).toBe("From nowhere");
+    await expect(editItem(port, tempDir(), { title: "x" })).rejects.toThrow(/inside|no item given|context/);
+  });
+
+  it("claims for this worktree, which next then gives back here and skips elsewhere", async () => {
+    const { port, root, app, add, json } = await setup();
+    const key = await add(app, "First");
+    const second = await add(app, "Second");
+    const other = path.join(root, "app-two");
+    git(app, "worktree", "add", "-q", "-b", "two", other);
+    expect((await claimItem(port, path.join(app, "src"), { item: key, force: false }))[0]).toMatch(new RegExp(`^claimed ${key} for ${realpathSync(app)} until .+: First$`));
+    expect((await json(nextItem(port, app, undefined, true))).item.key).toBe(key);
+    expect(await json(nextItem(port, other, undefined, true))).toMatchObject({ item: { key: second }, skippedClaimed: 1 });
+    expect((await showItem(port, app, key))[1]).toContain(`claimed by ${realpathSync(app)}`);
+    await expect(claimItem(port, other, { item: key, force: false })).rejects.toThrow(/is claimed by .+; --force takes it over/);
+    await expect(releaseItem(port, other, { item: key, force: false })).rejects.toThrow(/belongs to .+; --force drops it/);
+    await claimItem(port, other, { item: key, minutes: 5, force: true });
+    expect(await releaseItem(port, other, { item: key, force: false })).toEqual([`released ${key}: First`]);
+    expect(await releaseItem(port, other, { item: key, force: false })).toEqual([`${key} is not claimed: First`]);
+    await claimItem(port, app, { item: key, by: "session-9", force: false });
+    expect((await showItem(port, app, key))[1]).toContain("claimed by session-9");
+  });
+
+  it("links both ways round, and unlinks", async () => {
+    const { port, app, add, json } = await setup();
+    const [a, b] = [await add(app, "A"), await add(app, "B")];
+    expect(await linkItems(port, app, { from: a, kind: "blocks", to: b.split("-")[1]!, remove: false })).toEqual([`linked: ${a} blocks ${b}`]);
+    expect((await json(showItem(port, app, b, true))).blockedBy).toEqual([{ key: a, title: "A", status: "backlog", done: false }]);
+    await expect(linkItems(port, app, { from: b, kind: "blocks", to: a, remove: false })).rejects.toThrow(`${b} blocks ${a} would make a cycle: ${a} already blocks ${b}`);
+    expect(await linkItems(port, app, { from: b, kind: "blocked-by", to: a, remove: true })).toEqual([`unlinked: ${a} blocks ${b}`]);
+    await expect(linkItems(port, app, { from: b, kind: "blocked-by", to: a, remove: true })).rejects.toThrow(`no such link: ${a} blocks ${b}`);
+    await linkItems(port, app, { from: b, kind: "relates", to: a, remove: false });
+    expect(await linkItems(port, app, { from: a, kind: "relates", to: b, remove: true })).toEqual([`unlinked: ${a} relates to ${b}`]);
+    // --blocked-by takes a number, as every item argument does.
+    const c = await add(app, "C", { blockedBy: [a.split("-")[1]!] });
+    expect((await json(showItem(port, app, c, true))).blocked).toBe(true);
+  });
+
+  it("attaches refs from where it is run, a worktree included, and removes them by name", async () => {
+    const { port, root, app, lib, add, json } = await setup();
+    const key = await add(app, "A");
+    const refs = async () => ((await json(showItem(port, app, key, true))).refs ?? []).map((r: { type: string; target: string }) => `${r.type} ${r.target}`);
+    await addRef(port, path.join(app, "src"), { item: key, target: "a.ts#L1-2", label: "the code" });
+    const two = path.join(root, "app-two");
+    git(app, "worktree", "add", "-q", "-b", "two", two);
+    await addRef(port, path.join(two, "src"), { item: key, target: "a.ts" });
+    // Where Claude Code puts its worktrees: inside the project's folder.
+    const nested = path.join(app, ".claude", "worktrees", "w1");
+    git(app, "worktree", "add", "-q", "-b", "w1", nested);
+    await addRef(port, path.join(nested, "src"), { item: key, target: "a.ts#L2" });
+    // A path is from the cwd in another project too, so never the other project's file of that name.
+    await expect(addRef(port, lib, { item: key, target: "src/a.ts" })).rejects.toThrow(/outside the project/);
+    await addRef(port, root, { item: key, target: "app/src/a.ts#L1" });
+    await expect(addRef(port, app, { item: key, target: "src/b.ts" })).rejects.toThrow("no file 'src/b.ts' here");
+    await expect(addRef(port, app, { item: key, target: "src" })).rejects.toThrow("no file 'src' here");
+    await addRef(port, app, { item: key, target: "HEAD", type: "commit" });
+    await addRef(port, app, { item: key, target: "https://example.com/spec" });
+    await addRef(port, app, { item: key, target: "#12" });
+    const sha = git(app, "rev-parse", "HEAD");
+    expect(await refs()).toEqual(["file src/a.ts#L1-2", "file src/a.ts", "file src/a.ts#L2", "file src/a.ts#L1", `commit ${sha}`, "url https://example.com/spec", "pr 12"]);
+    await expect(addRef(port, app, { item: key, target: "../lib/src/a.ts" })).rejects.toThrow(/outside the project/);
+
+    writeFileSync(path.join(root, "plan.md"), "# Plan\n");
+    const made = /^created (\S+) /.exec((await createArtifact(port, app, "agent", { title: "Plan", file: path.join(root, "plan.md"), personal: false }))[0]!)![1]!;
+    expect(await addRef(port, app, { item: key, target: made })).toEqual([`attached artifact ${made} to ${key}: A`]);
+    expect(await showItem(port, app, key)).toContain(`    artifact ${made} Plan`);
+    expect(await removeRef(port, app, { item: key, ref: made.split("-")[1]! })).toEqual([`removed artifact ${made} from ${key}: A`]);
+    await addRef(port, app, { item: key, target: sha.slice(0, 8) });
+    // The short sha is an exact match, and the full one of the other.
+    await removeRef(port, app, { item: key, ref: sha.slice(0, 8) });
+    await removeRef(port, path.join(nested, "src"), { item: key, ref: "a.ts" });
+    await removeRef(port, app, { item: key, ref: "src/a.ts#L1" });
+    for (const ref of ["src/a.ts#L1-2", "src/a.ts#L2", sha.slice(0, 7), "https://example.com/spec", "#12"]) await removeRef(port, app, { item: key, ref });
+    expect(await refs()).toEqual([]);
+    await expect(removeRef(port, app, { item: key, ref: "x" })).rejects.toThrow(`no ref 'x' on ${key}; it has none`);
+  });
+
+  it("tells what a ref target is", () => {
+    const cwd = tempDir();
+    writeFileSync(path.join(cwd, "deadbeef"), "");
+    expect(["https://github.com/a/b/pull/3", "https://a.dev/x", "#4", "SLT-A3", "a3", "0a1b2c3", "deadbeef", "docs/plan.md"].map((t) => refTypeOf(t, cwd))).toEqual(["pr", "url", "pr", "artifact", "artifact", "commit", "file", "file"]);
+  });
+
+  it("writes, reads and changes an artifact", async () => {
+    const { port, app, lib, add, json } = await setup();
+    const key = await add(app, "A");
+    const file = (name: string, text: string) => (writeFileSync(path.join(app, name), text), name);
+    const make = async (title: string, name: string, more = {}) => /^created (\S+) /.exec((await createArtifact(port, app, "agent", { title, file: name, personal: false, ...more }))[0]!)![1]!;
+    const doc = await make("Plan", file("plan.md", "# Plan\n\nFirst.\n"), { item: key, note: "Draft" });
+    expect(await showArtifact(port, app, { artifact: doc })).toBe("# Plan\n\nFirst.\n");
+    const short = doc.split("-")[1]!;
+    const updated = await updateArtifact(port, app, "agent", { artifact: short, edits: file("edits.json", '[{"old":"First.","new":"Second."}]'), title: "The plan", expect: 1 });
+    expect(updated).toEqual([`updated ${doc}, revision 2: The plan`, `  http://127.0.0.1:${port}/${doc.split("-")[0]}/artifacts/${doc}`]);
+    expect(JSON.parse(await showArtifact(port, app, { artifact: short, json: true }))).toMatchObject({ key: doc, revision: 2, author: "agent", content: "# Plan\n\nSecond.\n", item: { key } });
+    expect(await showArtifact(port, app, { artifact: doc, revision: 1 })).toBe("# Plan\n\nFirst.\n");
+    await expect(updateArtifact(port, app, "agent", { artifact: doc, file: "plan.md", expect: 1 })).rejects.toThrow(/revision|changed/i);
+    await updateArtifact(port, lib, "user", { artifact: doc, item: null });
+    expect(await listArtifacts(port, app, { item: key, personal: false })).toEqual([`no artifacts on ${key}`]);
+
+    await expect(updateArtifact(port, app, "agent", { artifact: doc, file: file("empty.md", "\n") })).rejects.toThrow(/nothing was read/);
+    await expect(listArtifacts(port, tempDir(), { personal: false })).rejects.toThrow(/pass --personal/);
+
+    // A sheet's ops, and a site's with a file's bytes.
+    const sheet = await make("Costs", file("s.json", JSON.stringify({ columns: [{ id: "a", name: "A" }], rows: [] })), { kind: "sheet" });
+    const guide = artifactGuide("sheet").join("\n");
+    expect(guide).toContain("--ops <file|->");
+    expect(sheet).toMatch(/-A2$/);
+    const site = await make("Site", file("site.json", JSON.stringify({ files: { "index.html": "<!doctype html><p>Hi" } })), { kind: "site" });
+    writeFileSync(path.join(app, "dot.png"), Buffer.from([0x89, 0x50]));
+    await updateArtifact(port, app, "agent", { artifact: site, ops: file("ops.json", '[{"op":"put_file","path":"dot.png","content_file":"dot.png"}]') });
+    expect(JSON.parse(await showArtifact(port, app, { artifact: site })).files["dot.png"]).toBe("data:image/png;base64,iVA=");
+    await expect(updateArtifact(port, app, "agent", { artifact: site, ops: file("bad.json", "{") })).rejects.toThrow(/--ops is not JSON/);
+    await expect(updateArtifact(port, app, "agent", { artifact: site, ops: file("bad.json", "{}") })).rejects.toThrow(/--ops is a JSON list/);
+    await expect(createArtifact(port, app, "agent", { title: "x", file: "missing.md", personal: false })).rejects.toThrow("missing.md does not exist");
+    expect(await make("Page", file("page.html", "<!doctype html><p>Hi"))).toMatch(/-A4$/);
+    const list = await json(listArtifacts(port, app, { personal: false, json: true }));
+    expect(list.map((a: { kind: string }) => a.kind).sort()).toEqual(["html", "markdown", "sheet", "site"]);
+    expect(list[0]).not.toHaveProperty("content");
+
+    expect(await listArtifacts(port, tempDir(), { personal: true })).toEqual(["no artifacts in your personal space"]);
+    await createArtifact(port, tempDir(), "user", { title: "Mine", file: "-", personal: true }, async () => "text");
+    expect(await listArtifacts(port, tempDir(), { personal: true })).toEqual([expect.stringMatching(/Mine {2}\[markdown · revision 1/)]);
+  });
+
+  it("the overview, and the JSON of the list and the branch's item", async () => {
+    const { port, root, app, add, json } = await setup();
+    expect((await overview(port))[1]).toMatch(/app {2}\[empty\]$/);
+    const key = await add(app, "A", { milestone: "v1" });
+    expect(await overview(port)).toEqual([`mine  ${root}`, expect.stringMatching(/^ {2}\w+ +app {2}\[1 backlog\]$/), "        next: A", expect.stringMatching(/lib {2}\[empty\]$/)]);
+    expect((await json(overview(port, true))).workspaces[0].projects[0]).toMatchObject({ name: "app", counts: { backlog: 1 }, next: { title: "A" } });
+    const board = await json(listItems(port, app, { json: true }));
+    expect(board.columns[0]).toMatchObject({ kind: "backlog", count: 1, items: [{ key, title: "A", milestone: "v1" }] });
+    expect(board.columns.at(-1)).not.toHaveProperty("items");
+    expect(await json(currentItem(port, app, true))).toBeNull();
+    git(app, "switch", "-qc", `slate/${key}-a`);
+    expect(await json(currentItem(port, app, true))).toMatchObject({ key, title: "A" });
+    expect((await itemFor(port, app)).item.key).toBe(key);
+  });
+});
+
+describe("parsing", () => {
+  it("the daily commands", () => {
+    expect(parseCommand(["search", "token", "refresh", "--all-projects", "--limit", "5", "--json"])).toEqual({ name: "search", query: "token refresh", all: false, allProjects: true, limit: 5, json: true });
+    expect(parseCommand(["edit", "42", "--details-file", "-", "--milestone", "none", "--tags", "a, b", "--tags", "c", "--priority", "0"])).toEqual({ name: "edit", item: "42", detailsFile: "-", milestone: null, tags: ["a", "b", "c"], priority: 0 });
+    expect(parseCommand(["edit", "--details", "", "--tags", ""])).toEqual({ name: "edit", details: "", tags: [] });
+    expect(parseCommand(["claim", "--minutes", "30"])).toEqual({ name: "claim", minutes: 30, force: false });
+    expect(parseCommand(["unlink", "1", "blocked-by", "2"])).toEqual({ name: "link", from: "1", kind: "blocked-by", to: "2", remove: true });
+    expect(parseCommand(["ref", "add", "docs/a.md"])).toEqual({ name: "ref-add", target: "docs/a.md" });
+    expect(parseCommand(["ref", "rm", "42", "docs/a.md"])).toEqual({ name: "ref-rm", item: "42", ref: "docs/a.md" });
+    expect(parseCommand(["artifact", "create", "Plan", "-", "--item", "42"])).toEqual({ name: "artifact-create", title: "Plan", file: "-", item: "42", personal: false });
+    expect(parseCommand(["artifact", "update", "A3", "--ops", "-", "--item", "none"])).toEqual({ name: "artifact-update", artifact: "A3", ops: "-", item: null });
+    for (const [args, message] of [
+      [["search"], /usage: slate search/],
+      [["search", "x", "--limit", "0"], /--limit is a whole number from 1 to 500/],
+      [["edit", "42"], /nothing to change/],
+      [["edit", "42", "--priority", "high"], /--priority is a whole number from 0 to 3/],
+      [["edit", "--details", "- a list"], /given as --option=<value>/],
+      [["edit", "--details", "a", "--details-file", "b"], /not both/],
+      [["edit", "--details", "-"], /--details-file - reads stdin/],
+      [["claim", "--by", ""], /--by cannot be empty/],
+      [["link", "1", "after", "2"], /the link is one of blocks, blocked-by, relates/],
+      [["ref", "add", "x", "--type", "doc"], /--type is one of/],
+      [["ref", "rm", "x", "--label", "y"], /usage: slate ref/],
+      [["artifact"], /slate artifact ls/],
+      [["artifact", "create", "Plan"], /usage: slate artifact create/],
+      [["artifact", "update", "A3", "f", "--edits", "e"], /pass one of/],
+      [["artifact", "update", "A3", "--note", "n"], /nothing to change/],
+      [["artifact", "guide", "slides"], /the kind is one of/],
+    ] as const) {
+      expect(() => parseCommand([...args]), args.join(" ")).toThrow(UsageError);
+      expect(() => parseCommand([...args]), args.join(" ")).toThrow(message);
+    }
+  });
+
+  it("knows the kinds and ref types core does", () => {
+    expect([...KINDS].sort()).toEqual([...artifactKindSchema.options].sort());
+    expect([...REF_TYPES].sort()).toEqual([...refTypeSchema.options].sort());
+  });
+});
+
+describe("the program", () => {
+  it("reads stdin, prints one line of JSON, and hands a slow reader all of a large artifact", async () => {
+    const { home, port, app } = await setup();
+    const cli = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+    const tsx = path.resolve(cli, "../../node_modules/.bin/tsx");
+    const env = { ...process.env, SLATE_HOME: home, SLATE_PORT: String(port), SLATE_NO_START: "1" };
+    const slate = (args: string[], input = "") =>
+      new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
+        const child = execFile(tsx, ["--conditions=@slate/source", path.join(cli, "src/bin.ts"), ...args], { cwd: app, env, encoding: "utf8", maxBuffer: 1e7 }, (err, stdout, stderr) =>
+          resolve({ code: err ? Number(err.code) : 0, stdout, stderr }),
+        );
+        child.stdin!.end(input);
+      });
+    const added = await slate(["add", "From stdin", "--details-file", "-"], "Line one.\n\n- é\n");
+    expect(added.stderr).toBe("");
+    const key = /^added (\S+)/.exec(added.stdout)![1]!;
+    const shown = await slate(["show", key, "--json"]);
+    expect(shown.stdout.trim().split("\n")).toHaveLength(1);
+    expect(JSON.parse(shown.stdout).details).toBe("Line one.\n\n- é\n");
+    expect(await slate(["edit", key, "--details-file", "-"], "")).toMatchObject({ code: 1, stderr: expect.stringContaining("nothing was changed") });
+    expect(JSON.parse((await slate(["show", key, "--json"])).stdout).details).toBe("Line one.\n\n- é\n");
+    const big = `${"0123456789abcde\n".repeat(50_000)}end`;
+    expect((await slate(["artifact", "create", "Big", "-"], big)).stdout).toMatch(/^created \S+-A1 \(markdown\)/);
+    const child = spawn(tsx, ["--conditions=@slate/source", path.join(cli, "src/bin.ts"), "artifact", "show", "A1"], { cwd: app, env });
+    const chunks: Buffer[] = [];
+    await new Promise((r) => setTimeout(r, 1500));
+    for await (const c of child.stdout) chunks.push(c as Buffer);
+    expect(Buffer.concat(chunks).toString() === big).toBe(true);
+    expect((await slate(["current", "--json"])).code).toBe(1);
+    expect(await slate(["edit", key])).toMatchObject({ code: 2, stderr: expect.stringContaining("nothing to change") });
+  }, 30_000);
+});

@@ -1321,7 +1321,9 @@ slate project path <project> [<folder>]   the project's repository moved: point 
 slate ws add <name> <path>   create workspace
 slate ws scan <name> [--register]   discover repos; --register creates projects for them
 slate ws path <workspace> [<folder>]   the workspace's folder moved: point it at <folder> (default: here); its projects follow
-slate add "title" [--status planned] [--milestone v1] [--blocked-by <id>]   add item to project resolved from cwd
+slate add "title" [--details <text>|--details-file <file>|-] [--status planned] [--milestone v1] [--priority 0-3] [--tags a,b] [--blocked-by <item>]   add item to project resolved from cwd
+slate edit [item] [--title] [--details|--details-file] [--milestone <m>|none] [--priority 0-3] [--tags a,b] [--expect <revision>]   change only the fields given; empty details or tags clear them
+slate search <text> [--all] [--all-projects] [--status <col>] [--milestone <m>] [--tag <t>] [--limit <n>]   search_items: the project resolved from cwd, every project when it is in none or the text is an item's key; --all includes done items
 slate next [--milestone <name>|none]   print next item with refs and blockers; none: items without a milestone
 slate scan todos [--add]     TODO/FIXME comments in the project resolved from cwd (git-ignored files skipped); --add makes backlog items of the untracked ones
 slate start <item>                 branch slate/<key>-<title> for the item, checked out; item to the first active column
@@ -1330,6 +1332,17 @@ slate ls [--all] [--status <col>] [--milestone <m>]   the project's items by col
 slate show [item]                  one item in full with its commits; default: the branch's item
 slate mv <item> <column> [--top]   move to a column by key or label
 slate done [item] [--commit <sha>|HEAD]   to the first done column; --commit attaches the commit (HEAD resolved locally)
+slate claim [item] [--minutes <n>] [--by <who>] [--force]   claim it, by default for the top of the cwd's repository or worktree (as slate start does); slate next passes over claims of others only
+slate release [item] [--by <who>] [--force]
+slate link|unlink <item> blocks|blocked-by|relates <item>
+slate ref add [item] <target> [--type <t>] [--label <text>]   the type is read off the target (a URL, a pull request, an artifact key, a sha, else a file that exists); a file is given from the cwd, and from a worktree it is the project's own copy
+slate ref rm [item] <target>       by target, artifact key, sha prefix or ref id
+slate overview                     every project's counts and next item
+slate artifact ls [--item <item>|--personal]
+slate artifact show <artifact> [--revision <n>]   its content, byte for byte
+slate artifact create "title" <file>|- [--kind <k>] [--item <item>|--personal] [--note <text>]   kind: html for an .html file, else markdown
+slate artifact update <artifact> [<file>|-|--edits <file>|-|--ops <file>|-] [--title] [--item <item>|none] [--note] [--expect <revision>]   edits and ops as update_artifact takes them, in a JSON list
+slate artifact guide <kind>        get_artifact_guide, with the commands to use here; no server involved
 slate shipped [<ref>] [--since <ref>] [--check|--dry-run]   <ref> is out (default: the newest tag): the items its commits name on a `slate:` line, or are attached to, move to done; --check exits 3 when items are left
 slate hooks install [--require] [--shipped-check]|uninstall|status   the commit-msg hook that adds `slate: <KEY>` on slate/<key> branches, and the repository's hook policies
 slate hooks check <message-file>          what the hook runs under slate.requireItem: exit 4 when the message names no item of the cwd's project
@@ -1339,6 +1352,10 @@ slate import <file> [--project <p>] [--dry-run] [--prune] [--force]   apply a bo
 slate arch [generate|check|verify]   the architecture map of the repository (plugin/README.md); no server involved
 slate doctor                 checks: db readable, schema version, lock file, service unit, port, missing project paths
 ```
+
+The daily loop works without MCP, for an agent that has only a terminal. `ls`, `show`, `next`, `current`, `search`,
+`overview`, `artifact ls` and `artifact show` take `--json`: one line, camelCase, empty fields left out. An artifact
+written from the CLI is the user's when stdout is a terminal, else an agent's.
 
 The CLI is a thin client over the HTTP API. Only `export` and `doctor` fall back
 to direct read-only database access when no server is running. `export` does so

@@ -4,7 +4,7 @@ import type { Item, Overview, Project } from "@slate/core";
 const SNIPPET_CHARS = 120;
 
 /** The record without the fields that say nothing: null, undefined, false and empty lists. */
-function said<T extends object>(record: T): Partial<T> {
+export function said<T extends object>(record: T): Partial<T> {
   return Object.fromEntries(
     Object.entries(record).filter(([, v]) => v !== null && v !== undefined && v !== false && !(Array.isArray(v) && v.length === 0)),
   ) as Partial<T>;
@@ -23,8 +23,21 @@ export function snippet(details: string | null, query: string): string | null {
   return `${from > 0 ? "…" : ""}${text}${to < details.length ? "…" : ""}`;
 }
 
+export interface BriefItem {
+  /** Its key, or the id when it has none. */
+  key?: string;
+  id?: string;
+  title: string;
+  status: string;
+  milestone?: string | null;
+  priority?: number | null;
+  tags?: string[];
+  claimedBy?: string | null;
+  snippet?: string | null;
+}
+
 /** A search hit: enough to tell items apart and pick one; get_item has the rest. The snippet only when the title does not show the match. */
-export function briefItem(item: Item, query: string) {
+export function briefItem(item: Item, query: string): BriefItem {
   return {
     ...(item.key === null ? { id: item.id } : { key: item.key }),
     title: item.title,

@@ -59,6 +59,7 @@
     "@modelcontextprotocol/sdk": "^1.31.0",
     "@slate/arch": "workspace:*",
     "@slate/core": "workspace:*",
+    "@slate/mcp": "workspace:*",
     "@slate/server": "workspace:*",
     "@slate/ui": "workspace:*",
     "esbuild": "^0.28.2"

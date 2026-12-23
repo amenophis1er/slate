@@ -255,7 +255,13 @@ slate doctor
 slate mcp                          stdio MCP server for Claude Code; starts the server if needed
 slate ws add <name> <path>         create a workspace
 slate ws scan <name> [--register]  find git repositories; --register adds them as projects
-slate add "title" [--status <key>] [--milestone <name>] [--blocked-by <id>]...
+slate add "title" [--details <text> | --details-file <file>|-] [--status <key>] [--milestone <name>]
+          [--priority 0-3] [--tags a,b] [--blocked-by <item>]...
+slate edit [item] [--title <t>] [--details <text> | --details-file <file>|-] [--milestone <m>|none]
+           [--priority 0-3] [--tags a,b] [--expect <revision>]
+                                   change only the fields given
+slate search <text> [--all] [--all-projects] [--status <col>] [--milestone <m>] [--tag <t>] [--limit <n>]
+                                   items of this project with the text; --all includes done ones
 slate next [--milestone <name>|none]
                                    the next unblocked item for the project in this directory
 slate ls [--all] [--status <col>] [--milestone <m>]
@@ -263,9 +269,20 @@ slate ls [--all] [--status <col>] [--milestone <m>]
 slate show [item]                  an item in full, with its commits (default: the branch's item)
 slate start <item>                 branch slate/<key>-<title>, checked out; the item to the first active column
 slate current                      the item the current branch names
+slate claim [item] [--minutes <n>] [--by <who>] [--force]
+                                   mark it as worked on here, so `slate next` elsewhere skips it
+slate release [item]               drop the claim
+slate link|unlink <item> blocks|blocked-by|relates <item>
+slate ref add|rm [item] <target>   attach or detach a file (path#L40-80), URL, commit, PR or artifact
 slate mv <item> <column> [--top]   move an item to a column (key or label)
 slate done [item] [--commit <sha>|HEAD]
                                    to the first done column; --commit attaches the commit
+slate overview                     every project's counts and next item
+slate artifact ls [--item <item> | --personal]
+slate artifact show <artifact> [--revision <n>]
+slate artifact create "title" <file>|- [--kind <kind>] [--item <item> | --personal]
+slate artifact update <artifact> [<file>|- | --edits <file>|- | --ops <file>|-] [--title <t>]
+slate artifact guide <kind>        how to write a markdown, sheet, html, canvas, design or site artifact
 slate shipped [<ref>] [--since <ref>] [--check | --dry-run]
                                    <ref> is out (default: the newest tag): the items its commits name move to done
 slate hooks install [--require] [--shipped-check] | uninstall | status
@@ -280,7 +297,9 @@ slate arch [generate|check] [--root <dir>]
 slate arch verify [file] [--write] check agent-proposed components against the fact graph
 ```
 
-`<item>` is a key (`SLT-42`), a bare number inside the project, or an id. `slate help` prints the full usage.
+`<item>` is a key (`SLT-42`), a bare number inside the project, or an id; `[item]` left out is the branch's item, and `-`
+reads stdin. `ls`, `show`, `next`, `current`, `search`, `overview`, `artifact ls` and `artifact show` take `--json`. So an
+agent with only a terminal can do the daily work without MCP. `slate help` prints the full usage.
 
 ## Documentation
 

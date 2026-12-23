@@ -8,6 +8,16 @@
       "@slate/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./brief": {
+      "@slate/source": "./src/brief.ts",
+      "types": "./dist/brief.d.ts",
+      "default": "./dist/brief.js"
+    },
+    "./guide": {
+      "@slate/source": "./src/guide.ts",
+      "types": "./dist/guide.d.ts",
+      "default": "./dist/guide.js"
     }
   },
   "files": [

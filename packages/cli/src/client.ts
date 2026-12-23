@@ -4,6 +4,7 @@ import { type Runner, run } from "./run.js";
 import { ApiError, api, apiText } from "./http.js";
 import { health } from "./local.js";
 import { withSnapshot } from "./readonly.js";
+import { said } from "@slate/mcp/brief";
 
 // Thin clients over the REST API. Only `export` reads the database directly, and only when no server answers.
 
@@ -18,10 +19,34 @@ function byNameOrId<T extends { id: string; name: string }>(list: T[], key: stri
   throw new Error(`no ${kind} named '${key}'`);
 }
 
-async function contextProject(port: number, cwd: string): Promise<Project> {
+export async function contextProject(port: number, cwd: string): Promise<Project> {
   const ctx = await api<Context>(port, "GET", `/context?cwd=${q(cwd)}`);
   if (!ctx.project) throw new Error(`${cwd} is not inside a registered project`);
   return ctx.project;
+}
+
+/** Where the cwd is, or null outside every workspace (the server answers that with an error). */
+export function contextOrNone(port: number, cwd: string): Promise<Context | null> {
+  return api<Context>(port, "GET", `/context?cwd=${q(cwd)}`).catch((err: unknown) => {
+    if (err instanceof ApiError && err.status < 500) return null;
+    throw err;
+  });
+}
+
+/** Who claims an item here (`slate start`, `claim` and `next`): the top of the cwd's repository or worktree, else its project's folder. */
+export async function claimant(port: number, cwd: string, git: Runner = run): Promise<string> {
+  const top = await git("git", ["-C", cwd, "rev-parse", "--show-toplevel"]);
+  return (top.code === 0 && top.stdout.trim()) || ((await contextOrNone(port, cwd))?.project?.path ?? cwd);
+}
+
+/** `A3` as the project's key for it (`SLT-A3`); anything else as it is. */
+export function fullArtifactKey(ref: string, projectKey: string | null | undefined): string {
+  return /^a\d{1,9}$/i.test(ref.trim()) && projectKey ? `${projectKey}-${ref.trim().toUpperCase()}` : ref.trim();
+}
+
+/** A bare number (`42`) as the project's key for it (`SLT-42`); anything else as it is. */
+export function fullItemKey(ref: string, projectKey: string | null | undefined): string {
+  return /^\d{1,9}$/.test(ref.trim()) && projectKey ? `${projectKey}-${ref.trim()}` : ref.trim();
 }
 
 /** Points a project (by key, name or id) at the folder its repository moved to. */
@@ -70,7 +95,7 @@ export async function wsScan(port: number, key: string, register: boolean): Prom
 export async function addItem(
   port: number,
   cwd: string,
-  input: { title: string; status?: string; milestone?: string; blockedBy: string[] },
+  input: { title: string; status?: string; milestone?: string; blockedBy: string[]; details?: string; priority?: number; tags?: string[] },
 ): Promise<string[]> {
   const project = await contextProject(port, cwd);
   const item = await api<ItemDetail>(port, "POST", "/items", {
@@ -78,7 +103,10 @@ export async function addItem(
     title: input.title,
     ...(input.status ? { status: input.status } : {}),
     ...(input.milestone ? { milestone: input.milestone } : {}),
-    ...(input.blockedBy.length ? { blockedBy: input.blockedBy } : {}),
+    ...(input.blockedBy.length ? { blockedBy: input.blockedBy.map((b) => fullItemKey(b, project.key)) } : {}),
+    ...(input.details ? { details: input.details } : {}),
+    ...(input.priority === undefined ? {} : { priority: input.priority }),
+    ...(input.tags?.length ? { tags: input.tags } : {}),
   });
   const blocked = item.links?.blockedBy?.length ? `, blocked by ${item.links.blockedBy.map((b) => b.key ?? b.id).join(", ")}` : "";
   return [`added ${item.key ?? item.id} to ${project.name} in ${item.status}${item.milestone ? ` (${item.milestone})` : ""}${blocked}: ${item.title}`];
@@ -99,11 +127,13 @@ export function formatNext(project: Project, next: NextResult, milestone?: strin
   return lines;
 }
 
-/** `milestone` keeps to one milestone; `null` asks for items without one. */
-export async function nextItem(port: number, cwd: string, milestone?: string | null): Promise<string[]> {
+/** `milestone` keeps to one milestone; `null` asks for items without one. An item claimed for this worktree is yours, not passed over. */
+export async function nextItem(port: number, cwd: string, milestone?: string | null, json = false): Promise<string[]> {
   const project = await contextProject(port, cwd);
-  const filter = milestone === undefined ? "" : `?milestone=${q(milestone ?? "")}`;
-  return formatNext(project, await api<NextResult>(port, "GET", `/projects/${q(project.id)}/next${filter}`), milestone);
+  const filter = milestone === undefined ? "" : `&milestone=${q(milestone ?? "")}`;
+  const next = await api<NextResult>(port, "GET", `/projects/${q(project.id)}/next?claimant=${q(await claimant(port, cwd))}${filter}`);
+  if (json) return [JSON.stringify({ item: next.item && itemJson(next.item, project), skippedBlocked: next.skippedBlocked, skippedClaimed: next.skippedClaimed })];
+  return formatNext(project, next, milestone);
 }
 
 /** One line per comment (`new`, `tracked` or `added`, then `path:line`, the kind, the text and its item), then a summary. */
@@ -216,8 +246,7 @@ export function branchName(key: string, title: string): string {
  */
 export async function startItem(port: number, cwd: string, ref: string, git: Runner = run): Promise<string[]> {
   const project = await api<ProjectDetail>(port, "GET", `/projects/${q((await contextProject(port, cwd)).id)}`);
-  const id = /^\d{1,9}$/.test(ref.trim()) && project.key ? `${project.key}-${ref.trim()}` : ref.trim();
-  const item = await api<ItemDetail>(port, "GET", `/items/${q(id)}`);
+  const item = await api<ItemDetail>(port, "GET", `/items/${q(fullItemKey(ref, project.key))}`);
   if (item.projectId !== project.id) throw new Error(`${item.key ?? item.id} is in another project; run slate start from that project's directory`);
   const inRepo = (args: string[]) => git("git", ["-C", cwd, ...args]);
   if ((await inRepo(["rev-parse", "--is-inside-work-tree"])).code !== 0) throw new Error(`${cwd} is not in a git repository`);
@@ -237,14 +266,15 @@ export async function startItem(port: number, cwd: string, ref: string, git: Run
     moved = `, moved to ${active.label}`;
   }
   // Claimed for this worktree, so agents in other worktrees (get_next) leave it alone.
-  const top = (await inRepo(["rev-parse", "--show-toplevel"])).stdout.trim() || cwd;
+  const top = await claimant(port, cwd, git);
   await api(port, "POST", `/items/${q(item.id)}/claim`, { by: top, force: true });
   return [`started ${item.key ?? item.id} on ${branch}${moved}: ${item.title}`];
 }
 
 /** The item the cwd's branch names (`slate/<key>-…`), or a line saying there is none. */
-export async function currentItem(port: number, cwd: string): Promise<string[]> {
+export async function currentItem(port: number, cwd: string, json = false): Promise<string[]> {
   const ctx = await api<Context>(port, "GET", `/context?cwd=${q(cwd)}`);
+  if (json) return [JSON.stringify(ctx.item && { key: ctx.item.key, id: ctx.item.id, title: ctx.item.title, status: ctx.item.status })];
   if (!ctx.item) {
     const where = ctx.branch ? `branch ${ctx.branch} names no item` : "not on a branch";
     return [`no current item: ${where}${ctx.project ? "; start one with slate start <item>" : ""}`];
@@ -255,35 +285,85 @@ export async function currentItem(port: number, cwd: string): Promise<string[]> 
   return [`${ctx.item.key ?? ctx.item.id}  ${ctx.item.title}  [${column}]`];
 }
 
+/** A commit as its sha: `HEAD`, a tag or a branch is resolved in the cwd's repository. */
+export async function commitSha(cwd: string, commit: string, git: Runner = run): Promise<string> {
+  if (/^[0-9a-f]{4,64}$/i.test(commit)) return commit;
+  const resolved = await git("git", ["-C", cwd, "rev-parse", "--verify", "--quiet", `${commit}^{commit}`]);
+  if (resolved.code !== 0) throw new Error(`${commit} is not a commit in ${cwd}`);
+  return resolved.stdout.trim();
+}
+
 /** The item `ref` names (key, bare number, id), or with no ref the item the cwd's branch names. */
-async function itemFor(port: number, cwd: string, ref?: string): Promise<{ item: ItemDetail; project: ProjectDetail }> {
-  const ctx = await api<Context>(port, "GET", `/context?cwd=${q(cwd)}`);
+export async function itemFor(port: number, cwd: string, ref?: string): Promise<{ item: ItemDetail; project: ProjectDetail }> {
+  // A key or an id names an item from anywhere; only a bare number or no item needs a project here.
+  const ctx = ref === undefined ? await api<Context>(port, "GET", `/context?cwd=${q(cwd)}`) : await contextOrNone(port, cwd);
   if (ref === undefined) {
-    if (!ctx.item) throw new Error(`no item given and ${ctx.branch ? `branch ${ctx.branch} names none` : "no branch"}; pass a key, or slate start <item>`);
+    if (!ctx?.item) throw new Error(`no item given and ${ctx?.branch ? `branch ${ctx.branch} names none` : "no branch"}; pass a key, or slate start <item>`);
     ref = ctx.item.id;
   }
-  const projectKey = ctx.project?.key;
-  const id = /^\d{1,9}$/.test(ref.trim()) && projectKey ? `${projectKey}-${ref.trim()}` : ref.trim();
-  const item = await api<ItemDetail>(port, "GET", `/items/${q(id)}`);
+  const item = await api<ItemDetail>(port, "GET", `/items/${q(fullItemKey(ref, ctx?.project?.key))}`);
   const project = await api<ProjectDetail>(port, "GET", `/projects/${q(item.projectId)}`);
   return { item, project };
 }
 
 /** A column by key or label, any case. */
-function statusNamed(statuses: Status[], name: string): Status {
+export function statusNamed(statuses: Status[], name: string): Status {
   const wanted = name.trim().toLowerCase();
   const found = statuses.find((s) => s.key === wanted || s.label.toLowerCase() === wanted);
   if (!found) throw new Error(`no column '${name}'; columns: ${statuses.map((s) => s.key).join(", ")}`);
   return found;
 }
 
-const label = (item: { key: string | null; id: string }) => item.key ?? item.id;
+export const label = (item: { key: string | null; id: string }) => item.key ?? item.id;
+
+/** An item for `--json`: what it says, without the fields that are empty. */
+function itemJson(item: ItemDetail, project: Project) {
+  const linked = (list: ItemDetail["links"]["blocks"]) => list.map((l) => ({ key: label(l), title: l.title, status: l.status, done: l.done }));
+  return {
+    key: item.key,
+    id: item.id,
+    title: item.title,
+    status: item.status,
+    project: project.key ?? project.name,
+    revision: item.revision,
+    updatedAt: item.updatedAt,
+    ...said({
+      milestone: item.milestone,
+      priority: item.priority || null,
+      tags: item.tags,
+      blocked: item.blocked,
+      claim: item.claim,
+      completedAt: item.completedAt,
+      details: item.details,
+      refs: item.refs.map((r) => ({ id: r.id, type: r.type, target: r.artifact?.key ?? r.target, ...said({ label: r.label, title: r.artifact?.title }) })),
+      blockedBy: linked(item.links.blockedBy),
+      blocks: linked(item.links.blocks),
+      relates: linked(item.links.relates),
+    }),
+  };
+}
 
 /** `slate ls`: the cwd's project, column by column; done columns only with `all`. */
-export async function listItems(port: number, cwd: string, options: { all?: boolean; status?: string; milestone?: string } = {}): Promise<string[]> {
+export async function listItems(port: number, cwd: string, options: { all?: boolean; status?: string; milestone?: string; json?: boolean } = {}): Promise<string[]> {
   const project = await contextProject(port, cwd);
-  const board = await api<Board>(port, "GET", `/projects/${q(project.id)}/board?includeDone=${options.all ? "true" : "false"}`);
+  const board = await api<Board>(port, "GET", `/projects/${q(project.id)}/board?includeDone=${options.all || options.status ? "true" : "false"}`);
   const columns = options.status ? [statusNamed(board.columns, options.status).key] : null;
+  if (options.json) {
+    const inMilestone = (i: Board["columns"][number]["items"][number]) => !options.milestone || (i.milestone ?? "").toLowerCase() === options.milestone.toLowerCase();
+    const shown = board.columns
+      .filter((c) => !columns || columns.includes(c.key))
+      .map((c) => {
+        const column = { key: c.key, label: c.label, kind: c.kind };
+        if (c.kind === "done" && !options.all && !columns) return { ...column, count: c.count };
+        const items = c.items.filter(inMilestone).map((i) => ({
+          key: label(i),
+          title: i.title,
+          ...said({ milestone: i.milestone, priority: i.priority || null, tags: i.tags, blocked: i.blocked, claimedBy: i.claim?.by, refs: i.refCount || null }),
+        }));
+        return { ...column, count: items.length, items };
+      });
+    return [JSON.stringify({ project: { key: project.key, name: project.name }, columns: shown })];
+  }
   const lines: string[] = [];
   for (const column of board.columns) {
     if (columns && !columns.includes(column.key)) continue;
@@ -302,15 +382,19 @@ export async function listItems(port: number, cwd: string, options: { all?: bool
 }
 
 /** `slate show [item]`: one item in full, its commits included. */
-export async function showItem(port: number, cwd: string, ref?: string): Promise<string[]> {
+export async function showItem(port: number, cwd: string, ref?: string, json = false): Promise<string[]> {
   const { item, project } = await itemFor(port, cwd, ref);
   const status = project.statuses.find((s) => s.key === item.status);
   const commits = await api<ItemCommit[]>(port, "GET", `/items/${q(item.id)}/commits`);
-  const meta = [item.milestone && `milestone ${item.milestone}`, item.priority && `priority ${item.priority}`, item.tags.length && `tags ${item.tags.join(", ")}`].filter(Boolean);
+  if (json) {
+    const rows = commits.map((c) => ({ sha: c.sha, subject: c.subject, date: c.date, source: c.source, ...(c.projectId === item.projectId ? {} : { project: c.projectName }) }));
+    return [JSON.stringify({ ...itemJson(item, project), ...said({ commits: rows }) })];
+  }
+  const meta = [item.milestone && `milestone ${item.milestone}`, item.priority && `priority ${item.priority}`, item.tags.length && `tags ${item.tags.join(", ")}`, item.claim && `claimed by ${item.claim.by}`].filter(Boolean);
   const lines = [`${label(item)}  ${item.title}`, `  ${status?.label ?? item.status} · ${project.name}${meta.length ? ` · ${meta.join(" · ")}` : ""}`];
   if (item.details) lines.push("", ...item.details.split("\n").map((l) => `  ${l}`));
   const section = (name: string, rows: string[]) => rows.length && lines.push("", `  ${name}`, ...rows.map((r) => `    ${r}`));
-  section("refs", item.refs.filter((r) => r.type !== "commit").map((r) => `${r.type} ${r.target}${r.label ? ` (${r.label})` : ""}`));
+  section("refs", item.refs.filter((r) => r.type !== "commit").map((r) => `${r.type} ${r.artifact ? `${r.artifact.key ?? r.artifact.id} ${r.artifact.title}` : r.target}${r.label ? ` (${r.label})` : ""}`));
   section("blocked by", item.links.blockedBy.map((b) => `${label(b)} ${b.title}${b.done ? " (done)" : ""}`));
   section("blocks", item.links.blocks.map((b) => `${label(b)} ${b.title}`));
   section("related", item.links.relates.map((b) => `${label(b)} ${b.title}`));
@@ -334,12 +418,7 @@ export async function doneItem(port: number, cwd: string, ref?: string, commit?:
   const { item, project } = await itemFor(port, cwd, ref);
   const done = project.statuses.find((s) => s.kind === "done");
   if (!done) throw new Error(`${project.name} has no done column`);
-  let sha = commit;
-  if (commit !== undefined && !/^[0-9a-f]{4,64}$/i.test(commit)) {
-    const resolved = await git("git", ["-C", cwd, "rev-parse", "--verify", "--quiet", `${commit}^{commit}`]);
-    if (resolved.code !== 0) throw new Error(`${commit} is not a commit in ${cwd}`);
-    sha = resolved.stdout.trim();
-  }
+  const sha = commit === undefined ? undefined : await commitSha(cwd, commit, git);
   await api(port, "POST", `/items/${q(item.id)}/move`, { status: done.key, ...(sha ? { commit: sha } : {}), expectedRevision: item.revision });
   return [`done ${label(item)}${sha ? ` with ${sha.slice(0, 7)}` : ""}: ${item.title}`];
 }
