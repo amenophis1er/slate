@@ -192,7 +192,8 @@ Frontmatter holds the columns and milestones. Edit the file and run `slate impor
 - Ticking a box moves the item to done.
 
 `--dry-run` prints the plan first. An item changed on the board since the export is skipped and reported as a
-conflict (exit code 1) unless you pass `--force`. Items the file lacks stay unless you pass `--prune`. The same
+conflict (exit code 1) unless you pass `--force`. Items the file lacks stay unless you pass `--prune`. Links the file
+lacks are removed, except, with a roadmap file (below), those made on the board since slate last wrote it. The same
 file restores the board into an empty slate, with its ids. Agents get the same through `export_board` and
 `import_board`.
 

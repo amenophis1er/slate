@@ -1,8 +1,8 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { start } from "@slate/server";
 import { describe, expect, it, vi } from "vitest";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { addItem, branchName, currentItem, doneItem, exportProject, listItems, moveItem, showItem, formatImport, formatNext, importProject, nextItem, projectAdd, projectPath, scanTodos, startItem, wsAdd, wsPath, wsScan } from "../src/client.js";
 import { cleanups, freePort, tempDir } from "./helpers.js";
 
@@ -72,6 +72,38 @@ describe("cli over the REST API", () => {
     expect(offline).toBe(online);
     expect(await exportProject(port, home, "/", "app")).toBe(online);
   });
+
+  it("export > the roadmap file tells the server, so a link then taken out by hand is removed", async () => {
+    const { home, port, root } = await setup();
+    const app = path.join(root, "app");
+    await wsAdd(port, "mine", root);
+    await wsScan(port, "mine", true);
+    const api = async (method: string, at: string, body?: unknown) =>
+      (await fetch(`http://127.0.0.1:${port}/api${at}`, { method, headers: { "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) })).json() as Promise<any>;
+    const project = (await api("GET", "/projects")).find((p: { name: string }) => p.name === "app");
+    const first = await api("POST", "/items", { projectId: project.id, title: "First" });
+    const second = await api("POST", "/items", { projectId: project.id, title: "Second" });
+    await api("PATCH", `/projects/${project.id}`, { roadmapFile: "ROADMAP.md" });
+    const file = path.join(app, "ROADMAP.md");
+    const state = async () => (await api("GET", `/projects/${project.id}/roadmap-file`)).state;
+    await vi.waitFor(async () => expect(await state()).toBe("current"), 5000);
+    // Edited, so the server leaves it alone while the link is made.
+    writeFileSync(file, readFileSync(file, "utf8").replace("First <!--", "First, by hand <!--"));
+    await api("POST", `/items/${first.id}/links`, { toId: second.id, kind: "blocks" });
+    await new Promise((r) => setTimeout(r, 1500));
+
+    const cli = path.resolve(import.meta.dirname, "..");
+    const command = [path.resolve(cli, "../../node_modules/.bin/tsx"), "--conditions=@slate/source", path.join(cli, "src/bin.ts"), "export", "--port", String(port)];
+    await new Promise<void>((resolve, reject) =>
+      execFile("sh", ["-c", '"$@" > ROADMAP.md', "sh", ...command], { cwd: app, env: { ...process.env, HOME: home, SLATE_HOME: home } }, (err) => (err ? reject(err) : resolve())),
+    );
+    const text = readFileSync(file, "utf8");
+    const edited = text.replace(`  - blocked by \`${first.id}\`\n`, "");
+    expect(edited).not.toBe(text);
+    writeFileSync(file, edited);
+    const { result } = await importProject(port, app, edited, { dryRun: false, prune: false, force: false });
+    expect(result).toMatchObject({ linksRemoved: 1, warnings: [] });
+  }, 60_000);
 
   it("scan todos lists comments, --add tracks the new ones once", async () => {
     const { port, root } = await setup();

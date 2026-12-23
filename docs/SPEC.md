@@ -145,7 +145,6 @@ CREATE TABLE item_links (
   to_id       TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
   kind        TEXT NOT NULL CHECK (kind IN ('blocks','relates')),
   created_at  TEXT NOT NULL,
-  in_roadmap  INTEGER NOT NULL DEFAULT 0, -- 1 once the roadmap file has listed the relation at both its ends
   PRIMARY KEY (from_id, to_id, kind),
   CHECK (from_id <> to_id)
 );
@@ -311,7 +310,7 @@ Items with no milestone appear last under "Unscheduled".
 | `relates` | symmetric | Informational. Stored once with `from_id < to_id`. |
 
 - Both items must be in the same workspace. Cross-project links are allowed.
-- `blocks` links are checked for cycles at insert time (`link_cycle` error).
+- `blocks` links are checked for cycles at insert time (`link_cycle` error, which names both items).
 - An item is **blocked** when at least one `blocks` link points at it from an
   item that is not done. Blocked is derived, never stored.
 - `get_next` skips blocked items. The board marks blocked cards.
@@ -662,7 +661,14 @@ transaction, and a malformed file fails it with `invalid_argument` and the line 
   `force`. Identical content is never a conflict. An item takes the file's revision
   when that is the higher, and one only put in another place keeps its own, so the
   same item has the same revision on every machine the file goes to.
-- Links follow `blocked by` for the blocked item and `relates` for either end.
+- Links follow `blocked by` for the blocked item and `relates` for either end. In a project
+  that keeps a roadmap file, one made on the board since slate last wrote that file is kept
+  (see "Roadmap file"). In another project, or from another text than the edited roadmap file,
+  nothing tells a link made since that text was exported from one taken out of it, so it is
+  removed, and one removed on the board since is added back; a warning names the first, and in a
+  project with a roadmap file the second. There a blocker removed on the board to reverse it,
+  which would now make a cycle, is left out, by name. A link counts towards a conflict only if the import would
+  add or remove it.
   Links touching a conflicted item are left alone. A link to an id not on this
   machine is skipped with a warning; a cycle fails the import.
 - Refs are replaced in file order when they differ. A ref to an artifact not on this
@@ -699,12 +705,22 @@ would lose or bring back something: conflicts, a skipped ref or link, text the b
 no place for (prose, YAML comments), a done date changed or typed on an item that is not
 done, a relation removed at one end,
 another project's name, or an item, milestone, column or description the board has and the
-file lacks (`prune` takes in the first three). Items and relations made since slate last wrote
-the file (told by `projects.roadmap_number` and `item_links.in_roadmap`, schema 15) do not
-count: they were never in it. The file then stays as it is, and a warning in the report, or in a dry run's,
+file lacks (`prune` takes in the first three). Items and links made since slate last wrote
+the file (told by `projects.roadmap_number`, schema 15, and `projects.roadmap_links`, schema 19,
+the links it listed and when each was made) do not count: they were never in it. The file then stays as it is, and a warning in the report, or in a dry run's,
 says why, and how many items `prune` would delete: every one the file lacks, those made
 since included. Deleting the file has slate write it afresh at the next change. One changed again after the import,
 by hand or by a git checkout, has another hash and is left alone.
+
+A link the board has and the imported file lacks is removed when the roadmap file listed it as
+slate last wrote it. One made since stays, also with `prune` or `force`, and a warning names it.
+When slate cannot tell, it stays too, and the roadmap file is not settled: the link was in the file
+and has been made again since; the file lists an item or link newer than what slate last wrote, so
+it is an export slate was not told of (`slate export`, with `-o` or `>`, tells a running server); or
+what the file listed is not known (one there before, or edited since before schema 19; an import
+records what it lists from then on). The other way round, a link the file on disk still lists and the board has
+removed since slate last wrote it is not added back, and a warning names it, unless it went with
+an item the file restores or the file is such a later export.
 
 `GET /projects/:id/roadmap-file`
 reports `off | current | stale | edited | missing`; `slate doctor` warns on `edited`

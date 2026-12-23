@@ -1,4 +1,4 @@
-import { invalid } from "../errors.js";
+import { invalid, SlateError } from "../errors.js";
 import { idSchema } from "../schemas.js";
 import type { ItemDetail, ProjectDetail, Status } from "../types.js";
 import { type BoardFileColumn, type BoardFileDocument, type BoardFileItem, type BoardFileRef, headerLines, parseBoard } from "./board-format.js";
@@ -8,7 +8,7 @@ import type { ItemService } from "./items.js";
 import type { LinkService } from "./links.js";
 import type { ProjectService } from "./projects.js";
 import type { RefService } from "./refs.js";
-import type { RoadmapFileService } from "./roadmap-file.js";
+import { listing, listings, restoredItem, type RoadmapFileService } from "./roadmap-file.js";
 import { effectiveStatuses, projectRow } from "./rows.js";
 import type { StatusService } from "./statuses.js";
 
@@ -42,6 +42,15 @@ export interface ImportResult {
   warnings: string[];
 }
 
+interface LinkRow {
+  from_id: string;
+  to_id: string;
+  kind: "blocks" | "relates";
+  created_at: string;
+}
+
+type LinkEnds = Omit<LinkRow, "created_at">;
+
 const ROLLBACK = Symbol("dry run");
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -55,10 +64,6 @@ function sameColumns(a: Status[], b: BoardFileColumn[]): boolean {
 
 function sameList(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i]);
-}
-
-function sameSet(a: string[], b: string[]): boolean {
-  return a.length === b.length && sameList([...a].sort(), [...b].sort());
 }
 
 /** A blank label is none: the file cannot tell them apart. */
@@ -157,9 +162,10 @@ export function createImportService(
 
   /**
    * Applies the file. `untaken`: what it says that the board did not take in, so that writing it from the board would undo
-   * it; `pruneNote`: when that is an item taken out, what prune would do. `onDisk`: it is the roadmap file, edited.
+   * it; `pruneNote`: when that is an item taken out, what prune would do. `onDisk`: it is the roadmap file, edited;
+   * `held`: it is that file, edited or not.
    */
-  function run(projectId: string, doc: BoardFileDocument, options: ImportOptions, onDisk: boolean): { result: ImportResult; untaken: string[]; pruneNote: string } {
+  function run(projectId: string, doc: BoardFileDocument, options: ImportOptions, onDisk: boolean, held: boolean): { result: ImportResult; untaken: string[]; pruneNote: string } {
     const result: ImportResult = {
       dryRun: options.dryRun === true,
       created: [],
@@ -237,6 +243,9 @@ export function createImportService(
       }
     }
 
+    const listed = roadmapFile.listed(projectId);
+    const judged = judgeLinks(projectId, doc, listed, held);
+
     // Create, update and move. `applied` maps file items to the board item ids they now are.
     const applied = new Map<BoardFileItem, string>();
     const conflicted = new Set<string>();
@@ -276,8 +285,7 @@ export function createImportService(
       if (existing.priority !== fields.priority) changed.push("priority");
       if (!sameList(existing.tags, fields.tags)) changed.push("tags");
       const refsChanged = !sameRefs(existing.refs, wanted);
-      const linksChanged =
-        !sameSet(existing.links.blockedBy.map((l) => l.id), entry.blockedBy) || !sameSet(existing.links.relates.map((l) => l.id), entry.relates);
+      const linksChanged = judged.changes(entry, existing.id);
       const statusChanged = existing.status !== target.key;
       const differs = changed.length > 0 || refsChanged || linksChanged || statusChanged;
 
@@ -312,15 +320,16 @@ export function createImportService(
       else if (changed.length === 0 && !statusChanged) revisions.set(existing.id, existing.revision);
     }
 
-    untaken.push(...syncLinks(applied, conflicted, result, projectRow(store, projectId).roadmap_number !== null, onDisk));
+    const inFile = new Set([...applied.values(), ...conflicted]);
+    const synced = syncLinks(projectId, applied, conflicted, result, judged, !onDisk);
+    untaken.push(...synced.untaken);
     reorder(placed, applied, result);
     for (const [id, revision] of revisions) items.setRevision(id, revision);
 
     if (options.prune) {
-      const kept = new Set([...applied.values(), ...conflicted]);
       const rows = db.prepare("SELECT id, title FROM items WHERE project_id = ? ORDER BY sort_key").all(projectId) as { id: string; title: string }[];
       for (const row of rows) {
-        if (kept.has(row.id)) continue;
+        if (inFile.has(row.id)) continue;
         items.remove(row.id);
         result.deleted.push(row);
       }
@@ -337,12 +346,105 @@ export function createImportService(
         result.milestonesChanged = true;
       }
     }
-    const rest = missing(project, doc, new Set([...applied.values(), ...conflicted]), result);
+    // After prune, which takes the links of what it deletes.
+    const since = named(projectId, synced.since);
+    if (since.length > 0) {
+      result.warnings.push(`kept on the board, as the roadmap file did not list ${since.length === 1 ? "it" : "them"} when slate last wrote it: ${since.join(", ")}. If you took one out of a later export by hand, unlink it on the board`);
+    }
+    const unlinked = named(projectId, synced.unlinked);
+    if (unlinked.length > 0) result.warnings.push(`not linked again, as removed on the board since slate last wrote the roadmap file: ${unlinked.join(", ")}`);
+    const unsure = named(projectId, synced.unsure);
+    if (unsure.length > 0) {
+      const says = `the board has links ${onDisk ? "it" : "the file"} lacks, and slate cannot tell whether they were taken out of the file or made on the board since: ${unsure.join(", ")} (they stay on the board; unlink them there, or list them in the file)`;
+      if (onDisk) untaken.push(says);
+      else result.warnings.push(says);
+    }
+    if (!onDisk && listed !== undefined) {
+      // One may have been removed on the board since that text was exported. Those of an item the import made come with it.
+      const made = new Set(result.created.map((c) => c.id));
+      const added = named(projectId, synced.added.filter((l) => !made.has(l.from_id) && !made.has(l.to_id)));
+      if (added.length > 0) result.warnings.push(`${options.dryRun ? "would be linked" : "linked"} on the board, as the file lists ${added.length === 1 ? "it" : "them"}: ${added.join(", ")}`);
+    }
+    if (synced.removed.length > 0) result.warnings.push(`${options.dryRun ? "would be removed" : "removed"} from the board, as the file does not list ${synced.removed.length === 1 ? "it" : "them"}: ${synced.removed.join(", ")}`);
+    const either = (rows: LinkEnds[]) => rows.flatMap((l) => [listing(l.kind, l.to_id, l.from_id), listing(l.kind, l.from_id, l.to_id)]);
+    // Not for another text, a backup of the file included: that says nothing of what the file on disk lists.
+    if (held) roadmapFile.relist(projectId, listings(doc, (entry) => applied.get(entry) ?? entry.id), judged.later, either(synced.added), either(synced.unlinked), result.created.map((c) => c.id));
+    const rest = missing(project, doc, inFile, result, judged.newerItem);
     return { result, untaken: [...untaken, ...rest.untaken], pruneNote: rest.pruneNote };
   }
 
+  /**
+   * What an import does with the links of the board, told before it changes anything: from what the file lists, and from
+   * what the roadmap file listed before it was edited (`listed`, see `RoadmapFileService.listed`). `isFile`: what is
+   * imported is that file, as it is on disk. Any other text, a backup of it included, adds back all the links it lists.
+   */
+  function judgeLinks(projectId: string, doc: BoardFileDocument, listed: Map<string, string> | null | undefined, isFile: boolean) {
+    const now = new Set(listings(doc));
+    const ids = new Set(doc.sections.flatMap((s) => s.items.flatMap((e) => (e.id ? [e.id] : []))));
+    const onBoard = (id: string) => db.prepare("SELECT 1 FROM items WHERE id = ?").get(id) !== undefined;
+    const restored = new Set([...ids].filter((id) => !onBoard(id)));
+    const rows = db
+      .prepare(
+        `SELECT from_id, to_id, kind, created_at FROM item_links
+           WHERE from_id IN (SELECT id FROM items WHERE project_id = ?1) OR to_id IN (SELECT id FROM items WHERE project_id = ?1) ORDER BY created_at, from_id, to_id`,
+      )
+      .all(projectId) as unknown as LinkRow[];
+    // The ways a file lists it: a blocker under the blocked item only.
+    const ways = (l: LinkEnds) => [listing(l.kind, l.to_id, l.from_id), ...(l.kind === "relates" ? [listing(l.kind, l.from_id, l.to_id)] : [])];
+    const board = new Set(rows.flatMap(ways));
+    const held = (l: LinkEnds) => ways(l).flatMap((way) => listed?.get(way) ?? []);
+    const inFile = (l: LinkRow) => ways(l).some((way) => now.has(way));
+
+    // A file that lists what is newer than slate last wrote is a later export, which slate was not told of.
+    const last = projectRow(store, projectId).roadmap_number;
+    const newer = last === null ? [] : (db.prepare("SELECT id FROM items WHERE project_id = ? AND number >= ?").all(projectId, last) as { id: string }[]);
+    const newerItem = newer.some((r) => ids.has(r.id) && !listed?.has(restoredItem(r.id)));
+    const later = newerItem || (!!listed && rows.some((l) => inFile(l) && held(l).length === 0));
+
+    /** `since`: the roadmap file never listed it. `unsure`: it may have been taken out by hand, or made on the board since. */
+    function fate(l: LinkRow): "keep" | "since" | "unsure" | "remove" {
+      if (inFile(l) || !(ids.has(l.to_id) || (l.kind === "relates" && ids.has(l.from_id)))) return "keep";
+      if (listed === undefined) return "remove";
+      const at = held(l);
+      if (listed && at.length === 0 && !later) return "since";
+      // One made again since has another time than the one the file listed.
+      return at.includes(l.created_at) ? "remove" : "unsure";
+    }
+
+    /** The board has removed a link the roadmap file listed when slate wrote it. Not one that went with an item the file brings back. */
+    const unlinked = (l: LinkEnds) =>
+      !ways(l).some((way) => board.has(way)) && held(l).some((at) => at !== "") && !restored.has(l.from_id) && !restored.has(l.to_id);
+
+    /** Such a link is not added back by the file, unless that is a later export, where it may have been typed. */
+    const heldBack = (l: LinkEnds) => isFile && !later && unlinked(l);
+
+    /** Whether the import adds or removes a link of the item. */
+    function changes(entry: BoardFileItem, id: string): boolean {
+      if (rows.some((l) => (l.to_id === id || (l.kind === "relates" && l.from_id === id)) && fate(l) === "remove")) return true;
+      const adds = (l: LinkEnds) => !board.has(ways(l)[0]!) && !heldBack(l) && (restored.has(l.from_id) || onBoard(l.from_id));
+      return entry.blockedBy.some((other) => adds({ kind: "blocks", from_id: other, to_id: id })) || entry.relates.some((other) => adds({ kind: "relates", from_id: other, to_id: id }));
+    }
+
+    return { rows, later, newerItem, fate, held: (way: string) => listed?.has(way) === true, unlinked, heldBack, changes };
+  }
+
+  /** Links by the titles of their items, for a person to read; without those of an item that is gone. */
+  function named(projectId: string, rows: LinkEnds[]): string[] {
+    // A relation is stored either way round: the older item first, or this project's.
+    const ends = db.prepare(
+      `SELECT f.title AS a, t.title AS b, CASE WHEN f.project_id = t.project_id THEN f.number > t.number ELSE f.project_id <> ? END AS turned
+         FROM items f JOIN items t ON t.id = ? WHERE f.id = ?`,
+    );
+    return rows.flatMap((l) => {
+      const found = ends.get(projectId, l.to_id, l.from_id) as { a: string; b: string; turned: number } | undefined;
+      if (!found) return [];
+      if (l.kind === "blocks") return [`'${found.a}' blocks '${found.b}'`];
+      return [found.turned ? `'${found.b}' relates to '${found.a}'` : `'${found.a}' relates to '${found.b}'`];
+    });
+  }
+
   /** The rest of what the board did not take in: conflicts, text it has no place for, and what the file lacks and it keeps. */
-  function missing(before: ProjectDetail, doc: BoardFileDocument, inFile: Set<string>, result: ImportResult): { untaken: string[]; pruneNote: string } {
+  function missing(before: ProjectDetail, doc: BoardFileDocument, inFile: Set<string>, result: ImportResult, listsNewer: boolean): { untaken: string[]; pruneNote: string } {
     const out: string[] = [];
     if (result.conflicts.length > 0) out.push(count(result.conflicts.length, "conflict"));
     // The header repeats the frontmatter for readers; after an edit there, it still says what the board did.
@@ -362,13 +464,10 @@ export function createImportService(
     const order = doc.sections.map((s) => doc.columns.findIndex((c) => c.key === s.column.key));
     if (order.some((at, n) => n > 0 && at < order[n - 1]!)) out.push("its columns are not in the order its frontmatter gives");
 
-    // Items newer than the file were never in it. The others were taken out by hand, which only prune takes in. A file
-    // that lists a newer one is not as slate wrote it (`slate export > docs/ROADMAP.md`): what it lacks may all be taken out.
-    const created = new Set(result.created.map((c) => c.id));
-    const last = projectRow(store, before.id).roadmap_number;
+    // Items newer than the file were never in it. The others were taken out by hand, which only prune takes in. Of a file
+    // that lists a newer one, what it lacks may all be taken out.
     const rows = db.prepare("SELECT id, number, milestone FROM items WHERE project_id = ?").all(before.id) as { id: string; number: number | null; milestone: string | null }[];
-    const listsNewer = last !== null && rows.some((r) => inFile.has(r.id) && !created.has(r.id) && (r.number ?? 0) >= last);
-    const written = listsNewer ? null : last;
+    const written = listsNewer ? null : projectRow(store, before.id).roadmap_number;
     const kept = rows.filter((r) => !inFile.has(r.id));
     const newer = kept.filter((r) => written !== null && r.number !== null && r.number >= written);
     const gone = kept.length - newer.length;
@@ -389,12 +488,27 @@ export function createImportService(
   /**
    * Links follow the file for the items it applied. A blocks link belongs to the blocked item's
    * 'blocked by' list; a relates link exists when either end lists it. Links that touch a conflicted
-   * item are left alone. Returns what the file says of links that the board did not take in;
-   * `written`: slate has written the roadmap file, so it is known which relations that listed.
+   * item are left alone, and so are those the file cannot know (see `judgeLinks`).
+   *
+   * Returns what the file says of links that the board did not take in (`untaken`), the links kept as made `since`, those
+   * kept because it is `unsure` who took them out, those not added as `unlinked` on the board, those `added`, and, when
+   * `nameRemoved`, the names of those `removed`: for a text that is not the edited roadmap file, where one made since it
+   * was exported cannot be told.
    */
-  function syncLinks(applied: Map<BoardFileItem, string>, conflicted: Set<string>, result: ImportResult, written: boolean, onDisk: boolean): string[] {
+  function syncLinks(
+    projectId: string,
+    applied: Map<BoardFileItem, string>,
+    conflicted: Set<string>,
+    result: ImportResult,
+    judged: ReturnType<typeof judgeLinks>,
+    nameRemoved: boolean,
+  ): { untaken: string[]; since: LinkRow[]; unsure: LinkRow[]; unlinked: LinkEnds[]; added: LinkEnds[]; removed: string[] } {
     const untaken: string[] = [];
-    const appliedIds = new Set(applied.values());
+    const since: LinkRow[] = [];
+    const unsure: LinkRow[] = [];
+    const unlinked: LinkEnds[] = [];
+    const added: LinkEnds[] = [];
+    const removed: string[] = [];
     const byId = new Map([...applied].map(([entry, id]) => [id, entry]));
     const exists = (id: string) => db.prepare("SELECT 1 FROM items WHERE id = ?").get(id) !== undefined;
     const wantBlocks = new Set<string>();
@@ -417,54 +531,52 @@ export function createImportService(
       }
     }
 
-    const ids = [...appliedIds];
-    const placeholders = ids.map(() => "?").join(", ");
-    const currentLinks =
-      ids.length === 0
-        ? []
-        : (db
-            .prepare(`SELECT from_id, to_id, kind, in_roadmap FROM item_links WHERE from_id IN (${placeholders}) OR to_id IN (${placeholders})`)
-            .all(...ids, ...ids) as { from_id: string; to_id: string; kind: "blocks" | "relates"; in_roadmap: number }[]);
-    for (const link of currentLinks) {
+    for (const link of judged.rows) {
       if (conflicted.has(link.from_id) || conflicted.has(link.to_id)) continue;
-      const wanted =
-        link.kind === "blocks" ? !appliedIds.has(link.to_id) || wantBlocks.has(`${link.from_id} ${link.to_id}`) : wantRelates.has(pair(link.from_id, link.to_id));
-      if (wanted) {
-        // Taken out at one end while the other still lists it: the board keeps it. One the file never listed at both
-        // was added at one, and an import before this one took it in.
+      const fate = judged.fate(link);
+      if (fate === "keep") {
+        // Taken out at one end while the other still lists it: the board keeps it. One the file is known to have listed
+        // at that end only was added there, and an import before this one took it in.
         const [from, to] = [byId.get(link.from_id), byId.get(link.to_id)];
-        if (link.kind === "relates" && from && to && !(written && link.in_roadmap === 0) && !(from.relates.includes(link.to_id) && to.relates.includes(link.from_id))) {
+        if (link.kind !== "relates" || !from || !to) continue;
+        const ends = [listing("relates", link.from_id, link.to_id), listing("relates", link.to_id, link.from_id)] as const;
+        const [there, gone] = from.relates.includes(link.to_id) ? ends : [ends[1], ends[0]];
+        const both = from.relates.includes(link.to_id) && to.relates.includes(link.from_id);
+        if (!both && !(judged.held(there) && !judged.held(gone))) {
           untaken.push(`the relation of '${from.title}' and '${to.title}' is listed at one end only (take it out of both, or list it at both)`);
         }
         continue;
       }
+      if (fate !== "remove") {
+        (fate === "since" ? since : unsure).push(link);
+        continue;
+      }
+      if (nameRemoved) removed.push(...named(projectId, [link]));
       links.remove({ fromId: link.from_id, toId: link.to_id, kind: link.kind });
       result.linksRemoved++;
     }
     const has = db.prepare("SELECT 1 FROM item_links WHERE from_id = ? AND to_id = ? AND kind = ?");
-    for (const key of wantBlocks) {
-      const [fromId, toId] = key.split(" ") as [string, string];
-      if (conflicted.has(fromId)) continue;
-      if (has.get(fromId, toId, "blocks")) continue;
-      links.add({ fromId, toId, kind: "blocks" }); // a cycle fails the whole import with link_cycle
-      result.linksAdded++;
-    }
-    for (const key of wantRelates) {
-      const [a, b] = key.split(" ") as [string, string];
-      if (conflicted.has(a) || conflicted.has(b)) continue;
-      if (has.get(a, b, "relates")) continue;
-      links.add({ fromId: a, toId: b, kind: "relates" });
-      result.linksAdded++;
-    }
-    // Whatever becomes of the file, it now lists these at both ends.
-    if (onDisk) {
-      const listed = db.prepare("UPDATE item_links SET in_roadmap = 1 WHERE from_id = ? AND to_id = ? AND kind = 'relates'");
-      for (const key of wantRelates) {
-        const [a, b] = key.split(" ") as [string, string];
-        if (byId.get(a)?.relates.includes(b) && byId.get(b)?.relates.includes(a)) listed.run(a, b);
+    const add = (kind: LinkRow["kind"], fromId: string, toId: string) => {
+      if (conflicted.has(fromId) || conflicted.has(toId) || has.get(fromId, toId, kind)) return;
+      const link = { kind, from_id: fromId, to_id: toId };
+      if (judged.heldBack(link)) {
+        unlinked.push(link);
+        return;
       }
-    }
-    return untaken;
+      try {
+        links.add({ fromId, toId, kind }); // a cycle fails the whole import with link_cycle
+      } catch (err) {
+        // But for one the board removed, to reverse it: that stays as the board has it.
+        if (!judged.unlinked(link) || !(err instanceof SlateError) || err.code !== "link_cycle") throw err;
+        unlinked.push(link);
+        return;
+      }
+      added.push(link);
+      result.linksAdded++;
+    };
+    for (const key of wantBlocks) add("blocks", ...(key.split(" ") as [string, string]));
+    for (const key of wantRelates) add("relates", ...(key.split(" ") as [string, string]));
+    return { untaken, since, unsure, unlinked, added, removed };
   }
 
   /** Puts each column in file order: items from its own section, then items ticked or unticked into it. */
@@ -507,7 +619,7 @@ export function createImportService(
     };
     const apply = () => {
       const edited = quietly(() => roadmapFile.holdsEdit(projectId, text), false);
-      const { result, untaken, pruneNote } = run(projectId, doc, options, edited);
+      const { result, untaken, pruneNote } = run(projectId, doc, options, edited, quietly(() => roadmapFile.holds(projectId, text), false));
       if (edited && untaken.length > 0) {
         // Its lines without an id made items, which a second import would make again.
         const twice = !options.dryRun && doc.sections.some((s) => s.items.some((e) => e.id === null));

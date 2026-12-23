@@ -253,6 +253,9 @@ async function execute(cmd: Command): Promise<number> {
       const markdown = await exportProject(port, home(), process.cwd(), cmd.project);
       if (!cmd.output) {
         process.stdout.write(markdown);
+        // `slate export > docs/ROADMAP.md`: a write to a file is done once it returns.
+        const { fstatSync } = await import("node:fs");
+        if (fstatSync(1).isFile()) await exportWritten(port, process.cwd(), cmd.project);
         return 0;
       }
       const { writeFileSync } = await import("node:fs");
