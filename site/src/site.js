@@ -1,4 +1,4 @@
-// The landing page: a descent through slate's screens, the copy buttons and the install tabs.
+// The landing page: a descent through slate's screens and the copy buttons.
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
@@ -23,29 +23,6 @@ for (const b of $$(".copy")) {
   });
 }
 
-
-/* Install: one agent's setup at a time. Without scripts, every panel shows. */
-const agents = $$('.agent-tabs [role="tab"]');
-const pickAgent = (t) => {
-  for (const o of agents) {
-    const on = o === t;
-    o.setAttribute("aria-selected", String(on));
-    o.tabIndex = on ? 0 : -1;
-    document.getElementById(o.getAttribute("aria-controls")).hidden = !on;
-  }
-};
-agents.forEach((t, i) => {
-  t.addEventListener("click", () => pickAgent(t));
-  t.addEventListener("keydown", (e) => {
-    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-    if (!step) return;
-    e.preventDefault();
-    const next = agents[(i + step + agents.length) % agents.length];
-    pickAgent(next);
-    next.focus();
-  });
-});
-if (agents.length) pickAgent(agents[0]);
 
 /*
  * The descent. `p` is how far down you are, in layers: 0 is the hero, with every screen in one stack; at 1 the first

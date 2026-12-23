@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronRight, Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { connectCommand, mcpHttpUrl, mcpServersJson, serverPort } from "../connect";
+import { connectAllCommand, connectCommand, mcpHttpUrl, mcpServersJson, serverPort } from "../connect";
 import { keys } from "../queries";
 import styles from "./ConnectAgent.module.css";
 
@@ -42,20 +42,22 @@ export function CodeLine({ text, label }: { text: string; label: string }) {
   );
 }
 
-/** How to register slate with Claude Code, and the config other MCP clients take. */
+/** How to register slate with the coding agents on this machine, and what to give a client by hand. */
 export function ConnectAgent() {
   const health = useQuery({ queryKey: keys.health, queryFn: api.health, staleTime: 60_000 });
   const port = serverPort(window.location, health.data);
   return (
     <div className={styles.connect}>
-      <CodeLine text={connectCommand(port)} label="command" />
+      <CodeLine text={connectAllCommand(port)} label="command" />
       <details className={styles.other}>
         <summary className={styles.summary}>
           <ChevronRight className={styles.chevron} aria-hidden />
-          Other MCP clients
+          Connect by hand
         </summary>
         <div className={styles.otherBody}>
-          <p>Add slate to the client's MCP config:</p>
+          <p>Only Claude Code:</p>
+          <CodeLine text={connectCommand(port)} label="Claude Code command" />
+          <p>Another client, in its MCP config:</p>
           <CodeLine text={mcpServersJson(port)} label="config" />
           <p>Or connect over streamable HTTP:</p>
           <CodeLine text={mcpHttpUrl(window.location, port)} label="URL" />

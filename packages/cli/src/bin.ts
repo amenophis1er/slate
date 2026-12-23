@@ -12,7 +12,11 @@ Usage:
   slate service uninstall|start|stop|restart|status
   slate upgrade [--check]            back up, install the latest version, migrate, restart
   slate doctor                       check database, schema, lock, service unit, port, project paths
-  slate mcp                          stdio MCP server for Claude Code; starts the server if needed
+  slate connect [--list|--dry-run|--yes] [--port <n>]
+                                     register slate mcp with the coding agents on this machine; shows what it
+                                     will change and asks first (--yes does not ask, --dry-run only shows,
+                                     --list says which agents are connected)
+  slate mcp                          stdio MCP server the agents run; starts the server if needed
   slate project add <name> [--path <folder>] [--workspace <workspace>]
                                      create a project; without --path it has no repository (a trip, hiring) and
                                      goes in --workspace, else the workspace this directory is in, else the only one
@@ -116,7 +120,17 @@ async function execute(cmd: Command): Promise<number> {
     for (const line of (await import("./artifact.js")).artifactGuide(cmd.kind)) console.log(line);
     return 0;
   }
-  const { resolvePort, home, health } = await import("./local.js");
+  const { resolvePort, liveLock, home, health } = await import("./local.js");
+  if (cmd.name === "connect") {
+    // Only a port asked for is written down: without one, `slate mcp` finds the running server or the service's port.
+    const asked = cmd.port ?? process.env.SLATE_PORT;
+    const { connect, realConnectDeps } = await import("./connect.js");
+    const { serviceFor } = await import("./service.js");
+    // Where an entry without a port goes; an agent may not pass SLATE_PORT on, so it does not count.
+    const servicePort = serviceFor()?.unit()?.port;
+    const usual = resolvePort(undefined, servicePort, {});
+    return connect(realConnectDeps(usual, servicePort, liveLock() !== null), { list: cmd.list, yes: cmd.yes, dryRun: cmd.dryRun, ...(asked === undefined ? {} : { port: resolvePort(asked) }) });
+  }
   const { serviceFor } = await import("./service.js");
   const service = serviceFor();
   const port = resolvePort("port" in cmd ? cmd.port : undefined, service?.unit()?.port);

@@ -22,6 +22,7 @@ const repo = "amenophis1er/slate";
 const commands = {
   INSTALL: `npm i -g ${cli.name}`,
   SERVICE: "slate service install",
+  CONNECT: "slate connect",
   CLAUDE: "claude mcp add --scope user slate -- slate mcp",
   CODEX: "codex mcp add slate -- slate mcp",
   MARKET: `/plugin marketplace add ${repo}`,

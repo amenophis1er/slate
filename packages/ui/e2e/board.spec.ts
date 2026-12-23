@@ -480,7 +480,7 @@ test("settings are in sections; Help opens what agents can do, and ? the shortcu
   await expect(page).toHaveURL(`${base}/${key}/settings/agents`);
   await expect(page.getByRole("heading", { name: "Claude Code" })).toBeVisible();
   await page.getByRole("group", { name: "Connection method" }).getByRole("button", { name: "CLI" }).click();
-  await expect(page.locator(".st-snippet")).toContainText("claude mcp add --scope user slate -- slate mcp");
+  await expect(page.locator(".st-snippet")).toContainText("slate connect");
   const commands = page.getByRole("region", { name: "Slash commands" });
   await expect(commands).toContainText("/slate:work");
   await expect(commands).toContainText("plan_phase");

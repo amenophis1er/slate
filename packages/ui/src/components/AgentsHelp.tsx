@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronRight, Circle, Plug, Search, Terminal } from "lucide-react";
 import { useMemo, useState } from "react";
 import { type AgentsInfo, api } from "../api";
-import { connectCommand, mcpHttpUrl, mcpServersJson, serverPort } from "../connect";
+import { connectAllCommand, mcpHttpUrl, mcpServersJson, serverPort } from "../connect";
 import { keys } from "../queries";
 import { CodeLine } from "./ConnectAgent";
 import styles from "./Settings.module.css";
@@ -52,9 +52,9 @@ function Setup({ claude, port }: { claude: AgentsInfo["claude"]; port: number })
       "plugin install",
     ],
     CLI: [
-      "Connect through the CLI",
-      "Run this in a terminal to add only the MCP server at user scope, without the slash commands. Skip this if you installed the plugin.",
-      connectCommand(port),
+      "Connect every agent",
+      "Run this in a terminal. It finds the agents on this machine (Claude Code, Codex, Gemini CLI, Cursor and others), shows what it will change and asks first. They get the MCP server; the slash commands come with the Claude Code plugin.",
+      connectAllCommand(port),
       "command",
     ],
     JSON: ["Configure a stdio client", "Merge the Slate entry into your client’s existing MCP configuration.", JSON.stringify(JSON.parse(mcpServersJson(port)), null, 2), "config"],

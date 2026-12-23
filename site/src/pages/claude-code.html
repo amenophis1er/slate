@@ -8,7 +8,8 @@
 <p>You need Node 22.13 or newer. Install Slate and keep it running in the background on macOS or Linux:</p>
 <pre><code>{{INSTALL}} &amp;&amp; {{SERVICE}}</code></pre>
 <p>Then connect Claude Code, for every project at once:</p>
-<pre><code>{{CLAUDE}}</code></pre>
+<pre><code>{{CONNECT}}</code></pre>
+<p>It shows what it will change and asks first. If you also use Codex, Cursor or another agent, it offers to connect that too.</p>
 <p>Start a new Claude Code session in your project and ask:</p>
 <blockquote>Add the folder with my repos to slate, and break down what’s next for this one.</blockquote>
 <p>Open <code>http://127.0.0.1:4848</code> to watch the cards appear. On Windows, run <code>slate</code> in a terminal instead of installing the service.</p>
@@ -22,7 +23,7 @@
 </ol>
 
 <h2>Use the plugin for a shorter loop</h2>
-<p>The Claude Code plugin registers the same MCP server and adds commands. Use it instead of the <code>claude mcp add</code> line, not with it:</p>
+<p>The Claude Code plugin registers the same MCP server and adds commands. Use it instead of <code>slate connect</code>, which leaves Claude Code alone once the plugin is there:</p>
 <pre><code>{{MARKET}}
 {{PLUGIN}}</code></pre>
 <ul>

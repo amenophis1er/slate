@@ -103,22 +103,17 @@
               </div>
             </li>
             <li style="--i: 1">
-              <span class="step-label">Connect your agent</span>
-              <div class="agent-tabs" role="tablist" aria-label="Your agent">
-                <button type="button" role="tab" id="tab-claude" aria-controls="agent-claude" aria-selected="true">Claude Code</button>
-                <button type="button" role="tab" id="tab-codex" aria-controls="agent-codex" aria-selected="false" tabindex="-1">Codex</button>
-                <button type="button" role="tab" id="tab-other" aria-controls="agent-other" aria-selected="false" tabindex="-1">Other clients</button>
-              </div>
-              <div class="agent-panel" role="tabpanel" id="agent-claude" aria-labelledby="tab-claude">
+              <span class="step-label">Connect your agents</span>
               <div class="copy-line">
-                <span class="prompt" aria-hidden="true">$</span><code>{{CLAUDE}}</code>
-                <button type="button" class="copy" data-copy="{{CLAUDE}}" aria-label="Copy the Claude Code command">
+                <span class="prompt" aria-hidden="true">$</span><code>{{CONNECT}}</code>
+                <button type="button" class="copy" data-copy="{{CONNECT}}" aria-label="Copy the connect command">
                   <svg class="i-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
                   <svg class="i-done" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tick" d="m5 12.5 4.5 4.5L19 7.5" pathLength="1" /></svg>
                 </button>
               </div>
+              <p class="note">It finds Claude Code, Codex, Gemini CLI, Cursor and others on your machine, and asks before it changes anything. For <a href="/mcp/">any other MCP client</a>, add Slate by hand.</p>
               <div class="plugin">
-                <p class="note"><strong>Or install the plugin instead.</strong> Same tools, plus <code>/slate:work</code> to take an item from the board to a commit, <code>/slate:arch</code> to map the code, and your branch's item in context when a session starts.</p>
+                <p class="note"><strong>In Claude Code, you can install the plugin instead.</strong> Same tools, plus <code>/slate:work</code> to take an item from the board to a commit, <code>/slate:arch</code> to map the code, and your branch's item in context when a session starts.</p>
               <div class="copy-line">
                 <span class="prompt" aria-hidden="true">&gt;</span><code>{{MARKET}}</code>
                 <button type="button" class="copy" data-copy="{{MARKET}}" aria-label="Copy the marketplace command">
@@ -129,25 +124,6 @@
               <div class="copy-line">
                 <span class="prompt" aria-hidden="true">&gt;</span><code>{{PLUGIN}}</code>
                 <button type="button" class="copy" data-copy="{{PLUGIN}}" aria-label="Copy the plugin command">
-                  <svg class="i-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
-                  <svg class="i-done" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tick" d="m5 12.5 4.5 4.5L19 7.5" pathLength="1" /></svg>
-                </button>
-              </div>
-              </div>
-              </div>
-              <div class="agent-panel" role="tabpanel" id="agent-codex" aria-labelledby="tab-codex">
-              <div class="copy-line">
-                <span class="prompt" aria-hidden="true">$</span><code>{{CODEX}}</code>
-                <button type="button" class="copy" data-copy="{{CODEX}}" aria-label="Copy the Codex command">
-                  <svg class="i-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
-                  <svg class="i-done" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tick" d="m5 12.5 4.5 4.5L19 7.5" pathLength="1" /></svg>
-                </button>
-              </div>
-              </div>
-              <div class="agent-panel" role="tabpanel" id="agent-other" aria-labelledby="tab-other">
-              <div class="copy-line">
-                <code>{ "mcpServers": { "slate": { "command": "slate", "args": ["mcp"] } } }</code>
-                <button type="button" class="copy" data-copy="{ &quot;mcpServers&quot;: { &quot;slate&quot;: { &quot;command&quot;: &quot;slate&quot;, &quot;args&quot;: [&quot;mcp&quot;] } } }" aria-label="Copy the MCP configuration">
                   <svg class="i-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
                   <svg class="i-done" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tick" d="m5 12.5 4.5 4.5L19 7.5" pathLength="1" /></svg>
                 </button>

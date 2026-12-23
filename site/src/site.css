@@ -308,35 +308,14 @@ h3 {
   color: var(--accent);
   font: var(--type-mono-sm);
 }
-.agent-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-}
-.agent-tabs button {
-  padding: 6px 12px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--fg-muted);
-  font: var(--type-label);
-  cursor: pointer;
-}
-.agent-tabs button:hover {
-  color: var(--fg);
-}
-.agent-tabs button[aria-selected="true"] {
-  background: var(--accent-subtle);
-  color: var(--accent);
-}
-.agent-panel:not([hidden]) {
-  display: grid;
-  gap: var(--space-2);
-}
-.agent-panel,
-.agent-panel > *,
+.install-steps li > *,
 .plugin > * {
   min-width: 0;
+}
+.install-steps li > .note {
+  margin: 0;
+  color: var(--fg-muted);
+  font: var(--type-caption);
 }
 .plugin .copy-line {
   margin-top: var(--space-2);

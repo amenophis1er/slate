@@ -49,6 +49,7 @@ test.afterAll(() => {
 test("the first workspace and project an agent creates show on the open first-run page", async ({ page }) => {
   await page.goto(`${base}/`);
   await expect(page.getByRole("heading", { name: "Create a workspace" })).toBeVisible();
+  await expect(page.locator(".st-snippet").first()).toContainText("slate connect --port ");
   // The page has to be listening before the agent writes.
   await page.waitForTimeout(300);
   const ws = await api<{ id: string }>("POST", "/workspaces", { name: "e2e", rootPath: path.join(home, "ws") });
