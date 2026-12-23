@@ -1162,7 +1162,8 @@ an absolute base, since pages are no longer all at the root.
   empties it, and pasted tab-separated text lands from it,
   adding rows as needed. The bar above adds a row or a column, sets the active column's
   type, and deletes the active row or column; a double click on a header renames it.
-  Each edit is sent as ops and shown at once. Copy table copies tab-separated text;
+  Each edit is shown at once and sent as ops, one after the other in the order made; if
+  one is refused, those made right after it are dropped with it, and the page says so. Copy table copies tab-separated text;
   Edit as text opens the JSON. An earlier revision is read-only.
   A **web page** (`html`) runs in a frame in the document's place, as wide as the
   page and on a light background whatever the theme. A new revision replaces the page.

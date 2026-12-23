@@ -450,6 +450,53 @@ test("a sheet artifact is a grid an agent and the user both write in", async ({ 
   }
 });
 
+test("edits to a sheet are applied in the order they were made, however long each takes to arrive", async ({ page }) => {
+  const made = await mcp<{ id: string }>("create_artifact", {
+    project_id: projectId,
+    kind: "sheet",
+    title: "Edits in order",
+    content: JSON.stringify({ columns: ["Name", { name: "Done", type: "checkbox" }], rows: [["First", true], ["Second", true]] }),
+  });
+  // The first edit is held on its way: a second one sent meanwhile would reach the server before it.
+  let sent = 0;
+  await page.route(`**/api/artifacts/${made.id}`, async (route) => {
+    if (route.request().method() === "PATCH" && ++sent === 1) await new Promise((r) => setTimeout(r, 500));
+    await route.continue();
+  });
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+  const doc = page.getByRole("article", { name: "Edits in order" });
+  const cell = (row: number, column: number) => doc.locator(`[data-cell="${row}:${column}"]`);
+  await cell(0, 0).click();
+  await doc.getByRole("button", { name: "Row", exact: true }).click();
+  await cell(1, 1).getByRole("checkbox").check();
+  // The tick is the new row's, not that of the row the insert pushes down.
+  await expect.poll(async () => (JSON.parse((await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content) as { rows: unknown[][] }).rows).toEqual([["First", true], [null, true], ["Second", true]]);
+  await expect(cell(1, 1).getByRole("checkbox")).toBeChecked();
+
+  // An edit that is refused takes the ones made after it along: their rows are counted with it in place.
+  await page.unroute(`**/api/artifacts/${made.id}`);
+  sent = 0;
+  await page.route(`**/api/artifacts/${made.id}`, async (route) => {
+    if (route.request().method() !== "PATCH" || ++sent > 1) return route.continue();
+    await new Promise((r) => setTimeout(r, 500));
+    await route.fulfill({ status: 400, json: { error: { code: "validation", message: "Refused for the test" } } });
+  });
+  await cell(0, 0).click();
+  await doc.getByRole("button", { name: "Row", exact: true }).click();
+  await cell(1, 0).click();
+  await page.keyboard.type("Typed");
+  await page.keyboard.press("Enter");
+  await expect(doc.getByRole("alert")).toContainText("Refused for the test. The edits made right after it were not saved either.");
+  await expect(doc.getByRole("row")).toHaveCount(4);
+  await expect(cell(1, 0)).toHaveText("");
+  expect(sent).toBe(1);
+  // What comes next is saved as usual.
+  await cell(1, 0).click();
+  await page.keyboard.type("After");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (JSON.parse((await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content) as { rows: unknown[][] }).rows).toEqual([["First", true], ["After", true], ["Second", true]]);
+});
+
 test("a web page artifact runs in a frame that cannot reach slate, the network or the browser's storage", async ({ page }) => {
   // A page that tries everything and writes down what happened. Its own policy asks for more; a second policy can only narrow the first.
   const probe = `<!doctype html>
