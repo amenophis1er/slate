@@ -62,7 +62,7 @@ export interface Design {
 
 const side = z.int().min(16).max(MAX_SIDE);
 const frameName = z.string().trim().min(1).max(120);
-const frameRef = z.string().trim().min(1).describe("A frame's id (roasters-seal) or its name.");
+const frameRef = z.string().trim().min(1).describe("A frame's id or name.");
 const frameInput = z.object({
   id: z.string().optional(),
   name: frameName,
@@ -94,20 +94,20 @@ export const designOpSchema = z.discriminatedUnion("op", [
     width: side.optional(),
     height: side.optional(),
     parent: frameRef.optional().describe("Make it a variant of this frame."),
-    section: z.string().trim().min(1).max(120).optional().describe("The section to show it in; a variant goes in its parent's unless told otherwise."),
+    section: z.string().trim().min(1).max(120).optional().describe("Default for a variant: its parent's."),
     note: z.string().max(500).optional(),
   }),
   z.object({
     op: z.literal("update_frame"),
     frame: frameRef,
-    content: z.string().optional().describe("The frame's new content; the old one is kept as an iteration."),
-    change: z.string().max(500).optional().describe("What this change does, in a few words; shown on the iteration and in the revision."),
+    content: z.string().optional().describe("The old one is kept as an iteration."),
+    change: z.string().max(500).optional().describe("What this change does, in a few words."),
     name: frameName.optional(),
     width: side.optional(),
     height: side.optional(),
     note: z.string().max(500).optional().describe("The frame's idea, in one line (replaces it)."),
     section: z.string().trim().min(1).max(120).nullable().optional().describe("Move it to this section (null: the first, untitled one)."),
-    quiet: z.boolean().optional().describe("A view change (hiding or showing a shape): the content is replaced without keeping an iteration."),
+    quiet: z.boolean().optional().describe("Keep no iteration: for hiding or showing a shape."),
   }),
   z.object({ op: z.literal("duplicate_frame"), frame: frameRef, name: frameName.optional(), iteration: z.int().min(1).optional().describe("Branch from this earlier iteration (1 is the oldest) rather than the current content.") }),
   z.object({ op: z.literal("remove_frame"), frame: frameRef }),
@@ -115,8 +115,8 @@ export const designOpSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("restore_iteration"), frame: frameRef, iteration: z.int().min(1).describe("1 is the oldest kept.") }),
   z.object({
     op: z.literal("set_section"),
-    name: z.string().trim().min(1).max(120).describe("The section: made at the end if it is not there."),
-    note: z.string().max(1000).nullable().optional().describe("A line or two shown under its title."),
+    name: z.string().trim().min(1).max(120).describe("Made at the end if new."),
+    note: z.string().max(1000).nullable().optional().describe("Shown under its title."),
     rename: z.string().trim().min(1).max(120).optional().describe("Its new name; its frames follow."),
     at: z.int().min(1).optional().describe("Its place among the sections, from 1."),
   }),

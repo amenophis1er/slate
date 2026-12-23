@@ -13,8 +13,8 @@ function said<T extends object>(record: T): Partial<T> {
 /** The details around the first match of `query`, on one line; null when the details do not hold it. */
 export function snippet(details: string | null, query: string): string | null {
   if (!details) return null;
-  // Not toLowerCase + indexOf: lowercasing can change the length (İ), and the index with it.
-  const at = details.search(new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"));
+  // The lowercased query, as the search itself matches it. Not details.toLowerCase().indexOf: lowercasing can change the length (İ), and the index with it.
+  const at = details.search(new RegExp(query.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"));
   if (at < 0) return null;
   const from = Math.max(0, at - Math.floor((SNIPPET_CHARS - Math.min(query.length, SNIPPET_CHARS)) / 2));
   const to = Math.min(details.length, from + SNIPPET_CHARS);

@@ -529,7 +529,7 @@ window.slateLive = (() => {
       cli: ["slateboard", "25 modules · 29 CLI commands", "packages/cli", 1],
       ui: ["@slate/ui", "105 modules", "packages/ui", 10],
       server: ["@slate/server", "15 modules · 70 HTTP routes", "packages/server", 0],
-      mcp: ["@slate/mcp", "9 modules · 41 MCP tools", "packages/mcp", 1],
+      mcp: ["@slate/mcp", "12 modules · 42 MCP tools", "packages/mcp", 1],
       core: ["@slate/core", "35 modules · 12 tables", "packages/core", 7],
       person: ["CLI user", "", "drives the code"],
       agent: ["MCP client", "", "your coding agent"],
