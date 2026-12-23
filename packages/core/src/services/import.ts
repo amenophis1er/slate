@@ -2,6 +2,7 @@ import { invalid } from "../errors.js";
 import { idSchema } from "../schemas.js";
 import type { ItemDetail, Status } from "../types.js";
 import { type BoardFileColumn, type BoardFileDocument, type BoardFileItem, type BoardFileRef, parseBoard } from "./board-format.js";
+import { isArtifactId } from "../keys.js";
 import { type Ctx, parse } from "./context.js";
 import type { ItemService } from "./items.js";
 import type { LinkService } from "./links.js";
@@ -57,8 +58,9 @@ function sameSet(a: string[], b: string[]): boolean {
   return a.length === b.length && sameList([...a].sort(), [...b].sort());
 }
 
-function sameRefs(a: BoardFileRef[], b: BoardFileRef[]): boolean {
-  return a.length === b.length && a.every((r, i) => r.type === b[i]!.type && r.target === b[i]!.target && (r.label ?? null) === (b[i]!.label ?? null));
+/** A blank label is none: the file cannot tell them apart. */
+function sameRefs(a: Omit<BoardFileRef, "line">[], b: Omit<BoardFileRef, "line">[]): boolean {
+  return a.length === b.length && a.every((r, i) => r.type === b[i]!.type && r.target === b[i]!.target && (r.label || null) === (b[i]!.label || null));
 }
 
 /** Positions in `sequence` to keep in place: a longest increasing subsequence, so the fewest items move. */
@@ -99,12 +101,40 @@ export function createImportService(
     });
   }
 
+  /**
+   * The entry's refs as the board can hold them: an artifact by its id, once. The file does not carry artifacts, so one
+   * may not be on this machine: its id is kept all the same, or this board's next export would drop the ref and take it
+   * from the board that has the artifact. What names no artifact, is no id (a mistyped key) and is not on the item
+   * already (`held`) is skipped.
+   */
+  function usableRefs(entry: BoardFileItem, project: { key: string | null }, held: { type: string; target: string }[]): { wanted: BoardFileRef[]; warnings: string[] } {
+    const wanted: BoardFileRef[] = [];
+    const warnings: string[] = [];
+    for (const ref of entry.refs) {
+      if (ref.type !== "artifact") {
+        wanted.push(ref);
+        continue;
+      }
+      const found = refs.findArtifact(ref.target, project);
+      const target = found ?? ref.target;
+      if (wanted.some((w) => w.type === "artifact" && w.target === target)) continue;
+      if (!found) {
+        const kept = isArtifactId(target) || held.some((h) => h.type === "artifact" && h.target === target);
+        const name = `artifact ${ref.target}${ref.label ? ` (${ref.label})` : ""}`;
+        warnings.push(`line ${ref.line}: ${name} is not on this machine; ref ${kept ? "kept without its artifact" : "skipped"}`);
+        if (!kept) continue;
+      }
+      wanted.push({ ...ref, target });
+    }
+    return { wanted, warnings };
+  }
+
   /** Replaces an item's refs with `wanted`, in order, when they differ. Returns whether anything changed. */
   function syncRefs(item: ItemDetail, wanted: BoardFileRef[]): boolean {
     if (sameRefs(item.refs, wanted)) return false;
     for (const ref of item.refs) refs.remove(ref.id);
     const base = Date.parse(ctx.now());
-    wanted.forEach((ref, i) => refs.add({ itemId: item.id, type: ref.type, target: ref.target, label: ref.label }, new Date(base + i).toISOString()));
+    wanted.forEach((ref, i) => refs.add({ itemId: item.id, type: ref.type, target: ref.target, label: ref.label }, { createdAt: new Date(base + i).toISOString() }));
     return true;
   }
 
@@ -198,13 +228,15 @@ export function createImportService(
         tags: entry.tags,
       };
       const existing = entry.id ? (db.prepare("SELECT 1 FROM items WHERE id = ?").get(entry.id) ? items.get(entry.id) : null) : null;
+      const { wanted, warnings } = usableRefs(entry, project, existing?.refs ?? []);
 
       if (!existing) {
         const completedAt = entry.completedOn ? `${entry.completedOn}T00:00:00.000Z` : undefined;
         const created = entry.id
           ? items.restore(projectId, { ...fields, status: target.key }, { id: entry.id, revision: entry.revision ?? 1, ...(completedAt ? { completedAt } : {}) })
           : items.restore(projectId, { ...fields, status: target.key }, completedAt ? { completedAt } : {});
-        syncRefs(created, entry.refs);
+        syncRefs(created, wanted);
+        result.warnings.push(...warnings);
         applied.set(entry, created.id);
         result.created.push({ id: created.id, title: created.title });
         continue;
@@ -216,7 +248,7 @@ export function createImportService(
       if (existing.milestone !== fields.milestone) changed.push("milestone");
       if (existing.priority !== fields.priority) changed.push("priority");
       if (!sameList(existing.tags, fields.tags)) changed.push("tags");
-      const refsChanged = !sameRefs(existing.refs, entry.refs);
+      const refsChanged = !sameRefs(existing.refs, wanted);
       const linksChanged =
         !sameSet(existing.links.blockedBy.map((l) => l.id), entry.blockedBy) || !sameSet(existing.links.relates.map((l) => l.id), entry.relates);
       const statusChanged = existing.status !== target.key;
@@ -228,12 +260,13 @@ export function createImportService(
         continue;
       }
       applied.set(entry, existing.id);
+      result.warnings.push(...warnings);
       if (changed.length > 0) {
         const update: Record<string, unknown> = { id: existing.id };
         for (const field of changed) update[field] = fields[field as keyof typeof fields];
         items.update(update as never);
       }
-      if (refsChanged) syncRefs(items.get(existing.id), entry.refs);
+      if (refsChanged) syncRefs(items.get(existing.id), wanted);
       if (changed.length > 0 || refsChanged) result.updated.push({ id: existing.id, title: entry.title, fields: refsChanged ? [...changed, "refs"] : changed });
       if (statusChanged) {
         items.move({ id: existing.id, status: target.key });

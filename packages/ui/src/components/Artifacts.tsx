@@ -1115,12 +1115,13 @@ export function ArtifactList({
                   <span className={styles.fieldMeta}>{ref.label ?? "linked"}</span>
                 </button>
               ) : (
-                <span className={`${styles.fieldRow} ${styles.gone}`} title="The artifact this linked to was deleted">
+                <span className={`${styles.fieldRow} ${styles.gone}`} title={`Artifact ${ref.target} is not on this machine: it was deleted, or this link came with a board file from another one`}>
                   <Icon size={14} strokeWidth={1.5} className={styles.icon} aria-hidden="true" />
-                  <span className={styles.fieldName}>A deleted artifact</span>
+                  <span className={styles.fieldName}>{ref.label || "Artifact"}</span>
+                  <span className={styles.fieldMeta}>not on this machine</span>
                 </span>
               )}
-              <button type="button" className={styles.unlink} aria-label={`Unlink ${a?.key ?? "the deleted artifact"}`} title="Unlink" onClick={() => onUnlink(ref)}>
+              <button type="button" className={styles.unlink} aria-label={`Unlink ${a?.key ?? "the missing artifact"}`} title="Unlink" onClick={() => onUnlink(ref)}>
                 <X size={14} strokeWidth={1.5} />
               </button>
             </li>

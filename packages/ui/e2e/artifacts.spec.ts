@@ -1181,6 +1181,16 @@ test("a card links to artifacts: by an artifact ref from any card, by its key in
   await expect(artifacts.getByRole("button", { name: /Shop design/ })).toBeVisible();
   await artifacts.getByRole("button", { name: `Unlink ${design.key}` }).click();
   await expect(drawer.getByRole("region", { name: "Artifacts" })).toHaveCount(0);
+
+  // A ref that came in a board file, to an artifact only another machine has.
+  const board = await fetch(`${base}/api/projects/${projectId}/export.md`).then((r) => r.text());
+  const anchor = `<!-- slate id:${third.id} rev:1 -->`;
+  expect(board).toContain(anchor);
+  await api("POST", `/projects/${projectId}/import`, { markdown: board.replace(anchor, `${anchor}\n  - artifact \`mYry3tCSDv\` — the shot list`) });
+  await expect(artifacts).toContainText("the shot listnot on this machine");
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "artifact-missing.png") });
+  await artifacts.getByRole("button", { name: "Unlink the missing artifact" }).click();
+  await expect(drawer.getByRole("region", { name: "Artifacts" })).toHaveCount(0);
 });
 
 test("an HTML frame opens as a working page; Edit picks its elements and changes them in place: words, colours, order", async ({ page }) => {

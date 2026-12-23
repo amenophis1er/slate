@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { Board, Context, ImportResult, ItemCommit, ItemDetail, NextResult, Project, ProjectDetail, ScanCandidate, Status, TodoComment, TodoScan, Workspace, WorkspaceWithCounts } from "@slate/core";
+import type { Board, Context, ImportResult, ItemCommit, ItemDetail, NextResult, Project, ProjectDetail, Ref, ScanCandidate, Status, TodoComment, TodoScan, Workspace, WorkspaceWithCounts } from "@slate/core";
 import { type Runner, run } from "./run.js";
 import { ApiError, api, apiText } from "./http.js";
 import { health } from "./local.js";
@@ -152,6 +152,12 @@ export async function addItem(
   return [`added ${item.key ?? item.id} to ${project.name} in ${item.status}${item.milestone ? ` (${item.milestone})` : ""}${blocked}: ${item.title}`];
 }
 
+/** A ref in one line of text; an artifact by its key and title, or its id and that it is not here. */
+function refText(ref: Ref): string {
+  const target = ref.artifact ? `${ref.artifact.key ?? ref.artifact.id} ${ref.artifact.title}` : `${ref.target}${ref.type === "artifact" ? ", not on this machine" : ""}`;
+  return `${ref.type} ${target}${ref.label ? ` (${ref.label})` : ""}`;
+}
+
 export function formatNext(project: Project, next: NextResult, milestone?: string | null): string[] {
   const passed = [next.skippedBlocked && `${next.skippedBlocked} blocked`, next.skippedClaimed && `${next.skippedClaimed} claimed by others`].filter(Boolean);
   const skipped = passed.length ? ` (skipped ${passed.join(", ")})` : "";
@@ -162,7 +168,7 @@ export function formatNext(project: Project, next: NextResult, milestone?: strin
   const meta = [item.milestone && `milestone ${item.milestone}`, item.priority && `priority ${item.priority}`, item.tags.length && `tags ${item.tags.join(", ")}`].filter(Boolean);
   if (meta.length) lines.push(`  ${meta.join(" · ")}`);
   if (item.details) lines.push("", ...item.details.split("\n").map((l) => `  ${l}`), "");
-  for (const ref of item.refs) lines.push(`  ref      ${ref.type} ${ref.artifact ? `${ref.artifact.key ?? ref.artifact.id} ${ref.artifact.title}` : ref.target}${ref.label ? ` (${ref.label})` : ""}`);
+  for (const ref of item.refs) lines.push(`  ref      ${refText(ref)}`);
   for (const b of item.links.blockedBy) lines.push(`  blocker  ${b.key ?? b.id} ${b.title} [${b.status}]`);
   return lines;
 }
@@ -434,7 +440,7 @@ export async function showItem(port: number, cwd: string, ref?: string, json = f
   const lines = [`${label(item)}  ${item.title}`, `  ${status?.label ?? item.status} · ${project.name}${meta.length ? ` · ${meta.join(" · ")}` : ""}`];
   if (item.details) lines.push("", ...item.details.split("\n").map((l) => `  ${l}`));
   const section = (name: string, rows: string[]) => rows.length && lines.push("", `  ${name}`, ...rows.map((r) => `    ${r}`));
-  section("refs", item.refs.filter((r) => r.type !== "commit").map((r) => `${r.type} ${r.artifact ? `${r.artifact.key ?? r.artifact.id} ${r.artifact.title}` : r.target}${r.label ? ` (${r.label})` : ""}`));
+  section("refs", item.refs.filter((r) => r.type !== "commit").map(refText));
   section("blocked by", item.links.blockedBy.map((b) => `${label(b)} ${b.title}${b.done ? " (done)" : ""}`));
   section("blocks", item.links.blocks.map((b) => `${label(b)} ${b.title}`));
   section("related", item.links.relates.map((b) => `${label(b)} ${b.title}`));
