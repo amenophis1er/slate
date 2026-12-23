@@ -239,7 +239,23 @@ export function Settings({ workspaces, workspaceId, project, onWorkspace, onProj
                     Schema
                     <code>v{health.data.schemaVersion}</code>
                   </div>
+                  {health.data.browser !== undefined && (
+                    <div className="st-pref-line">
+                      Draws HTML frames
+                      {health.data.browser ? <code title={health.data.browser.path}>{health.data.browser.name}</code> : <span>None found</span>}
+                    </div>
+                  )}
                 </>
+              )}
+              {health.data?.browser === null && health.data.browserSetTo && (
+                <p className="st-artifact-note">
+                  Slate is set to use <code>{health.data.browserSetTo}</code>, and no program is there. Correct <code>SLATE_BROWSER</code>, or <code>browser</code> in slate’s <code>config.json</code>, or remove it to use Chrome.
+                </p>
+              )}
+              {health.data?.browser === null && !health.data.browserSetTo && (
+                <p className="st-artifact-note">
+                  Install Chrome, or another Chromium browser, so that agents can see the pages they make. One in an unusual place is set with <code>SLATE_BROWSER</code>, or <code>browser</code> in slate’s <code>config.json</code>.
+                </p>
               )}
               {health.error && <p role="alert">The server is not answering.</p>}
             </div>

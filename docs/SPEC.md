@@ -860,7 +860,7 @@ Base: `http://127.0.0.1:4848/api`. JSON in, JSON out. Errors:
 `conflict` / `status_in_use` / `milestone_in_use` / `link_cycle`, 400 otherwise.
 
 ```
-GET    /health                        { ok, version, schemaVersion, pid, uptime, latestVersion, updateAvailable }
+GET    /health                        { ok, version, schemaVersion, pid, uptime, browser, latestVersion, updateAvailable }
 GET    /context?cwd=                  -> { workspace, project } | 404 { error: no_project | no_context }
 GET    /events?workspaceId=|projectId=   SSE stream of core events
 GET    /overview                      { workspaces: [{ ...workspace, projects: [{ ...project, counts, blocked, next }] }] }
@@ -990,7 +990,7 @@ tools again rather than keep the old ones until it restarts.
 | `create_artifact` | project_id?, cwd?, item_id?, kind?, title, content or content_file, note?, picture? | artifact; a site's or a design's without its content, with `site` (entry, file count, paths) or `board` (frames in short), and a design's with a picture of its frames; with item_id, a `note` naming an artifact of a similar title already on the item |
 | `get_artifact_guide` | kind | markdown: that kind's content format, its ops, and how to do it well |
 | `update_artifact` | artifact_id, title?, kind? (with content), content? or content_file? or edits?: {old,new}[] or ops?: op[] (sheets), item_id?: id \| null, expected_revision?, note?, picture? | artifact, a site or a design in short as for create (a design's with a picture of the frames it drew anew); `conflict` returns the current one |
-| `read_artifact` | artifact_id, revision?, include_revisions?, draw?: frame[] | artifact with content (and its kept revisions; with draw, a picture of those frames in the order named, all for [], and those frames in short in place of the content); `current_kind` on an earlier revision when the artifact is another kind now |
+| `read_artifact` | artifact_id, revision?, include_revisions?, draw?: frame[], widths?: px[] | artifact with content (and its kept revisions; with draw, a picture of those frames in the order named, all for [], its pages at each of widths too, and those frames in short in place of the content); `current_kind` on an earlier revision when the artifact is another kind now |
 | `export_artifact` | artifact_id, path, revision?, overwrite? | writes the file Download gives (document `.md`, web page, sheet or design `.html`, canvas `.excalidraw`, site `.zip`) to path, a file or a folder (then `<title>.<ext>`); relative to cwd, folders made, an existing file kept unless overwrite (`conflict`); returns path, format, bytes (and `current_kind`, as `read_artifact`), never the content |
 | `list_artifacts` | project_id?, cwd?, item_id? | artifacts without content |
 | `move_artifact` | artifact_id, project_id? or cwd, item_id?: id \| null | the artifact in short, under the target project's next key (the old key still opens it; revisions go with it); within its own project, item_id alone attaches it. The page's Move does the same (`POST /api/artifacts/:id/move`) |
@@ -1053,12 +1053,26 @@ agents get its address as `kit_url`. Agents see the frames as slate draws them: 
 the frames it added or redrew (not for a rename, a note or a choice), and `read_artifact` with `draw` one of the
 frames it names; `picture: false` leaves it out. The daemon draws SVG frames with resvg (a native dependency of
 the package) and the system's fonts, plus the Google Fonts a frame imports when the project allows the CDNs
-(downloaded once to `$SLATE_HOME/cache/fonts`); up to 9 frames go on one sheet with their names and ids, and an
-HTML frame's cell says it is not drawn. The result's `picture` lists the frames drawn. Content may come from a file on the
+(downloaded once to `$SLATE_HOME/cache/fonts`), and HTML frames with the Chromium browser installed on the machine (below);
+up to 9 pictures go on one sheet with the frames' names and ids. The result's `picture` lists the frames drawn, and says
+what was not drawn and why. Content may come from a file on the
 caller's machine instead of the call: `content_file` (absolute, or relative to `cwd`, read by the daemon, at most
 5 MB) on `create_artifact` and `update_artifact`, and on the `add_frame`, `update_frame` and `put_file` ops (a
 site's non-text file becomes a data: URI). The tool descriptions steer agents to build a board a frame per call
-from files, rather than one large JSON string. A sheet's content is JSON,
+from files, rather than one large JSON string.
+
+**The browser that draws.** HTML frames need a real browser, and slate ships and downloads none: it uses the one
+`SLATE_BROWSER` names, or `browser` in `$SLATE_HOME/config.json` (which a login service sees too), else the first of
+Chrome, Edge, Chromium and Brave at each system's usual places. One that is set but not there is not replaced by
+another, and the result and Settings > About name the path. It runs headless over the DevTools protocol on a pipe (no port), with a new profile in the temporary folder,
+never the user's; the profile and every process are gone when the drawing ends, fails or runs out of time, or slate
+stops. A page is drawn at the frame's size once it has loaded, its fonts are in and its entrance animations are over
+(what is not there after 5 s is left out), and given up after 10 s, then not tried again for 5 minutes (the browser's start, at most 30 s, is not the page's); one call draws
+for at most 40 s, the wait for the browser included. One browser runs at a time, and a picture that has all its page loads is kept in memory by the page's
+content, size and network setting. A sheet of pictures over 2 MB is made smaller. `read_artifact`'s
+`widths` draws pages at other widths too, at the height of the UI's phone, tablet or desktop.
+
+A sheet's content is JSON,
 `{"columns": [name | {name, type?}], "rows": [[cell, ...]]}`: a column type is `text`,
 `number` or `checkbox` (inferred from the cells when left out), a cell is text, a
 number, true, false or null, and short rows are padded. It is stored in one canonical
@@ -1417,7 +1431,8 @@ an absolute base, since pages are no longer all at the root.
     prompts come from `GET /api/agents`, recorded from the MCP server's own registrations, so the
     list cannot drift from what agents get.
   - **Shortcuts**: every keyboard shortcut, by where it works.
-  - **About**: service status (version, uptime, update available, pid, schema).
+  - **About**: service status (version, uptime, update available, pid, schema), and the browser that
+    draws HTML frames, or that none was found and what to do about it.
 
 No login.
 
@@ -1643,6 +1658,15 @@ swap in better-sqlite3 behind the same `store` interface.
   any host, so gh is first asked whether it is signed in to that host (`gh auth status`), and nothing is sent to
   one it is not. Host, owner and repository names are checked before they become arguments, and none can be
   read as an option. gh uses its own sign-in: slate never asks for, stores or logs the token.
+- HTML frames are drawn for agents by a browser that is as cut off as the frame in the
+  page: the same policy and sandbox, in an origin of nobody's, with the browser's own
+  sandbox on. The page is the only document slate serves: it, a frame in it or a CDN's
+  script may ask for another, from a CDN too, and is refused, since that one would have
+  neither policy nor sandbox (a `blob:` page it makes itself inherits both). Every other
+  request is refused but for files from the CDNs a project allows, each redirect checked;
+  the browser knows no host but those, localhost and IP addresses included; it uses no
+  proxy; and WebRTC, which no policy covers, has no route. Downloads are denied, and a
+  page that opens another has it closed before it loads. Tests draw pages that try each.
 - Database, backups and logs are created with mode 0600 inside `$SLATE_HOME` (0700).
 - Destructive MCP tools require `confirm: true`.
 

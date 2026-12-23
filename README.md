@@ -86,7 +86,8 @@ is installed; if slate was added before it, undo that with `claude mcp remove --
   a comparison table, a diagram, logo ideas, a dashboard), shown on their own page and updated there as the agent rewrites them. You can edit
   them too, and every revision is kept. Artifacts that belong to no repository go in your personal space (`ME-A1`),
   from any folder. Drawings use Excalidraw; web pages run in a sandboxed frame with no network
-  access.
+  access. Agents get pictures of a design's frames as they draw them; HTML frames need Chrome, or another Chromium
+  browser, on your machine.
 - Board files: the board as a markdown checklist you can edit and import back, optionally kept in your repository.
 - TODO and FIXME comments turned into backlog items (`slate scan todos --add`).
 - An architecture map of a TypeScript or JavaScript repository (`slate arch`, `/slate:arch`), shown in the
@@ -248,6 +249,9 @@ shows it.
 
 - `SLATE_HOME`: where the database, lock file, logs and backups live. Default `~/.slate`.
 - `SLATE_PORT` or `--port <n>`: the port. Default 4848.
+- `SLATE_BROWSER`: the Chromium browser that draws HTML frames, so agents see the pages they make. Not needed when
+  Chrome, Edge, Chromium or Brave is in its usual place (Settings › About shows which is used). For the login service,
+  which does not see your shell's variables, put `{"browser": "/path/to/it"}` in `$SLATE_HOME/config.json` instead.
 - `SLATE_NO_UPDATE_CHECK=1`: no daily check for a newer version.
 - `SLATE_NO_START=1`: commands fail instead of starting a server when none is running.
 

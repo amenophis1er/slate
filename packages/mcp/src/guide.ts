@@ -82,7 +82,9 @@ note, sections and a frame's note and section are optional.
 ## Building it
 - Go step by step: create the board with the first frame or two, then add each next one with the add_frame op.
 - Rather than pasting a long SVG, write it to a file and pass content_file: add_frame and update_frame take it in place of content.
-- Results carry a picture of the frames as slate draws them (SVG frames, with the fonts slate has); update_artifact's shows the frames it drew anew. Check your work there rather than rendering the SVGs yourself first, and fix what looks wrong.
+- Results carry a picture of the frames as slate draws them, pages included; update_artifact's shows the frames it drew anew. Check your work there rather than rendering it yourself, and fix what looks wrong. read_artifact with draw: ["<frame>"] draws one frame larger, and with widths: [820, 390] a page at tablet and phone width too.
+- Open a page's address (frame_urls) in a browser of your own only to try its interactions.
+- slate draws pages with the Chrome, or other Chromium browser, on the user's machine. When there is none, the result says so: tell the user.
 
 ## Changing it, with ops
 A frame is named by its id or its name.
