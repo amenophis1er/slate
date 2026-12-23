@@ -200,6 +200,15 @@ describe("plugin scripts", () => {
   });
 });
 
+describe("/slate:work", () => {
+  it("hands over to review without a commit, which move_item only takes for a done column", () => {
+    const skill = readFileSync(path.join(repoRoot, "plugin/skills/work/SKILL.md"), "utf8");
+    const handover = skill.split("\n").find((line) => line.includes("whose kind is `review`"));
+    expect(handover).toContain("Leave `commit` out");
+    expect(handover).not.toMatch(/`commit` set to/);
+  });
+});
+
 describe("plugin manifests", () => {
   const json = (p: string) => JSON.parse(readFileSync(path.join(repoRoot, p), "utf8"));
   it("register the plugin in the marketplace, the MCP server, and the hook", () => {
