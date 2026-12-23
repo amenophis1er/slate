@@ -851,13 +851,13 @@ one and add no behavior. The table doubles as the operation matrix.
 
 Error codes: `not_found`, `invalid_argument`, `invalid_anchor`, `conflict`,
 `containment`, `status_in_use`, `milestone_in_use`, `link_cycle`, `no_project`,
-`no_context`, `sandbox`, `too_large`.
+`no_context`, `sandbox`, `browser` (there is none, or it failed), `too_large`.
 
 ## 5. HTTP API
 
 Base: `http://127.0.0.1:4848/api`. JSON in, JSON out. Errors:
 `{ error: { code, message, data? } }` with 404 for `not_found`, 409 for
-`conflict` / `status_in_use` / `milestone_in_use` / `link_cycle`, 400 otherwise.
+`conflict` / `status_in_use` / `milestone_in_use` / `link_cycle`, 503 for `browser`, 400 otherwise.
 
 ```
 GET    /health                        { ok, version, schemaVersion, pid, uptime, browser, latestVersion, updateAvailable }
@@ -991,7 +991,7 @@ tools again rather than keep the old ones until it restarts.
 | `get_artifact_guide` | kind | markdown: that kind's content format, its ops, and how to do it well |
 | `update_artifact` | artifact_id, title?, kind? (with content), content? or content_file? or edits?: {old,new}[] or ops?: op[] (sheets), item_id?: id \| null, expected_revision?, note?, picture? | artifact, a site or a design in short as for create (a design's with a picture of the frames it drew anew); `conflict` returns the current one |
 | `read_artifact` | artifact_id, revision?, include_revisions?, draw?: frame[], widths?: px[] | artifact with content (and its kept revisions; with draw, a picture of those frames in the order named, all for [], its pages at each of widths too, and those frames in short in place of the content); `current_kind` on an earlier revision when the artifact is another kind now |
-| `export_artifact` | artifact_id, path, revision?, overwrite? | writes the file Download gives (document `.md`, web page, sheet or design `.html`, canvas `.excalidraw`, site `.zip`) to path, a file or a folder (then `<title>.<ext>`); relative to cwd, folders made, an existing file kept unless overwrite (`conflict`); returns path, format, bytes (and `current_kind`, as `read_artifact`), never the content |
+| `export_artifact` | artifact_id, path, format?, frames?, revision?, overwrite? | writes the file Download gives (document `.md`, web page, sheet or design `.html`, canvas `.excalidraw`, site `.zip`), or with `format: pdf` or a `.pdf` path a PDF (`frames: chosen` for a design's chosen frames), to path, a file or a folder (then `<title>.<ext>`); relative to cwd, folders made, an existing file kept unless overwrite (`conflict`); returns path, format, bytes (and `current_kind`, as `read_artifact`; a PDF's `missing`: the frames that could not be drawn), never the content |
 | `list_artifacts` | project_id?, cwd?, item_id? | artifacts without content |
 | `move_artifact` | artifact_id, project_id? or cwd, item_id?: id \| null | the artifact in short, under the target project's next key (the old key still opens it; revisions go with it); within its own project, item_id alone attaches it. The page's Move does the same (`POST /api/artifacts/:id/move`) |
 | `delete_artifact` | artifact_id, confirm: true | ok |
@@ -1071,6 +1071,26 @@ stops. A page is drawn at the frame's size once it has loaded, its fonts are in 
 for at most 40 s, the wait for the browser included. One browser runs at a time, and a picture that has all its page loads is kept in memory by the page's
 content, size and network setting. A sheet of pictures over 2 MB is made smaller. `read_artifact`'s
 `widths` draws pages at other widths too, at the height of the UI's phone, tablet or desktop.
+
+**PDF.** A document, sheet, canvas or design exports as a PDF: "Download PDF" in ⋯ (all or the chosen frames of a
+design with some chosen), `export_artifact` with `format: pdf`, `slate artifact export --pdf`, and
+`GET /api/artifacts/:id/pdf[?revision=n][&frames=chosen]`. A web page or a site has none yet. The layout is a page of
+the UI, `/print.html` (`packages/ui/src/print`), printed by the browser that draws; it is given the artifact and the
+UI's files from memory and reaches no network but the CDNs a project allows, so a document's picture from elsewhere
+is named, not shown. A document is typeset, its headings kept with their text and in the PDF's outline, short code
+and diagrams on one page, long code lines wrapped, table heads repeated and wide tables set smaller. A sheet is a
+table, on its side when wide, then smaller (to 70%), then in parts that repeat the first column. A canvas is one page.
+A design is a frame to a page, SVG frames as vectors and HTML frames as pictures of up to 2200 pixels. Each page's foot has the key,
+revision, date and page number. The paper is Letter where that is used, by the system's language, else A4. A PDF is
+kept in memory by its content. Laying one out is given up after 60 s, and drawing a board's HTML frames after 90 s,
+the wait for the browser included; the error says what to do (asking again goes on from the frames already drawn, also
+those that never finish loading). All in all it takes at most 4 minutes, and the CLI waits as long. An HTML frame that
+cannot be drawn does not hold up the board: its page says why, and it is named in the tool's result (`missing`), in a
+`Slate-Note` response header (percent-encoded), and from that in the CLI's output and in the UI. A canvas that cannot
+be drawn fails the export rather than leave a gap. Without a browser, "Download PDF" opens the layout in a tab
+and its print dialog, once its pages have loaded (`GET /api/artifacts/:id/print` is what it lays out);
+the page is served under the same policy, so it loads no more there, and shows a design's HTML frames live, each from
+`/pages/<artifact>/<frame>` in its sandbox. The tool and the CLI say Chrome is needed.
 
 A sheet's content is JSON,
 `{"columns": [name | {name, type?}], "rows": [[cell, ...]]}`: a column type is `text`,
@@ -1242,7 +1262,7 @@ an absolute base, since pages are no longer all at the root.
   (key, kind, the revision, which opens the history, who wrote it and when, and its Cards by key: the item it is
   attached to, then those that link to it, each titled on hover); then one action for its kind (a document's or a
   canvas's Edit, a web page's Open in a tab, a sheet's Copy table, a design's Kit) and ⋯, a menu of the rest
-  (History, Edit as text, Copy, Download or Board page, Kit, Move…, and Delete apart in red, which asks first;
+  (History, Edit as text, Copy, Download or Board page, Download PDF, Kit, Move…, and Delete apart in red, which asks first;
   arrow keys move in it). While editing, the bar has only Cancel and Save: a document as a sheet of paper in
   the middle, a sheet's grid, a web page's frame or a canvas edge to edge. Back or Esc
   returns to the list; Esc closes the history first, and leaving with an edit unsaved

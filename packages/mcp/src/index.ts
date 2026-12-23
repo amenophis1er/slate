@@ -2,12 +2,14 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Services } from "@slate/core";
 import { registerPrompts } from "./prompts.js";
 import { registerResources } from "./resources.js";
-import { registerTools } from "./tools.js";
+import { type PdfMaker, registerTools } from "./tools.js";
 
 export interface McpServerOptions {
   version?: string;
   /** Where the UI is (`http://127.0.0.1:4848`): results then carry a `url` to show each thing there. */
   baseUrl?: string;
+  /** Makes an artifact's PDF: the server's, which has the layout and the browser. */
+  pdf?: PdfMaker;
 }
 
 export const INSTRUCTIONS = `slate is the user's local roadmap board. Workspaces group projects; projects hold ordered items in workflow columns (statuses).
@@ -22,7 +24,7 @@ delete_* tools are irreversible.`;
 
 export function createMcpServer(services: Services, options: McpServerOptions = {}): McpServer {
   const server = new McpServer({ name: "slate", version: options.version ?? "0.0.0" }, { instructions: INSTRUCTIONS });
-  registerTools(server, services, options.baseUrl);
+  registerTools(server, services, options.baseUrl, options.pdf);
   registerResources(server, services);
   registerPrompts(server, services);
   return server;
@@ -30,7 +32,8 @@ export function createMcpServer(services: Services, options: McpServerOptions = 
 
 export { toSnake } from "./format.js";
 export { renderFrame } from "./render.js";
-export { type BrowserInfo, closeBrowsers, findBrowser, wrongBrowser } from "./browser.js";
+export { type Answer, type Answerer, Browser, BrowserError, type BrowserInfo, closeBrowsers, findBrowser, noBrowser, oneAtATime, within, wrongBrowser } from "./browser.js";
+export { BUSY, NOT_STARTED, SHOT_LIMITS, drawPages, outOfTime, recall, remember, type ShotLimits } from "./screenshot.js";
 export { CDN_HOSTS, FONT_HOSTS, pageCsp } from "./page.js";
 export { catalog, type PromptEntry, type ToolEntry } from "./catalog.js";
 export { artifactFile, artifactFileName, exportArtifact, type ArtifactFile, type Exported } from "./export.js";

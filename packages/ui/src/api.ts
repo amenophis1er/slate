@@ -188,6 +188,17 @@ export interface AgentsInfo {
 
 export const api = {
   health: () => request<Health>("GET", "/health"),
+  /** An artifact's PDF, made by the server's browser, under the name the server gives it, and what it says is missing from it, if anything. */
+  artifactPdf: async (id: string, query: string): Promise<{ file: File; note: string | null }> => {
+    const res = await fetch(`/api/artifacts/${encodeURIComponent(id)}/pdf${query}`);
+    if (res.ok) {
+      const header = res.headers.get("content-disposition") ?? "";
+      const name = /filename\*=UTF-8''(\S+)/.exec(header)?.[1] ?? /filename="([^"]+)"/.exec(header)?.[1];
+      return { file: new File([await res.blob()], name ? decodeURIComponent(name) : `${id}.pdf`, { type: "application/pdf" }), note: decodeURIComponent(res.headers.get("slate-note") ?? "") || null };
+    }
+    const body = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
+    throw new ApiError(res.status, body?.error?.code ?? "http", body?.error?.message ?? `the server answered ${res.status}`);
+  },
   agents: () => request<AgentsInfo>("GET", "/agents"),
 
   overview: () => request<Overview>("GET", "/overview"),

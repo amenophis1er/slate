@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import type { ArtifactKind, RefType } from "@slate/core";
-import type { CreateArtifactOptions, UpdateArtifactOptions } from "./artifact.js";
+import type { CreateArtifactOptions, ExportArtifactOptions, UpdateArtifactOptions } from "./artifact.js";
 import type { EditOptions, LinkWord, SearchOptions } from "./items.js";
 
 export class UsageError extends Error {}
@@ -59,6 +59,7 @@ export type Command =
   | { name: "overview"; json?: true; port?: string }
   | { name: "artifact-ls"; item?: string; personal: boolean; project?: string; json?: true; port?: string }
   | { name: "artifact-show"; artifact: string; revision?: number; json?: true; port?: string }
+  | ({ name: "artifact-export"; port?: string } & ExportArtifactOptions)
   | ({ name: "artifact-create"; port?: string } & CreateArtifactOptions)
   | ({ name: "artifact-update"; port?: string } & UpdateArtifactOptions)
   | { name: "artifact-guide"; kind: ArtifactKind }
@@ -436,6 +437,7 @@ export function parseCommand(argv: string[]): Command {
 const ARTIFACT_USAGE = {
   ls: "slate artifact ls [--item <item>] [--project <project>] | [--personal] [--json]",
   show: "slate artifact show <artifact> [--revision <n>] [--json]",
+  export: "slate artifact export <artifact> [-o <file or folder>] [--pdf [--chosen]] [--revision <n>] [--force]",
   create: `slate artifact create "title" <file>|- [--kind ${KINDS.join("|")}] [--note <text>] [--item <item>] [--project <project>] | [--personal]`,
   update: "slate artifact update <artifact> [<file>|- [--kind <kind>] | --edits <file>|- | --ops <file>|-] [--title <t>] [--item <item>|none] [--note <text>] [--expect <revision>]",
   guide: `slate artifact guide ${KINDS.join("|")}`,
@@ -457,6 +459,14 @@ function parseArtifact([action, ...args]: string[]): Command {
     case "show": {
       const { values, positionals } = parse(args, { revision: text, ...jsonFlag, ...port }, 1, ARTIFACT_USAGE.show);
       return { name: "artifact-show", artifact: positionals[0]!, ...whole(values, "revision", 1, Number.MAX_SAFE_INTEGER), ...withJson(values), ...withPort(values) };
+    }
+    case "export": {
+      const usage = ARTIFACT_USAGE.export;
+      const flag = { type: "boolean" } as const;
+      const { values, positionals } = parse(args, { output: { type: "string", short: "o" }, pdf: flag, chosen: flag, revision: text, force: flag, ...port }, 1, usage);
+      const pdf = values.pdf === true || /\.pdf$/i.test(str(values.output) ?? "");
+      if (values.chosen && !pdf) throw new UsageError(`--chosen is for a design's PDF; usage: ${usage}`);
+      return { name: "artifact-export", artifact: positionals[0]!, ...strings(values, "output"), pdf, chosen: values.chosen === true, ...whole(values, "revision", 1, Number.MAX_SAFE_INTEGER), force: values.force === true, ...withPort(values) };
     }
     case "create": {
       const { values, positionals } = parse(args, { kind: text, item: text, personal: { type: "boolean" }, note: text, ...projectFlag, ...port }, 2, ARTIFACT_USAGE.create);

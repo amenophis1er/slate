@@ -62,10 +62,13 @@ export function serveSite(c: Context, services: Services): Response {
   });
 }
 
+/** Ahead of a page's own content on paper: tells the print layout (packages/ui/src/print/PrintDesign.tsx) when it has loaded, its pictures and fonts too, which nothing outside its sandbox can see. */
+const SAYS_READY = `<script>addEventListener("load", () => document.fonts.ready.then(() => requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage("ready to print", "*")))))</script>`;
+
 /**
  * A web page, at /pages/<artifact>, or a design's HTML frame, at /pages/<artifact>/<frame>, as a page of its own (`?revision=n` for an earlier revision,
  * `&iteration=k` for an earlier iteration of the frame), to open in a tab: under the same kind of policy as a site, so
- * it is in an origin that is nobody's, and loads nothing from the network but what its project allows.
+ * it is in an origin that is nobody's, and loads nothing from the network but what its project allows. `&print`: for the print layout, which holds it in a frame.
  */
 export function servePage(c: Context, services: Services): Response {
   const revision = c.req.query("revision");
@@ -84,7 +87,8 @@ export function servePage(c: Context, services: Services): Response {
     content = artifact.content;
   } else {
     if (artifact.kind !== "design") return c.text("This artifact is not a design.", 404);
-    const frame = parseDesign(artifact.content).frames.find((f) => f.id === ref || f.name === ref);
+    const { frames } = parseDesign(artifact.content);
+    const frame = frames.find((f) => f.id === ref) ?? frames.find((f) => f.name === ref);
     if (!frame || frame.kind !== "html") return c.text("No such page in this design.", 404);
     const iteration = Number(c.req.query("iteration"));
     content = Number.isInteger(iteration) && iteration >= 1 && iteration <= frame.iterations.length ? frame.iterations[iteration - 1]!.content : frame.content;
@@ -97,7 +101,7 @@ export function servePage(c: Context, services: Services): Response {
     cdns = false;
   }
   const csp = `sandbox allow-scripts allow-downloads; ${pageCsp(cdns)}`;
-  const page = /^\s*(?:<!--[\s\S]*?-->\s*)*<(?:!doctype|html[\s>])/i.test(content)
+  const page = c.req.query("print") !== undefined ? `<!doctype html><meta charset="utf-8">${SAYS_READY}${content}` : /^\s*(?:<!--[\s\S]*?-->\s*)*<(?:!doctype|html[\s>])/i.test(content)
     ? content
     : `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${name.replace(/[<&]/g, "")}</title></head><body>${content}</body></html>`;
   return new Response(page, {

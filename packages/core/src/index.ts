@@ -40,7 +40,7 @@ export { currentBranch, headCommit, keyFromBranch } from "./git.js";
 export { resolveCommit, findCommitsMentioning, changedFiles, clearGitCache, GIT_CACHE_TTL_MS, DEFAULT_COMMIT_SCAN, MAX_CHANGED_FILES, type ChangedFiles } from "./git.js";
 export { KEY_TOKEN, type Mention, keyTokens, mentionsIn, saysNoItem } from "./mentions.js";
 export { PERSONAL_KEY } from "./services/personal.js";
-export { ARTIFACT_BURST_MS, MAX_ARTIFACT_REVISIONS, type FocusSelection } from "./services/artifacts.js";
+export { ARTIFACT_BURST_MS, MAX_ARTIFACT_REVISIONS, PDF_LIMIT_MS, type FocusSelection } from "./services/artifacts.js";
 export { DESIGN_FRAME_KINDS, MAX_DESIGN_FRAMES, MAX_FRAME_ITERATIONS, applyDesignOps, describeDesignOps, designOpSchema, familyOf, parseDesign, sectionsOf, serializeDesign, type Design, type DesignFrame, type DesignSection, type DesignFrameKind, type DesignIteration, type DesignOp } from "./design.js";
 export { MAX_SITE_BYTES, MAX_SITE_FILES, MAX_SITE_REVISIONS, applySiteOps, describeSiteOps, parseSite, serializeSite, siteFile, siteFileContent, siteOpSchema, sitePath, type Site, type SiteOp } from "./site.js";
 export { MAX_CANVAS_ELEMENTS, parseCanvas, serializeCanvas, type Canvas } from "./canvas.js";

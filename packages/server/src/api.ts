@@ -5,6 +5,8 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { eventStream } from "./events.js";
 import { inlineFonts } from "./fonts.js";
 import { designKit } from "./kit.js";
+import { artifactPdf, missingNote, printData } from "./print.js";
+import { DEFAULT_UI_DIR } from "./static.js";
 
 const STATUS: Partial<Record<ErrorCode, ContentfulStatusCode>> = {
   not_found: 404,
@@ -13,6 +15,7 @@ const STATUS: Partial<Record<ErrorCode, ContentfulStatusCode>> = {
   status_in_use: 409,
   milestone_in_use: 409,
   link_cycle: 409,
+  browser: 503,
 };
 
 export function errorStatus(code: ErrorCode): ContentfulStatusCode {
@@ -68,11 +71,17 @@ function placementOf(b: Json): Json | undefined {
   return { position, after, before };
 }
 
+/** A download's file name. A header holds ASCII only, so any other name goes in the form made for it. */
+function attachment(name: string, ext: string): string {
+  if (/^[\x20-\x7e]*$/.test(name)) return `attachment; filename="${name}.${ext}"`;
+  return `attachment; filename="${name.replace(/[^\x20-\x7e]+/g, "-")}.${ext}"; filename*=UTF-8''${encodeURIComponent(name)}.${ext}`;
+}
+
 function markdown(text: string) {
   return new Response(text, { headers: { "content-type": "text/markdown; charset=utf-8" } });
 }
 
-export function createApi(services: Services): Hono {
+export function createApi(services: Services, uiDir = DEFAULT_UI_DIR): Hono {
   const { workspaces, projects, statuses, items, refs, links } = services;
   const api = new Hono();
   /** The project a /projects/:id route names, by id or by key (SLT), as its id: the services below take ids. */
@@ -291,7 +300,7 @@ export function createApi(services: Services): Hono {
   const download = (c: Context) => {
     const revision = c.req.query("revision");
     const file = artifactFile(services.artifacts.get(c.req.param("id")!, revision ? Number(revision) : undefined));
-    return new Response(file.body, { headers: { "Content-Type": file.type, "Content-Disposition": `attachment; filename="${file.name}.${file.ext}"`, "Cache-Control": "no-store" } });
+    return new Response(file.body, { headers: { "Content-Type": file.type, "Content-Disposition": attachment(file.name, file.ext), "Cache-Control": "no-store" } });
   };
   api.get("/artifacts/:id/download", download);
   api.get("/artifacts/:id/zip", (c) => {
@@ -299,6 +308,26 @@ export function createApi(services: Services): Hono {
     const artifact = services.artifacts.get(c.req.param("id"), revision ? Number(revision) : undefined);
     if (artifact.kind !== "site") throw new SlateError("invalid_argument", `${artifact.key ?? artifact.id} is a ${artifact.kind}; only a site downloads as a zip`);
     return download(c);
+  });
+  // An artifact as a PDF, laid out for paper by /print.html; `?frames=chosen` for a design's chosen frames. /print is
+  // what that page lays out, for a reader's own browser to print where slate has none.
+  const printed = (c: Context) => {
+    const revision = c.req.query("revision");
+    const artifact = services.artifacts.get(c.req.param("id")!, revision ? Number(revision) : undefined);
+    return { artifact, options: { cdns: services.projects.get(artifact.projectId).artifactCdns, chosen: c.req.query("frames") === "chosen" } };
+  };
+  api.get("/artifacts/:id/print", async (c) => {
+    const { artifact, options } = printed(c);
+    return c.json((await printData(artifact, options)).data, 200, { "Cache-Control": "no-store" });
+  });
+  api.get("/artifacts/:id/pdf", async (c) => {
+    const { artifact, options } = printed(c);
+    const { body, missing } = await artifactPdf(artifact, options, uiDir);
+    const note = missingNote(missing);
+    return new Response(new Uint8Array(body), {
+      // Through Buffer: half a character in a name cannot be encoded.
+      headers: { ...(note ? { "Slate-Note": encodeURIComponent(Buffer.from(note).toString()) } : {}), "Content-Type": "application/pdf", "Content-Disposition": attachment(artifactFileName(artifact), "pdf"), "Cache-Control": "no-store" },
+    });
   });
   // A design as a kit: every frame (or the chosen ones, with ?frames=chosen) as SVG and PNG at 1× and 2×, in a zip.
   api.get("/artifacts/:id/kit", async (c) => {
@@ -308,7 +337,7 @@ export function createApi(services: Services): Hono {
     const cdns = services.projects.get(artifact.projectId).artifactCdns;
     const files = await designKit(artifact, { cdns, chosen: c.req.query("frames") === "chosen" || c.req.query("chosen") === "1" });
     return new Response(zip(files, new Date(artifact.updatedAt)), {
-      headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${artifactFileName(artifact)}-kit.zip"`, "Cache-Control": "no-store" },
+      headers: { "Content-Type": "application/zip", "Content-Disposition": attachment(`${artifactFileName(artifact)}-kit`, "zip"), "Cache-Control": "no-store" },
     });
   });
   api.post("/artifacts/:id/move", async (c) => c.json(services.artifacts.move({ ...(await body(c.req)), id: c.req.param("id") })));

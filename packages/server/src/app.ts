@@ -4,6 +4,7 @@ import { createMcpServer, findBrowser, wrongBrowser } from "@slate/mcp";
 import { Hono } from "hono";
 import { agentsInfo } from "./agents.js";
 import { createApi, handleError } from "./api.js";
+import { artifactPdf, printHeaders } from "./print.js";
 import { eventStream } from "./events.js";
 import { servePage, serveSite } from "./sites.js";
 import { DEFAULT_UI_DIR, serveUi } from "./static.js";
@@ -58,7 +59,7 @@ export function createApp({ services, port, version, startedAt = Date.now(), uiD
   app.get("/api/health", (c) => c.json(health()));
 
   app.get("/api/agents", (c) => c.json(agentsInfo(home)));
-  const api = createApi(services);
+  const api = createApi(services, uiDir);
   app.route("/api", api);
   app.get("/events", (c) => eventStream(c, services));
   app.get("/sites/:ref", (c) => c.redirect(`/sites/${c.req.param("ref")}/`, 301));
@@ -72,7 +73,7 @@ export function createApp({ services, port, version, startedAt = Date.now(), uiD
     c.json({ jsonrpc: "2.0", error: { code: -32000, message: "Method not allowed" }, id: null }, 405, { Allow: "POST" }),
   );
   app.post("/mcp", async (c) => {
-    const server = createMcpServer(services, { version, baseUrl: `http://127.0.0.1:${port}` });
+    const server = createMcpServer(services, { version, baseUrl: `http://127.0.0.1:${port}`, pdf: (artifact, { chosen }) => artifactPdf(artifact, { chosen, cdns: services.projects.get(artifact.projectId).artifactCdns }, uiDir) });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);
     try {
@@ -83,6 +84,7 @@ export function createApp({ services, port, version, startedAt = Date.now(), uiD
   });
 
   app.onError(handleError);
-  serveUi(app, uiDir);
+  // Read as the page reads it: Hono's query() takes "artifact" and "%61rtifact" for two different names.
+  serveUi(app, uiDir, { "print.html": (c) => printHeaders(services, new URL(c.req.url).searchParams.get("artifact") ?? "") });
   return app;
 }

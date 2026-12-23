@@ -17,7 +17,8 @@ const proxy: ProxyOptions = {
 export default defineConfig({
   // The server serves the UI at its root, and pages have paths (/SLT/board): assets are asked for from the root.
   base: "/",
-  build: { outDir: "dist", emptyOutDir: true },
+  // print.html is an artifact laid out for paper: slate makes its PDFs from it, and a browser can print it.
+  build: { outDir: "dist", emptyOutDir: true, rollupOptions: { input: ["index.html", "print.html"] } },
   plugins: [react()],
-  server: { host: "127.0.0.1", port: 5173, proxy: { "/api": proxy, "/events": proxy, "/mcp": proxy } },
+  server: { host: "127.0.0.1", port: 5173, proxy: { "/api": proxy, "/events": proxy, "/mcp": proxy, "/pages": proxy } },
 });

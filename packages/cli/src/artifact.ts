@@ -1,9 +1,9 @@
-import { readFileSync, statSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { type Artifact, type ArtifactAuthor, type ArtifactKind, type ArtifactSummary, MAX_SITE_BYTES, type Project, expandHome, siteFileContent } from "@slate/core";
+import { type Artifact, type ArtifactAuthor, type ArtifactKind, type ArtifactSummary, MAX_SITE_BYTES, PDF_LIMIT_MS, type Project, expandHome, siteFileContent } from "@slate/core";
 import { ARTIFACT_GUIDES } from "@slate/mcp/guide";
 import { said } from "@slate/mcp/brief";
-import { api } from "./http.js";
+import { api, apiFile } from "./http.js";
 import { contextOrNone, contextProject, fullArtifactKey, fullItemKey, itemFor, label } from "./client.js";
 
 const q = encodeURIComponent;
@@ -73,6 +73,41 @@ export async function listArtifacts(port: number, cwd: string, options: { item?:
 export async function showArtifact(port: number, cwd: string, options: { artifact: string; revision?: number; json?: boolean }): Promise<string> {
   const artifact = await api<Artifact>(port, "GET", `/artifacts/${q(await artifactRef(port, cwd, options.artifact))}${options.revision ? `?revision=${options.revision}` : ""}`);
   return options.json ? `${JSON.stringify(said(artifact))}\n` : artifact.content;
+}
+
+export interface ExportArtifactOptions {
+  artifact: string;
+  /** The file, or a folder to put it in (default: here), under its title. One ending in .pdf asks for a PDF. */
+  output?: string;
+  pdf: boolean;
+  /** A design's chosen frames only, in its PDF. */
+  chosen: boolean;
+  revision?: number;
+  force: boolean;
+}
+
+/** `slate artifact export <artifact>`: the file the page's Download gives, or a PDF. */
+export async function exportArtifactFile(port: number, cwd: string, options: ExportArtifactOptions): Promise<string[]> {
+  const asked = path.resolve(cwd, options.output ?? ".");
+  const pdf = options.pdf || /\.pdf$/i.test(asked);
+  const folder = /[\\/]$/.test(options.output ?? "") || statSync(asked, { throwIfNoEntry: false })?.isDirectory();
+  if (pdf && !folder && !["", ".pdf"].includes(path.extname(asked).toLowerCase())) throw new Error(`${asked} is not a PDF's name; end it in .pdf, or leave its extension out`);
+  const exists = (target: string) => new Error(`${target} exists; pass --force to replace it`);
+  // Before the PDF is made, which takes a while; in a folder its name is not known yet.
+  const named = path.extname(asked) ? asked : `${asked}.pdf`;
+  if (pdf && !folder && !options.force && statSync(named, { throwIfNoEntry: false })) throw exists(named);
+  const query = new URLSearchParams({ ...(options.revision ? { revision: String(options.revision) } : {}), ...(pdf && options.chosen ? { frames: "chosen" } : {}) });
+  const file = await apiFile(port, `/artifacts/${q(await artifactRef(port, cwd, options.artifact))}/${pdf ? "pdf" : "download"}?${query}`, pdf ? PDF_LIMIT_MS + 15_000 : undefined);
+  const target = folder ? path.join(asked, file.name) : path.extname(asked) ? asked : asked + path.extname(file.name);
+  mkdirSync(path.dirname(target), { recursive: true });
+  try {
+    writeFileSync(target, file.body, { flag: options.force ? "w" : "wx" });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "EEXIST") throw exists(target);
+    throw err;
+  }
+  // A frame's name in it may hold anything, a terminal's commands too.
+  return [`wrote ${target}`, ...(file.note ? [file.note.replace(/\p{Cc}+/gu, " ")] : [])];
 }
 
 export interface CreateArtifactOptions {

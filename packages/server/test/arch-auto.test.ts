@@ -189,7 +189,8 @@ describe("slate's cached copy", () => {
     git(dir, "add", "package.json");
     const head = commit(dir);
     expect((await call("GET", `/projects/${project.id}/architecture`)).data).toEqual([]);
-    await expect.poll(async () => (await call("GET", `/projects/${project.id}/architecture-status`)).data.run?.head, { timeout: 4000 }).toBe(head);
+    // The run is written down a moment before it counts as over.
+    await expect.poll(async () => (await call("GET", `/projects/${project.id}/architecture-status`)).data, { timeout: 4000 }).toMatchObject({ running: false, run: { head } });
     expect(calls).toEqual([{ root: dir, out: cache }]);
     expect((await call("GET", `/projects/${project.id}/architecture-status`)).data).toMatchObject({ source: "cache", supported: true, running: false, run: { state: "generated", head } });
     expect((await call("GET", `/projects/${project.id}/architecture`)).data).toMatchObject([{ name: "system", title: "System view" }]);

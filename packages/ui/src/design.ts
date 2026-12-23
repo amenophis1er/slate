@@ -77,7 +77,7 @@ export function families(design: Design): DesignFrame[][] {
   return [...groups.values()].map((g) => [...g.filter((f) => f.chosen), ...g.filter((f) => !f.chosen)]);
 }
 
-const save = (blob: Blob, name: string) => {
+export const save = (blob: Blob, name: string) => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -87,7 +87,7 @@ const save = (blob: Blob, name: string) => {
 };
 
 /** An SVG as a file someone can open: with its namespace, and its size when it only has a viewBox. */
-function svgFile(frame: Pick<DesignFrame, "width" | "height">, content: string): string {
+export function svgFile(frame: Pick<DesignFrame, "width" | "height">, content: string): string {
   let svg = content.trim();
   if (!/xmlns=/.test(svg.slice(0, 400))) svg = svg.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
   if (!/<svg\b[^>]*\swidth=/i.test(svg)) svg = svg.replace(/<svg\b/i, `<svg width="${frame.width}" height="${frame.height}"`);

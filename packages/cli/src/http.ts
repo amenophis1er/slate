@@ -10,12 +10,12 @@ export class ApiError extends Error {
   }
 }
 
-async function request(port: number, method: string, path: string, body?: unknown): Promise<Response> {
+async function request(port: number, method: string, path: string, body?: unknown, ms = 30_000): Promise<Response> {
   const res = await fetch(`${baseUrl(port)}/api${path}`, {
     method,
     headers: body === undefined ? {} : { "content-type": "application/json" },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(ms),
   });
   if (!res.ok) {
     let error: { code?: string; message?: string } = {};
@@ -36,4 +36,12 @@ export async function api<T>(port: number, method: string, path: string, body?: 
 
 export async function apiText(port: number, path: string): Promise<string> {
   return (await request(port, "GET", path)).text();
+}
+
+/** A file the server makes, with the name it gives it, and what it says of it, if anything. */
+export async function apiFile(port: number, path: string, ms?: number): Promise<{ name: string; body: Buffer; note: string | null }> {
+  const res = await request(port, "GET", path, undefined, ms);
+  const header = res.headers.get("content-disposition") ?? "";
+  const name = /filename\*=UTF-8''(\S+)/.exec(header)?.[1] ?? /filename="([^"]+)"/.exec(header)?.[1];
+  return { name: name ? decodeURIComponent(name) : "artifact", body: Buffer.from(await res.arrayBuffer()), note: decodeURIComponent(res.headers.get("slate-note") ?? "") || null };
 }

@@ -1,23 +1,14 @@
-import { Excalidraw, convertToExcalidrawElements, getSceneVersion, restoreElements } from "@excalidraw/excalidraw";
+import { Excalidraw, getSceneVersion } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { connectArrows, isSkeleton, readScene, writeScene } from "../canvas";
+import { isSkeleton, readScene, writeScene } from "../canvas";
+import { type Elements, drawn } from "../canvasdraw";
 import styles from "./CanvasBoard.module.css";
 
-// Excalidraw's fonts are served by slate (see scripts/excalidraw-fonts.mjs), not fetched from its CDN.
-(window as unknown as { EXCALIDRAW_ASSET_PATH: string }).EXCALIDRAW_ASSET_PATH = `${location.origin}/excalidraw/`;
-
 type Api = Parameters<NonNullable<React.ComponentProps<typeof Excalidraw>["excalidrawAPI"]>>[0];
-type Elements = ReturnType<typeof restoreElements>;
 
 /** How long after the last stroke the drawing is saved. */
 const SAVE_AFTER_MS = 700;
-
-/** The stored elements as Excalidraw draws them: an agent's short form is completed, a drawn one is restored. */
-function drawn(stored: Record<string, unknown>[]): Elements {
-  if (isSkeleton(stored)) return convertToExcalidrawElements(connectArrows(stored) as never, { regenerateIds: false }) as Elements;
-  return restoreElements(stored as never, null);
-}
 
 /** The hand-drawn font labels are set in; a label is measured in it to fit its shape. */
 const LABEL_FONT = "Excalifont";

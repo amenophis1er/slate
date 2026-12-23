@@ -87,7 +87,7 @@ is installed; if slate was added before it, undo that with `claude mcp remove --
   them too, and every revision is kept. Artifacts that belong to no repository go in your personal space (`ME-A1`),
   from any folder. Drawings use Excalidraw; web pages run in a sandboxed frame with no network
   access. Agents get pictures of a design's frames as they draw them; HTML frames need Chrome, or another Chromium
-  browser, on your machine.
+  browser, on your machine. Documents, sheets, drawings and design boards also download as a PDF.
 - Board files: the board as a markdown checklist you can edit and import back, optionally kept in your repository.
 - TODO and FIXME comments turned into backlog items (`slate scan todos --add`).
 - An architecture map of a TypeScript or JavaScript repository (`slate arch`, `/slate:arch`), shown in the
@@ -249,7 +249,7 @@ shows it.
 
 - `SLATE_HOME`: where the database, lock file, logs and backups live. Default `~/.slate`.
 - `SLATE_PORT` or `--port <n>`: the port. Default 4848.
-- `SLATE_BROWSER`: the Chromium browser that draws HTML frames, so agents see the pages they make. Not needed when
+- `SLATE_BROWSER`: the Chromium browser that draws HTML frames, so agents see the pages they make, and makes PDFs. Not needed when
   Chrome, Edge, Chromium or Brave is in its usual place (Settings › About shows which is used). For the login service,
   which does not see your shell's variables, put `{"browser": "/path/to/it"}` in `$SLATE_HOME/config.json` instead.
 - `SLATE_NO_UPDATE_CHECK=1`: no daily check for a newer version.
@@ -299,6 +299,7 @@ slate done [item] [--commit <sha>|HEAD]
 slate overview                     every project's counts and next item
 slate artifact ls [--item <item>] [--project <project>] | [--personal]
 slate artifact show <artifact> [--revision <n>]
+slate artifact export <artifact> [-o <file or folder>] [--pdf [--chosen]] [--revision <n>] [--force]
 slate artifact create "title" <file>|- [--kind <kind>]
                       [--item <item>] [--project <project>] | [--personal]
 slate artifact update <artifact> [<file>|- [--kind <kind>] | --edits <file>|- | --ops <file>|-] [--title <t>]

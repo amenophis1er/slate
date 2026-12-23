@@ -138,4 +138,11 @@ describe("slate site push", () => {
     expect(() => parseCommand(["site", "pull", "x"])).toThrow(UsageError);
     expect(() => parseCommand(["site", "push", "x", "--to", "A", "--personal"])).toThrow(/cannot be combined/);
   });
+
+  it("parses artifact export: a PDF by its flag or by the file's name", () => {
+    expect(parseCommand(["artifact", "export", "A3"])).toEqual({ name: "artifact-export", artifact: "A3", pdf: false, chosen: false, force: false });
+    expect(parseCommand(["artifact", "export", "A3", "-o", "board.pdf", "--chosen", "--revision", "2", "--force"])).toEqual({ name: "artifact-export", artifact: "A3", output: "board.pdf", pdf: true, chosen: true, revision: 2, force: true });
+    expect(() => parseCommand(["artifact", "export", "A3", "--chosen"])).toThrow(/--chosen is for a design's PDF/);
+    expect(() => parseCommand(["artifact", "export"])).toThrow(UsageError);
+  });
 });

@@ -1,5 +1,5 @@
-import { AppWindow, ArrowLeft, Check, Copy, Download, ExternalLink, FileText, FolderInput, Globe, History as HistoryIcon, LayoutGrid, type LucideIcon, Package, Pencil, Plus, Search, Shapes, Table2, Trash2, X } from "lucide-react";
-import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { AppWindow, ArrowLeft, Check, Copy, Download, ExternalLink, FileText, FolderInput, Globe, History as HistoryIcon, LayoutGrid, type LucideIcon, Package, Pencil, Plus, Printer, Search, Shapes, Table2, Trash2, X } from "lucide-react";
+import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Button, IconButton, Inspector, PageSurface, ResourceHeader } from "../vendor/strata";
 import { useDismiss } from "./Popover";
@@ -12,7 +12,7 @@ import { toggleTask } from "../doc";
 import { since } from "../home";
 import { useKeys } from "../keys";
 import { keys, useArtifact, useArtifactAt, useArtifactRevisions, useItemArtifacts } from "../queries";
-import { framesWritten, newestEdits, readDesign, withFrames } from "../design";
+import { framesWritten, newestEdits, readDesign, save as saveFile, withFrames } from "../design";
 import { eitherRevision, useSaves } from "../saves";
 import { readSheet, toTsv, withOps } from "../sheet";
 import styles from "./Artifacts.module.css";
@@ -791,6 +791,31 @@ function ArtifactPage({
   /** The one action the bar shows for this kind; the rest are under ⋯. */
   const primary: "edit" | "open" | "copy" | "kit" | null =
     kind === "markdown" || kind === "canvas" ? "edit" : kind === "html" ? "open" : kind === "sheet" ? "copy" : kind === "design" ? (hasKit ? "kit" : "edit") : null;
+  /**
+   * Its PDF, by the server's browser; without one, or when that fails, the same layout in a tab of its own, which this
+   * browser prints. A web page and a site have none.
+   */
+  const health = useQuery({ queryKey: keys.health, queryFn: api.health });
+  const [pdf, setPdf] = useState<"making" | { failed: string; print: string } | { note: string } | null>(null);
+  const anyChosen = !!design && design.frames.some((f) => f.chosen) && !design.frames.every((f) => f.chosen);
+  const pdfAction = (label: string, frames: "all" | "chosen" | null): Action => {
+    const of = new URLSearchParams({ ...(viewing === null ? {} : { revision: String(viewing) }), ...(frames === "chosen" ? { frames } : {}) });
+    const print = `/print.html?${new URLSearchParams([["artifact", summary.key ?? summary.id], ...of])}&print`;
+    if (health.data?.browser === null) return { label, icon: Printer, href: print, external: true, title: "Laid out for paper in a new tab: choose Save as PDF in the print dialog" };
+    const make = () => {
+      setPdf("making");
+      api.artifactPdf(summary.id, of.size > 0 ? `?${of}` : "").then(
+        ({ file, note }) => {
+          setPdf(note ? { note } : null);
+          saveFile(file, file.name);
+        },
+        (err: unknown) => setPdf({ failed: err instanceof Error ? err.message : String(err), print }),
+      );
+    };
+    return { label, icon: Printer, onSelect: make, disabled: pdf === "making", title: "Laid out for paper" };
+  };
+  const pdfs: Action[] =
+    kind === "html" || kind === "site" ? [] : anyChosen ? [pdfAction("PDF, all frames", "all"), pdfAction("PDF, chosen frames", "chosen")] : [pdfAction("Download PDF", null)];
   const more: Action[] = [
     ...(primary !== "edit"
       ? [{ label: editLabel, icon: Pencil, onSelect: edit, disabled: !artifact || viewing !== null, title: viewing !== null ? "Go back to the current revision to edit" : undefined }]
@@ -800,6 +825,7 @@ function ArtifactPage({
     ...(kind !== "site"
       ? [{ label: kind === "design" ? "Board page" : "Download", icon: Download, href: `/api/artifacts/${encodeURIComponent(summary.id)}/download${atRevision}`, download: true, title: DOWNLOAD[kind] }]
       : []),
+    ...pdfs,
     ...(hasKit && primary !== "kit" ? [{ label: "Kit", icon: Package, href: `${kitHref}${atRevision ? "&" : "?"}frames=all`, download: true }] : []),
     { label: "Move…", icon: FolderInput, onSelect: () => setMoving(true), title: "Move it to another project, or attach it to an item" },
     { label: "Delete", icon: Trash2, danger: true, onSelect: () => void api.deleteArtifact(summary.id).then(onBack, failed) },
@@ -922,6 +948,24 @@ function ArtifactPage({
         <p className={styles.notice} role="alert">
           <span>{error}</span>
           <button type="button" className="btn btn-link" onClick={() => setError(null)}>
+            Dismiss
+          </button>
+        </p>
+      )}
+      {pdf === "making" && (
+        <p className={styles.notice} role="status">
+          <span>Making the PDF…</span>
+        </p>
+      )}
+      {pdf !== null && pdf !== "making" && (
+        <p className={styles.notice} role="alert">
+          <span>{"note" in pdf ? pdf.note : `The PDF could not be made: ${pdf.failed}`}</span>
+          {"print" in pdf && (
+            <a className="btn btn-link" href={pdf.print} target="_blank" rel="noopener noreferrer" onClick={() => setPdf(null)}>
+              Print it from this browser
+            </a>
+          )}
+          <button type="button" className="btn btn-link" onClick={() => setPdf(null)}>
             Dismiss
           </button>
         </p>

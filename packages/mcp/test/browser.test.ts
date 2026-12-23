@@ -6,12 +6,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseDesign } from "@slate/core";
 import { Resvg } from "@resvg/resvg-js";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { frameCsp } from "../../ui/src/html.js";
 import { type Answerer, Browser, closeBrowsers, findBrowser, noBrowser, wrongBrowser } from "../src/browser.js";
 import { pageCsp } from "../src/page.js";
 import { renderFrames } from "../src/render.js";
-import { type Shot, drawPages, settle, shotAnswer } from "../src/screenshot.js";
+import { type Shot, drawPages, keepForRetry, keptForRetry, settle, shotAnswer } from "../src/screenshot.js";
 
 const FAKE = { name: "Fake", path: fileURLToPath(new URL("./fake-browser.mjs", import.meta.url)) };
 // Long enough for a machine that runs much else to start the fake browser.
@@ -187,6 +187,33 @@ describe.skipIf(process.platform === "win32")("driving the browser", { timeout: 
     await drawPages(FAKE, [shot("REFUSED BY POLICY")], false, QUICK);
     await drawPages(FAKE, [shot("REFUSED BY POLICY")], false, QUICK);
     expect(launches()).toHaveLength(1);
+  });
+
+  it("goes on in the next call from pages that never finish loading, and gives their pictures to no other", async () => {
+    const pages = ["a", "b"].map((n) => shot(`NEVER LOADS ${n}`));
+    const drawn = () => entries().filter((e) => e.drew).length;
+    // Time for the first only.
+    const first = await drawPages(FAKE, pages, false, { startMs: 20_000, settleMs: 4_000, pageMs: 6_000, totalMs: 7_000 }, true);
+    expect(first).toEqual([expect.any(Buffer), "no time was left for it; draw it on its own"]);
+    expect(await drawPages(FAKE, [pages[0]!], false, QUICK)).toEqual([expect.any(Buffer)]);
+    expect(drawn()).toBe(2);
+    expect(await drawPages(FAKE, pages, false, QUICK, true)).toEqual([expect.any(Buffer), expect.any(Buffer)]);
+    expect(drawn()).toBe(3);
+    // Done: the next PDF draws them anew.
+    await drawPages(FAKE, pages, false, QUICK, true);
+    expect(drawn()).toBe(5);
+  });
+
+  it("keeps pictures for a retry for five minutes, and no more than 100 MB of them", () => {
+    vi.useFakeTimers();
+    try {
+      for (const key of ["a", "b", "b"]) keepForRetry(key, Buffer.alloc(60 * 1024 * 1024));
+      expect(keptForRetry()).toEqual({ pictures: 1, bytes: 60 * 1024 * 1024 });
+      vi.advanceTimersByTime(5 * 60_000);
+      expect(keptForRetry()).toEqual({ pictures: 0, bytes: 0 });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("refuses a request it cannot decide on, and goes on", async () => {
