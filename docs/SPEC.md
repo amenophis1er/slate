@@ -867,8 +867,8 @@ tools again rather than keep the old ones until it restarts.
 | `update_workspace` | workspace_id, name?, root_path? | workspace |
 | `delete_workspace` | workspace_id, confirm: true | ok |
 | `scan_workspace` | workspace_id | candidates with `registered` flag; no side effects |
-| `get_overview` | — | same payload as `GET /overview`: workspaces, projects, counts by kind, blocked, next item |
-| `list_projects` | workspace_id?, include_archived? | projects |
+| `get_overview` | — | `GET /overview` in short: workspaces with their projects (id, key, name, archived), counts by kind, blocked, next item, last activity |
+| `list_projects` | workspace_id?, include_archived? | projects, without timestamps or the settings that are off or empty; `arch_run` only when it failed or was skipped |
 | `create_project` | name, path, workspace_id?, description? | project |
 | `update_project` | project_id, name?, path?, description?, milestones?, remap?, archived? | project |
 | `delete_project` | project_id, confirm: true | ok |
@@ -890,7 +890,7 @@ tools again rather than keep the old ones until it restarts.
 | `read_ref` | ref_id | file content (file refs only); a ref with a line range returns only those lines and `lines: { start, end, total }` |
 | `link_items` | from_id, to_id, kind | link |
 | `unlink_items` | from_id, to_id, kind | ok |
-| `search_items` | query, workspace_id?, project_id?, status?, milestone?, tag?, include_done?, limit? | items |
+| `search_items` | query, workspace_id?, project_id?, all_projects?, status?, milestone?, tag?, include_done?, limit? (50, at most 500) | { items, more }: short rows with key, title, status, what else is set, and a snippet when the match is in the details. Searches the project `cwd` is in unless told otherwise; every project when it is in none or the query is an item key. `more`: the limit cut some off |
 | `set_statuses` | project_id? or workspace_id, statuses: {key,label,kind,is_default?}[], remap? | statuses |
 | `create_artifact` | project_id?, cwd?, item_id?, kind?, title, content or content_file, note?, picture? | artifact; a site's or a design's without its content, with `site` (entry, file count, paths) or `board` (frames in short), and a design's with a picture of its frames |
 | `update_artifact` | artifact_id, title?, content? or content_file? or edits?: {old,new}[] or ops?: op[] (sheets), item_id?: id \| null, expected_revision?, note?, picture? | artifact, a site or a design in short as for create (a design's with a picture of the frames it drew anew); `conflict` returns the current one |
