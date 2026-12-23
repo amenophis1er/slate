@@ -238,6 +238,17 @@ describe("artifact refs in a board file", () => {
     expect(services.export.project(project.id)).toBe(md);
   });
 
+  it.each(["0", "-1", "1.5", "two", "1000000001", "9007199254740991", "99999999999999999999999"])("refuses rev:%s, which is no revision or would break the item", (rev) => {
+    const { services, project, add } = setup();
+    const item = add("Card");
+    const md = services.export.project(project.id);
+    const err = errorOf(() => services.import.project(project.id, md.replace("rev:1 ", `rev:${rev} `)));
+    expect(err).toMatchObject({ code: "invalid_argument", message: expect.stringMatching(new RegExp(`^line \\d+: rev:${rev} is not a revision, a whole number from 1 to 1000000000`)) });
+    expect(services.items.get(item.id).revision).toBe(1);
+    services.import.project(project.id, md.replace("rev:1 ", "rev:1000000000 "));
+    expect(services.items.update({ id: item.id, title: "Still works" }).revision).toBe(1_000_000_001);
+  });
+
   it("skips a key that names no artifact, and what is no id", () => {
     const { services, project, add } = setup();
     const item = add("Card");

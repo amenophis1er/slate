@@ -148,7 +148,7 @@ export async function doctor(ctx: DoctorContext): Promise<Check[]> {
   if (running && ctx.roadmaps) {
     try {
       for (const r of await ctx.roadmaps(port)) {
-        if (r.state === "edited") add("warn", "roadmap", `${r.name}: ${r.file} was edited by hand since slate wrote it; slate import it, or turn the roadmap file off and on to overwrite`);
+        if (r.state === "edited") add("warn", "roadmap", `${r.name}: ${r.file} is not as slate wrote it (edited by hand, or there before), so slate leaves it alone; slate import it, or delete it and slate writes it afresh at the next change`);
       }
     } catch {}
   }

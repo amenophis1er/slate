@@ -227,10 +227,11 @@ export function createProjectService(ctx: Ctx) {
         params.push(parsed.key);
       }
       if (parsed.roadmapFile !== undefined && parsed.roadmapFile !== row.roadmap_file) {
-        // Inside the project only; a new file starts with no record of what slate wrote.
+        // Inside the project only. What slate last wrote stays known, so turned on again it tells its own file from
+        // one edited since, or one that was never its own.
         const file = parsed.roadmapFile === null ? null : path.relative(home, resolveInside(home, parsed.roadmapFile));
-        sets.push("roadmap_file = ?", "roadmap_hash = ?");
-        params.push(file, null);
+        sets.push("roadmap_file = ?");
+        params.push(file);
       }
       if (parsed.archAuto !== undefined && parsed.archAuto !== (row.arch_auto === 1)) {
         // Turned on, it runs once for the current HEAD; the record of the last run starts over either way.

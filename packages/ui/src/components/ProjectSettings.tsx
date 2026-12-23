@@ -198,7 +198,7 @@ export function ProjectSettings({ project, onDeleted, children }: Props) {
               )}
               <p className="st-artifact-note">
                 slate rewrites it in the board-file format after each change (slate import reads it back). It never commits, and never writes over a hand
-                edit: slate doctor tells you to import it.
+                edit or a file that was there before: slate doctor tells you to import it.
               </p>
             </Toggle>
             <Toggle label="Keep the architecture views in the repository" checked={project.archAuto} onChange={(on) => run("repository", () => api.updateProject(project.id, { archAuto: on }))}>

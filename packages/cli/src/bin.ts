@@ -230,7 +230,7 @@ async function execute(cmd: Command): Promise<number> {
       return checks.some((c) => c.level === "fail") ? 1 : 0;
     }
     case "export": {
-      const { exportProject } = await import("./client.js");
+      const { exportProject, exportWritten } = await import("./client.js");
       const markdown = await exportProject(port, home(), process.cwd(), cmd.project);
       if (!cmd.output) {
         process.stdout.write(markdown);
@@ -238,6 +238,7 @@ async function execute(cmd: Command): Promise<number> {
       }
       const { writeFileSync } = await import("node:fs");
       writeFileSync(cmd.output, markdown);
+      await exportWritten(port, process.cwd(), cmd.project);
       console.log(`wrote ${cmd.output}`);
       return 0;
     }
