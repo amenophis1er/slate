@@ -395,7 +395,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "move_item",
-    "Move an item to another column (status) and/or reorder it. Changing status without placement puts it at the bottom of the new column. Moving into a done column marks the item complete (sets completed_at) and unblocks items it blocks; moving out of done clears completion. Use this when you start work (an active column), finish it (review or done), or reprioritize. When finishing an item, pass the commit sha that completed it as commit: it is looked up in the item's project repository, then the other project repositories of the workspace, and attached as a commit ref in the same step.",
+    "Move an item to another column (status) and/or reorder it. Changing status without placement puts it at the bottom of the new column. Moving into a done column marks the item complete (sets completed_at) and unblocks items it blocks; moving out of done clears completion. Use this when you start work (an active column), finish it (review or done), or reprioritize. When moving into a done column, pass the commit sha that completed the item as commit (any other column rejects it): it is looked up in the item's project repository, then the other project repositories of the workspace, and attached as a commit ref in the same step.",
     {
       item_id: itemId,
       status: statusKeySchema.optional(),
@@ -404,7 +404,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
       commit: commitShaSchema
         .optional()
         .describe(
-          "When finishing an item, pass the commit sha that completed it (full or abbreviated). Only accepted when the destination is a done column; fails with invalid_argument if no repository of the workspace has the sha. Attaching the same commit twice is a no-op.",
+          "When moving to done, the commit sha that completed the item (full or abbreviated). Only accepted when the destination is a done column; fails with invalid_argument if no repository of the workspace has the sha. Attaching the same commit twice is a no-op.",
         ),
     },
     WRITE,

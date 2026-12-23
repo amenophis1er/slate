@@ -23,6 +23,6 @@ Work one slate item from the board to a commit. The item is `$ARGUMENTS` (a key 
    - Do not push or open a PR unless the user asks.
 
 6. **Hand it over.**
-   - Default: `move_item` with `status` set to the first column whose kind is `review` (see `get_board` for the columns), and `commit` set to the sha of the last commit. With no review column, leave it in its active column and say so.
+   - Default: `move_item` with `status` set to the first column whose kind is `review` (see `get_board` for the columns). Leave `commit` out: `move_item` takes it only for a done column, and the `slate: <KEY>` trailer already links the commits. With no review column, leave it in its active column and say so.
    - When the user says it is finished (or asks to mark it done): `slate done --commit HEAD`.
    - Report the key, the branch, the commits, and where the item is now.

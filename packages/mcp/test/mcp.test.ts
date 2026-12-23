@@ -87,7 +87,7 @@ describe("mcp surface", () => {
     expect(byName.move_item!.description).toMatch(/done/);
     expect(byName.delete_item!.description).toMatch(/irreversible/i);
     expect(byName.move_item!.inputSchema.properties).toHaveProperty("commit");
-    expect((byName.move_item!.inputSchema.properties as Json).commit.description).toMatch(/When finishing an item, pass the commit sha that completed it/);
+    expect((byName.move_item!.inputSchema.properties as Json).commit.description).toMatch(/When moving to done, the commit sha that completed the item.*Only accepted when the destination is a done column/);
     for (const name of ["get_next", "add_item", "get_item_commits"]) expect(byName[name]!.description).toContain("`slate: SLT-42`");
     expect(byName.get_item_commits!.annotations?.readOnlyHint).toBe(true);
   });

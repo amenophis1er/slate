@@ -1022,8 +1022,8 @@ Commit convention. The server instructions and the `get_next`, `add_item` and
 trailing `slate: SLT-42` line, the item's `key`) so the board discovers the
 commits automatically; the item id works too." Every tool argument that names an
 item (`item_id`, `from_id`, `to_id`, `after`, `before`, `blocked_by`) takes the id,
-the key, or a bare number when `cwd` is inside the item's project. `move_item`'s `commit` argument says: when finishing an
-item, pass the commit sha that completed it. `confirm: true` on the destructive tools is a
+the key, or a bare number when `cwd` is inside the item's project. `move_item`'s `commit` argument says: when moving
+to done, pass the commit sha that completed the item; other columns reject it. `confirm: true` on the destructive tools is a
 speed bump, not a security control.
 
 ### Resources
