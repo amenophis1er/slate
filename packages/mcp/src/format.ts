@@ -35,7 +35,7 @@ export function withLinks(value: unknown, base: string, depth = 0): unknown {
   let url: string | null = null;
   if (key && ARTIFACT_KEY.test(key) && "kind" in record) url = `${base}/${ARTIFACT_KEY.exec(key)![1]}/artifacts/${key}`;
   else if (key && ITEM_KEY.test(key) && "status" in record && "title" in record) url = `${base}/${ITEM_KEY.exec(key)![1]}/board?item=${key}`;
-  else if (key && PROJECT_KEY.test(key) && "path" in record && "workspaceId" in record) url = `${base}/${key}`;
+  else if (key && PROJECT_KEY.test(key) && (("path" in record && "workspaceId" in record) || "counts" in record)) url = `${base}/${key}`;
   if (url && !("url" in record)) out.url = url;
   // A site: where its pages are served.
   if (url && record.kind === "site" && key) out.site_url = `${base}/sites/${key}/`;
@@ -62,10 +62,10 @@ export function withLinks(value: unknown, base: string, depth = 0): unknown {
   return out;
 }
 
-/** Tool results are snake_case JSON; a string result (a document such as a board file) is returned as is. */
+/** Tool results are snake_case JSON, compact because an agent pays for every character; a string result (a document such as a board file) is returned as is. */
 export function ok(value: unknown, image?: Buffer | null): CallToolResult {
   if (typeof value === "string") return { content: [{ type: "text", text: value }] };
-  const text = { type: "text" as const, text: JSON.stringify(toSnake(value), null, 2) };
+  const text = { type: "text" as const, text: JSON.stringify(toSnake(value)) };
   return { content: image ? [text, { type: "image", data: image.toString("base64"), mimeType: "image/png" }] : [text] };
 }
 
@@ -80,7 +80,7 @@ export class Pictured {
 export function fail(err: unknown): CallToolResult {
   const error =
     err instanceof SlateError ? toSnake(err.toJSON()) : { code: "internal", message: err instanceof Error ? err.message : String(err) };
-  return { isError: true, content: [{ type: "text", text: JSON.stringify({ error }, null, 2) }] };
+  return { isError: true, content: [{ type: "text", text: JSON.stringify({ error }) }] };
 }
 
 /** Resolves a path argument against the caller's cwd; the server's own cwd is meaningless to a remote caller. */

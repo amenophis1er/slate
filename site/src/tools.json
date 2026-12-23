@@ -3,7 +3,7 @@
     "get_next": "The first card that nothing blocks and no other agent has claimed.",
     "get_board": "The project’s columns and cards, in order.",
     "get_overview": "Every project at once, with counts and what is next in each.",
-    "search_items": "Find cards by their text, across projects.",
+    "search_items": "Find cards by their text, in this project or all of them.",
     "claim_item": "Mark a card as taken, so agents working in parallel skip it.",
     "release_item": "Give a claimed card back."
   },

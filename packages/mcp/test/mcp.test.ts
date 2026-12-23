@@ -139,7 +139,6 @@ describe("mcp tools", () => {
     expect(overview.workspaces[0].projects[0]).toMatchObject({
       id: project.id,
       name: "app",
-      archived: false,
       counts: { backlog: 1, active: 1, review: 0, done: 1 },
       blocked: 1,
       next: { id: first.id, title: "first" },
@@ -182,7 +181,8 @@ describe("mcp tools", () => {
     expect(await call("update_project", { project_id: project.id, arch_auto: true })).toMatchObject({ arch_auto: true, arch_run: null });
     expect(store.db.prepare("SELECT arch_auto FROM projects WHERE id = ?").get(project.id)).toEqual({ arch_auto: 1 });
     expect((await call("update_project", { project_id: project.id, arch_auto: false })).arch_auto).toBe(false);
-    expect(await call("list_projects", { include_archived: true })).toHaveLength(1);
+    expect(await call("list_projects", { include_archived: true })).toEqual([expect.objectContaining({ id: project.id, archived: true })]);
+    expect((await call("get_overview")).workspaces[0].projects[0].archived).toBe(true);
     await call("add_item", { project_id: project.id, title: "x", milestone: "v1" });
     const inUse = await callError("update_project", { project_id: project.id, milestones: ["v2"] });
     expect(inUse).toMatchObject({ code: "milestone_in_use", data: { milestones: [{ name: "v1", count: 1 }] } });
@@ -295,7 +295,7 @@ describe("mcp tools", () => {
     expect(items.map((i: Json) => i.title)).toEqual(["a", "b", "c"]);
     const err = await callError("add_items", { cwd: repo, items: [{ title: "d" }, { title: "e", status: "nope" }] });
     expect(err.code).toBe("invalid_argument");
-    expect(await call("search_items", { query: "d" })).toEqual([]);
+    expect(await call("search_items", { query: "d" })).toEqual({ items: [], more: false });
   });
 
   it("scan_todos lists TODO comments and, with add, tracks each once", async () => {
@@ -350,12 +350,84 @@ describe("mcp tools", () => {
       cwd: repo,
       items: [{ title: "Login page", tags: ["auth"] }, { title: "Logout", status: "done" }, { title: "Docs", details: "login flow" }],
     });
-    const titles = async (args: Json) => (await call("search_items", args)).map((i: Json) => i.title).sort();
+    const titles = async (args: Json) => (await call("search_items", args)).items.map((i: Json) => i.title).sort();
     expect(await titles({ query: "log" })).toEqual(["Docs", "Login page"]);
     expect(await titles({ query: "log", include_done: true })).toEqual(["Docs", "Login page", "Logout"]);
     expect(await titles({ query: "log", tag: "auth", workspace_id: ws.id })).toEqual(["Login page"]);
     expect(await titles({ query: "log", status: "done" })).toEqual(["Logout"]);
-    expect(await call("search_items", { query: "log", limit: 1 })).toHaveLength(1);
+    expect(await call("search_items", { query: "log", limit: 1 })).toMatchObject({ items: [{}], more: true });
+    expect(await call("search_items", { query: "log", limit: 2 })).toMatchObject({ items: [{}, {}], more: false });
+  });
+
+  it("search_items returns short rows, with a snippet only when the match is in the details", async () => {
+    const { repo } = await seed();
+    const details = `${"before ".repeat(100)}the login flow\n\n${"after ".repeat(100)}`;
+    const [page, docs] = await call("add_items", {
+      cwd: repo,
+      items: [{ title: "Login page", tags: ["auth"], priority: 2, details: "a login form" }, { title: "Docs", details }],
+    });
+    const { items: rows } = await call("search_items", { query: "LOGIN" });
+    expect(rows.find((r: Json) => r.key === page.key)).toEqual({ key: page.key, title: "Login page", status: "backlog", priority: 2, tags: ["auth"] });
+    const hit = rows.find((r: Json) => r.key === docs.key);
+    expect(Object.keys(hit).sort()).toEqual(["key", "snippet", "status", "title"]);
+    expect(hit.snippet).toMatch(/^….*the login flow after.*…$/);
+    expect(hit.snippet.length).toBeLessThanOrEqual(122);
+    // Found by its key: nothing in the text to show.
+    expect((await call("search_items", { query: docs.key })).items).toEqual([{ key: docs.key, title: "Docs", status: "backlog" }]);
+    // What else is set, special characters in the query, and letters whose lowercase is longer.
+    const odd = await call("add_item", { cwd: repo, title: "Odd", milestone: "v1", details: `${"İ".repeat(200)} a+b (c) ${"😀".repeat(100)}` });
+    await call("claim_item", { item_id: odd.key, by: "/worktrees/a" });
+    const [row] = (await call("search_items", { query: "A+B (C)" })).items;
+    expect(row).toMatchObject({ key: odd.key, milestone: "v1", claimed_by: "/worktrees/a", snippet: expect.stringContaining("a+b (c)") });
+    expect(row.snippet.isWellFormed()).toBe(true);
+  });
+
+  it("search_items stays in the cwd's project unless told otherwise", async () => {
+    const { ws, repo } = await seed();
+    const other = path.join(root, "other");
+    mkdirSync(path.join(other, ".git"), { recursive: true });
+    const second = await call("create_project", { name: "other", path: other });
+    await call("add_item", { cwd: repo, title: "login here" });
+    const there = await call("add_item", { cwd: other, title: "login there" });
+    const titles = async (args: Json) => (await call("search_items", { query: "login", ...args })).items.map((i: Json) => i.title).sort();
+    const both = ["login here", "login there"];
+    expect(await titles({ cwd: repo })).toEqual(["login here"]);
+    expect(await titles({ cwd: repo, all_projects: true })).toEqual(both);
+    expect(await titles({ cwd: repo, workspace_id: ws.id })).toEqual(both);
+    expect(await titles({ cwd: repo, project_id: second.id })).toEqual(["login there"]);
+    expect(await titles({})).toEqual(both);
+    expect(await titles({ cwd: tempDir() })).toEqual(both);
+    expect(await titles({ cwd: repo, query: there.key.toLowerCase() })).toEqual(["login there"]);
+    expect((await callError("search_items", { query: "login", all_projects: true, project_id: second.id })).code).toBe("invalid_argument");
+  });
+
+  it("answers and tool definitions stay within their size budget", async () => {
+    const { repo } = await seed();
+    // With links, as the real server answers.
+    const linked = new Client({ name: "linked", version: "0" });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await createMcpServer(services, { version: "test", baseUrl: "http://127.0.0.1:4848" }).connect(b);
+    await linked.connect(a);
+    const size = async (name: string, args: Json = {}) => textOf((await linked.callTool({ name, arguments: args })) as Json).length;
+    await call("add_items", {
+      cwd: repo,
+      items: Array.from({ length: 30 }, (_, i) => ({
+        title: `Card ${i}: a title of about the usual length for a card on a board`,
+        details: `${"Some background on the work. ".repeat(80)} needle ${"What is to be done, and when it is done. ".repeat(80)}`,
+        tags: ["mcp", "agents"],
+        priority: 2,
+      })),
+    });
+    // 30 cards of over 5,000 characters each: what an agent pays for must not grow with their details.
+    expect(await size("search_items", { cwd: repo, query: "needle" })).toBeLessThan(10_000);
+    expect(await size("get_board", { cwd: repo })).toBeLessThan(10_500);
+    expect(await size("get_overview")).toBeLessThan(700);
+    expect(await size("list_projects")).toBeLessThan(400);
+    // A client may load every definition up front. Raise this only when a tool is worth it (SLT-105 is to bring it to 40,000).
+    const { tools } = await client.listTools();
+    const definitions = tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
+    expect(JSON.stringify(definitions).length).toBeLessThan(61_500);
+    await linked.close();
   });
 
   it("set_statuses for workspace and project, with status_in_use and remap", async () => {
@@ -745,6 +817,7 @@ describe("mcp git commits", () => {
     const item = await ask("add_item", { project_id: project.id, title: "Linked" });
     expect(item.url).toBe(`http://127.0.0.1:4848/${key}/board?item=${item.key}`);
     expect((await ask("list_projects"))[0].url).toBe(`http://127.0.0.1:4848/${key}`);
+    expect((await ask("get_overview")).workspaces[0].projects[0].url).toBe(`http://127.0.0.1:4848/${key}`);
     const board = await ask("get_board", { project_id: project.id });
     expect(board.project.url).toBe(`http://127.0.0.1:4848/${key}`);
     expect(board.columns[0].items[0].url).toBe(item.url);

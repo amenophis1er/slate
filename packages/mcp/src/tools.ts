@@ -30,6 +30,7 @@ import {
   titleSchema,
 } from "@slate/core";
 import { z } from "zod";
+import { briefItem, briefOverview, briefProject } from "./brief.js";
 import { artifactFile } from "./export.js";
 import { Pictured, callerPath, fail, ok, withLinks } from "./format.js";
 import { MAX_SHEET_FRAMES, renderFrames, touchedFrames } from "./render.js";
@@ -93,6 +94,9 @@ const itemId = idSchema.describe("The item: its id, its key (SLT-42), or its num
 
 const CONVENTION =
   "Put the item key in commit messages (a trailing `slate: SLT-42` line, the item's `key`) so the board discovers the commits automatically; the item id works too. A commit that is only one step of a longer item says `slate: SLT-42 (part)`, so it does not finish the item; one that belongs to no item says `slate: none`.";
+
+/** Rows search_items returns unless asked for more. */
+const SEARCH_LIMIT = 50;
 
 const READ: ToolAnnotations = { readOnlyHint: true, openWorldHint: false };
 const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
@@ -191,18 +195,18 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "get_overview",
-    "Summarize everything at once: every workspace with all of its projects (archived ones flagged archived=true), each with item counts by status kind (backlog, active, review, done), the number of open blocked items, and next, the item get_next would pick ({id, title} or null). Read-only. Use it to answer 'what is going on across my projects' or to choose a project before get_board.",
+    "Summarize everything at once: every workspace with all of its projects (id, key, name; archived ones flagged archived=true), each with item counts by status kind (backlog, active, review, done), the number of open blocked items, and next, the item get_next would pick ({id, title} or null). Project paths and settings are in list_projects. Read-only. Use it to answer 'what is going on across my projects' or to choose a project before get_board.",
     {},
     READ,
-    () => services.overview(),
+    () => briefOverview(services.overview()),
   );
 
   tool(
     "list_projects",
-    "List projects, optionally within one workspace. Archived projects are hidden unless include_archived is true. Read-only.",
+    "List projects, optionally within one workspace. Archived projects are hidden unless include_archived is true. A setting that is off or empty is left out, and arch_run is there only when the last run failed or was skipped. Read-only.",
     { workspace_id: idSchema.optional(), include_archived: z.boolean().optional() },
     READ,
-    (a) => services.projects.list({ workspaceId: a.workspace_id, includeArchived: a.include_archived }),
+    (a) => services.projects.list({ workspaceId: a.workspace_id, includeArchived: a.include_archived }).map(briefProject),
   );
 
   tool(
@@ -769,7 +773,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "search_items",
-    "Search items by text in title and details (case-insensitive), across all projects unless workspace_id or project_id is given. Done items are excluded unless include_done is true or status is given. Most recently updated first. Read-only.",
+    "Search items by text in title and details (case-insensitive). Searches the project cwd is in; pass project_id or workspace_id for another, or all_projects for every one (also what happens when cwd is in no project, or the query is an item key). Returns { items, more }: short rows, most recently updated first, and whether limit cut some off. A row has key, title, status and what else is set, with a snippet when the match is in the details; get_item has the full item. Done items are excluded unless include_done is true or status is given. Read-only.",
     {
       query: z.string().min(1),
       workspace_id: idSchema.optional(),
@@ -778,20 +782,30 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
       milestone: milestoneSchema.optional(),
       tag: z.string().optional(),
       include_done: z.boolean().optional(),
-      limit: z.int().min(1).max(1000).optional(),
+      all_projects: z.boolean().optional().describe("Search every project, whatever cwd is. Not with project_id or workspace_id."),
+      limit: z.int().min(1).max(500).optional().describe(`At most this many rows. Default ${SEARCH_LIMIT}.`),
     },
     READ,
-    (a) =>
-      services.items.list({
+    (a) => {
+      const scoped = a.project_id !== undefined || a.workspace_id !== undefined;
+      if (a.all_projects && scoped) throw new SlateError("invalid_argument", "pass all_projects, or project_id / workspace_id, not both");
+      // A key names one item wherever it is, so cwd does not narrow it.
+      const anywhere = scoped || a.all_projects || /^[a-z]{2,5}-\d+$/i.test(a.query.trim());
+      const limit = a.limit ?? SEARCH_LIMIT;
+      const here = !anywhere && a.cwd ? services.projects.resolve(a.cwd).project?.id : undefined;
+      const hits = services.items.list({
         q: a.query,
         workspaceId: a.workspace_id,
-        projectId: a.project_id === undefined ? undefined : services.projects.get(a.project_id).id,
+        projectId: a.project_id === undefined ? here : services.projects.get(a.project_id).id,
         status: a.status,
         milestone: a.milestone,
         tag: a.tag,
         includeDone: a.include_done,
-        limit: a.limit,
-      }),
+        // One more than asked for, to know whether there are more.
+        limit: Math.min(limit + 1, 1000),
+      });
+      return { items: hits.slice(0, limit).map((item) => briefItem(item, a.query)), more: hits.length > limit };
+    },
   );
 
   tool(
