@@ -372,7 +372,7 @@ export function statusNamed(statuses: Status[], name: string): Status {
 export const label = (item: { key: string | null; id: string }) => item.key ?? item.id;
 
 /** An item for `--json`: what it says, without the fields that are empty. */
-function itemJson(item: ItemDetail, project: Project) {
+export function itemJson(item: ItemDetail, project: Project) {
   const linked = (list: ItemDetail["links"]["blocks"]) => list.map((l) => ({ key: label(l), title: l.title, status: l.status, done: l.done }));
   return {
     key: item.key,

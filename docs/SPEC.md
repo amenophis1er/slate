@@ -1695,6 +1695,11 @@ slate ws scan <name> [--register]   discover repos; --register creates projects 
 slate ws path <workspace> [<folder>]   the workspace's folder moved: point it at <folder> (default: here); its projects follow
 slate add "title" [--details <text>|--details-file <file>|-] [--status planned] [--milestone v1] [--priority 0-3] [--tags a,b] [--blocked-by <item>] [--project <project>]   add item to project resolved from cwd
 slate issue "title" [--details <text>|--details-file <file>|-] [--project <project or path>] [--by <who>] [--fingerprint <id>]   file an issue (section 3) in the project named, or the one resolved from cwd; --by defaults to `user` at a terminal, else `agent`
+slate issues [ls] [--closed|--all] [--project <project or path>]   the inbox (section 3) of the project named, or the one resolved from cwd; open issues by default
+slate issues show <issue>          one in full; <issue> is a key (SLT-I3) or an id from anywhere, or I3 inside the project
+slate issues accept <issue> [--status <col>] [--top|--after <item>|--before <item>]   it becomes an item; a column by key or label
+slate issues duplicate <issue> <item>   close it as a repeat of the item; here and in accept, a bare number is an item of the issue's project
+slate issues dismiss|reopen <issue>     a decision that is made already says so and changes nothing
 slate edit [item] [--title] [--details|--details-file] [--milestone <m>|none] [--priority 0-3] [--tags a,b] [--expect <revision>]   change only the fields given; empty details or tags clear them
 slate search <text> [--all] [--all-projects|--project <project>] [--status <col>] [--milestone <m>] [--tag <t>] [--limit <n>]   search_items: the project resolved from cwd, every project when it is in none or the text is an item's key; --all includes done items
 slate next [--milestone <name>|none] [--project <project>]   print next item with refs and blockers; none: items without a milestone
@@ -1735,7 +1740,10 @@ refused. It does not go with `--all-projects` or `--personal`. Where no project 
 from the cwd, the error names the flag. Commands on one item take its key from anywhere.
 
 The daily loop works without MCP, for an agent that has only a terminal. `ls`, `show`, `next`, `current`, `search`,
-`overview`, `artifact ls` and `artifact show` take `--json`: one line, camelCase, empty fields left out. An artifact
+`overview`, `issues` and its commands, `artifact ls` and `artifact show` take `--json`: one line, camelCase, empty fields
+left out. What `issues` and its commands print, in JSON or to anything but a terminal, says that the texts are their
+reporters' (as `triage_issues` does). `slate issue` refuses the bare name of a
+`slate issues` command as a title (`slate issue ls`). An artifact
 written from the CLI is the user's when stdout is a terminal, else an agent's.
 
 `slate connect` needs no server. It looks for Claude Code, Codex, Gemini CLI, Cursor, opencode, GitHub Copilot CLI and

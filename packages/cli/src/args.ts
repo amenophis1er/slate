@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
 import type { ArtifactKind, RefType } from "@slate/core";
 import type { CreateArtifactOptions, ExportArtifactOptions, UpdateArtifactOptions } from "./artifact.js";
+import type { DecideOptions } from "./issues.js";
 import type { EditOptions, LinkWord, SearchOptions } from "./items.js";
 
 export class UsageError extends Error {}
@@ -39,6 +40,10 @@ export type Command =
   | { name: "add"; title: string; status?: string; milestone?: string; blockedBy: string[]; details?: string; detailsFile?: string; priority?: number; tags?: string[]; project?: string; port?: string }
   /** `slate issue "title"`: a report in a project's inbox; `project` may be a path here. */
   | { name: "issue"; title: string; details?: string; detailsFile?: string; fingerprint?: string; by?: string; project?: string; port?: string }
+  /** `slate issues`: the inbox; `project` may be a path here too. */
+  | { name: "issues-ls"; state: "open" | "closed" | "all"; project?: string; json?: true; port?: string }
+  | { name: "issues-show"; issue: string; json?: true; port?: string }
+  | ({ name: "issues-decide"; port?: string } & DecideOptions)
   /** `milestone: null` (from `--milestone none`) asks for items without a milestone. */
   | { name: "next"; milestone?: string | null; project?: string; json?: true; port?: string }
   /** `slate start <item>`: a branch for the item, checked out, and the item moved to the first active column. */
@@ -407,8 +412,12 @@ export function parseCommand(argv: string[]): Command {
       );
       const title = positionals[0]!.trim();
       if (!title) throw new UsageError("the issue title cannot be empty");
+      // `slate issue ls` meant the inbox: as a title it would file a report that says nothing.
+      if (title === "list" || (ISSUES_ACTIONS as readonly string[]).includes(title)) throw new UsageError(`slate issue files a report titled '${title}'; for the inbox: ${ISSUES_USAGE[title === "list" ? "ls" : (title as IssuesAction)]}`);
       return { name: "issue", title, ...fields(values), ...strings(values, "fingerprint", "by", "project"), ...withPort(values) };
     }
+    case "issues":
+      return parseIssues(rest);
     case "export": {
       const { values, positionals } = parse(rest, { output: { type: "string", short: "o" }, ...port }, [0, 1], "slate export [project] [-o <file>] [--port <n>]");
       return {
@@ -445,6 +454,52 @@ export function parseCommand(argv: string[]): Command {
       return { name: "help" };
     default:
       throw new UsageError(`unknown command: ${command}`);
+  }
+}
+
+const ISSUES_ACTIONS = ["ls", "show", "accept", "duplicate", "dismiss", "reopen"] as const;
+type IssuesAction = (typeof ISSUES_ACTIONS)[number];
+const ISSUES_USAGE: Record<IssuesAction, string> = {
+  ls: "slate issues [ls] [--closed | --all] [--project <project or path>] [--json]",
+  show: "slate issues show <issue> [--json]",
+  accept: "slate issues accept <issue> [--status <column>] [--top | --after <item> | --before <item>] [--json]",
+  duplicate: "slate issues duplicate <issue> <item> [--json]",
+  dismiss: "slate issues dismiss <issue> [--json]",
+  reopen: "slate issues reopen <issue> [--json]",
+};
+
+function parseIssues(args: string[]): Command {
+  const flag = { type: "boolean" } as const;
+  const text = { type: "string" } as const;
+  // `slate issues --all` lists, as `slate issues` does.
+  const [action, rest] = args[0] === undefined || args[0].startsWith("-") ? ["ls", args] : [args[0], args.slice(1)];
+  switch (action) {
+    case "ls":
+    case "list": {
+      const { values } = parse(rest, { closed: flag, all: flag, ...projectFlag, ...jsonFlag, ...port }, 0, ISSUES_USAGE.ls);
+      if (values.closed && values.all) throw new UsageError(`--closed and --all cannot be combined; usage: ${ISSUES_USAGE.ls}`);
+      return { name: "issues-ls", state: values.all ? "all" : values.closed ? "closed" : "open", ...strings(values, "project"), ...withJson(values), ...withPort(values) };
+    }
+    case "show": {
+      const { values, positionals } = parse(rest, { ...jsonFlag, ...port }, 1, ISSUES_USAGE.show);
+      return { name: "issues-show", issue: positionals[0]!, ...withJson(values), ...withPort(values) };
+    }
+    case "accept": {
+      const { values, positionals } = parse(rest, { status: text, top: flag, after: text, before: text, ...jsonFlag, ...port }, 1, ISSUES_USAGE.accept);
+      if (["top", "after", "before"].filter((k) => values[k] !== undefined).length > 1) throw new UsageError(`pass one of --top, --after or --before; usage: ${ISSUES_USAGE.accept}`);
+      return { name: "issues-decide", action, issue: positionals[0]!, ...strings(values, "status", "after", "before"), ...(values.top ? { top: true } : {}), ...withJson(values), ...withPort(values) };
+    }
+    case "duplicate": {
+      const { values, positionals } = parse(rest, { ...jsonFlag, ...port }, 2, ISSUES_USAGE.duplicate);
+      return { name: "issues-decide", action, issue: positionals[0]!, item: positionals[1]!, ...withJson(values), ...withPort(values) };
+    }
+    case "dismiss":
+    case "reopen": {
+      const { values, positionals } = parse(rest, { ...jsonFlag, ...port }, 1, ISSUES_USAGE[action]);
+      return { name: "issues-decide", action, issue: positionals[0]!, ...withJson(values), ...withPort(values) };
+    }
+    default:
+      throw new UsageError(`usage: ${Object.values(ISSUES_USAGE).join("\n       ")}\n       to file one: slate issue "title"`);
   }
 }
 
