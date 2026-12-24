@@ -526,9 +526,9 @@ window.slateLive = (() => {
     const live = lives[4];
     // From docs/architecture/system.md; the file counts are SLT-91's two commits.
     const NODES = {
-      cli: ["slateboard", "31 modules · 47 CLI commands", "packages/cli", 1],
-      ui: ["@slate/ui", "127 modules", "packages/ui", 10],
-      server: ["@slate/server", "16 modules · 82 HTTP routes", "packages/server", 0],
+      cli: ["slateboard", "33 modules · 47 CLI commands", "packages/cli", 1],
+      ui: ["@slate/ui", "132 modules", "packages/ui", 10],
+      server: ["@slate/server", "17 modules · 84 HTTP routes", "packages/server", 0],
       mcp: ["@slate/mcp", "15 modules · 45 MCP tools", "packages/mcp", 1],
       core: ["@slate/core", "46 modules · 15 tables", "packages/core", 7],
       person: ["CLI user", "", "drives the code"],

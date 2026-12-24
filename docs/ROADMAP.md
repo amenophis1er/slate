@@ -196,6 +196,60 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
   </details>
 
+- [ ] `PaDjplCGgp` Updates: install by themselves, for those who turn it on <!-- slate id:PaDjplCGgp rev:1 -->
+  - #updates · blocked by `wbsQvoOYIN`
+  <details><summary>Details</summary>
+
+  Install new versions without being asked. Off unless the user turns it on: an upgrade restarts the server, can change the database, and runs code just published.
+
+  **Do**
+  - A setting, off by default, in Settings and the CLI.
+  - Only when nothing is happening: no agent or tab has written for a while, no save is waiting.
+  - Wait a day or so after a version is published, so a bad one can be withdrawn first.
+  - Only patch versions. A breaking one (the minor number) still asks.
+  - Afterwards say what was installed, with the notes. On a failure go back to the version and database from before, say so, and do not try that version again.
+
+  **Decide first**
+  - Whether going back needs keeping the old package: today a failed migration restores the database, but not the old version.
+
+  **Done when**
+  - [ ] It is off for everyone who did not turn it on
+  - [ ] An upgrade never lands in the middle of an agent's work
+  - [ ] A version that does not start is undone by itself, tested with a broken package
+
+
+  </details>
+
+- [ ] `1moraof6Ia` Cards: keep an edit made while the server is away <!-- slate id:1moraof6Ia rev:1 -->
+  - #web
+  <details><summary>Details</summary>
+
+  Artifact edits wait and are sent again when Slate is back (SaveQueue). An edit to a card (title, details, tags…) is not: it fails, and what was typed is put back to what it was. The Update button (SLT-128) makes that moment more common, and so far only warns about it.
+
+  Found by the review of SLT-128; older than it.
+
+  **Done when**
+  - [ ] A card edited while the server is stopped keeps the text, and is saved when it is back
+  - [ ] An edit someone else made meanwhile is not overwritten without a word
+
+
+  </details>
+
+- [ ] `1YJ6Og0GyL` Service: slate restart runs the installed version after a pnpm update by hand <!-- slate id:1YJ6Og0GyL rev:1 -->
+  - #cli
+  <details><summary>Details</summary>
+
+  With `pnpm add -g` and `slate service install`, the login service's file holds the path of one version. After a newer one is installed by hand, `slate restart` starts the service as written: the old version comes back, or none if pnpm removed its folder. Since SLT-128 the page advises `slate restart` in exactly that case.
+
+  npm installs, and pnpm without the service, are not affected. Found by reading the code in the review of SLT-128; not run.
+
+  **Done when**
+  - [ ] `slate restart` writes the service again with the current program when its path is another
+  - [ ] docs/SPEC.md gives the answer of `POST /api/update` as `202 { started: true, run }`
+
+
+  </details>
+
 ## Planned
 
 ## In motion
@@ -1885,5 +1939,46 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
   **Done when**
   - With the pane open, a card moved with the plugin's `move_item` shows its new column at once.
+
+  </details>
+
+- [x] `wbsQvoOYIN` Updates: a notice in the page, and install with one click <!-- slate id:wbsQvoOYIN rev:6 -->
+  - #updates · done 2026-12-24
+  - commit `b768d9ca567cf0dcfe493765839fb1a5610fe35c`
+  <details><summary>Details</summary>
+
+  The server already asks npm once a day whether a newer version is out, but only Settings → About and `slate status` say so, so nobody sees it. And after an upgrade, open tabs go on running the old page until they are reloaded by hand.
+
+  **Do**
+  - A quiet line in the sidebar when a newer version is out: the version, what's new (the GitHub release), and Update.
+  - Update runs what `slate upgrade` does (backup, install, restart, restore on a failed migration) in a process that outlives the server, and shows how it went. Where Slate was not installed with npm or pnpm, it shows the steps instead.
+  - Dismiss hides it until the version after that one.
+  - A tab older than the server says so and offers Reload, once its edits are saved.
+  - Only from the user's own page: another site or a local page must not be able to start an update.
+  - CLI: have the same notice on commands a person runs, never in output a program reads. MCP: decide whether agents are told at all.
+
+  **Done when**
+  - [x] A new version shows without opening Settings, and can be dismissed
+  - [ ] Update from the page works as a service and as a plain daemon, and says when it failed and what is running now
+  - [x] An old tab offers to reload, and no edit is lost
+  - [x] `SLATE_NO_UPDATE_CHECK=1` still turns all of it off
+
+
+  </details>
+
+- [x] `Pn602EKsqe` Architecture: Generate fails with TypeScript 7.1 <!-- slate id:Pn602EKsqe rev:7 -->
+  - high · #arch · done 2026-12-24
+  - commit `f40ed242ac54df8f12e57d9bebe5f9f26fba9757`
+  <details><summary>Details</summary>
+
+  Generate on the Architecture tab fails: `Package subpath './unstable/ast' is not defined by "exports"`. `slateboard` accepts any TypeScript 7, and 7.1 (npm, 2026-12-17) moved `typescript/unstable/*` to `typescript/*` and changed the calls behind it. Every install or upgrade of slate since then is affected.
+
+  Done by using slate's own TypeScript, at one exact version, whatever the repository has.
+
+  **Done when**
+  - [x] Generate works whatever TypeScript the repository has
+  - [x] slate installs exactly the TypeScript it was tested with
+  - [x] A release is installed as people do, and generates, before it is published
+
 
   </details>
