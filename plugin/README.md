@@ -123,9 +123,9 @@ slate arch verify [file] [--write] [--root]   check components (default docs/arc
 
 The root is `--root`; else, from the current directory up to the top of its git work tree, the
 nearest directory with `.slate/arch.json`, `pnpm-workspace.yaml` or `package.json` workspaces; else
-the top of the work tree. `generate` needs TypeScript 7 or later (`check` and `verify` do not): the
-repository's own `typescript` when it is 7 or later, else slate's: `slateboard` depends on
-`typescript@7` (a native binary, installed per platform rather than bundled).
+the top of the work tree. `generate` needs TypeScript 7 (`check` and `verify` do not): slate's own,
+whatever the repository has. `slateboard` depends on one exact version of it (a native binary,
+installed per platform rather than bundled).
 
 **Self-updating views.** Every TypeScript or JavaScript project's Architecture tab works without setup: the
 first time the project is opened in slate, the server generates the views into its own copy (`~/.slate/arch/<project>`), outside the

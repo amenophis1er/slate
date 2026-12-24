@@ -266,19 +266,26 @@ describe("the commands without a config", () => {
 });
 
 describe("loadTypeScript", () => {
-  it("skips a repository's TypeScript older than 7 for the one next to slate", () => {
-    const root = repo({ "package.json": { name: "old" }, "node_modules/typescript/package.json": { name: "typescript", version: "5.9.3" } });
-    const ts = loadTypeScript(root);
-    expect(Number(ts.version.split(".")[0])).toBeGreaterThanOrEqual(7);
-    expect(ts.from).not.toContain(realpathSync(root));
-    expect(typeof ts.API).toBe("function");
+  const manifest = (version: string) => ({ name: "typescript", version, exports: { "./package.json": "./package.json" } });
+
+  it("uses slate's own, whatever the repository has", () => {
+    // 7.1 has the API elsewhere, and another one
+    for (const version of ["5.9.3", "7.1.2"]) {
+      const root = repo({ "package.json": { name: "own" }, "node_modules/typescript/package.json": manifest(version) });
+      const ts = loadTypeScript(root);
+      expect(ts.from).toBe(createRequire(import.meta.url).resolve("typescript/package.json"));
+      expect(typeof ts.API).toBe("function");
+    }
   });
 
-  it("prefers the repository's own TypeScript 7", () => {
+  it("uses the repository's when slate's is missing, and says what is wrong with each", () => {
+    const none = createRequire(join(realpathSync(repo({ "package.json": { name: "none" } })), "package.json"));
     const root = realpathSync(repo({ "package.json": { name: "own" } }));
     // a copy of slate's TypeScript (JavaScript only: loading it does not start the native compiler)
     const slates = dirname(createRequire(import.meta.url).resolve("typescript/package.json"));
     cpSync(slates, join(root, "node_modules/typescript"), { recursive: true });
-    expect(loadTypeScript(root).from).toBe(join(root, "node_modules/typescript/package.json"));
+    expect(loadTypeScript(root, none).from).toBe(join(root, "node_modules/typescript/package.json"));
+    const later = repo({ "package.json": { name: "later" }, "node_modules/typescript/package.json": manifest("7.1.2") });
+    expect(() => loadTypeScript(later, none)).toThrow(/slate's install: not installed; .*version 7\.1\.2, which has another compiler API/);
   });
 });

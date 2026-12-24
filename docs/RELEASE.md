@@ -19,6 +19,7 @@ so no npm token is kept anywhere.
 - checks that the tag matches the version in `packages/cli/package.json`;
 - packs the package (prepack builds it and strips the monorepo-only fields from the packed package.json) and
   checks the packed manifest has no `workspace:` dependencies or devDependencies;
+- installs the tarball the way people do, without the lockfile, and has it generate the views of a small project;
 - publishes the tarball to npm with trusted publishing (OIDC);
 - makes a GitHub release with the tarball attached.
 
