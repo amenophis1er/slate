@@ -2,6 +2,7 @@ import { ArrowUpRight, FileText, GitCommitHorizontal, GitPullRequest, Layers, Li
 import { useState } from "react";
 import { ApiError, type PrStatus, type Ref, type RefType } from "../api";
 import { fileTarget, rangeLabel } from "../refs";
+import { useUnsaved } from "../settled";
 import { Button } from "../vendor/strata";
 import { CommitLine } from "./CommitList";
 import { PR_STATES, PrState } from "./PullRequests";
@@ -61,6 +62,7 @@ export function RefForm({ types = TYPES, onAdd, onDone }: { types?: RefType[]; o
   const [type, setType] = useState<RefType>(types[0]!);
   const [target, setTarget] = useState("");
   const [label, setLabel] = useState("");
+  useUnsaved(target.trim() !== "" || label.trim() !== "");
   const [error, setError] = useState<string | null>(null);
   const submit = async () => {
     if (!target.trim()) return;

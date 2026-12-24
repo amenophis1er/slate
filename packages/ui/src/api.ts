@@ -203,6 +203,16 @@ export interface Health {
   browserSetTo?: string | null;
 }
 
+/** Which version runs, whether there is a newer one, and how the last update went. */
+export interface UpdateInfo {
+  version: string;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  run: { id: string; from: string; to: string; state: "running" | "done" | "failed"; startedAt: string; finishedAt: string | null; error: string | null } | null;
+  /** The file with what the update printed. */
+  log?: string;
+}
+
 /** What the slate MCP server offers, and how Claude Code on this machine reaches it. */
 export interface AgentsInfo {
   tools: { name: string; description: string; readOnly: boolean; destructive: boolean }[];
@@ -212,6 +222,9 @@ export interface AgentsInfo {
 
 export const api = {
   health: () => request<Health>("GET", "/health"),
+  update: () => request<UpdateInfo>("GET", "/update"),
+  /** Installs the newer version; `steps` when slate cannot do it itself here. */
+  startUpdate: () => request<{ started: true } | { started: false; steps: string[] }>("POST", "/update"),
   /** An artifact's PDF, made by the server's browser, under the name the server gives it, and what it says is missing from it, if anything. */
   artifactPdf: async (id: string, query: string): Promise<{ file: File; note: string | null }> => {
     const res = await fetch(`/api/artifacts/${encodeURIComponent(id)}/pdf${query}`);

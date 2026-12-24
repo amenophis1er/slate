@@ -1,0 +1,115 @@
+.place {
+  flex: none;
+}
+/* Over a page without a sidebar, in the corner its own bars leave free. */
+.floating {
+  position: fixed;
+  z-index: 80;
+  bottom: 64px;
+  left: 16px;
+  width: 260px;
+}
+.notice {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 10px 12px;
+  font-size: var(--st-meta);
+  color: var(--st-ink);
+  background: var(--st-paper);
+  border: 1px solid var(--st-line);
+  border-radius: 8px;
+}
+.floating .notice {
+  margin: 0;
+  box-shadow: 0 6px 20px var(--st-shadow-floating);
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.head strong {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--st-body);
+  font-weight: 650;
+}
+.head > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--st-accent);
+}
+.notice[data-news="failed"] .head > svg {
+  color: var(--st-danger);
+}
+.notice p {
+  margin: 0;
+  color: var(--st-muted);
+  overflow-wrap: anywhere;
+}
+.notice .problem {
+  color: var(--st-danger);
+}
+.notice .steps {
+  max-height: 180px;
+  margin: 0;
+  overflow: auto;
+  font: var(--st-meta) var(--st-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.actions a {
+  color: var(--st-accent);
+}
+/* The design system's rules for the sidebar's buttons win a tie. */
+.notice .close.close.close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  min-height: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--st-muted);
+  background: none;
+  border: 0;
+}
+.notice .close.close.close:hover {
+  color: var(--st-ink);
+}
+.close svg {
+  width: 14px;
+  height: 14px;
+}
+.turning {
+  animation: turn 1.2s linear infinite;
+}
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .turning {
+    animation: none;
+  }
+}
+.folded.folded.folded {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-height: 36px;
+  padding: 0;
+  color: var(--st-accent);
+}
+.folded svg {
+  width: 18px;
+  height: 18px;
+}

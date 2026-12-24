@@ -1026,6 +1026,9 @@ Base: `http://127.0.0.1:4848/api`. JSON in, JSON out. Errors:
 
 ```
 GET    /health                        { ok, version, schemaVersion, pid, uptime, browser, latestVersion, updateAvailable }
+GET    /update                        { version, latestVersion, updateAvailable, run, log }   run: the last update { id, from, to, state: running|done|failed, startedAt, finishedAt, error }, or null
+POST   /update                        installs the newer version: 202 { started: true } | 200 { started: false, steps } (by hand here); only from slate's own page
+                                      (an Origin header of its own), else 403; 409 when nothing is newer or an update is running
 GET    /context?cwd=                  -> { workspace, project } | 404 { error: no_project | no_context }
 GET    /events?workspaceId=|projectId=   SSE stream of core events
 GET    /overview                      { workspaces: [{ ...workspace, projects: [{ ...project, counts, blocked, next }] }] }
@@ -1881,17 +1884,42 @@ No `sudo` is ever required; everything is user-scoped.
 Migrations are plain SQL files in `core/migrations`, applied in order, tracked
 in `meta.schema_version`. Only the server runs migrations. A server that finds a
 database with a newer schema than it understands refuses to start
-(`schema_too_new`). `slate status` and the UI settings page show when a
-newer package version is available (checked at most once a day).
+(`schema_too_new`).
 
 The daily check runs in the server, never delays startup, and swallows network
 errors (retrying after an hour). It fetches `registry.npmjs.org/slateboard/latest`
 directly rather than spawning npm, caches `{ checkedAt, latestVersion }` in
 `$SLATE_HOME/update-check.json`, and is reported on `/health` and
 `/api/health` as `latestVersion` (null when unknown or unpublished) and
-`updateAvailable`. `SLATE_NO_UPDATE_CHECK=1` turns it off. `slate
+`updateAvailable`. `SLATE_NO_UPDATE_CHECK=1` turns it off: nothing is asked and
+nothing is told, not even what an earlier check found. `slate
 status` uses the running server's answer, or the cache when none runs; `upgrade
 --check` asks `npm view slate version`, where a 404 means not published yet.
+
+**Who is told.** The page, at the foot of its sidebar (Settings › About has it
+too): the version, what is new in it (the GitHub release) and Update. Dismissed,
+it stays away until the version after. Someone at a terminal, once a day, on
+stderr after a command; never where stdout or stderr is not a terminal, or with
+`--json`. Agents are not told, and there is no MCP tool for it, on purpose: an
+update restarts the server under every agent at work, so it is the user's to
+start.
+
+**From the page.** `POST /update` runs `slate upgrade` in a process of its own,
+which outlives the server: a detached one, or under systemd, which stops
+everything a service started, a transient unit (`systemd-run --user`). It is
+refused unless the request names slate's own origin, which a browser sets and a
+page cannot: another site, another local server, and the sandboxed pages of
+artifacts and sites (origin `null`) cannot start one. A slate shown in a frame of
+another page gives the command instead, as its buttons could be clicked unseen.
+`slate upgrade` keeps how it goes in `$SLATE_HOME/update-run.json`, started from
+the page or not, and one runs at a time; the server that answers afterwards tells
+the page how it ended. What it printed for the page is in
+`$SLATE_HOME/logs/update.log`.
+
+**Tabs left open.** A page knows the version it was built for. When the server is
+another, it offers to reload: what is being edited is saved first, and it does
+not reload over a form that is not saved, or a change that could not be. This
+asks nothing of the network, so it stays with `SLATE_NO_UPDATE_CHECK=1`.
 
 ## 9. Stack
 

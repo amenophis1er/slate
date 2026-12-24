@@ -239,7 +239,13 @@ async function execute(cmd: Command): Promise<number> {
     }
     case "upgrade": {
       const { realUpgradeDeps, upgrade } = await import("./upgrade.js");
-      return upgrade(realUpgradeDeps(service, VERSION, port), { check: cmd.check });
+      const deps = realUpgradeDeps(service, VERSION, port);
+      if (cmd.check) return upgrade(deps, { check: true });
+      const { UPDATE_ID, recorded } = await import("./update.js");
+      const id = process.env[UPDATE_ID] ?? null;
+      // The server it starts does not pass it on to the next one.
+      delete process.env[UPDATE_ID];
+      return recorded(deps, home(), id);
     }
     case "doctor": {
       const [{ doctor, formatCheck }, { loadMigrations }, { BIN }, { api }, { health }] = await Promise.all([
@@ -412,7 +418,9 @@ async function main(argv: string[]): Promise<number> {
     }
     throw err;
   }
-  return execute(cmd);
+  const code = await execute(cmd);
+  if (code === 0) await (await import("./update-notice.js")).tellOfUpdate(cmd, VERSION).catch(() => {});
+  return code;
 }
 
 main(process.argv.slice(2)).then(

@@ -11,6 +11,7 @@ import type { Command } from "../commands";
 import { useArchitecture, useArchitectureStatus, useArtifacts, useBoard, useBoards, useIssues, useItem, useMoveItem, useOverview, usePinProject, useProject, useProjectCommits, useProjects, useWorkspaces } from "../queries";
 import { load, save } from "../storage";
 import { useTheme } from "../theme";
+import { useUpdate } from "../update";
 import { TOUCH_VIEW, type TouchScope, commitStamp, scopeParam } from "../touch";
 import { type View, learn, useUrlState } from "../url";
 import styles from "./App.module.css";
@@ -29,6 +30,7 @@ import { Overview } from "./Overview";
 import { Roadmap } from "./Roadmap";
 import { Settings } from "./Settings";
 import { ErrorBoundary, Loading, Trouble } from "./Trouble";
+import { UpdateNotice } from "./UpdateNotice";
 import { WorkspaceView } from "./WorkspaceView";
 import { type MilestoneFilter, Navigation, Page, Rail } from "./Shell";
 
@@ -56,6 +58,7 @@ export function App() {
   /** The milestone a ribbon click asked the roadmap to show; `at` re-triggers a repeat click. */
   const [milestoneTarget, setMilestoneTarget] = useState<{ name: string | null; at: number } | null>(null);
   const theme = useTheme();
+  const update = useUpdate();
   /** Home lists every project, or one workspace's. */
   const [homeScope, setHomeScope] = useState<string | null>(null);
   const [mobileNav, setMobileNav] = useState(false);
@@ -511,6 +514,7 @@ export function App() {
             workspaces={workspaces.data}
             workspaceId={workspaceId}
             project={project.data ?? null}
+            update={update}
             onWorkspace={selectWorkspace}
             onProject={(id) => go({ project: id, item: null, view: "board" })}
             newProject={newProject}
@@ -580,6 +584,7 @@ export function App() {
               onView={(v) => go({ view: v })}
               onSettings={(tab) => go({ view: "settings", tab, item: null })}
               onPalette={() => setPalette(true)}
+              update={update}
               milestones={milestones}
               milestone={milestone}
               onMilestone={(value) => setMilestoneFilter({ project: url.project, value })}
@@ -594,6 +599,7 @@ export function App() {
           </IndexScreen>
         )}
         {immersive && rail}
+        {immersive && <UpdateNotice update={update} floating />}
       </CommitIndex.Provider>
       {palette && (
         <CommandPalette

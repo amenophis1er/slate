@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { type ArchRun, type ProjectDetail, api } from "../api";
 import { stamp } from "../time";
+import { useUnsaved } from "../settled";
 import { Button } from "../vendor/strata";
 import { ConfirmDelete } from "./ConfirmDelete";
 import styles from "./Settings.module.css";
@@ -35,6 +36,7 @@ export function Fields({ heading, fields, save, onSave, children }: { heading?: 
   }
   const next = (name: string) => (draft[name] ?? "").trim();
   const changed = fields.filter((f) => next(f.name) !== f.value);
+  useUnsaved(changed.length > 0);
   const valid = fields.every((f) => f.allowEmpty || next(f.name).length > 0);
   const submit = async () => {
     if (!changed.length || !valid || busy) return;

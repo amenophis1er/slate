@@ -3,6 +3,7 @@ import "@excalidraw/excalidraw/index.css";
 import { type MutableRefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isSkeleton, readScene, wording, writeScene } from "../canvas";
 import { type Elements, drawn } from "../canvasdraw";
+import { beforeSettled } from "../settled";
 import styles from "./CanvasBoard.module.css";
 
 type Api = Parameters<NonNullable<React.ComponentProps<typeof Excalidraw>["excalidrawAPI"]>>[0];
@@ -82,8 +83,10 @@ export default function CanvasBoard({ content, title, readOnly, onSave, flushing
   // Excalidraw is gone already, and would save an empty drawing over the user's.
   useLayoutEffect(() => {
     flushing.current = flush;
+    const stop = beforeSettled(flush);
     for (const type of ["beforeunload", "pagehide"]) window.addEventListener(type, flush, true);
     return () => {
+      stop();
       for (const type of ["beforeunload", "pagehide"]) window.removeEventListener(type, flush, true);
       flush();
       flushing.current = null;

@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api";
+import { useUnsaved } from "../settled";
 import { Button } from "../vendor/strata";
 import styles from "./NewWorkspaceForm.module.css";
 
@@ -15,6 +16,7 @@ export function NewProjectForm({ workspaceId, onCreated, focus, onFocused }: { w
   const qc = useQueryClient();
   const [name, setName] = useState("");
   const [path, setPath] = useState("");
+  useUnsaved(name.trim() !== "" || path.trim() !== "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

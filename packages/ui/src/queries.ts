@@ -43,6 +43,8 @@ export const keys = {
   search: (workspaceId: string, q: string) => ["items", workspaceId, q] as const,
   workspaceStatuses: (id: string) => ["statuses", id] as const,
   health: ["health"] as const,
+  /** Under the health key: no change to a board bears on it. */
+  update: ["health", "update"] as const,
   agents: ["agents"] as const,
 };
 

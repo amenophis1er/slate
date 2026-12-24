@@ -4,6 +4,7 @@ import { Fragment, useLayoutEffect, useRef } from "react";
 import { type ProjectDetail, type Status, type StatusInput, type WorkspaceWithCounts, api } from "../api";
 import { keys } from "../queries";
 import { type Appearance, useTheme } from "../theme";
+import { releaseNotes, type useUpdate } from "../update";
 import { Button, PageSurface, SettingsNavigation } from "../vendor/strata";
 import { AgentsHelp } from "./AgentsHelp";
 import { MilestonesEditor } from "./MilestonesEditor";
@@ -17,6 +18,7 @@ interface Props {
   workspaces: WorkspaceWithCounts[];
   workspaceId: string | null;
   project: ProjectDetail | null;
+  update: ReturnType<typeof useUpdate>;
   onWorkspace: (id: string) => void;
   /** Opens a project created in the Workspace section. */
   onProject: (id: string) => void;
@@ -84,7 +86,7 @@ const signature = (statuses: Status[]) => statuses.map((s) => `${s.key}:${s.labe
 const intoView = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: "center" });
 
 /** Settings, one section at a time: the section is in the address (`tab`), so a reload or a link keeps it. */
-export function Settings({ workspaces, workspaceId, project, onWorkspace, onProject, newProject, onNewProject, onProjectDeleted, onWorkspaceDeleted, kept, tab, onTab }: Props) {
+export function Settings({ workspaces, workspaceId, project, update, onWorkspace, onProject, newProject, onNewProject, onProjectDeleted, onWorkspaceDeleted, kept, tab, onTab }: Props) {
   const qc = useQueryClient();
   const theme = useTheme();
   const page = useRef<HTMLDivElement>(null);
@@ -224,7 +226,14 @@ export function Settings({ workspaces, workspaceId, project, onWorkspace, onProj
                   {health.data.updateAvailable === true && typeof health.data.latestVersion === "string" && (
                     <div className="st-pref-line">
                       Update available
-                      <code>{health.data.latestVersion}</code>
+                      <span className={styles.update}>
+                        <a href={releaseNotes(health.data.latestVersion)} target="_blank" rel="noreferrer">
+                          What’s new
+                        </a>
+                        <Button disabled={update.busy || update.news?.kind === "updating"} onClick={() => void update.install()}>
+                          Update to {health.data.latestVersion}
+                        </Button>
+                      </span>
                     </div>
                   )}
                   <div className="st-pref-line">

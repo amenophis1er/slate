@@ -1,6 +1,12 @@
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { newUpdateRun, readUpdateRun, writeUpdateCache, writeUpdateRun } from "@slate/server";
 import { describe, expect, it } from "vitest";
+import type { Command } from "../src/args.js";
+import { ServiceManager } from "../src/service.js";
+import { systemd } from "../src/systemd.js";
+import { launchUpdate, recorded } from "../src/update.js";
+import { tellOfUpdate } from "../src/update-notice.js";
 import { type InstallMethod, type Previous, type UpgradeDeps, detectInstall, globalEntries, npmLatest, upgrade } from "../src/upgrade.js";
 import { fakeRunner, tempDir } from "./helpers.js";
 
@@ -166,5 +172,95 @@ describe("detectInstall", () => {
     const { runner } = fakeRunner((cmd) => (cmd === "pnpm" ? { stdout: `${pnpmRoot}\n` } : { stdout: path.join(home, "npm") }));
     // The running bin.js is the store path (Node resolves symlinks for the main module).
     expect(await detectInstall(path.join(pkg, "dist", "bin.js"), runner)).toEqual({ manager: "pnpm", root: pnpmRoot });
+  });
+});
+
+describe("an update kept for the pages", () => {
+  it("is recorded as it runs, and how it ended", async () => {
+    const dir = tempDir();
+    let during: unknown;
+    const { deps } = fakeDeps({
+      backup: () => {
+        during = readUpdateRun(dir);
+        return null;
+      },
+    });
+    expect(await recorded(deps, dir, null)).toBe(0);
+    expect(during).toMatchObject({ state: "running", from: "0.1.0", to: "0.2.0", pid: process.pid });
+    expect(readUpdateRun(dir)).toMatchObject({ state: "done", error: null });
+
+    const failing = fakeDeps({ install: async () => Promise.reject(new Error("EACCES")) });
+    expect(await recorded(failing.deps, dir, null)).toBe(1);
+    expect(readUpdateRun(dir)).toMatchObject({ state: "failed", error: "npm install failed, still on 0.1.0: EACCES" });
+
+    const thrown = fakeDeps({ start: async () => Promise.reject(new Error("launchctl bootstrap failed")) });
+    await expect(recorded(thrown.deps, dir, null)).rejects.toThrow("launchctl");
+    expect(readUpdateRun(dir)).toMatchObject({ state: "failed", error: "launchctl bootstrap failed" });
+  });
+
+  it("goes on with the one a page asked for, whatever comes of it", async () => {
+    const dir = tempDir();
+    const asked = newUpdateRun("0.1.0", "0.2.0");
+    writeUpdateRun(dir, asked);
+    expect(await recorded(fakeDeps({ latest: async () => Promise.reject(new Error("offline")) }).deps, dir, asked.id)).toBe(1);
+    expect(readUpdateRun(dir)).toMatchObject({ id: asked.id, state: "failed", error: "could not check the registry: offline" });
+  });
+
+  it("lets one run at a time, and records none when nothing is to be done", async () => {
+    const dir = tempDir();
+    expect(await recorded(fakeDeps({ latest: async () => "0.1.0" }).deps, dir, null)).toBe(0);
+    expect(readUpdateRun(dir)).toBeNull();
+    const other = newUpdateRun("0.1.0", "0.2.0", process.pid);
+    writeUpdateRun(dir, other);
+    const { deps, log, err } = fakeDeps();
+    expect(await recorded(deps, dir, null)).toBe(1);
+    expect(log).toEqual([]);
+    expect(err).toEqual(["slate: another update is running; wait for it to finish"]);
+    expect(readUpdateRun(dir)).toEqual(other);
+  });
+
+  it("runs as a unit of its own under systemd, which stops all that a service started", async () => {
+    const dir = tempDir();
+    const unit = path.join(dir, ".config", "systemd", "user");
+    mkdirSync(unit, { recursive: true });
+    writeFileSync(path.join(unit, "slate.service"), "");
+    const { runner, calls } = fakeRunner((_cmd, args) => (args.includes("is-active") ? { stdout: "active\n" } : {}));
+    await launchUpdate("abc", new ServiceManager(systemd({ userHome: dir, run: runner, uid: 1 })), dir, runner);
+    const call = calls.at(-1)!;
+    expect(call).toMatch(/^systemd-run --user --collect --quiet --unit=slate-update-abc /);
+    expect(call).toContain(`--setenv=SLATE_HOME=${dir} `);
+    expect(call).toContain("--setenv=SLATE_UPDATE_ID=abc ");
+    expect(call).toMatch(/bin\.js upgrade$/);
+  });
+});
+
+describe("the word on a newer version after a command", () => {
+  const ls = { name: "ls" } as Command;
+  const DAY = 24 * 60 * 60 * 1000;
+  const tell = async (dir: string, cmd: Command, over: Parameters<typeof tellOfUpdate>[2] = {}) => {
+    const said: string[] = [];
+    await tellOfUpdate(cmd, "0.1.0", { dir, env: {}, tty: true, say: (l) => void said.push(l), ...over });
+    return said;
+  };
+
+  it("is said once a day, and at once for the next version", async () => {
+    const dir = tempDir();
+    writeUpdateCache(dir, { checkedAt: "2026-12-01T00:00:00Z", latestVersion: "0.2.0" });
+    expect(await tell(dir, ls)).toEqual(["\nslate 0.2.0 is out (this is 0.1.0): slate upgrade"]);
+    expect(await tell(dir, ls)).toEqual([]);
+    expect(await tell(dir, ls, { now: Date.now() + DAY + 1 })).toHaveLength(1);
+    writeUpdateCache(dir, { checkedAt: "2026-12-01T00:00:00Z", latestVersion: "0.3.0" });
+    expect(await tell(dir, ls)).toHaveLength(1);
+  });
+
+  it("is not said to a program, when turned off, or when there is none", async () => {
+    const dir = tempDir();
+    expect(await tell(dir, ls)).toEqual([]);
+    writeUpdateCache(dir, { checkedAt: "2026-12-01T00:00:00Z", latestVersion: "0.2.0" });
+    expect(await tell(dir, ls, { tty: false })).toEqual([]);
+    expect(await tell(dir, ls, { env: { SLATE_NO_UPDATE_CHECK: "1" } })).toEqual([]);
+    expect(await tell(dir, { name: "ls", json: true } as Command)).toEqual([]);
+    expect(await tell(dir, { name: "mcp" })).toEqual([]);
+    expect(await tell(dir, ls)).toHaveLength(1);
   });
 });

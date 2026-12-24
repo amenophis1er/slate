@@ -8,6 +8,7 @@ import { createApp } from "./app.js";
 import { clearUpgradeMarker, migrationFailure } from "./backups.js";
 import { acquireLock, releaseLock } from "./lock.js";
 import { type LatestVersionFetcher, createUpdateChecker, registryFetcher } from "./update-check.js";
+import type { Updater } from "./update-run.js";
 import { VERSION } from "./version.js";
 
 export const DEFAULT_PORT = 4848;
@@ -26,6 +27,8 @@ export interface StartOptions {
    * `slate arch generate`. Without one (tests, an embedded server) those projects are left alone.
    */
   archRunner?: ArchRunner | null;
+  /** Installs a newer version when the user's page asks for it; the CLI passes one. Without one the page says how to. */
+  updater?: Updater | null;
   /** How often those projects' HEADs are read; default ARCH_POLL_MS. */
   archPollMs?: number;
 }
@@ -93,7 +96,7 @@ export async function start(options: StartOptions = {}): Promise<RunningServer |
     const services = createServices(store);
     const fetchLatest = options.fetchLatest !== undefined ? options.fetchLatest : process.env.SLATE_NO_UPDATE_CHECK ? null : registryFetcher;
     const updates = createUpdateChecker({ home, version, fetchLatest });
-    const app = createApp({ services, port, version, updates });
+    const app = createApp({ services, port, version, updates, updater: options.updater ?? null, slateHome: home });
     const server = createAdaptorServer({ fetch: app.fetch }) as Server;
     await listen(server, port);
     updates.status(); // first check in the background; never delays startup

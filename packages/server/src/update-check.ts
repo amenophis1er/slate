@@ -102,6 +102,8 @@ export function createUpdateChecker(options: {
 
   return {
     status() {
+      // Turned off, what an earlier check found is not told either.
+      if (!options.fetchLatest) return { latestVersion: null, updateAvailable: false };
       refresh();
       return updateStatus(options.version, cache?.latestVersion ?? null);
     },

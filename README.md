@@ -246,8 +246,11 @@ slate upgrade             # stop, back up the database, install, migrate, start 
 
 Backups go to `$SLATE_HOME/backups/` (the last five are kept). If a migration fails on the first boot of the new
 version, the server restores that backup and exits with the migration's name. `upgrade` handles global npm and pnpm
-installs and prints manual steps otherwise. The server also checks for a newer version once a day, and `status`
-shows it.
+installs and prints manual steps otherwise.
+
+The server checks for a newer version once a day. The page then says so in its sidebar, with an Update button that does
+the same as `slate upgrade`, and tabs that were open offer to reload. In a terminal, `status` shows it and other
+commands mention it once a day. Agents are not told: an update restarts Slate, so it is yours to start.
 
 ## Configuration
 
@@ -256,7 +259,7 @@ shows it.
 - `SLATE_BROWSER`: the Chromium browser that draws HTML frames, so agents see the pages they make, and makes PDFs. Not needed when
   Chrome, Edge, Chromium or Brave is in its usual place (Settings › About shows which is used). For the login service,
   which does not see your shell's variables, put `{"browser": "/path/to/it"}` in `$SLATE_HOME/config.json` instead.
-- `SLATE_NO_UPDATE_CHECK=1`: no daily check for a newer version.
+- `SLATE_NO_UPDATE_CHECK=1`: no daily check for a newer version, and no word of one.
 - `SLATE_NO_START=1`: commands fail instead of starting a server when none is running.
 
 ## Commands

@@ -387,6 +387,13 @@ class ArtifactSaves {
 
 const byArtifact = new Map<string, ArtifactSaves>();
 
+/** Whether changes to artifacts are still on their way, or one could not be saved and only this page has it. */
+export function savesNow(): "saved" | "saving" | "lost" {
+  const all = [...byArtifact.values()];
+  if (gone.some((g) => g.version !== null) || all.some((s) => s.shown.lost !== null || (!s.queue.busy && (s.saveFailed || (s.shown.text !== null && s.textRun.failed))))) return "lost";
+  return all.some((s) => s.open) ? "saving" : "saved";
+}
+
 /** The saves of an artifact, read by its page. */
 export function useSaves(id: string): ArtifactSaves {
   let found = byArtifact.get(id);

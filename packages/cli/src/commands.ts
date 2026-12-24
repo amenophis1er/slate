@@ -24,8 +24,9 @@ export function openBrowser(url: string, os: NodeJS.Platform = process.platform)
  */
 export async function startForeground(port: number, options: { open?: boolean; service?: boolean } = {}): Promise<number> {
   const { start, cliArchRunner } = await import("@slate/server");
+  const { pageUpdater } = await import("./update.js");
   // Projects that keep their architecture views current run this build's `slate arch generate` in a child process.
-  const result = await start({ port, archRunner: cliArchRunner([process.execPath, ...process.execArgv, BIN, "arch"]) });
+  const result = await start({ port, archRunner: cliArchRunner([process.execPath, ...process.execArgv, BIN, "arch"]), updater: pageUpdater() });
   if (result.status === "running") {
     if (options.service) {
       console.error(`slate: another server already runs at ${result.url} (pid ${result.pid}); stop it with \`slate stop\``);

@@ -31,3 +31,4 @@ export {
   type UpdateChecker,
   type UpdateStatus,
 } from "./update-check.js";
+export { newUpdateRun, readUpdateRun, updateLogPath, updateRunPath, writeUpdateRun, type UpdateRun, type Updater } from "./update-run.js";
