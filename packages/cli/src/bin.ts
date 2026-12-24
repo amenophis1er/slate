@@ -33,6 +33,14 @@ Usage:
               [--by <who>] [--fingerprint <id>]
                                      report a problem: it waits in the project's Issues tab, off the board, until
                                      accepted; the same fingerprint (or reporter and title) again only counts
+  slate issues [--closed | --all] [--project <project or path>]
+                                     the project's inbox: open issues, unless told otherwise
+  slate issues show <issue>          a report in full: who filed it, from where, how often
+  slate issues accept <issue> [--status <col>] [--top | --after <item> | --before <item>]
+                                     it becomes an item, at the bottom of the default column unless told otherwise
+  slate issues duplicate <issue> <item>
+                                     close it as a repeat of that item
+  slate issues dismiss|reopen <issue>
   slate edit [item] [--title <t>] [--details <text> | --details-file <file>|-] [--milestone <m>|none]
              [--priority 0-3] [--tags a,b] [--expect <revision>]
                                      change only the fields given; an empty --details or --tags clears them;
@@ -103,7 +111,10 @@ Usage:
 An <item> is a key (SLT-42), a number in this project (42) or an id; left out, the branch's item. "-" reads stdin.
 A <project> is a key (SLT), a name or an id. --project names it in place of this directory's, for a project without
 a repository or from anywhere; a bare item number in the same command is then that project's.
-ls, show, next, current, search, overview, artifact ls and artifact show take --json: one line, empty fields left out.
+An <issue> is a key (SLT-I3), I3 in this project, or an id. In its commands an item's bare number is one of the
+issue's project.
+ls, show, next, current, search, overview, issues and its commands, artifact ls and artifact show take --json: one line,
+empty fields left out.
 
 Every command that talks to the server takes --port <n> (default 4848, or SLATE_PORT).
 HTML frames are drawn for agents by the Chrome, Edge, Chromium or Brave installed here, or by the
@@ -278,7 +289,8 @@ async function execute(cmd: Command): Promise<number> {
   const withDetails = async <C extends { name: string; details?: string; detailsFile?: string }>(c: C): Promise<C> =>
     c.detailsFile === undefined ? c : { ...c, details: await artifacts().then(async (a) => a.someText(await a.readInput(c.detailsFile!, process.cwd()), `no text in ${c.detailsFile === "-" ? "stdin" : c.detailsFile}, ${c.name === "add" ? "so no item was added; leave the option out for an item without details" : c.name === "issue" ? "so nothing was filed" : `so nothing was changed; --details "" clears the details`}`)) };
   // Someone at a terminal is the user; output that goes to a program is an agent's (or a script's).
-  const author = process.stdout.isTTY ? "user" : "agent";
+  const forProgram = !process.stdout.isTTY;
+  const author = forProgram ? "agent" : "user";
   if (process.env.SLATE_NO_START) {
     if (!(await health(port))) throw new Error(`no slate server on port ${port} (SLATE_NO_START is set)`);
   } else await ensureServer(port);
@@ -299,6 +311,12 @@ async function execute(cmd: Command): Promise<number> {
       const { name: _, port: __, detailsFile: ___, by = author, ...issue } = await withDetails(cmd);
       return print(await (await import("./issues.js")).fileIssue(port, process.cwd(), { ...issue, by }));
     }
+    case "issues-ls":
+      return print(await (await import("./issues.js")).listIssues(port, process.cwd(), { ...cmd, forProgram }));
+    case "issues-show":
+      return print(await (await import("./issues.js")).showIssue(port, process.cwd(), cmd.issue, { ...cmd, forProgram }));
+    case "issues-decide":
+      return print(await (await import("./issues.js")).decideIssue(port, process.cwd(), { ...cmd, forProgram }));
     case "edit": {
       const { name: _, port: __, detailsFile: ___, ...edit } = await withDetails(cmd);
       return print(await items.editItem(port, process.cwd(), edit));

@@ -282,6 +282,13 @@ slate add "title" [--details <text> | --details-file <file>|-] [--status <key>] 
           [--priority 0-3] [--tags a,b] [--blocked-by <item>]... [--project <project>]
 slate issue "title" [--details <text> | --details-file <file>|-] [--project <project or path>] [--by <who>] [--fingerprint <id>]
                                    report a problem to a project's Issues tab; the same one again only counts
+slate issues [--closed | --all] [--project <project or path>]
+                                   the project's inbox
+slate issues show <issue>          a report in full
+slate issues accept <issue> [--status <col>] [--top | --after <item> | --before <item>]
+                                   make it an item
+slate issues duplicate <issue> <item>
+slate issues dismiss|reopen <issue>
 slate edit [item] [--title <t>] [--details <text> | --details-file <file>|-] [--milestone <m>|none]
            [--priority 0-3] [--tags a,b] [--expect <revision>]
                                    change only the fields given

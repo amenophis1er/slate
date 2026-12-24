@@ -130,6 +130,32 @@ describe("parseCommand", () => {
     expect(() => parseCommand(["issue", "x", "--by", ""])).toThrow(/--by cannot be empty/);
   });
 
+  it("parses issues", () => {
+    expect(parseCommand(["issues"])).toEqual({ name: "issues-ls", state: "open" });
+    expect(parseCommand(["issues", "--all", "--project", "../lib", "--json"])).toEqual({ name: "issues-ls", state: "all", project: "../lib", json: true });
+    expect(parseCommand(["issues", "ls", "--closed"])).toEqual({ name: "issues-ls", state: "closed" });
+    expect(parseCommand(["issues", "show", "I3", "--json"])).toEqual({ name: "issues-show", issue: "I3", json: true });
+    expect(parseCommand(["issues", "accept", "I3", "--status", "Planned", "--top"])).toEqual({ name: "issues-decide", action: "accept", issue: "I3", status: "Planned", top: true });
+    expect(parseCommand(["issues", "accept", "I3", "--after", "4", "--port", "5000"])).toEqual({ name: "issues-decide", action: "accept", issue: "I3", after: "4", port: "5000" });
+    expect(parseCommand(["issues", "duplicate", "I3", "42"])).toEqual({ name: "issues-decide", action: "duplicate", issue: "I3", item: "42" });
+    expect(parseCommand(["issues", "list"])).toEqual({ name: "issues-ls", state: "open" });
+    expect(parseCommand(["issues", "dismiss", "I3", "--json"])).toEqual({ name: "issues-decide", action: "dismiss", issue: "I3", json: true });
+    expect(parseCommand(["issues", "reopen", "I3"])).toEqual({ name: "issues-decide", action: "reopen", issue: "I3" });
+    for (const [args, message] of [
+      [["issues", "--all", "--closed"], /cannot be combined/],
+      [["issues", "accept", "I3", "--top", "--before", "4"], /pass one of --top/],
+      [["issues", "duplicate", "I3"], /usage: slate issues duplicate <issue> <item>/],
+      [["issues", "dismiss"], /usage: slate issues dismiss/],
+      [["issues", "I3"], /slate issues show <issue>[^]*to file one: slate issue "title"/],
+      [["issue", "ls"], /for the inbox: slate issues \[ls\]/],
+      [["issue", "list"], /for the inbox: slate issues \[ls\]/],
+      [["issue", "dismiss"], /for the inbox: slate issues dismiss/],
+    ] as const) {
+      expect(() => parseCommand([...args])).toThrow(UsageError);
+      expect(() => parseCommand([...args])).toThrow(message);
+    }
+  });
+
   it("knows version and help, rejects unknown commands", () => {
     expect(parseCommand(["--version"])).toEqual({ name: "version" });
     expect(parseCommand(["-h"])).toEqual({ name: "help" });

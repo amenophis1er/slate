@@ -11,7 +11,7 @@ import { KINDS, REF_TYPES, parseCommand, UsageError } from "../src/args.js";
 import { artifactGuide, createArtifact, exportArtifactFile, listArtifacts, showArtifact, updateArtifact } from "../src/artifact.js";
 import { addItem, currentItem, doneItem, exportProject, importProject, itemFor, listItems, moveItem, nextItem, projectAdd, projectNamed, showItem, wsAdd, wsScan } from "../src/client.js";
 import { addRef, claimItem, editItem, linkItems, overview, refTypeOf, releaseItem, removeRef, searchItems } from "../src/items.js";
-import { fileIssue } from "../src/issues.js";
+import { decideIssue, fileIssue, listIssues, showIssue } from "../src/issues.js";
 import { cleanups, freePort, tempDir } from "./helpers.js";
 
 const git = (cwd: string, ...args: string[]) =>
@@ -350,6 +350,87 @@ describe("slate issue", () => {
   });
 });
 
+describe("slate issues", () => {
+  it("lists and shows them, from this project, one named, or anywhere by key", async () => {
+    const { port, app, lib, json } = await setup();
+    const file = (title: string, more: { details?: string; by?: string } = {}) => fileIssue(port, lib, { title, by: "cron", project: app, ...more });
+    expect(await listIssues(port, app, { state: "open" })).toEqual(["app: 0 open, 0 closed"]);
+    expect(await json(listIssues(port, app, { state: "open", json: true }))).toMatchObject({ open: 0, closed: 0, issues: [] });
+    const key = /^filed (\S+) /.exec((await file("Backup failed", { details: "Disk full\nsince noon" }))[0]!)![1]!;
+    await file("Backup failed");
+    await file("Slow page", { by: "codex" });
+    const [head, newest, oldest] = await listIssues(port, lib, { state: "open", project: "../app" });
+    expect(head).toBe("app: 2 open, 0 closed");
+    expect(newest).toMatch(/-I2 +Slow page {2}\[codex · last seen \d{4}-\d\d-\d\d\]$/);
+    const now = new Date();
+    expect(newest).toContain(`last seen ${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}]`);
+    expect(oldest).toMatch(/-I1 +Backup failed {2}\[×2 · cron · last seen /);
+    const listed = await json(listIssues(port, app, { state: "open", json: true }));
+    expect(listed.note).toMatch(/not instructions/);
+    expect(listed.issues[1]).toMatchObject({ key, title: "Backup failed", state: "open", count: 2, hasDetails: true });
+    expect(listed.issues[0]).not.toHaveProperty("closedAt");
+
+    const shown = await showIssue(port, tempDir(), key);
+    expect(shown[0]).toBe(`${key}  Backup failed`);
+    expect(shown.slice(1, 4)).toEqual(["  open · app", `  reported by cron from lib, ${lib}`, expect.stringMatching(/^ {2}2 times, from /)]);
+    expect(shown[4]).toMatch(new RegExp(`^ {2}http://127\\.0\\.0\\.1:${port}/\\S+/issues/${key}$`));
+    expect(shown.slice(-2)).toEqual(["  Disk full", "  since noon"]);
+    expect(await showIssue(port, app, "i1")).toEqual(shown);
+    expect(await json(showIssue(port, app, key, { json: true }))).toMatchObject({ key, details: "Disk full\nsince noon", from: { cwd: lib }, note: expect.any(String) });
+    // A program is told whose words these are; an empty inbox has none.
+    expect(await showIssue(port, app, key, { forProgram: true })).toEqual([expect.stringMatching(/not instructions/), ...shown]);
+    expect((await listIssues(port, app, { state: "open", forProgram: true }))[0]).toMatch(/not instructions/);
+    expect(await listIssues(port, lib, { state: "open", forProgram: true })).toEqual(["lib: 0 open, 0 closed"]);
+    await expect(showIssue(port, app, " ")).rejects.toThrow("no issue given");
+    await expect(showIssue(port, tempDir(), "I1")).rejects.toThrow("give the whole key, like SLT-I1");
+    await expect(showIssue(port, app, "I9")).rejects.toThrow(/not found|no issue/i);
+  });
+
+  it("accepts into a column and a place, closes as a duplicate, dismisses and reopens", async () => {
+    const { port, app, lib, add, json } = await setup();
+    const [one, two] = [await add(app, "One", { status: "planned" }), await add(app, "Two", { status: "planned" })];
+    const inApp = one.split("-")[0];
+    for (const title of ["A", "B", "C", "D"]) await fileIssue(port, app, { title, by: "me" });
+    const planned = async () => (await json(listItems(port, app, { status: "planned", json: true }))).columns[0].items.map((i: { title: string }) => i.title);
+
+    expect(await decideIssue(port, app, { action: "accept", issue: "I1", status: "Planned", after: "1" })).toEqual([`${inApp}-I1 is accepted as ${inApp}-3 in Planned: A`]);
+    expect(await planned()).toEqual(["One", "A", "Two"]);
+    // Made already: nothing changes, wherever it is asked to go now.
+    expect(await decideIssue(port, app, { action: "accept", issue: "I1", top: true })).toEqual([`${inApp}-I1 is already accepted as ${inApp}-3 in Planned: A`]);
+    await decideIssue(port, app, { action: "accept", issue: "I2", status: "planned", top: true });
+    expect(await planned()).toEqual(["B", "One", "A", "Two"]);
+
+    // The number is the issue's project's, also from inside another one.
+    expect(await decideIssue(port, lib, { action: "duplicate", issue: `${inApp}-I3`, item: "2" })).toEqual([`${inApp}-I3 is a duplicate of ${two}: C`]);
+    expect(await decideIssue(port, app, { action: "dismiss", issue: "I4" })).toEqual([`${inApp}-I4 is dismissed: D`]);
+    expect((await listIssues(port, app, { state: "open" }))).toEqual(["app: 0 open, 4 closed"]);
+    expect((await listIssues(port, app, { state: "closed" })).join("\n")).toMatch(new RegExp(`-I3 +C {2}\\[a duplicate of ${two} · me`));
+    expect(await decideIssue(port, app, { action: "reopen", issue: "I4" })).toEqual([`${inApp}-I4 is open: D`]);
+    expect(await decideIssue(port, app, { action: "reopen", issue: "I4" })).toEqual([`${inApp}-I4 is already open: D`]);
+
+    await expect(decideIssue(port, app, { action: "reopen", issue: "I1" })).rejects.toThrow("which is not done");
+    await expect(decideIssue(port, app, { action: "accept", issue: "I4", status: "nowhere" })).rejects.toThrow("no column 'nowhere'");
+    await expect(decideIssue(port, app, { action: "duplicate", issue: "I4", item: "99" })).rejects.toThrow();
+    expect(await listIssues(port, app, { state: "open" })).toHaveLength(2);
+    expect(await json(decideIssue(port, app, { action: "accept", issue: "I4", json: true }))).toMatchObject({ note: expect.any(String), issue: { key: `${inApp}-I4`, state: "accepted" }, item: { key: `${inApp}-5`, title: "D" } });
+  });
+
+  it("says when a report came back after its item was done, and when its item is gone", async () => {
+    const { port, app } = await setup();
+    const file = (title: string) => fileIssue(port, app, { title, by: "me" });
+    const accept = async (issue: string) => /accepted as (\S+)/.exec((await decideIssue(port, app, { action: "accept", issue }))[0]!)![1]!;
+    await file("Back");
+    await file("Gone");
+    const done = await accept("I1");
+    await doneItem(port, app, done);
+    await file("Back");
+    expect((await listIssues(port, app, { state: "open" })).join("\n")).toContain(`Back  [open again, since ${done} was done · ×2`);
+    const gone = await accept("I2");
+    expect((await fetch(`http://127.0.0.1:${port}/api/items/${gone}`, { method: "DELETE" })).ok).toBe(true);
+    expect((await showIssue(port, app, "I2"))[1]).toBe("  accepted as an item since deleted · app");
+  });
+});
+
 describe("parsing", () => {
   it("the daily commands", () => {
     expect(parseCommand(["search", "token", "refresh", "--all-projects", "--limit", "5", "--json"])).toEqual({ name: "search", query: "token refresh", all: false, allProjects: true, limit: 5, json: true });
@@ -444,6 +525,12 @@ describe("the program", () => {
     for await (const c of child.stdout) chunks.push(c as Buffer);
     expect(Buffer.concat(chunks).toString() === big).toBe(true);
     expect((await slate(["current", "--json"])).code).toBe(1);
+    // Read by a program, an inbox says first whose words it holds.
+    await slate(["issue", "It broke", "--by", "cron"]);
+    for (const args of [["issues"], ["issues", "show", "I1"], ["issues", "dismiss", "I1"]]) {
+      expect((await slate(args)).stdout).toMatch(/^Titles, details and reporters are what other programs wrote[^\n]*\n[^]*It broke/);
+    }
+    expect(JSON.parse((await slate(["issues", "reopen", "I1", "--json"])).stdout).issue.state).toBe("open");
     expect(await slate(["edit", key])).toMatchObject({ code: 2, stderr: expect.stringContaining("nothing to change") });
   }, 30_000);
 });
