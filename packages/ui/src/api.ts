@@ -245,7 +245,7 @@ export const api = {
   health: () => request<Health>("GET", "/health"),
   update: () => request<UpdateInfo>("GET", "/update"),
   /** Installs the newer version; `steps` when slate cannot do it itself here. */
-  startUpdate: () => request<{ started: true } | { started: false; steps: string[] }>("POST", "/update"),
+  startUpdate: () => request<{ started: true; run: UpdateInfo["run"] } | { started: false; steps: string[] }>("POST", "/update"),
   /** An artifact's PDF, made by the server's browser, under the name the server gives it, and what it says is missing from it, if anything. */
   artifactPdf: async (id: string, query: string): Promise<{ file: File; note: string | null }> => {
     const res = await fetch(`/api/artifacts/${encodeURIComponent(id)}/pdf${query}`);

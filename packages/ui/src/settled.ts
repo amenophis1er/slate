@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { writes } from "./api";
 import { savesNow } from "./saves";
@@ -32,8 +33,13 @@ const JUST_BEFORE_MS = 1000;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Saves what is being edited, and waits until the server has all of it: then the page can go without losing anything. */
-export async function settled(limit = LIMIT_MS): Promise<Settled> {
+export async function settled(qc: QueryClient, limit = LIMIT_MS): Promise<Settled> {
   const since = Date.now();
+  const all = () => qc.getMutationCache().getAll();
+  /** What was being saved already, or was sent just before. */
+  const before = new Set(all().filter((m) => m.state.status === "pending" || m.state.submittedAt > since - JUST_BEFORE_MS));
+  /** One may fail in the read it begins with, which is no write. */
+  const failed = () => writes.failedAt > since - JUST_BEFORE_MS || all().some((m) => m.state.status === "error" && (before.has(m) || m.state.submittedAt >= since));
   // A field that saves when it is left does so now; so does the text being edited in a web page, a frame of its own.
   const release = () => {
     (document.activeElement as HTMLElement | null)?.blur?.();
@@ -47,8 +53,8 @@ export async function settled(limit = LIMIT_MS): Promise<Settled> {
     await pause(50);
     if (drafts.size > 0) return "draft";
     const saves = savesNow();
-    if (saves === "lost" || writes.failedAt > since - JUST_BEFORE_MS) return "lost";
-    if (saves === "saved" && writes.pending === 0) {
+    if (saves === "lost" || failed()) return "lost";
+    if (saves === "saved" && writes.pending === 0 && qc.isMutating() === 0) {
       if (clean) return "saved";
       // The user may have gone on writing meanwhile, in a field that tells nobody until it is left.
       release();

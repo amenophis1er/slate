@@ -72,8 +72,6 @@ export function createApp({ services, port, version, startedAt = Date.now(), uiD
       // the package is being replaced
     }
     const run = updates && slateHome ? readUpdateRun(slateHome) : null;
-    // What an install that failed left behind (pnpm keeps it a while) is not installed.
-    if (run?.state === "failed" && run.to === installed) installed = version;
     return { version, installed, ...status, run, ...(slateHome ? { log: updateLogPath(slateHome) } : {}) };
   };
   app.get("/api/update", (c) => c.json(updateNow()));
@@ -99,7 +97,8 @@ export function createApp({ services, port, version, startedAt = Date.now(), uiD
       } catch (err) {
         writeUpdateRun(slateHome, { ...next, state: "failed", finishedAt: new Date().toISOString(), error: `The update could not be started: ${err instanceof Error ? err.message : String(err)}` });
       }
-      return c.json({ started: true }, 202);
+      // Told here, as the server may be gone before it is asked.
+      return c.json({ started: true, run: readUpdateRun(slateHome) }, 202);
     } finally {
       starting = false;
     }

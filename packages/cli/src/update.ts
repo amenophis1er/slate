@@ -47,7 +47,9 @@ export async function recorded(deps: UpgradeDeps, dir: string, id: string | null
   };
   try {
     const code = await upgrade(watched, { check: false });
-    if (code === 0 && !began) finish(latest === null ? "npm does not have slateboard here." : `npm does not offer ${asked?.to ?? "a newer version"} here yet: its latest is ${latest}. Try again later.`);
+    // Installed by other means since: the server that asked is to be restarted, which its page says by itself.
+    if (code === 0 && !began && asked && deps.version === asked.to) finish(null);
+    else if (code === 0 && !began) finish(latest === null ? "npm does not have slateboard here." : `npm does not offer ${asked?.to ?? "a newer version"} here yet: its latest is ${latest}. Try again later.`);
     else finish(code === 0 ? null : errors.join("\n") || `slate upgrade exited ${code}`);
     return code;
   } catch (err) {

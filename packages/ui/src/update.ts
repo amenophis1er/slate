@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, ApiError } from "./api";
+import { api, ApiError, type UpdateInfo } from "./api";
 import { keys } from "./queries";
 import { type Settled, settled } from "./settled";
 import { load, save } from "./storage";
@@ -42,7 +42,7 @@ export function useUpdate() {
     setBusy(true);
     setProblem(null);
     try {
-      const state = await settled();
+      const state = await settled(qc);
       if (state === "saved") await then();
       else setProblem(HELD[state]);
     } catch (err) {
@@ -67,6 +67,8 @@ export function useUpdate() {
         try {
           const answer = await api.startUpdate();
           setSteps(answer.started ? null : answer.steps);
+          // From here the page asks often, also when the server stops before the next answer.
+          if (answer.started) qc.setQueryData<UpdateInfo>(keys.update, (now) => now && { ...now, run: answer.run });
         } catch (err) {
           // Another tab was first, or there is nothing to install any more: the next read says which.
           if (!(err instanceof ApiError && err.code === "conflict")) throw err;

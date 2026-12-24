@@ -173,6 +173,17 @@ describe("detectInstall", () => {
     // The running bin.js is the store path (Node resolves symlinks for the main module).
     expect(await detectInstall(path.join(pkg, "dist", "bin.js"), runner)).toEqual({ manager: "pnpm", root: pnpmRoot });
   });
+
+  it("takes the folder pnpm 11 links to before one a failed install left behind", () => {
+    const root = tempDir();
+    const entry = (dir: string) => path.join(root, dir, "node_modules", "slateboard", "dist", "bin.js");
+    for (const dir of ["1a-left", "2b-installed"]) {
+      mkdirSync(path.dirname(entry(dir)), { recursive: true });
+      writeFileSync(entry(dir), "");
+    }
+    symlinkSync("2b-installed", path.join(root, "cc8d005a"));
+    expect(globalEntries(root)).toEqual([entry("2b-installed"), entry("1a-left")]);
+  });
 });
 
 describe("an update kept for the pages", () => {
@@ -241,6 +252,14 @@ describe("an update kept for the pages", () => {
     expect(await recorded(deps, dir, asked.id)).toBe(0);
     expect(log).toEqual([]);
     expect(readUpdateRun(dir)).toMatchObject({ state: "failed", error: "npm does not offer 0.2.0 here yet: its latest is 0.1.0. Try again later." });
+  });
+
+  it("has nothing to say against a version that was installed by hand meanwhile", async () => {
+    const dir = tempDir();
+    const asked = newUpdateRun("0.1.0", "0.2.0");
+    writeUpdateRun(dir, asked);
+    expect(await recorded(fakeDeps({ version: "0.2.0" }).deps, dir, asked.id)).toBe(0);
+    expect(readUpdateRun(dir)).toMatchObject({ state: "done", error: null });
   });
 
   it("reads the installed version where pnpm has the current one, not next to the server that runs", async () => {
