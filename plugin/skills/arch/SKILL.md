@@ -17,8 +17,8 @@ Files (under the output directory, `docs/architecture` unless `.slate/arch.json`
      If only `components.json`/`components.md` are reported, skip to step 5 with the current file.
 
 2. **Generate.** Run `slate arch generate`. It rewrites facts.json and the views and prints what it wrote; when the
-   repository has no `.slate/arch.json` it says which config it derived. It needs TypeScript 7 or later (the repository's,
-   or the one slate installs with itself); if it says TypeScript is missing, tell the user to reinstall slate and stop.
+   repository has no `.slate/arch.json` it says which config it derived. It needs the TypeScript 7 that
+   slate installs with itself; if it says TypeScript is missing, tell the user to reinstall slate and stop.
    Report unresolved imports it prints. If it exits 1, show the problems (usually a flow spec in `.slate/arch.json` whose evidence moved) and stop: those need a person.
 
 3. **Explore, in parallel.** List the packages: the `"kind":"package"` nodes of facts.json (`grep '"kind":"package"' <outDir>/facts.json`).

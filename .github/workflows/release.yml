@@ -71,6 +71,18 @@ jobs:
             if (bad) { console.log('::error::The packed package.json still has ' + bad + '.'); process.exit(1); }
           "
           echo "tgz=packages/cli/$tgz" >> "$GITHUB_OUTPUT"
+      # Installed as people do: npm chooses the dependencies, not this repository's lockfile.
+      - name: Try the package
+        run: |
+          set -euo pipefail
+          tgz="$PWD/${{ steps.pack.outputs.tgz }}"
+          mkdir -p "$RUNNER_TEMP/try/repo/src" && cd "$RUNNER_TEMP/try"
+          npm install --silent --no-save --prefix . "$tgz"
+          echo '{ "name": "try" }' > repo/package.json
+          echo 'export const a = 1;' > repo/src/a.ts
+          node node_modules/slateboard/dist/bin.js --version
+          node node_modules/slateboard/dist/bin.js arch generate --root repo
+          test -s repo/docs/architecture/facts.json
       # (a re-run after npm took it: the version is there already, and npm refuses it twice)
       - name: Publish to npm
         if: steps.v.outputs.published != 'yes'
