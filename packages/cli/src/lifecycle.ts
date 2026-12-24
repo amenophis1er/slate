@@ -134,9 +134,9 @@ export async function statusCommand(service: ServiceManager | null, port: number
     } catch (err) {
       schemaVersion = err as Error;
     }
-    const { readUpdateCache, updateStatus } = await import("@slate/server");
+    const { readUpdateCache, updateCheckOff, updateStatus } = await import("@slate/server");
     const cache = readUpdateCache(dir);
-    cachedUpdate = cache && !process.env.SLATE_NO_UPDATE_CHECK ? updateStatus(version, cache.latestVersion) : null;
+    cachedUpdate = cache && !updateCheckOff(dir) ? updateStatus(version, cache.latestVersion) : null;
   }
   const serviceState = service ? await service.state() : null;
   for (const line of statusLines({ version, home: dir, port: actualPort, running, service, serviceState, cachedUpdate, schemaVersion })) {

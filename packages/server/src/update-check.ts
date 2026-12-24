@@ -36,6 +36,16 @@ export function writeUpdateCache(home: string, cache: UpdateCache): void {
   writeFileSync(updateCachePath(home), JSON.stringify(cache), { mode: 0o600 });
 }
 
+/** Whether the user turned the check off: SLATE_NO_UPDATE_CHECK, or `"updateCheck": false` in $SLATE_HOME/config.json, which a login service sees too. */
+export function updateCheckOff(home: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.SLATE_NO_UPDATE_CHECK) return true;
+  try {
+    return (JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")) as { updateCheck?: unknown } | null)?.updateCheck === false;
+  } catch {
+    return false;
+  }
+}
+
 function parts(v: string): number[] {
   return v.replace(/^v/, "").split(/[-+]/)[0]!.split(".").map((n) => Number(n) || 0);
 }

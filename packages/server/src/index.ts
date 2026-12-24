@@ -22,6 +22,7 @@ export {
   compareVersions,
   createUpdateChecker,
   readUpdateCache,
+  updateCheckOff,
   registryFetcher,
   updateCachePath,
   updateStatus,

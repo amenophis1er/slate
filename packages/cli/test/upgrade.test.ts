@@ -219,6 +219,30 @@ describe("an update kept for the pages", () => {
     expect(readUpdateRun(dir)).toEqual(other);
   });
 
+  it("gives way to one that began while npm was asked, before anything is stopped", async () => {
+    const dir = tempDir();
+    const other = newUpdateRun("0.1.0", "0.2.0", process.pid);
+    const { deps, log } = fakeDeps({
+      detect: async () => {
+        writeUpdateRun(dir, other);
+        return { manager: "npm", root: "/g" };
+      },
+    });
+    await expect(recorded(deps, dir, null)).rejects.toThrow("another update is running");
+    expect(log).toEqual([]);
+    expect(readUpdateRun(dir)).toEqual(other);
+  });
+
+  it("tells the page when npm here does not have the version it offered", async () => {
+    const dir = tempDir();
+    const asked = newUpdateRun("0.1.0", "0.2.0");
+    writeUpdateRun(dir, asked);
+    const { deps, log } = fakeDeps({ latest: async () => "0.1.0" });
+    expect(await recorded(deps, dir, asked.id)).toBe(0);
+    expect(log).toEqual([]);
+    expect(readUpdateRun(dir)).toMatchObject({ state: "failed", error: "npm does not offer 0.2.0 here yet: its latest is 0.1.0. Try again later." });
+  });
+
   it("runs as a unit of its own under systemd, which stops all that a service started", async () => {
     const dir = tempDir();
     const unit = path.join(dir, ".config", "systemd", "user");
@@ -259,6 +283,9 @@ describe("the word on a newer version after a command", () => {
     writeUpdateCache(dir, { checkedAt: "2026-12-01T00:00:00Z", latestVersion: "0.2.0" });
     expect(await tell(dir, ls, { tty: false })).toEqual([]);
     expect(await tell(dir, ls, { env: { SLATE_NO_UPDATE_CHECK: "1" } })).toEqual([]);
+    writeFileSync(path.join(dir, "config.json"), '{"updateCheck": false}');
+    expect(await tell(dir, ls)).toEqual([]);
+    writeFileSync(path.join(dir, "config.json"), "{}");
     expect(await tell(dir, { name: "ls", json: true } as Command)).toEqual([]);
     expect(await tell(dir, { name: "mcp" })).toEqual([]);
     expect(await tell(dir, ls)).toHaveLength(1);

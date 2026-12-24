@@ -7,7 +7,7 @@ import { type ArchRunner, createArchAuto } from "./arch-auto.js";
 import { createApp } from "./app.js";
 import { clearUpgradeMarker, migrationFailure } from "./backups.js";
 import { acquireLock, releaseLock } from "./lock.js";
-import { type LatestVersionFetcher, createUpdateChecker, registryFetcher } from "./update-check.js";
+import { type LatestVersionFetcher, createUpdateChecker, registryFetcher, updateCheckOff } from "./update-check.js";
 import type { Updater } from "./update-run.js";
 import { VERSION } from "./version.js";
 
@@ -20,7 +20,7 @@ export interface StartOptions {
   version?: string;
   /** Overrides core's migrations directory (tests). */
   migrationsDir?: string;
-  /** Latest-version lookup for the daily update check; null disables it. Defaults to the npm registry unless SLATE_NO_UPDATE_CHECK is set. */
+  /** Latest-version lookup for the daily update check; null disables it. Defaults to the npm registry unless the user turned the check off. */
   fetchLatest?: LatestVersionFetcher | null;
   /**
    * Runs the architecture generator for projects that keep their views current (arch_auto); the CLI passes one that spawns
@@ -94,7 +94,7 @@ export async function start(options: StartOptions = {}): Promise<RunningServer |
     }
     clearUpgradeMarker(home);
     const services = createServices(store);
-    const fetchLatest = options.fetchLatest !== undefined ? options.fetchLatest : process.env.SLATE_NO_UPDATE_CHECK ? null : registryFetcher;
+    const fetchLatest = options.fetchLatest !== undefined ? options.fetchLatest : updateCheckOff(home) ? null : registryFetcher;
     const updates = createUpdateChecker({ home, version, fetchLatest });
     const app = createApp({ services, port, version, updates, updater: options.updater ?? null, slateHome: home });
     const server = createAdaptorServer({ fetch: app.fetch }) as Server;

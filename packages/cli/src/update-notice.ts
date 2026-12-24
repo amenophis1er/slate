@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { UPDATE_CHECK_INTERVAL_MS, readUpdateCache, updateStatus } from "@slate/server/update-check";
+import { UPDATE_CHECK_INTERVAL_MS, readUpdateCache, updateCheckOff, updateStatus } from "@slate/server/update-check";
 import type { Command } from "./args.js";
 import { home } from "./local.js";
 
@@ -16,7 +16,7 @@ export async function tellOfUpdate(
   version: string,
   { dir = home(), env = process.env, tty = !!process.stdout.isTTY && !!process.stderr.isTTY, now = Date.now(), say = (line: string) => console.error(line) } = {},
 ): Promise<void> {
-  if (!tty || env.SLATE_NO_UPDATE_CHECK || env.CI || QUIET.has(cmd.name) || ("json" in cmd && cmd.json)) return;
+  if (!tty || env.CI || QUIET.has(cmd.name) || ("json" in cmd && cmd.json) || updateCheckOff(dir, env)) return;
   const { latestVersion, updateAvailable } = updateStatus(version, readUpdateCache(dir)?.latestVersion ?? null);
   if (!updateAvailable) return;
   const told = path.join(dir, "update-told.json");

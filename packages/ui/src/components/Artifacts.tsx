@@ -17,6 +17,7 @@ import { keys, useArtifact, useArtifactAt, useArtifactRevisions, useItemArtifact
 import { framesChosen, framesWritten, newestEdits, opsMade, readDesign, sameFrames, save as saveFile, withFrames } from "../design";
 import { became, eitherRevision, useGoneSaves, useSaves } from "../saves";
 import { readSheet, toTsv, withOps } from "../sheet";
+import { useUnsaved } from "../settled";
 import { sameText } from "../stored";
 import styles from "./Artifacts.module.css";
 import { Loading } from "./Trouble";
@@ -874,6 +875,7 @@ function ArtifactPage({
   // A drawing is opened as the page words it, which is not how the server does.
   const asShown = (d: Draft, a: Artifact) => d.content === a.content || (d.kind === "canvas" && a.kind === "canvas" && sameText("canvas", a.content, d.content));
   const dirty = draft !== null && artifact !== undefined && (draft.title.trim() !== artifact.title || !asShown(draft, artifact));
+  useUnsaved(draft !== null && (dirty || stale));
   /** Called off by Cancel, while it waits for a server that is away. */
   const savingNow = useRef<{ off: boolean } | null>(null);
   const callOff = () => {

@@ -30,6 +30,7 @@ describe("what the page says about versions", () => {
     const failed = run({ state: "failed", error: "EACCES" });
     expect(newsOf(info({ run: failed }), "1.0.0", null, NOW)).toEqual({ kind: "failed", version: "1.1.0", running: "1.0.0", error: "EACCES", id: "r1" });
     expect(newsOf(info({ run: failed }), "1.0.0", "r1", NOW)).toBeNull();
+    expect(newsOf(info({ run: failed, latestVersion: "1.2.0" }), "1.0.0", "r1", NOW)).toEqual({ kind: "available", version: "1.2.0" });
     expect(newsOf(info({ run: failed, latestVersion: "1.2.0" }), "1.0.0", null, NOW)).toEqual({ kind: "available", version: "1.2.0" });
     expect(newsOf(info({ run: failed, version: "1.1.0", updateAvailable: false }), "1.1.0", null, NOW)).toBeNull();
   });

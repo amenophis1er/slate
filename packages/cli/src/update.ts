@@ -22,8 +22,10 @@ export async function recorded(deps: UpgradeDeps, dir: string, id: string | null
   let now: UpdateRun | null = asked && { ...asked, state: "running", pid: process.pid, error: null };
   if (now) writeUpdateRun(dir, now);
   const errors: string[] = [];
+  let began = false;
   const finish = (error: string | null) => {
-    if (now) writeUpdateRun(dir, { ...now, state: error === null ? "done" : "failed", finishedAt: new Date().toISOString(), error });
+    // Another one took its place: how that goes is what is kept.
+    if (now && readUpdateRun(dir)?.id === now.id) writeUpdateRun(dir, { ...now, state: error === null ? "done" : "failed", finishedAt: new Date().toISOString(), error });
   };
   let latest: string | null = null;
   const watched: UpgradeDeps = {
@@ -31,6 +33,10 @@ export async function recorded(deps: UpgradeDeps, dir: string, id: string | null
     latest: async () => (latest = await deps.latest()),
     // From here on it changes something: nothing newer, or nothing to install it with, is not an update.
     stop: () => {
+      // Another may have begun while npm was asked.
+      const other = readUpdateRun(dir);
+      if (other?.state === "running" && other.id !== now?.id) throw new Error("another update is running; wait for it to finish");
+      began = true;
       now = { ...(now ?? newUpdateRun(deps.version, latest!, process.pid)), to: latest! };
       writeUpdateRun(dir, now);
       return deps.stop();
@@ -42,7 +48,8 @@ export async function recorded(deps: UpgradeDeps, dir: string, id: string | null
   };
   try {
     const code = await upgrade(watched, { check: false });
-    finish(code === 0 ? null : errors.join("\n") || `slate upgrade exited ${code}`);
+    if (code === 0 && !began) finish(latest === null ? "npm does not have slateboard here." : `npm does not offer ${asked?.to ?? "a newer version"} here yet: its latest is ${latest}. Try again later.`);
+    else finish(code === 0 ? null : errors.join("\n") || `slate upgrade exited ${code}`);
     return code;
   } catch (err) {
     finish(err instanceof Error ? err.message : String(err));

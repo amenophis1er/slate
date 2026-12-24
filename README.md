@@ -259,7 +259,8 @@ commands mention it once a day. Agents are not told: an update restarts Slate, s
 - `SLATE_BROWSER`: the Chromium browser that draws HTML frames, so agents see the pages they make, and makes PDFs. Not needed when
   Chrome, Edge, Chromium or Brave is in its usual place (Settings › About shows which is used). For the login service,
   which does not see your shell's variables, put `{"browser": "/path/to/it"}` in `$SLATE_HOME/config.json` instead.
-- `SLATE_NO_UPDATE_CHECK=1`: no daily check for a newer version, and no word of one.
+- `SLATE_NO_UPDATE_CHECK=1`: no daily check for a newer version, and no word of one. For the login service, which does not
+  see your shell's variables, put `{"updateCheck": false}` in `$SLATE_HOME/config.json` instead.
 - `SLATE_NO_START=1`: commands fail instead of starting a server when none is running.
 
 ## Commands

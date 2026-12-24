@@ -20,6 +20,6 @@ export function newsOf(info: UpdateInfo | undefined, page: string | null, dismis
   if (!info.updateAvailable || !latest) return null;
   if (run?.state === "failed" && run.to === latest && dismissed !== run.id) return { kind: "failed", version: run.to, running: info.version, error: run.error ?? "", id: run.id };
   // Dismissed after it failed, it is dismissed as a version too.
-  if (dismissed === latest || (run?.state === "failed" && dismissed === run.id)) return null;
+  if (dismissed === latest || (run?.state === "failed" && run.to === latest && dismissed === run.id)) return null;
   return { kind: "available", version: latest };
 }

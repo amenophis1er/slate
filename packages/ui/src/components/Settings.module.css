@@ -163,3 +163,10 @@ p.error {
   justify-content: flex-end;
   gap: 12px;
 }
+.steps {
+  margin: 0;
+  padding: 8px 0;
+  font: var(--st-meta) var(--st-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

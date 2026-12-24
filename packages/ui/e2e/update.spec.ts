@@ -49,6 +49,15 @@ if (cmd === "root") console.log(root);
 else if (cmd === "view") console.log(JSON.stringify("${NEXT}"));
 else if (fs.existsSync(path.join(dir, "refuse"))) { console.error("npm error code EACCES"); process.exit(243); }
 else {
+  // As npm does it: the files of the version before are gone, those a program still means to load included.
+  for (const f of fs.readdirSync(path.join(pkg, "dist"))) if (f.endsWith(".js") && f !== "bin.js") {
+    const from = path.join(pkg, "dist", f), to = "n" + f;
+    fs.renameSync(from, path.join(pkg, "dist", to));
+  }
+  for (const f of fs.readdirSync(path.join(pkg, "dist"))) if (f.endsWith(".js")) {
+    const file = path.join(pkg, "dist", f);
+    fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(/((?:from|import)\\s*\\(?\\s*")\\.\\/([\\w-]+\\.js")/g, "$1./n$2"));
+  }
   const manifest = path.join(pkg, "package.json");
   fs.writeFileSync(manifest, JSON.stringify({ ...JSON.parse(fs.readFileSync(manifest, "utf8")), version: "${NEXT}" }));
   const assets = path.join(pkg, "dist", "ui", "assets");
@@ -96,7 +105,11 @@ test("a newer version is told of, and installed with one click; an old tab offer
 
   await news(page).getByRole("button", { name: "Update" }).click();
   for (const tab of [page, other]) await expect(news(tab)).toContainText(`Slate is now ${NEXT}`, { timeout: 25_000 });
-  expect(await api("GET", "/update")).toMatchObject({ version: NEXT, updateAvailable: false, run: { from: VERSION, to: NEXT, state: "done" } });
+  await expect.poll(() => api("GET", "/update")).toMatchObject({ version: NEXT, updateAvailable: false, run: { from: VERSION, to: NEXT, state: "done" } });
+  const log = () => readFileSync(path.join(data(), "logs", "update.log"), "utf8");
+  await expect.poll(log).toContain("health: ok");
+  await page.waitForTimeout(300);
+  expect(log()).not.toContain("Cannot find module");
   await news(page).getByRole("button", { name: "Reload" }).click();
   await expect(page.getByRole("button", { name: "Board", exact: true })).toBeVisible();
   await expect(news(page)).toHaveCount(0);
@@ -173,6 +186,33 @@ test.describe("a tab older than the server", () => {
     await news(page).getByRole("button", { name: "Reload" }).click();
     await expect(news(page).getByRole("alert")).toContainText("not saved yet");
     await expect(title).toHaveValue("Buy hinges");
+  });
+
+  test("does not reload when a save already on its way fails", async ({ page }) => {
+    const item = await api<{ id: string }>("POST", "/items", { projectId, title: "Paint the door" });
+    await outdated(page);
+    await page.goto(`${base}/?project=${projectId}&view=board&item=${item.id}`);
+    await page.route(`**/api/items/${item.id}`, async (route) => {
+      if (route.request().method() !== "PATCH") return route.continue();
+      await new Promise((r) => setTimeout(r, 1500));
+      await route.fulfill({ status: 400, json: { error: { code: "invalid_argument", message: "no" } } });
+    });
+    await page.getByRole("textbox", { name: "Title" }).fill("Paint the gate");
+    await page.getByRole("button", { name: "Dismiss item" }).click({ position: { x: 5, y: 5 } });
+    await news(page).getByRole("button", { name: "Reload" }).click();
+    await expect(news(page).getByRole("alert")).toContainText("could not be saved");
+  });
+
+  test("does not reload over the text of an artifact being written", async ({ page }) => {
+    const { id } = await api<{ id: string }>("POST", `/projects/${projectId}/artifacts`, { kind: "markdown", title: "Plan", content: "# Plan\n" });
+    await outdated(page);
+    await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${id}`);
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    const text = page.locator("textarea").first();
+    await text.fill("# Plan\n\nNot saved.\n");
+    await news(page).getByRole("button", { name: "Reload" }).click();
+    await expect(news(page).getByRole("alert")).toContainText("not saved yet");
+    await expect(text).toHaveValue("# Plan\n\nNot saved.\n");
   });
 
   test("says so over an open artifact, which has no sidebar", async ({ page }) => {

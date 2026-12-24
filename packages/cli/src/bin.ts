@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { type Command, UsageError, parseCommand } from "./args.js";
+import { tellOfUpdate } from "./update-notice.js";
 import { VERSION } from "./version.js";
 
 const USAGE = `slate ${VERSION}
@@ -128,6 +129,7 @@ ls, show, next, current, search, overview, project pins, issues and its commands
 Every command that talks to the server takes --port <n> (default 4848, or SLATE_PORT).
 HTML frames are drawn for agents by the Chrome, Edge, Chromium or Brave installed here, or by the
 browser SLATE_BROWSER names (or "browser" in $SLATE_HOME/config.json, which a service sees too).
+SLATE_NO_UPDATE_CHECK=1, or "updateCheck": false in that file, turns off the daily check for a newer version.
 Data lives in $SLATE_HOME (default ~/.slate). With SLATE_NO_START=1, commands fail instead of
 starting a server when none is running.
 `;
@@ -419,7 +421,8 @@ async function main(argv: string[]): Promise<number> {
     throw err;
   }
   const code = await execute(cmd);
-  if (code === 0) await (await import("./update-notice.js")).tellOfUpdate(cmd, VERSION).catch(() => {});
+  // Imported with this file: after an upgrade the files it would be read from are another version's.
+  if (code === 0) await tellOfUpdate(cmd, VERSION).catch(() => {});
   return code;
 }
 

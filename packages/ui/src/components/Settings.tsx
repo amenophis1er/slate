@@ -236,6 +236,9 @@ export function Settings({ workspaces, workspaceId, project, update, onWorkspace
                       </span>
                     </div>
                   )}
+                  {/* The sidebar's notice says it too, but it may be folded away. */}
+                  {update.problem && <p role="alert">{update.problem}</p>}
+                  {update.steps && <pre className={styles.steps}>{update.steps.join("\n")}</pre>}
                   <div className="st-pref-line">
                     Uptime
                     <code>{typeof health.data.uptime === "number" ? uptime(Math.floor(health.data.uptime)) : "unknown"}</code>

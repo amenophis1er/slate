@@ -27,11 +27,15 @@ export function beforeSettled(flush: () => void): () => void {
 export type Settled = "saved" | "draft" | "lost" | "slow";
 
 const LIMIT_MS = 15_000;
+const JUST_BEFORE_MS = 1000;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Saves what is being edited, and waits until the server has all of it: then the page can go without losing anything. */
 export async function settled(qc: QueryClient, limit = LIMIT_MS): Promise<Settled> {
   const since = Date.now();
+  const all = () => qc.getMutationCache().getAll();
+  /** What is being saved already, and what leaving a field for the button sent just before: if it fails, it is not saved. */
+  const before = new Set(all().filter((m) => m.state.status === "pending" || m.state.submittedAt > since - JUST_BEFORE_MS));
   // A field that saves when it is left does so now; so does the text being edited in a web page, a frame of its own.
   (document.activeElement as HTMLElement | null)?.blur?.();
   for (const flush of [...flushes]) flush();
@@ -40,8 +44,7 @@ export async function settled(qc: QueryClient, limit = LIMIT_MS): Promise<Settle
     await pause(50);
     if (drafts.size > 0) return "draft";
     const saves = savesNow();
-    const mutations = qc.getMutationCache().getAll();
-    if (saves === "lost" || mutations.some((m) => m.state.status === "error" && m.state.submittedAt >= since)) return "lost";
+    if (saves === "lost" || all().some((m) => m.state.status === "error" && (before.has(m) || m.state.submittedAt >= since))) return "lost";
     if (saves === "saved" && qc.isMutating() === 0) return "saved";
     if (Date.now() - since > limit) return "slow";
   }

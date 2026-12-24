@@ -1891,7 +1891,8 @@ errors (retrying after an hour). It fetches `registry.npmjs.org/slateboard/lates
 directly rather than spawning npm, caches `{ checkedAt, latestVersion }` in
 `$SLATE_HOME/update-check.json`, and is reported on `/health` and
 `/api/health` as `latestVersion` (null when unknown or unpublished) and
-`updateAvailable`. `SLATE_NO_UPDATE_CHECK=1` turns it off: nothing is asked and
+`updateAvailable`. `SLATE_NO_UPDATE_CHECK=1`, or `"updateCheck": false` in
+`$SLATE_HOME/config.json` (which a login service sees too), turns it off: nothing is asked and
 nothing is told, not even what an earlier check found. `slate
 status` uses the running server's answer, or the cache when none runs; `upgrade
 --check` asks `npm view slate version`, where a 404 means not published yet.
@@ -1919,7 +1920,7 @@ the page how it ended. What it printed for the page is in
 **Tabs left open.** A page knows the version it was built for. When the server is
 another, it offers to reload: what is being edited is saved first, and it does
 not reload over a form that is not saved, or a change that could not be. This
-asks nothing of the network, so it stays with `SLATE_NO_UPDATE_CHECK=1`.
+asks nothing of the network, so it stays when the check is off.
 
 ## 9. Stack
 
