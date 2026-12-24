@@ -3,7 +3,7 @@ import type { UpdateInfo } from "../src/api";
 import { LATE_MS, newsOf } from "../src/versions";
 
 const NOW = Date.parse("2026-12-24T12:00:00Z");
-const info = (over: Partial<UpdateInfo> = {}): UpdateInfo => ({ version: "1.0.0", latestVersion: "1.1.0", updateAvailable: true, run: null, ...over });
+const info = (over: Partial<UpdateInfo> = {}): UpdateInfo => ({ version: "1.0.0", installed: over.version ?? "1.0.0", latestVersion: "1.1.0", updateAvailable: true, run: null, ...over });
 const run = (over: Partial<NonNullable<UpdateInfo["run"]>> = {}) => ({ id: "r1", from: "1.0.0", to: "1.1.0", state: "running" as const, startedAt: new Date(NOW).toISOString(), finishedAt: null, error: null, ...over });
 
 describe("what the page says about versions", () => {
@@ -17,9 +17,10 @@ describe("what the page says about versions", () => {
 
   it("tells a page of another version than the server first, dismissed or not", () => {
     expect(newsOf(info({ version: "1.1.0", updateAvailable: false, run: run({ state: "done" }) }), "1.0.0", "1.1.0", NOW)).toEqual({ kind: "stale", version: "1.1.0" });
-    // Installed by hand under a server that still runs: to reload would bring the same page.
-    expect(newsOf(info(), "1.1.0", null, NOW)).toEqual({ kind: "behind", version: "1.1.0" });
-    expect(newsOf(info({ version: "1.10.0" }), "1.9.3", null, NOW)).toEqual({ kind: "stale", version: "1.10.0" });
+    // Back to the one before: the same.
+    expect(newsOf(info({ version: "0.9.0" }), "1.0.0", null, NOW)).toEqual({ kind: "stale", version: "0.9.0" });
+    // Installed by hand under a server that still runs: to reload would not help, whichever the page is.
+    for (const page of ["1.0.0", "1.1.0"]) expect(newsOf(info({ installed: "1.1.0" }), page, null, NOW)).toEqual({ kind: "behind", version: "1.1.0" });
     // In development the page is always the newest.
     expect(newsOf(info({ updateAvailable: false }), null, null, NOW)).toBeNull();
   });

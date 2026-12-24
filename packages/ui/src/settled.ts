@@ -37,15 +37,25 @@ export async function settled(qc: QueryClient, limit = LIMIT_MS): Promise<Settle
   /** What is being saved already, and what leaving a field for the button sent just before: if it fails, it is not saved. */
   const before = new Set(all().filter((m) => m.state.status === "pending" || m.state.submittedAt > since - JUST_BEFORE_MS));
   // A field that saves when it is left does so now; so does the text being edited in a web page, a frame of its own.
-  (document.activeElement as HTMLElement | null)?.blur?.();
-  for (const flush of [...flushes]) flush();
+  const release = () => {
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    for (const flush of [...flushes]) flush();
+  };
+  release();
+  /** Nothing was left to save when it was last looked, and what was written since has been asked to be. */
+  let clean = false;
   for (;;) {
     // Also before the first look: what was just asked for has to be on its way.
     await pause(50);
     if (drafts.size > 0) return "draft";
     const saves = savesNow();
     if (saves === "lost" || all().some((m) => m.state.status === "error" && (before.has(m) || m.state.submittedAt >= since))) return "lost";
-    if (saves === "saved" && qc.isMutating() === 0) return "saved";
+    if (saves === "saved" && qc.isMutating() === 0) {
+      if (clean) return "saved";
+      // The user may have gone on writing meanwhile, in a field that tells nobody until it is left.
+      release();
+      clean = true;
+    } else clean = false;
     if (Date.now() - since > limit) return "slow";
   }
 }

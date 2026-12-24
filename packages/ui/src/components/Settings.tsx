@@ -223,7 +223,7 @@ export function Settings({ workspaces, workspaceId, project, update, onWorkspace
                     Version
                     <code>{health.data.version ?? "unknown"}</code>
                   </div>
-                  {health.data.updateAvailable === true && typeof health.data.latestVersion === "string" && (
+                  {update.news?.kind !== "behind" && health.data.updateAvailable === true && typeof health.data.latestVersion === "string" && (
                     <div className="st-pref-line">
                       Update available
                       <span className={styles.update}>

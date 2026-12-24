@@ -1026,9 +1026,9 @@ Base: `http://127.0.0.1:4848/api`. JSON in, JSON out. Errors:
 
 ```
 GET    /health                        { ok, version, schemaVersion, pid, uptime, browser, latestVersion, updateAvailable }
-GET    /update                        { version, latestVersion, updateAvailable, run, log }   run: the last update { id, from, to, state: running|done|failed, startedAt, finishedAt, error }, or null
+GET    /update                        { version, installed, latestVersion, updateAvailable, run, log }   installed: the version on disk; run: the last update { id, from, to, state: running|done|failed, startedAt, finishedAt, error }, or null
 POST   /update                        installs the newer version: 202 { started: true } | 200 { started: false, steps } (by hand here); only from slate's own page
-                                      (an Origin header of its own), else 403; 409 when nothing is newer or an update is running
+                                      (an Origin header of its own), else 403; 409 when nothing is newer, it is installed already, or an update is running
 GET    /context?cwd=                  -> { workspace, project } | 404 { error: no_project | no_context }
 GET    /events?workspaceId=|projectId=   SSE stream of core events
 GET    /overview                      { workspaces: [{ ...workspace, projects: [{ ...project, counts, blocked, next }] }] }
@@ -1918,8 +1918,10 @@ the page how it ended. What it printed for the page is in
 `$SLATE_HOME/logs/update.log`.
 
 **Tabs left open.** A page knows the version it was built for. When the server is
-older (a manual `npm i -g`), it says to restart slate. When it is newer, it offers to reload: what is being edited is saved first, and it does
-not reload over a form that is not saved, or a change that could not be. This
+another, it offers to reload: what is being edited is saved first, and it does
+not reload over a form that is not saved, or a change that could not be. When
+another version is installed than the one that runs (a manual `npm i -g`), it says to
+restart slate instead, as a reload would not help. This
 asks nothing of the network, so it stays when the check is off.
 
 ## 9. Stack

@@ -6,6 +6,7 @@ import { BIN } from "./daemon.js";
 import { home } from "./local.js";
 import { type Runner, mustRun, run } from "./run.js";
 import { type ServiceManager, serviceFor } from "./service.js";
+import { installedVersion } from "./version.js";
 import { MANUAL_STEPS, type UpgradeDeps, detectInstall, upgrade } from "./upgrade.js";
 
 /** Tells `slate upgrade` which update, asked for in a page, it is. */
@@ -96,6 +97,7 @@ export async function launchUpdate(id: string, service: ServiceManager | null, d
 
 export function pageUpdater(service: ServiceManager | null = serviceFor()): Updater {
   return {
+    installed: installedVersion,
     byHand: async () => ((await detectInstall(BIN)) ? null : MANUAL_STEPS),
     launch: (id) => launchUpdate(id, service),
   };

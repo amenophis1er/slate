@@ -65,7 +65,13 @@ export function createApp({ services, port, version, startedAt = Date.now(), uiD
 
   const updateNow = () => {
     const status = updates?.status() ?? { latestVersion: null, updateAvailable: false };
-    return { version, ...status, run: updates && slateHome ? readUpdateRun(slateHome) : null, ...(slateHome ? { log: updateLogPath(slateHome) } : {}) };
+    let installed = version;
+    try {
+      installed = updater?.installed() ?? version;
+    } catch {
+      // the package is being replaced
+    }
+    return { version, installed, ...status, run: updates && slateHome ? readUpdateRun(slateHome) : null, ...(slateHome ? { log: updateLogPath(slateHome) } : {}) };
   };
   app.get("/api/update", (c) => c.json(updateNow()));
   let starting = false;
@@ -74,7 +80,8 @@ export function createApp({ services, port, version, startedAt = Date.now(), uiD
     // A browser names the origin of the page that asks, and the check above lets in none but slate's own; a frame of an
     // artifact or a site has none. Whoever names none is no page: they have `slate upgrade`.
     if (!c.req.header("origin")) return c.json(forbidden("only slate's own page can start an update; elsewhere run `slate upgrade`"), 403);
-    const { latestVersion, updateAvailable, run } = updateNow();
+    const { installed, latestVersion, updateAvailable, run } = updateNow();
+    if (installed !== version) return c.json({ error: { code: "conflict", message: `slate ${installed} is installed already; run \`slate restart\`` } }, 409);
     if (!updateAvailable || !latestVersion || !slateHome) return c.json({ error: { code: "conflict", message: "there is no newer version to install" } }, 409);
     if (starting || run?.state === "running") return c.json(running, 409);
     starting = true;

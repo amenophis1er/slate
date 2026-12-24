@@ -91,6 +91,8 @@ export function claimUpdateRun(home: string, run: UpdateRun): boolean {
 
 /** How the server has slate updated; the CLI brings it, as it knows how it was installed and how it is started. */
 export interface Updater {
+  /** The version installed now, which a server started before that does not run yet. */
+  installed(): string;
   /** The steps to take by hand, where slate cannot update itself; null where it can. */
   byHand(): Promise<string[] | null>;
   /** Starts the program that does update `id`, which outlives this server. */

@@ -151,12 +151,20 @@ test("where slate was not installed with npm, it shows the steps", async ({ page
   expect(existsSync(path.join(data(), "update-run.json"))).toBe(false);
 });
 
+test("installed by hand under a server that still runs, it says to restart", async ({ page }) => {
+  const manifest = path.join(root(), "slateboard", "package.json");
+  writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, "utf8")), version: NEXT }));
+  await page.goto(`${base}/?project=${projectId}&view=board`);
+  await expect(news(page)).toContainText(`Slate ${NEXT} is installed`);
+  await expect(news(page)).toContainText("slate restart");
+});
+
 test.describe("a tab older than the server", () => {
   /** The server says it is the next version; the page stays as it is. */
   const outdated = (page: Page) =>
     page.route("**/api/update", async (route) => {
       const res = await route.fetch();
-      await route.fulfill({ response: res, json: { ...(await res.json()), version: NEXT, updateAvailable: false } });
+      await route.fulfill({ response: res, json: { ...(await res.json()), version: NEXT, installed: NEXT, updateAvailable: false } });
     });
 
   test("reloads once what is being written is saved", async ({ page }) => {
@@ -186,6 +194,27 @@ test.describe("a tab older than the server", () => {
     await news(page).getByRole("button", { name: "Reload" }).click();
     await expect(news(page).getByRole("alert")).toContainText("not saved yet");
     await expect(title).toHaveValue("Buy hinges");
+  });
+
+  test("saves what is written while it waits for the save before", async ({ page }) => {
+    const [first, second] = [await api<{ id: string }>("POST", "/items", { projectId, title: "Paint the door" }), await api<{ id: string }>("POST", "/items", { projectId, title: "Buy hinges" })];
+    await outdated(page);
+    await page.goto(`${base}/?project=${projectId}&view=board&item=${first.id}`);
+    await page.route(`**/api/items/${first.id}`, async (route) => {
+      if (route.request().method() === "PATCH") await new Promise((r) => setTimeout(r, 4000));
+      await route.continue();
+    });
+    const title = page.getByRole("textbox", { name: "Title" });
+    await title.fill("Paint the gate");
+    await page.getByRole("button", { name: "Dismiss item" }).click({ position: { x: 5, y: 5 } });
+    const loaded = page.waitForEvent("load");
+    await news(page).getByRole("button", { name: "Reload" }).click();
+    await expect(news(page).getByRole("button", { name: "Saving…" })).toBeVisible();
+    await page.getByText("Buy hinges").click();
+    await title.fill("Buy six hinges");
+    await loaded;
+    expect(await api("GET", `/items/${first.id}`)).toMatchObject({ title: "Paint the gate" });
+    expect(await api("GET", `/items/${second.id}`)).toMatchObject({ title: "Buy six hinges" });
   });
 
   test("does not reload when a save already on its way fails", async ({ page }) => {

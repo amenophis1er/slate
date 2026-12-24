@@ -23,7 +23,7 @@ function appWith(updater: Partial<Updater> | null = {}, { latest = "1.1.0", off 
   writeUpdateCache(home, { checkedAt: new Date().toISOString(), latestVersion: latest });
   const updates = createUpdateChecker({ home, version: "1.0.0", fetchLatest: off ? null : async () => latest });
   const launch = vi.fn(async (_id: string) => {});
-  const app = createApp({ services: createServices(store), port: 4848, version: "1.0.0", updates, slateHome: home, updater: updater && { byHand: async () => null, launch, ...updater } });
+  const app = createApp({ services: createServices(store), port: 4848, version: "1.0.0", updates, slateHome: home, updater: updater && { installed: () => "1.0.0", byHand: async () => null, launch, ...updater } });
   const get = async () => (await app.request("/api/update", { headers: { host: HOST } })).json();
   const post = (headers: Record<string, string> = PAGE) => app.request("/api/update", { method: "POST", headers });
   return { get, post, launch };
@@ -66,6 +66,13 @@ describe("an update from the page", () => {
     expect((await post()).status).toBe(409);
     expect(launch).not.toHaveBeenCalled();
     expect(await get()).toMatchObject({ run: { id: other.id } });
+  });
+
+  it("is not started when it is installed already, and only not running", async () => {
+    const { get, post, launch } = appWith({ installed: () => "1.1.0" });
+    expect(await get()).toMatchObject({ version: "1.0.0", installed: "1.1.0" });
+    expect((await post()).status).toBe(409);
+    expect(launch).not.toHaveBeenCalled();
   });
 
   it("is turned off and on in config.json at once", async () => {

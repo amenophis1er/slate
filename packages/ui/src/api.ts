@@ -206,6 +206,8 @@ export interface Health {
 /** Which version runs, whether there is a newer one, and how the last update went. */
 export interface UpdateInfo {
   version: string;
+  /** The version on disk: another than `version` until the server is restarted. */
+  installed: string;
   latestVersion: string | null;
   updateAvailable: boolean;
   run: { id: string; from: string; to: string; state: "running" | "done" | "failed"; startedAt: string; finishedAt: string | null; error: string | null } | null;
