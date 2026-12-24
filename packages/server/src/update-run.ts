@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isAlive } from "./lock.js";
 
@@ -59,6 +59,34 @@ export function readUpdateRun(home: string, now = Date.now()): UpdateRun | null 
   const age = now - Date.parse(run.startedAt);
   const alive = run.pid === null ? age < BEGIN_MS : age < LONGEST_MS && isAlive(run.pid);
   return alive ? run : { ...run, state: "failed", error: "The update stopped before it was finished." };
+}
+
+/** Held for the moment it takes to look and write; older than this, whoever held it is gone. */
+const HELD_MS = 5_000;
+
+/** Makes `run` the one there is, unless another is running. A page's server and a terminal may ask at once: one gets it. */
+export function claimUpdateRun(home: string, run: UpdateRun): boolean {
+  mkdirSync(home, { recursive: true, mode: 0o700 });
+  const lock = `${updateRunPath(home)}.lock`;
+  for (;;) {
+    try {
+      writeFileSync(lock, "", { flag: "wx", mode: 0o600 });
+      break;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+    }
+    const since = statSync(lock, { throwIfNoEntry: false })?.mtimeMs;
+    if (since !== undefined && Date.now() - since > HELD_MS) rmSync(lock, { force: true });
+    else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+  }
+  try {
+    const now = readUpdateRun(home);
+    if (now?.state === "running" && now.id !== run.id) return false;
+    writeUpdateRun(home, run);
+    return true;
+  } finally {
+    rmSync(lock, { force: true });
+  }
 }
 
 /** How the server has slate updated; the CLI brings it, as it knows how it was installed and how it is started. */

@@ -85,6 +85,8 @@ export function createUpdateChecker(options: {
   version: string;
   fetchLatest: LatestVersionFetcher | null;
   now?: () => number;
+  /** Whether the user turned it off: asked each time, so that it is off, or on, at once. */
+  off?: () => boolean;
 }): UpdateChecker {
   const now = options.now ?? Date.now;
   let cache = readUpdateCache(options.home);
@@ -113,7 +115,7 @@ export function createUpdateChecker(options: {
   return {
     status() {
       // Turned off, what an earlier check found is not told either.
-      if (!options.fetchLatest) return { latestVersion: null, updateAvailable: false };
+      if (!options.fetchLatest || options.off?.()) return { latestVersion: null, updateAvailable: false };
       refresh();
       return updateStatus(options.version, cache?.latestVersion ?? null);
     },

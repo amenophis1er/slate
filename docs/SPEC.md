@@ -1918,7 +1918,7 @@ the page how it ended. What it printed for the page is in
 `$SLATE_HOME/logs/update.log`.
 
 **Tabs left open.** A page knows the version it was built for. When the server is
-another, it offers to reload: what is being edited is saved first, and it does
+older (a manual `npm i -g`), it says to restart slate. When it is newer, it offers to reload: what is being edited is saved first, and it does
 not reload over a form that is not saved, or a change that could not be. This
 asks nothing of the network, so it stays when the check is off.
 

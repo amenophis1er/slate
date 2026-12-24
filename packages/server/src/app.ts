@@ -9,7 +9,7 @@ import { eventStream } from "./events.js";
 import { servePage, serveSite } from "./sites.js";
 import { DEFAULT_UI_DIR, serveUi } from "./static.js";
 import type { UpdateChecker } from "./update-check.js";
-import { type Updater, newUpdateRun, readUpdateRun, updateLogPath, writeUpdateRun } from "./update-run.js";
+import { type Updater, claimUpdateRun, newUpdateRun, readUpdateRun, updateLogPath, writeUpdateRun } from "./update-run.js";
 
 export interface AppOptions {
   services: Services;
@@ -69,19 +69,21 @@ export function createApp({ services, port, version, startedAt = Date.now(), uiD
   };
   app.get("/api/update", (c) => c.json(updateNow()));
   let starting = false;
+  const running = { error: { code: "conflict", message: "an update is running already" } };
   app.post("/api/update", async (c) => {
     // A browser names the origin of the page that asks, and the check above lets in none but slate's own; a frame of an
     // artifact or a site has none. Whoever names none is no page: they have `slate upgrade`.
     if (!c.req.header("origin")) return c.json(forbidden("only slate's own page can start an update; elsewhere run `slate upgrade`"), 403);
     const { latestVersion, updateAvailable, run } = updateNow();
     if (!updateAvailable || !latestVersion || !slateHome) return c.json({ error: { code: "conflict", message: "there is no newer version to install" } }, 409);
-    if (starting || run?.state === "running") return c.json({ error: { code: "conflict", message: "an update is running already" } }, 409);
+    if (starting || run?.state === "running") return c.json(running, 409);
     starting = true;
     try {
       const steps = updater ? await updater.byHand() : ["slate upgrade"];
       if (steps) return c.json({ started: false, steps });
       const next = newUpdateRun(version, latestVersion);
-      writeUpdateRun(slateHome, next);
+      // One may have begun in a terminal while that was looked up.
+      if (!claimUpdateRun(slateHome, next)) return c.json(running, 409);
       try {
         await updater!.launch(next.id);
       } catch (err) {

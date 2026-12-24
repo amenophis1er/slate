@@ -1,9 +1,9 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Store, createServices } from "@slate/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type Updater, createApp, createUpdateChecker, newUpdateRun, readUpdateRun, writeUpdateCache, writeUpdateRun } from "../src/index.js";
+import { type Updater, claimUpdateRun, createApp, createUpdateChecker, newUpdateRun, readUpdateRun, updateCheckOff, writeUpdateCache, writeUpdateRun } from "../src/index.js";
 
 let home: string;
 let store: Store;
@@ -60,6 +60,22 @@ describe("an update from the page", () => {
     expect(await (await appWith(null).post()).json()).toEqual({ started: false, steps: ["slate upgrade"] });
   });
 
+  it("gives way to one begun in a terminal while it looked how slate was installed", async () => {
+    const other = newUpdateRun("1.0.0", "1.1.0", process.pid);
+    const { get, post, launch } = appWith({ byHand: async () => (claimUpdateRun(home, other), null) });
+    expect((await post()).status).toBe(409);
+    expect(launch).not.toHaveBeenCalled();
+    expect(await get()).toMatchObject({ run: { id: other.id } });
+  });
+
+  it("is turned off and on in config.json at once", async () => {
+    writeUpdateCache(home, { checkedAt: new Date().toISOString(), latestVersion: "1.1.0" });
+    const checker = createUpdateChecker({ home, version: "1.0.0", fetchLatest: async () => "1.1.0", off: () => updateCheckOff(home, {}) });
+    expect(checker.status().updateAvailable).toBe(true);
+    writeFileSync(path.join(home, "config.json"), '{"updateCheck": false}');
+    expect(checker.status()).toEqual({ latestVersion: null, updateAvailable: false });
+  });
+
   it("says when it could not be started, and can be tried again", async () => {
     const launch = vi.fn().mockRejectedValueOnce(new Error("no systemd-run")).mockResolvedValue(undefined);
     const { get, post } = appWith({ launch });
@@ -79,6 +95,21 @@ describe("an update from the page", () => {
 });
 
 describe("the last update", () => {
+  it("is one at a time, whoever asks, also where slate never ran", () => {
+    const dir = path.join(home, "new");
+    const [first, second] = [newUpdateRun("1.0.0", "1.1.0", process.pid), newUpdateRun("1.0.0", "1.1.0", process.pid)];
+    expect(claimUpdateRun(dir, first)).toBe(true);
+    expect(claimUpdateRun(dir, second)).toBe(false);
+    expect(claimUpdateRun(dir, first)).toBe(true);
+    writeUpdateRun(dir, { ...first, state: "done" });
+    // A lock left behind by one that was killed.
+    const lock = path.join(dir, "update-run.json.lock");
+    writeFileSync(lock, "");
+    utimesSync(lock, new Date(0), new Date(0));
+    expect(claimUpdateRun(dir, second)).toBe(true);
+    expect(readUpdateRun(dir)).toEqual(second);
+  });
+
   it("has failed once its process is gone, or never began", () => {
     const run = newUpdateRun("1.0.0", "1.1.0", process.pid);
     writeUpdateRun(home, run);

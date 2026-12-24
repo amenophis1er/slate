@@ -94,8 +94,8 @@ export async function start(options: StartOptions = {}): Promise<RunningServer |
     }
     clearUpgradeMarker(home);
     const services = createServices(store);
-    const fetchLatest = options.fetchLatest !== undefined ? options.fetchLatest : updateCheckOff(home) ? null : registryFetcher;
-    const updates = createUpdateChecker({ home, version, fetchLatest });
+    const fetchLatest = options.fetchLatest !== undefined ? options.fetchLatest : registryFetcher;
+    const updates = createUpdateChecker({ home, version, fetchLatest, ...(options.fetchLatest === undefined ? { off: () => updateCheckOff(home) } : {}) });
     const app = createApp({ services, port, version, updates, updater: options.updater ?? null, slateHome: home });
     const server = createAdaptorServer({ fetch: app.fetch }) as Server;
     await listen(server, port);

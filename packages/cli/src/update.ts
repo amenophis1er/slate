@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { closeSync, mkdirSync, openSync } from "node:fs";
 import path from "node:path";
-import { type UpdateRun, type Updater, newUpdateRun, readUpdateRun, updateLogPath, writeUpdateRun } from "@slate/server";
+import { type UpdateRun, type Updater, claimUpdateRun, newUpdateRun, readUpdateRun, updateLogPath, writeUpdateRun } from "@slate/server";
 import { BIN } from "./daemon.js";
 import { home } from "./local.js";
 import { type Runner, mustRun, run } from "./run.js";
@@ -15,12 +15,11 @@ export const UPDATE_ID = "SLATE_UPDATE_ID";
 export async function recorded(deps: UpgradeDeps, dir: string, id: string | null): Promise<number> {
   const last = readUpdateRun(dir);
   const asked = id !== null && last?.id === id ? last : null;
-  if (last?.state === "running" && !asked) {
+  let now: UpdateRun | null = asked && { ...asked, state: "running", pid: process.pid, error: null };
+  if (now ? !claimUpdateRun(dir, now) : last?.state === "running") {
     deps.err("slate: another update is running; wait for it to finish");
     return 1;
   }
-  let now: UpdateRun | null = asked && { ...asked, state: "running", pid: process.pid, error: null };
-  if (now) writeUpdateRun(dir, now);
   const errors: string[] = [];
   let began = false;
   const finish = (error: string | null) => {
@@ -33,12 +32,11 @@ export async function recorded(deps: UpgradeDeps, dir: string, id: string | null
     latest: async () => (latest = await deps.latest()),
     // From here on it changes something: nothing newer, or nothing to install it with, is not an update.
     stop: () => {
+      const next = { ...(now ?? newUpdateRun(deps.version, latest!, process.pid)), to: latest! };
       // Another may have begun while npm was asked.
-      const other = readUpdateRun(dir);
-      if (other?.state === "running" && other.id !== now?.id) throw new Error("another update is running; wait for it to finish");
+      if (!claimUpdateRun(dir, next)) throw new Error("another update is running; wait for it to finish");
       began = true;
-      now = { ...(now ?? newUpdateRun(deps.version, latest!, process.pid)), to: latest! };
-      writeUpdateRun(dir, now);
+      now = next;
       return deps.stop();
     },
     err: (line) => {
