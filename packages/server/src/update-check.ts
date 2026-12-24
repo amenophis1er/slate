@@ -36,6 +36,16 @@ export function writeUpdateCache(home: string, cache: UpdateCache): void {
   writeFileSync(updateCachePath(home), JSON.stringify(cache), { mode: 0o600 });
 }
 
+/** Whether the user turned the check off: SLATE_NO_UPDATE_CHECK, or `"updateCheck": false` in $SLATE_HOME/config.json, which a login service sees too. */
+export function updateCheckOff(home: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.SLATE_NO_UPDATE_CHECK) return true;
+  try {
+    return (JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")) as { updateCheck?: unknown } | null)?.updateCheck === false;
+  } catch {
+    return false;
+  }
+}
+
 function parts(v: string): number[] {
   return v.replace(/^v/, "").split(/[-+]/)[0]!.split(".").map((n) => Number(n) || 0);
 }
@@ -75,6 +85,8 @@ export function createUpdateChecker(options: {
   version: string;
   fetchLatest: LatestVersionFetcher | null;
   now?: () => number;
+  /** Whether the user turned it off: asked each time, so that it is off, or on, at once. */
+  off?: () => boolean;
 }): UpdateChecker {
   const now = options.now ?? Date.now;
   let cache = readUpdateCache(options.home);
@@ -102,6 +114,8 @@ export function createUpdateChecker(options: {
 
   return {
     status() {
+      // Turned off, what an earlier check found is not told either.
+      if (!options.fetchLatest || options.off?.()) return { latestVersion: null, updateAvailable: false };
       refresh();
       return updateStatus(options.version, cache?.latestVersion ?? null);
     },

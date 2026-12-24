@@ -34,14 +34,17 @@ function real(p: string): string {
 
 /**
  * Where a global root keeps slateboard's bin.js: `<root>/slateboard` for npm and pnpm before 11,
- * `<root>/<hash>/node_modules/slateboard` for pnpm 11, whose files live in its store outside the root.
+ * `<root>/<hash>/node_modules/slateboard` for pnpm 11, whose files live in its store outside the root. pnpm 11 links to the
+ * folder that is installed, which comes first: an install that failed can leave another behind for a while.
  */
 export function globalEntries(root: string): string[] {
   const entries = [path.join(root, "slateboard", "dist", "bin.js")];
   try {
-    for (const dir of readdirSync(root, { withFileTypes: true })) {
-      if (dir.isDirectory() && !dir.name.startsWith(".")) entries.push(path.join(root, dir.name, "node_modules", "slateboard", "dist", "bin.js"));
-    }
+    const all = readdirSync(root, { withFileTypes: true });
+    const linked = new Set(all.filter((e) => e.isSymbolicLink()).map((e) => real(path.join(root, e.name))));
+    const dirs = all.filter((e) => e.isDirectory() && !e.name.startsWith(".")).map((e) => path.join(root, e.name));
+    const last = (dir: string) => (linked.has(real(dir)) ? 0 : 1);
+    for (const dir of dirs.sort((a, b) => last(a) - last(b))) entries.push(path.join(dir, "node_modules", "slateboard", "dist", "bin.js"));
   } catch {}
   return entries.filter((entry) => existsSync(entry));
 }

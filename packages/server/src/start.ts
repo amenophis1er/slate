@@ -7,7 +7,8 @@ import { type ArchRunner, createArchAuto } from "./arch-auto.js";
 import { createApp } from "./app.js";
 import { clearUpgradeMarker, migrationFailure } from "./backups.js";
 import { acquireLock, releaseLock } from "./lock.js";
-import { type LatestVersionFetcher, createUpdateChecker, registryFetcher } from "./update-check.js";
+import { type LatestVersionFetcher, createUpdateChecker, registryFetcher, updateCheckOff } from "./update-check.js";
+import type { Updater } from "./update-run.js";
 import { VERSION } from "./version.js";
 
 export const DEFAULT_PORT = 4848;
@@ -19,13 +20,15 @@ export interface StartOptions {
   version?: string;
   /** Overrides core's migrations directory (tests). */
   migrationsDir?: string;
-  /** Latest-version lookup for the daily update check; null disables it. Defaults to the npm registry unless SLATE_NO_UPDATE_CHECK is set. */
+  /** Latest-version lookup for the daily update check; null disables it. Defaults to the npm registry unless the user turned the check off. */
   fetchLatest?: LatestVersionFetcher | null;
   /**
    * Runs the architecture generator for projects that keep their views current (arch_auto); the CLI passes one that spawns
    * `slate arch generate`. Without one (tests, an embedded server) those projects are left alone.
    */
   archRunner?: ArchRunner | null;
+  /** Installs a newer version when the user's page asks for it; the CLI passes one. Without one the page says how to. */
+  updater?: Updater | null;
   /** How often those projects' HEADs are read; default ARCH_POLL_MS. */
   archPollMs?: number;
 }
@@ -91,9 +94,9 @@ export async function start(options: StartOptions = {}): Promise<RunningServer |
     }
     clearUpgradeMarker(home);
     const services = createServices(store);
-    const fetchLatest = options.fetchLatest !== undefined ? options.fetchLatest : process.env.SLATE_NO_UPDATE_CHECK ? null : registryFetcher;
-    const updates = createUpdateChecker({ home, version, fetchLatest });
-    const app = createApp({ services, port, version, updates });
+    const fetchLatest = options.fetchLatest !== undefined ? options.fetchLatest : registryFetcher;
+    const updates = createUpdateChecker({ home, version, fetchLatest, ...(options.fetchLatest === undefined ? { off: () => updateCheckOff(home) } : {}) });
+    const app = createApp({ services, port, version, updates, updater: options.updater ?? null, slateHome: home });
     const server = createAdaptorServer({ fetch: app.fetch }) as Server;
     await listen(server, port);
     updates.status(); // first check in the background; never delays startup

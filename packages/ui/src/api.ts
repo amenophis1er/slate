@@ -133,7 +133,26 @@ async function send(url: string, init: RequestInit, text: string | null): Promis
   }
 }
 
+/**
+ * The writes on their way, and when the last to fail did: a page is not reloaded before they are answered. Those sent
+ * with a signal are a queue's, which sends them again itself (saves.ts); and which frame is on show is no change.
+ */
+export const writes = { pending: 0, failedAt: 0 };
+
 async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  if (method === "GET" || signal || path === "/update" || path.endsWith("/focus")) return reach<T>(method, path, body, signal);
+  writes.pending++;
+  try {
+    return await reach<T>(method, path, body);
+  } catch (err) {
+    writes.failedAt = Date.now();
+    throw err;
+  } finally {
+    writes.pending--;
+  }
+}
+
+async function reach<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   try {
     return await answer<T>(method, path, body, signal);
   } catch (err) {
@@ -203,6 +222,18 @@ export interface Health {
   browserSetTo?: string | null;
 }
 
+/** Which version runs, whether there is a newer one, and how the last update went. */
+export interface UpdateInfo {
+  version: string;
+  /** The version on disk: another than `version` until the server is restarted. */
+  installed: string;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  run: { id: string; from: string; to: string; state: "running" | "done" | "failed"; startedAt: string; finishedAt: string | null; error: string | null } | null;
+  /** The file with what the update printed. */
+  log?: string;
+}
+
 /** What the slate MCP server offers, and how Claude Code on this machine reaches it. */
 export interface AgentsInfo {
   tools: { name: string; description: string; readOnly: boolean; destructive: boolean }[];
@@ -212,6 +243,9 @@ export interface AgentsInfo {
 
 export const api = {
   health: () => request<Health>("GET", "/health"),
+  update: () => request<UpdateInfo>("GET", "/update"),
+  /** Installs the newer version; `steps` when slate cannot do it itself here. */
+  startUpdate: () => request<{ started: true; run: UpdateInfo["run"] } | { started: false; steps: string[] }>("POST", "/update"),
   /** An artifact's PDF, made by the server's browser, under the name the server gives it, and what it says is missing from it, if anything. */
   artifactPdf: async (id: string, query: string): Promise<{ file: File; note: string | null }> => {
     const res = await fetch(`/api/artifacts/${encodeURIComponent(id)}/pdf${query}`);

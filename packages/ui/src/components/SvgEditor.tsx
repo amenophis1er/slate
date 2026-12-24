@@ -1,6 +1,7 @@
 import { BringToFront, ChevronDown, ChevronUp, Eye, EyeOff, GripVertical, Minus, Plus, SendToBack, Trash2 } from "lucide-react";
 import { type ForwardedRef, forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fontImports, type Arrange, type Layer, type Prop, arrange, at, inheritedOf, isText, layers, paintOf, setText, textOf, parseSvg, placeBy, safeCopy, scaleAbout, serialize, setHidden, setName, setPaint, shapeName, translate } from "../svgedit";
+import { beforeSettled } from "../settled";
 import { useFrameNetwork } from "./FrameNetwork";
 import styles from "./SvgEditor.module.css";
 
@@ -433,14 +434,27 @@ function Properties({
   onRemove: () => void;
 }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = useRef<(() => void) | null>(null);
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
   }, []);
+  useEffect(
+    () =>
+      beforeSettled(() => {
+        if (timer.current) clearTimeout(timer.current);
+        pending.current?.();
+      }),
+    [],
+  );
   const set = (prop: Prop, value: string) => {
     const change = (target: Element) => setPaint(target, prop, value);
     onPreview(change);
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => onChange(change, `Changed the ${prop.replace("-", " ")} of ${name}`), 500);
+    pending.current = () => {
+      pending.current = null;
+      onChange(change, `Changed the ${prop.replace("-", " ")} of ${name}`);
+    };
+    timer.current = setTimeout(() => pending.current?.(), 500);
   };
   const paint = (prop: "fill" | "stroke") => {
     const value = paintOf(el, prop);

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useUnsaved } from "../settled";
 import styles from "./NewItem.module.css";
 
 interface Props {
@@ -9,6 +10,7 @@ interface Props {
 /** Inline title input at the top of the default column. Enter adds and stays open for the next one. */
 export function NewItem({ onCreate, onClose }: Props) {
   const [title, setTitle] = useState("");
+  useUnsaved(title.trim() !== "");
   return (
     <input
       autoFocus

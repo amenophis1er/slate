@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, api } from "../api";
+import { useUnsaved } from "../settled";
 import { Button } from "../vendor/strata";
 import styles from "./NewWorkspaceForm.module.css";
 
@@ -15,6 +16,7 @@ export function NewWorkspaceForm({ onCreated, bare = false }: Props) {
   const qc = useQueryClient();
   const [name, setName] = useState("");
   const [rootPath, setRootPath] = useState("");
+  useUnsaved(name.trim() !== "" || rootPath.trim() !== "");
   const [error, setError] = useState<string | null>(null);
 
   const create = async () => {

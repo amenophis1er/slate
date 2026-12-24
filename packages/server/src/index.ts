@@ -22,6 +22,7 @@ export {
   compareVersions,
   createUpdateChecker,
   readUpdateCache,
+  updateCheckOff,
   registryFetcher,
   updateCachePath,
   updateStatus,
@@ -31,3 +32,4 @@ export {
   type UpdateChecker,
   type UpdateStatus,
 } from "./update-check.js";
+export { claimUpdateRun, newUpdateRun, readUpdateRun, updateLogPath, updateRunPath, writeUpdateRun, type UpdateRun, type Updater } from "./update-run.js";

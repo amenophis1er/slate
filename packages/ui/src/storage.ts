@@ -1,5 +1,5 @@
-/** localStorage holds the last workspace, the theme override, how an item opens and the items parked in the tray; it may be unavailable. */
-export type StoredKey = "workspace" | "theme" | "itemLayout" | "tray" | "drawerWidth" | "boardView" | "sidebar";
+/** localStorage holds the last workspace, the theme override, how an item opens, the version whose notice was dismissed and the items parked in the tray; it may be unavailable. */
+export type StoredKey = "workspace" | "theme" | "itemLayout" | "tray" | "drawerWidth" | "boardView" | "sidebar" | "updateDismissed";
 
 export function load(key: StoredKey): string | null {
   try {

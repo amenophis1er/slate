@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { useState } from "react";
 import { ApiError } from "../api";
+import { useUnsaved } from "../settled";
 import { Button, IconButton } from "../vendor/strata";
 import styles from "./MilestonesEditor.module.css";
 import { RemapDialog, type Stranded } from "./RemapDialog";
@@ -17,6 +18,7 @@ export function MilestonesEditor({ milestones, onSave }: Props) {
   const [stranded, setStranded] = useState<Stranded[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const changed = JSON.stringify(list) !== JSON.stringify(milestones);
+  useUnsaved(changed || text.trim() !== "");
 
   const swap = (i: number, j: number) => {
     const next = [...list];

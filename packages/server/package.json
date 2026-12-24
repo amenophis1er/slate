@@ -8,6 +8,11 @@
       "@slate/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./update-check": {
+      "@slate/source": "./src/update-check.ts",
+      "types": "./dist/update-check.d.ts",
+      "default": "./dist/update-check.js"
     }
   },
   "files": [

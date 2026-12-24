@@ -9,6 +9,7 @@ import { eventStream } from "./events.js";
 import { servePage, serveSite } from "./sites.js";
 import { DEFAULT_UI_DIR, serveUi } from "./static.js";
 import type { UpdateChecker } from "./update-check.js";
+import { type Updater, claimUpdateRun, newUpdateRun, readUpdateRun, updateLogPath, writeUpdateRun } from "./update-run.js";
 
 export interface AppOptions {
   services: Services;
@@ -19,6 +20,10 @@ export interface AppOptions {
   uiDir?: string;
   /** Daily update check; health reports no update when absent. */
   updates?: UpdateChecker;
+  /** Installs a newer version when the user's page asks for it. */
+  updater?: Updater | null;
+  /** Where the last update is kept ($SLATE_HOME). */
+  slateHome?: string;
   /** Home directory whose Claude Code setup /api/agents reports; the user's own by default. */
   home?: string;
 }
@@ -27,7 +32,7 @@ function forbidden(message: string) {
   return { error: { code: "forbidden", message } };
 }
 
-export function createApp({ services, port, version, startedAt = Date.now(), uiDir = DEFAULT_UI_DIR, updates, home }: AppOptions): Hono {
+export function createApp({ services, port, version, startedAt = Date.now(), uiDir = DEFAULT_UI_DIR, updates, updater, slateHome, home }: AppOptions): Hono {
   const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
   const origins = new Set([...hosts].map((h) => `http://${h}`));
   const app = new Hono();
@@ -57,6 +62,47 @@ export function createApp({ services, port, version, startedAt = Date.now(), uiD
   });
   app.get("/health", (c) => c.json(health()));
   app.get("/api/health", (c) => c.json(health()));
+
+  const updateNow = () => {
+    const status = updates?.status() ?? { latestVersion: null, updateAvailable: false };
+    let installed = version;
+    try {
+      installed = updater?.installed() ?? version;
+    } catch {
+      // the package is being replaced
+    }
+    const run = updates && slateHome ? readUpdateRun(slateHome) : null;
+    return { version, installed, ...status, run, ...(slateHome ? { log: updateLogPath(slateHome) } : {}) };
+  };
+  app.get("/api/update", (c) => c.json(updateNow()));
+  let starting = false;
+  const running = { error: { code: "conflict", message: "an update is running already" } };
+  app.post("/api/update", async (c) => {
+    // A browser names the origin of the page that asks, and the check above lets in none but slate's own; a frame of an
+    // artifact or a site has none. Whoever names none is no page: they have `slate upgrade`.
+    if (!c.req.header("origin")) return c.json(forbidden("only slate's own page can start an update; elsewhere run `slate upgrade`"), 403);
+    const { installed, latestVersion, updateAvailable, run } = updateNow();
+    if (installed !== version) return c.json({ error: { code: "conflict", message: `slate ${installed} is installed already; run \`slate restart\`` } }, 409);
+    if (!updateAvailable || !latestVersion || !slateHome) return c.json({ error: { code: "conflict", message: "there is no newer version to install" } }, 409);
+    if (starting || run?.state === "running") return c.json(running, 409);
+    starting = true;
+    try {
+      const steps = updater ? await updater.byHand() : ["slate upgrade"];
+      if (steps) return c.json({ started: false, steps });
+      const next = newUpdateRun(version, latestVersion);
+      // One may have begun in a terminal while that was looked up.
+      if (!claimUpdateRun(slateHome, next)) return c.json(running, 409);
+      try {
+        await updater!.launch(next.id);
+      } catch (err) {
+        writeUpdateRun(slateHome, { ...next, state: "failed", finishedAt: new Date().toISOString(), error: `The update could not be started: ${err instanceof Error ? err.message : String(err)}` });
+      }
+      // Told here, as the server may be gone before it is asked.
+      return c.json({ started: true, run: readUpdateRun(slateHome) }, 202);
+    } finally {
+      starting = false;
+    }
+  });
 
   app.get("/api/agents", (c) => c.json(agentsInfo(home)));
   const api = createApi(services, uiDir);

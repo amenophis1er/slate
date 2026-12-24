@@ -4,6 +4,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { GripVertical, Plus, X } from "lucide-react";
 import { useId, useState } from "react";
 import { ApiError, type Status, type StatusInput, type StatusKind } from "../api";
+import { useUnsaved } from "../settled";
 import { Button, IconButton } from "../vendor/strata";
 import { RemapDialog, type Stranded } from "./RemapDialog";
 import styles from "./StatusesEditor.module.css";
@@ -89,6 +90,7 @@ export function StatusesEditor({ statuses, onSave }: Props) {
 
   const original = JSON.stringify(statuses.map(({ key, label, kind, isDefault }) => ({ key, label, kind, isDefault })));
   const current = JSON.stringify(rows.map(({ key, label, kind, isDefault }) => ({ key, label, kind, isDefault })));
+  useUnsaved(current !== original);
   const keysValid = rows.every((r) => /^[a-z][a-z0-9_-]*$/.test(r.key) && r.label.trim()) && new Set(rows.map((r) => r.key)).size === rows.length;
 
   const update = (uid: string, next: Row) =>

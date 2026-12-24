@@ -8,8 +8,10 @@ import { useTheme } from "../theme";
 import type { View } from "../url";
 import { keys } from "../queries";
 import type { Pin } from "../pins";
+import type { useUpdate } from "../update";
 import { FoldedPins, PinButton, PinnedList } from "./Pins";
 import pinStyles from "./Pins.module.css";
+import { FoldedUpdate, UpdateNotice } from "./UpdateNotice";
 import { ProjectPicker } from "./ProjectPicker";
 import { MinimizedRail, Milestone, MilestoneNavigation, Sidebar, WorkspaceSwitcher } from "../vendor/strata";
 
@@ -61,6 +63,7 @@ interface Props {
   onView: (view: View) => void;
   onSettings: (tab: string | null) => void;
   onPalette: () => void;
+  update: ReturnType<typeof useUpdate>;
   /** The board's milestones, shown while the board is on show. */
   milestones?: MilestoneEntry[];
   milestone?: MilestoneFilter;
@@ -158,6 +161,7 @@ export function Navigation(props: Props) {
             {home ? "Projects" : (project?.name ?? "Projects")}
           </button>
           <FoldedPins pins={props.pins} current={current} onOpen={props.onOpenPin} />
+          <FoldedUpdate update={props.update} onOpen={() => fold(false)} />
         </div>
       )}
       {mobile && <button type="button" className="st-mobile-cover" tabIndex={-1} aria-label="Close navigation" onClick={() => onMobile(false)} />}
@@ -305,6 +309,7 @@ export function Navigation(props: Props) {
             )}
           </>
         )}
+        <UpdateNotice update={props.update} />
         <div className="st-utilities">
           {!home && !solo && !personal && (
             <button type="button" aria-current={view === "workspace" ? "page" : undefined} onClick={act(() => props.onView("workspace"))}>

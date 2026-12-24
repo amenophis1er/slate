@@ -2,6 +2,7 @@ import { ChevronDown, ChevronUp, Copy, MousePointer2, Pointer, Trash2 } from "lu
 import { SCREENS, type Screen, ScreenSwitch, useFit } from "./ScreenSwitch";
 import { type ForwardedRef, forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { FRAME_SANDBOX, frameDocument } from "../html";
+import { beforeSettled } from "../settled";
 import {
   GOOGLE_FONTS,
   type Order,
@@ -319,6 +320,14 @@ function ElementProperties({
 }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef<(() => void) | null>(null);
+  useEffect(
+    () =>
+      beforeSettled(() => {
+        if (timer.current) clearTimeout(timer.current);
+        pending.current?.();
+      }),
+    [],
+  );
   // A change still waiting is saved when the element is let go.
   useEffect(
     () => () => {
