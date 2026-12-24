@@ -42,6 +42,8 @@ export const workspaceUpdateSchema = z
 export const projectListSchema = z.object({
   workspaceId: idSchema.optional(),
   includeArchived: z.boolean().optional(),
+  /** Only the pinned projects, in the user's order; false: only the others. */
+  pinned: z.boolean().optional(),
 });
 /** A project key, the prefix of item keys: 2 to 5 letters, stored upper case. */
 export const projectKeySchema = z
@@ -74,6 +76,8 @@ export const projectUpdateSchema = z
   description: z.string().max(10_000).nullable().optional(),
   milestones: z.array(milestoneSchema).optional(),
   remap: z.record(z.string(), milestoneSchema.nullable()).optional(),
+  /** true pins it at the end of the user's list, a number at that place in it (from 1), false unpins it. */
+  pinned: z.union([z.boolean(), z.int().min(1)], "pinned is true, false or a place in the list, from 1").optional(),
   })
   // A field it does not know is refused, not dropped: a caller asking for a change must learn it did not happen.
   .strict();

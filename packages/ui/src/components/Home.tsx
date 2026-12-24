@@ -34,6 +34,7 @@ import {
 } from "../home";
 import { useArtifacts } from "../queries";
 import { Button, DirectoryHeader, PageSurface } from "../vendor/strata";
+import { PinButton } from "./Pins";
 import styles from "./Home.module.css";
 
 interface Props {
@@ -45,6 +46,8 @@ interface Props {
   onWorkspace: (id: string) => void;
   /** Opens a project's board; each line gets a board button when given. */
   onBoard?: (id: string) => void;
+  /** Pins a project to the sidebar, or unpins it. */
+  onPin: (id: string, pinned: boolean) => void;
   /** A workspace id to list only its projects; null or undefined lists every project. */
   scope?: string | null;
 }
@@ -54,7 +57,7 @@ interface Props {
  * for and its next item; tabs narrow it to what needs you, what is in motion or what is complete. The personal
  * space follows on the all-projects page.
  */
-export function Home({ overview, onPersonal, onProject, onWorkspace, onBoard, scope = null }: Props) {
+export function Home({ overview, onPersonal, onProject, onWorkspace, onBoard, onPin, scope = null }: Props) {
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<HomeTab>("All");
   const [sort, setSort] = useState<HomeOrder>("Recent activity");
@@ -90,7 +93,7 @@ export function Home({ overview, onPersonal, onProject, onWorkspace, onBoard, sc
         </label>
       </div>
       {visible.length > 0 && (
-        <div className="st-dir-columns" aria-hidden="true">
+        <div className={`st-dir-columns ${styles.columns}`} aria-hidden="true">
           <span>Project</span>
           <span>Progress</span>
           <span>Needs you</span>
@@ -105,6 +108,7 @@ export function Home({ overview, onPersonal, onProject, onWorkspace, onBoard, sc
             line={l}
             global={global}
             onOpen={() => onProject(l.project.id)}
+            onPin={(pinned) => onPin(l.project.id, pinned)}
             onBoard={onBoard && (() => onBoard(l.project.id))}
           />
         ))}
@@ -143,10 +147,10 @@ const differs = (l: ProjectLine) => !l.project.name.toLowerCase().includes(l.wor
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-function ProjectLineRow({ line, global, onOpen, onBoard }: { line: ProjectLine; global: boolean; onOpen: () => void; onBoard?: (() => void) | undefined }) {
+function ProjectLineRow({ line, global, onOpen, onPin, onBoard }: { line: ProjectLine; global: boolean; onOpen: () => void; onPin: (pinned: boolean) => void; onBoard?: (() => void) | undefined }) {
   const { project, inMotion, toTest, blocked, done, total } = line;
   return (
-    <div className="st-project-line">
+    <div className={`st-project-line ${styles.columns}`}>
       <button type="button" className="st-project-open" data-project-id={project.id} title={project.noRepository ? "No repository" : project.path} onClick={onOpen}>
         <div className="st-dir-title">
           <div>
@@ -196,11 +200,14 @@ function ProjectLineRow({ line, global, onOpen, onBoard }: { line: ProjectLine; 
           {capital(since(project.lastActivity))}
         </small>
       </button>
-      {onBoard && (
-        <button type="button" className="st-quick-board" aria-label={`Open ${project.name} board`} title="Open board" onClick={onBoard}>
-          <Columns3 aria-hidden="true" />
-        </button>
-      )}
+      <div className={styles.quick}>
+        <PinButton name={project.name} pinned={project.pinned !== null} onPin={onPin} className={styles.pin} />
+        {onBoard && (
+          <button type="button" className="st-quick-board" aria-label={`Open ${project.name} board`} title="Open board" onClick={onBoard}>
+            <Columns3 aria-hidden="true" />
+          </button>
+        )}
+      </div>
     </div>
   );
 }

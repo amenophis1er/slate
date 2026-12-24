@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { Board, Context, ImportResult, ItemCommit, ItemDetail, NextResult, Project, ProjectDetail, Ref, ScanCandidate, Status, TodoComment, TodoScan, Workspace, WorkspaceWithCounts } from "@slate/core";
+import type { Board, Context, ImportResult, ItemCommit, ItemDetail, NextResult, Overview, Project, ProjectDetail, Ref, ScanCandidate, Status, TodoComment, TodoScan, Workspace, WorkspaceWithCounts } from "@slate/core";
 import { type Runner, run } from "./run.js";
 import { ApiError, api, apiText } from "./http.js";
 import { health } from "./local.js";
@@ -98,6 +98,31 @@ export async function projectPath(port: number, key: string, dir: string): Promi
     return [`${moved.name} (${moved.key}) now has its repository: ${moved.path}`, ...(moved.keptFolder ? [`the folder slate kept for it has files in it, so it stays: ${moved.keptFolder}`] : [])];
   }
   return [`${moved.name} (${moved.key}) moved: ${project.path} → ${moved.path}`];
+}
+
+/** Pins the project named, or the cwd's: at the end (`true`), at a place in the list, or not at all (`false`). */
+export async function projectPin(port: number, cwd: string, ref: string | undefined, pinned: boolean | number): Promise<string[]> {
+  const project = await contextProject(port, cwd, ref, "; name one: its key, name or id");
+  const name = `${project.name} (${project.key})`;
+  if (pinned === false && project.pinned === null) return [`${name} is not pinned`];
+  const now = await api<ProjectDetail>(port, "PATCH", `/projects/${q(project.id)}`, { pinned });
+  if (now.pinned === null) return [`unpinned ${name}`];
+  if (now.archived) return [`${name} is pinned, and shows in the list once it is no longer archived`];
+  return [`${name} is ${now.pinned === project.pinned ? "already " : ""}pinned, at place ${now.pinned}`];
+}
+
+/** `slate project pins`: the list as the sidebar shows it. */
+export async function projectPins(port: number, json = false): Promise<string[]> {
+  const { workspaces } = await api<Overview>(port, "GET", "/overview");
+  const pins = workspaces
+    .flatMap((w) => w.projects.filter((p) => p.pinned !== null && !p.archived).map((p) => ({ ...p, workspace: w.name })))
+    .sort((a, b) => a.pinned! - b.pinned!);
+  if (json) return [JSON.stringify(pins.map((p) => ({ pinned: p.pinned, id: p.id, key: p.key, name: p.name, workspace: p.workspace, inMotion: p.counts.active, openIssues: p.openIssues })))];
+  if (pins.length === 0) return ["no pinned projects; pin one with slate project pin <project>"];
+  return pins.map((p) => {
+    const work = [p.counts.active > 0 ? `${p.counts.active} in motion` : "", p.openIssues > 0 ? `${p.openIssues} open issue${p.openIssues === 1 ? "" : "s"}` : ""].filter(Boolean);
+    return `${String(p.pinned).padStart(2)}  ${(p.key ?? "").padEnd(5)} ${p.name}  ${p.workspace}${work.length ? `  [${work.join(" · ")}]` : ""}`;
+  });
 }
 
 /** Points a workspace (by name or id) at the folder it moved to; its projects follow. */

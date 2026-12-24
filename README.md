@@ -277,6 +277,8 @@ slate project add <name> [--path <folder>] [--workspace <workspace>]
                                    create a project; without --path it has no repository
 slate project path <project> [<folder>]
                                    its repository moved, or it has one now: point it at <folder>
+slate project pin [<project>] [--at <n>] | unpin [<project>] | pins
+                                   the projects kept at hand in the sidebar, in your order
 slate ws scan <name> [--register]  find git repositories; --register adds them as projects
 slate add "title" [--details <text> | --details-file <file>|-] [--status <key>] [--milestone <name>]
           [--priority 0-3] [--tags a,b] [--blocked-by <item>]... [--project <project>]

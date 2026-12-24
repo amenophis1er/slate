@@ -3,7 +3,7 @@ import path from "node:path";
 import { start } from "@slate/server";
 import { describe, expect, it, vi } from "vitest";
 import { execFile, execFileSync } from "node:child_process";
-import { addItem, branchName, currentItem, doneItem, exportProject, listItems, moveItem, showItem, formatImport, formatNext, importProject, nextItem, projectAdd, projectPath, scanTodos, startItem, wsAdd, wsPath, wsScan } from "../src/client.js";
+import { addItem, branchName, currentItem, doneItem, exportProject, listItems, moveItem, showItem, formatImport, formatNext, importProject, nextItem, projectAdd, projectPath, projectPin, projectPins, scanTodos, startItem, wsAdd, wsPath, wsScan } from "../src/client.js";
 import { cleanups, freePort, tempDir } from "./helpers.js";
 
 async function setup() {
@@ -23,6 +23,23 @@ async function setup() {
 }
 
 describe("cli over the REST API", () => {
+  it("project pin, pins and unpin", async () => {
+    const { port, root } = await setup();
+    const app = path.join(root, "app");
+    await wsAdd(port, "mine", root);
+    await wsScan(port, "mine", true);
+    expect(await projectPins(port)).toEqual(["no pinned projects; pin one with slate project pin <project>"]);
+    expect(await projectPin(port, app, undefined, true)).toEqual([expect.stringMatching(/^app \(\w+\) is pinned, at place 1$/)]);
+    expect(await projectPin(port, app, undefined, true)).toEqual([expect.stringMatching(/^app \(\w+\) is already pinned, at place 1$/)]);
+    expect(await projectPin(port, "/", "lib", 1)).toEqual([expect.stringMatching(/^lib \(\w+\) is pinned, at place 1$/)]);
+    await addItem(port, app, { title: "Walls", status: "in_motion", blockedBy: [] });
+    expect(await projectPins(port)).toEqual([expect.stringMatching(/^ 1 {2}\w+ +lib {2}mine$/), expect.stringMatching(/^ 2 {2}\w+ +app {2}mine {2}\[1 in motion\]$/)]);
+    expect(JSON.parse((await projectPins(port, true))[0]!)).toMatchObject([{ pinned: 1, name: "lib", workspace: "mine" }, { pinned: 2, name: "app", inMotion: 1, openIssues: 0 }]);
+    expect(await projectPin(port, "/", "lib", false)).toEqual([expect.stringMatching(/^unpinned lib/)]);
+    expect(await projectPin(port, "/", "lib", false)).toEqual([expect.stringMatching(/^lib \(\w+\) is not pinned$/)]);
+    await expect(projectPin(port, tempDir(), undefined, true)).rejects.toThrow(/not inside a registered project; name one/);
+  });
+
   it("ws add, ws scan --register, add with --blocked-by, next and export", async () => {
     const { home, port, root, stop } = await setup();
     const app = path.join(root, "app");

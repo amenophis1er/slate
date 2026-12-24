@@ -7,7 +7,11 @@ import { load, save } from "../storage";
 import { useTheme } from "../theme";
 import type { View } from "../url";
 import { keys } from "../queries";
-import { MinimizedRail, Milestone, MilestoneNavigation, ProjectSwitcher, Sidebar, WorkspaceSwitcher } from "../vendor/strata";
+import type { Pin } from "../pins";
+import { FoldedPins, PinButton, PinnedList } from "./Pins";
+import pinStyles from "./Pins.module.css";
+import { ProjectPicker } from "./ProjectPicker";
+import { MinimizedRail, Milestone, MilestoneNavigation, Sidebar, WorkspaceSwitcher } from "../vendor/strata";
 
 export const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl ";
 
@@ -41,6 +45,11 @@ interface Props {
   settingsTab: string | null;
   architecture: boolean;
   artifacts: boolean;
+  /** The pinned projects, of every workspace, in the user's order. */
+  pins: Pin[];
+  /** Opens a pinned project on the page that is open. */
+  onOpenPin: (id: string) => void;
+  onPin: (id: string, pinned: boolean | number) => void;
   /** Open issues of the project, beside its Issues page. */
   issues: number;
   /** Home's scope: a workspace id, or null for every project. */
@@ -126,6 +135,11 @@ export function Navigation(props: Props) {
     return active > 0 ? `${active}·${open}` : String(open);
   };
 
+  const current = home ? null : (project?.id ?? null);
+  const pinned = (id: string) => props.pins.some((p) => p.id === id);
+  const pinnedList = <PinnedList pins={props.pins} current={current} onOpen={(id) => act(() => props.onOpenPin(id))()} onPin={props.onPin} />;
+  const pinButton = project && !project.archived && <PinButton name={project.name} pinned={pinned(project.id)} onPin={(on) => props.onPin(project.id, on)} />;
+
   return (
     <>
       <div className="st-mobile-header">
@@ -138,10 +152,13 @@ export function Navigation(props: Props) {
         </button>
       </div>
       {collapsed && (
-        <button type="button" className="st-expand" aria-label="Expand sidebar" onClick={() => fold(false)}>
-          <PanelLeft aria-hidden />
-          {home ? "Projects" : (project?.name ?? "Projects")}
-        </button>
+        <div className={pinStyles.strip}>
+          <button type="button" className="st-expand" aria-label="Expand sidebar" onClick={() => fold(false)}>
+            <PanelLeft aria-hidden />
+            {home ? "Projects" : (project?.name ?? "Projects")}
+          </button>
+          <FoldedPins pins={props.pins} current={current} onOpen={props.onOpenPin} />
+        </div>
       )}
       {mobile && <button type="button" className="st-mobile-cover" tabIndex={-1} aria-label="Close navigation" onClick={() => onMobile(false)} />}
       <Sidebar mobile={mobile} collapsed={collapsed}>
@@ -173,6 +190,7 @@ export function Navigation(props: Props) {
               All projects
               <code>{workspaces.reduce((n, w) => n + w.projectCount, 0)}</code>
             </button>
+            {pinnedList}
             {workspaces.length > 1 && <h4>Workspaces</h4>}
             {workspaces.length > 1 &&
               workspaces.map((w) => (
@@ -189,53 +207,61 @@ export function Navigation(props: Props) {
               <House aria-hidden />
               All projects
             </button>
+            {pinnedList}
             {!personal && (
-              <WorkspaceSwitcher
-                name={workspace?.name ?? "No workspace"}
-                caption={solo && key ? `Workspace · ${key}` : "Workspace"}
-                open={menu === "workspace"}
-                term={term}
-                search={setTerm}
-                onToggle={() => {
-                  setTerm("");
-                  setMenu(menu === "workspace" ? "" : "workspace");
-                }}
-                options={workspaces
-                  .filter((w) => match(w.name))
-                  .map((w) => ({
-                    id: w.id,
-                    label: w.name,
-                    detail: `${w.projectCount} ${w.projectCount === 1 ? "project" : "projects"}`,
-                    selected: w.id === workspaceId,
-                    select: act(() => props.onWorkspace(w.id)),
-                  }))}
-                onManage={act(() => props.onSettings("workspace"))}
-                manageLabel="Manage workspaces"
-              />
+              <div className={pinStyles.named}>
+                <WorkspaceSwitcher
+                  name={workspace?.name ?? "No workspace"}
+                  caption={solo && key ? `Workspace · ${key}` : "Workspace"}
+                  open={menu === "workspace"}
+                  term={term}
+                  search={setTerm}
+                  onToggle={() => {
+                    setTerm("");
+                    setMenu(menu === "workspace" ? "" : "workspace");
+                  }}
+                  options={workspaces
+                    .filter((w) => match(w.name))
+                    .map((w) => ({
+                      id: w.id,
+                      label: w.name,
+                      detail: `${w.projectCount} ${w.projectCount === 1 ? "project" : "projects"}`,
+                      selected: w.id === workspaceId,
+                      select: act(() => props.onWorkspace(w.id)),
+                    }))}
+                  onManage={act(() => props.onSettings("workspace"))}
+                  manageLabel="Manage workspaces"
+                />
+                {solo && pinButton}
+              </div>
             )}
             {!solo && !personal && project && (
-              <ProjectSwitcher
-                name={project.name}
-                caption={key ? `Project · ${key}` : "Project"}
-                open={menu === "project"}
-                term={term}
-                search={setTerm}
-                onToggle={() => {
-                  setTerm("");
-                  setMenu(menu === "project" ? "" : "project");
-                }}
-                options={projects
-                  .filter((p) => (!p.archived || p.id === project.id) && (match(p.name) || match(p.key ?? "")))
-                  .map((p) => ({
-                    id: p.id,
-                    label: p.name,
-                    detail: workload(p),
-                    selected: p.id === project.id,
-                    select: act(() => props.onProject(p.id)),
-                  }))}
-                onManage={act(props.onHome)}
-                manageLabel="All projects"
-              />
+              <div className={pinStyles.named}>
+                <ProjectPicker
+                  name={project.name}
+                  caption={key ? `Project · ${key}` : "Project"}
+                  open={menu === "project"}
+                  term={term}
+                  search={setTerm}
+                  onToggle={() => {
+                    setTerm("");
+                    setMenu(menu === "project" ? "" : "project");
+                  }}
+                  options={projects
+                    .filter((p) => (!p.archived || p.id === project.id) && (match(p.name) || match(p.key ?? "")))
+                    .map((p) => ({
+                      id: p.id,
+                      label: p.name,
+                      detail: workload(p),
+                      selected: p.id === project.id,
+                      pinned: p.archived ? null : pinned(p.id),
+                      select: act(() => props.onProject(p.id)),
+                    }))}
+                  onPin={props.onPin}
+                  onManage={act(props.onHome)}
+                />
+                {pinButton}
+              </div>
             )}
             {project && (
               <div className="st-sidebar-links">

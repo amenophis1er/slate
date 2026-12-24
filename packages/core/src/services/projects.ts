@@ -22,6 +22,7 @@ import {
   workspaceRow,
 } from "./rows.js";
 import { resolveInside } from "./refs.js";
+import { pinProject, renumberPins } from "./pins.js";
 import { dropManagedFolder, makeManagedFolder, requireOutsideManaged } from "./managed.js";
 import { requireDirectory } from "./workspaces.js";
 
@@ -72,7 +73,7 @@ export function createProjectService(ctx: Ctx) {
   }
 
   function list(input: ProjectListInput = {}): Project[] {
-    const { workspaceId, includeArchived } = parse(projectListSchema, input);
+    const { workspaceId, includeArchived, pinned } = parse(projectListSchema, input);
     const where: string[] = [];
     const params: string[] = [];
     if (workspaceId) {
@@ -81,7 +82,8 @@ export function createProjectService(ctx: Ctx) {
       params.push(workspaceId);
     }
     if (!includeArchived) where.push("archived = 0");
-    const sql = `SELECT * FROM projects ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY name`;
+    if (pinned !== undefined) where.push(`pinned IS ${pinned ? "NOT " : ""}NULL`);
+    const sql = `SELECT * FROM projects ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${pinned ? "pinned" : "name"}`;
     return (db.prepare(sql).all(...params) as unknown as ProjectRow[]).map(toProject);
   }
 
@@ -256,6 +258,9 @@ export function createProjectService(ctx: Ctx) {
       }
       if (sets.length > 0) {
         db.prepare(`UPDATE projects SET ${sets.join(", ")}, updated_at = ? WHERE id = ?`).run(...params, ctx.now(), row.id);
+      }
+      const pinMoved = parsed.pinned !== undefined && pinProject(store, row, parsed.pinned);
+      if (sets.length > 0 || pinMoved) {
         ctx.emit("project.updated", { workspaceId: row.workspace_id, projectId: row.id, id: row.id });
       }
       return { project: get(row.id), left };
@@ -301,7 +306,8 @@ export function createProjectService(ctx: Ctx) {
     return store.tx(() => {
       const row = projectRow(store, id);
       if ((row.archived === 1) !== archived) {
-        db.prepare("UPDATE projects SET archived = ?, updated_at = ? WHERE id = ?").run(archived ? 1 : 0, ctx.now(), id);
+        db.prepare("UPDATE projects SET archived = ?, updated_at = ? WHERE id = ?").run(archived ? 1 : 0, ctx.now(), row.id);
+        if (row.pinned !== null) renumberPins(store);
         ctx.emit("project.updated", { workspaceId: row.workspace_id, projectId: id, id });
       }
       return get(id);
@@ -316,6 +322,7 @@ export function createProjectService(ctx: Ctx) {
       const row = projectRow(store, id);
       db.prepare("DELETE FROM statuses WHERE scope_type = 'project' AND scope_id = ?").run(row.id);
       db.prepare("DELETE FROM projects WHERE id = ?").run(row.id);
+      if (row.pinned !== null) renumberPins(store);
       ctx.emit("project.deleted", { workspaceId: row.workspace_id, projectId: row.id, id: row.id });
       return row;
     });

@@ -80,6 +80,12 @@ describe("parseCommand", () => {
     expect(parseCommand(["project", "add", "app", "--path", ".", "--workspace", "home"])).toEqual({ name: "project-add", project: "app", path: ".", workspace: "home" });
     expect(() => parseCommand(["project", "add"])).toThrow(/usage: slate project add <name>/);
     expect(() => parseCommand(["project", "add", "Trip", "--path", ""])).toThrow(/--path needs a folder/);
+    expect(parseCommand(["project", "pin"])).toEqual({ name: "project-pin" });
+    expect(parseCommand(["project", "pin", "CR", "--at", "2"])).toEqual({ name: "project-pin", project: "CR", at: 2 });
+    for (const at of ["0", "-1", "x", ""]) expect(() => parseCommand(["project", "pin", "CR", `--at=${at}`])).toThrow(/--at is a place in the list, from 1/);
+    expect(parseCommand(["project", "unpin", "CR"])).toEqual({ name: "project-unpin", project: "CR" });
+    expect(parseCommand(["project", "pins", "--json"])).toEqual({ name: "project-pins", json: true });
+    expect(() => parseCommand(["project", "pins", "CR"])).toThrow(UsageError);
     expect(parseCommand(["ws", "path", "crm"])).toEqual({ name: "ws-path", workspace: "crm", dir: "." });
     expect(parseCommand(["ws", "path", "crm", "~/x"])).toEqual({ name: "ws-path", workspace: "crm", dir: "~/x" });
     expect(parseCommand(["ws", "add", "home", "~/code"])).toEqual({ name: "ws-add", workspace: "home", path: "~/code" });

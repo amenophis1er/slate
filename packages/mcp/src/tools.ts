@@ -223,7 +223,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "get_overview",
-    "Every workspace with its projects (archived ones flagged): item counts by status kind, open blocked items, and next, the item get_next would pick. Use it for 'what is going on across my projects' or to choose a project; list_projects has paths and settings. Read-only.",
+    "Every workspace with its projects: item counts by status kind, open blocked items, and next, the item get_next would pick. For 'what is going on' or to choose a project; list_projects has paths and settings. Read-only.",
     {},
     READ,
     () => briefOverview(services.overview()),
@@ -231,10 +231,10 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "list_projects",
-    "List projects, optionally one workspace's. A setting that is off or empty is left out; arch_run is there only when the last run failed or was skipped. Read-only.",
-    { workspace_id: idSchema.optional(), include_archived: z.boolean().optional() },
+    "List projects, optionally one workspace's, or the user's pinned ones in order. Settings that are off or empty are left out, and arch_run unless the last run failed or was skipped. Read-only.",
+    { workspace_id: idSchema.optional(), include_archived: z.boolean().optional(), pinned: z.boolean().optional() },
     READ,
-    (a) => services.projects.list({ workspaceId: a.workspace_id, includeArchived: a.include_archived }).map(briefProject),
+    (a) => services.projects.list({ workspaceId: a.workspace_id, includeArchived: a.include_archived, pinned: a.pinned }).map(briefProject),
   );
 
   tool(
@@ -260,12 +260,13 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
         .string()
         .optional()
         .describe(
-          "The folder the repository moved to, or a first one, inside the workspace. Pass project_id: cwd does not find it.",
+          "The repository's new or first folder, inside the workspace. Pass project_id: cwd does not find it.",
         ),
       description: z.string().nullable().optional(),
       milestones: z.array(milestoneSchema).optional().describe("Full ordered milestone list for the roadmap view."),
       remap: z.record(z.string(), milestoneSchema.nullable()).optional().describe("{ removedMilestone: newMilestone | null }"),
       archived: z.boolean().optional(),
+      pinned: z.union([z.boolean(), z.number().int().min(1)]).optional().describe("The user's pinned list: true adds at the end, a number (re)places, false removes. Only when the user asks."),
       key: z.string().optional().describe("2 to 5 letters, the prefix of item keys (SLT). Old keys keep working."),
       roadmap_file: z
         .string()
@@ -276,7 +277,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
         .boolean()
         .optional()
         .describe(
-          "Keep the architecture views in the repository's docs/architecture, regenerated when HEAD moves, never committed. Off, they stay outside it.",
+          "Keep the architecture views in the repository's docs/architecture, regenerated when HEAD moves.",
         ),
       artifact_cdns: z
         .boolean()
@@ -292,8 +293,10 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     WRITE,
     (a) => {
       const { id } = project(a);
-      let result = services.projects.update({ id, name: a.name, path: a.path === undefined ? undefined : path.resolve(expandHome(callerPath(a.path, a.cwd))), key: a.key, description: a.description, milestones: a.milestones, remap: a.remap, gitTransitions: a.git_transitions, artifactCdns: a.artifact_cdns, roadmapFile: a.roadmap_file, archAuto: a.arch_auto });
+      let result = services.projects.update({ id, name: a.name, path: a.path === undefined ? undefined : path.resolve(expandHome(callerPath(a.path, a.cwd))), key: a.key, description: a.description, milestones: a.milestones, remap: a.remap, gitTransitions: a.git_transitions, artifactCdns: a.artifact_cdns, roadmapFile: a.roadmap_file, archAuto: a.arch_auto, pinned: a.pinned });
       if (a.archived !== undefined) result = { ...result, ...services.projects.archive({ id, archived: a.archived }) };
+      // Back in the list only now, it takes the place asked for.
+      if (a.archived === false && typeof a.pinned === "number") result = { ...result, ...services.projects.update({ id, pinned: a.pinned }) };
       return result;
     },
   );

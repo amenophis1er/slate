@@ -2,12 +2,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type Board as BoardData, type Item, api } from "../api";
 import { useExit } from "../flip";
-import { useKeys } from "../keys";
 import { useLiveEvents } from "../live";
+import { isEditable, useKeys } from "../keys";
 import { summarize } from "../overview";
+import { pinList } from "../pins";
 import { type BoardView, IndexContent, IndexRoot, IndexScreen } from "../vendor/strata";
 import type { Command } from "../commands";
-import { useArchitecture, useArchitectureStatus, useArtifacts, useBoard, useBoards, useIssues, useItem, useMoveItem, useOverview, useProject, useProjectCommits, useProjects, useWorkspaces } from "../queries";
+import { useArchitecture, useArchitectureStatus, useArtifacts, useBoard, useBoards, useIssues, useItem, useMoveItem, useOverview, usePinProject, useProject, useProjectCommits, useProjects, useWorkspaces } from "../queries";
 import { load, save } from "../storage";
 import { useTheme } from "../theme";
 import { TOUCH_VIEW, type TouchScope, commitStamp, scopeParam } from "../touch";
@@ -81,6 +82,11 @@ export function App() {
   const projectList = projects.data ?? [];
   /** A workspace that is one project: no sidebar, no Workspace tab. */
   const solo = projectList.length === 1;
+  const pins = pinList(overview.data);
+  const pinMutation = usePinProject();
+  const pin = (id: string, pinned: boolean | number) => pinMutation.mutate({ id, pinned });
+  /** The project just opened from its pin: where it has no page like the one that was open, its board opens. */
+  const pinOpened = useRef<string | null>(null);
   const boardQueries = useBoards(projectList.map((p) => p.id));
   const boards = new Map<string, BoardData>();
   for (const q of boardQueries) if (q.data) boards.set(q.data.project.id, q.data);
@@ -121,9 +127,12 @@ export function App() {
     if (project.error instanceof ApiError && project.error.status === 404) go({ project: null, item: null }, { replace: true });
   }, [project.error, go]);
 
+  /** Where a page that the project does not have leads. */
+  const otherwise = (): View => (url.project !== null && pinOpened.current === url.project ? "board" : "overview");
+
   // The Architecture tab exists only while the project has views or can have them; a URL naming it otherwise goes to the Overview.
   useEffect(() => {
-    if (view === "architecture" && architecture.data?.length === 0 && archStatus.data && !archStatus.data.supported) go({ view: "overview" }, { replace: true });
+    if (view === "architecture" && architecture.data?.length === 0 && archStatus.data && !archStatus.data.supported) go({ view: otherwise() }, { replace: true });
   }, [view, architecture.data, archStatus.data, go]);
 
   // And the Artifacts tab; an artifact that is gone (deleted while open, or a stale link) closes to the list.
@@ -131,7 +140,7 @@ export function App() {
     // The personal space is its artifacts: any other view of it is the list.
     if (personal && view !== "artifacts" && view !== "settings") return go({ view: "artifacts" }, { replace: true });
     if (view !== "artifacts" || !artifacts.data) return;
-    if (artifacts.data.length === 0 && !personal) go({ view: "overview" }, { replace: true });
+    if (artifacts.data.length === 0 && !personal) go({ view: otherwise() }, { replace: true });
     else if (url.artifact) {
       const ref = url.artifact;
       const open = artifacts.data.find((a) => names(a, ref));
@@ -169,6 +178,10 @@ export function App() {
   useEffect(() => {
     if (board.data) learn({ items: board.data.columns.flatMap((c) => c.items) });
   }, [board.data]);
+  // Once the page a pin opened is there, or its board instead, a later redirect is not the pin's.
+  useEffect(() => {
+    if (view === "artifacts" ? (artifacts.data?.length ?? 0) > 0 : view !== "architecture" || archTab) pinOpened.current = null;
+  }, [view, url.project, artifacts.data, archTab]);
   // A link opened cold names its project by a key the page has not met: the server says which project that is.
   const named = useProject(url.pending);
   useEffect(() => {
@@ -227,6 +240,32 @@ export function App() {
     else if (selectedId) setSelectedId(null);
     else return false;
   });
+
+  /** From a pin: the project on the page that is open, with nothing of the last one's on it; its board from Home and Settings. */
+  const openPin = (id: string) => {
+    if (id === url.project && view !== "settings" && view !== "workspace") return;
+    pinOpened.current = id;
+    setSelectedId(null);
+    go({ project: id, item: null, arch: null, milestone: null, component: null, artifact: null, frame: null, tab: null, view: home || view === "settings" || view === "workspace" ? "board" : view });
+  };
+  // `g 1` to `g 9` open a pin. Ahead of the page's own keys: on the board a digit alone moves the selected card.
+  const openAt = useRef<(at: number) => void>(() => {});
+  openAt.current = (at) => {
+    const found = pins[at];
+    if (found) openPin(found.id);
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!armedG.current || !/^[1-9]$/.test(e.key) || e.metaKey || e.ctrlKey || e.altKey || isEditable(e.target)) return;
+      const inTime = e.timeStamp - armedG.current < 1000;
+      armedG.current = 0;
+      if (!inTime) return;
+      e.preventDefault();
+      openAt.current(Number(e.key) - 1);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
 
   const firstProjectOf = (id: string) => overview.data?.workspaces.find((w) => w.id === id)?.projects.find((p) => !p.archived) ?? null;
   const rememberWorkspace = (id: string) => {
@@ -312,12 +351,18 @@ export function App() {
       if (id === "artifacts" && !artifactsTab) continue;
       if (id !== view && (url.project || id === "workspace")) list.push({ id: `view:${id}`, label: `Switch to ${label} view`, run: () => go({ view: id }) });
     }
+    if (url.project && project.data && !project.data.archived) {
+      const { id, name } = project.data;
+      const isPinned = pins.some((p) => p.id === id);
+      if (isPinned || !personal) list.push({ id: "pin", label: isPinned ? "Unpin this project" : "Pin this project", detail: name, run: () => pin(id, !isPinned) });
+    }
     if (!home) list.push({ id: "home", label: "Go home", hint: "g h", run: goHome });
     const all = overview.data?.workspaces ?? [];
     for (const w of all) {
       for (const p of w.projects) {
         if (p.archived || p.id === url.project) continue;
-        list.push({ id: `project:${p.id}`, label: "Switch to project", detail: p.name, ...(all.length > 1 ? { meta: w.name } : {}), run: () => selectProject(p.id) });
+        const at = pins.findIndex((x) => x.id === p.id);
+        list.push({ id: `project:${p.id}`, label: "Switch to project", detail: p.name, ...(at >= 0 && at < 9 ? { hint: `g ${at + 1}` } : {}), ...(all.length > 1 ? { meta: w.name } : {}), run: () => selectProject(p.id) });
       }
     }
     list.push({ id: "theme", label: "Toggle theme", detail: theme.dark ? "light" : "dark", run: theme.toggle });
@@ -364,7 +409,7 @@ export function App() {
       {firstRun && <Page><FirstRun onCreated={selectWorkspace} /></Page>}
       {home && overview.data && (
         <Page>
-          <Home overview={overview.data} onPersonal={(id, artifact) => go({ project: id, view: "artifacts", artifact: artifact ?? null, item: null })} onProject={(id) => go({ project: id, item: null, view: "overview" })} onWorkspace={openWorkspace} scope={homeScope} onBoard={(id) => go({ project: id, item: null, view: "board" })} />
+          <Home overview={overview.data} onPersonal={(id, artifact) => go({ project: id, view: "artifacts", artifact: artifact ?? null, item: null })} onProject={(id) => go({ project: id, item: null, view: "overview" })} onWorkspace={openWorkspace} scope={homeScope} onPin={pin} onBoard={(id) => go({ project: id, item: null, view: "board" })} />
         </Page>
       )}
       {!firstRun && view === "overview" && url.project && board.data && (
@@ -516,6 +561,9 @@ export function App() {
               settingsTab={url.tab}
               architecture={!home && archTab}
               artifacts={!home && artifactsTab}
+              pins={pins}
+              onOpenPin={openPin}
+              onPin={pin}
               issues={issues.data?.open ?? 0}
               homeScope={homeScope}
               onHomeScope={(id) => {

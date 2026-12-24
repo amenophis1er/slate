@@ -38,11 +38,16 @@ a well-made native utility: quiet, dense, precise, fast.
 ## Layout
 
 - Shell: IndexRoot > IndexScreen with the sidebar (242px) and the content column. The sidebar holds the brand
-  (Home), the theme toggle and collapse, Search (⌘K), All projects, the workspace and project switchers, the
+  (Home), the theme toggle and collapse, Search (⌘K), All projects, the pinned projects, the workspace and project switchers, the
   project's pages (Overview, Board, Roadmap, Issues with its open count, Architecture and Artifacts when available), the board's milestones,
   then Workspace, Settings and Shortcuts. A workspace of one project shows no project switcher. On phones
   (≤ 800px) the sidebar is a sheet behind a menu bar. The project switcher shows each project's workload:
   open items, preceded by the count in motion when it is > 0 (`24`, `2·24`).
+- Pinned projects: a row is its place (the digit of its `g 1` shortcut), the name on one line, then the items in motion
+  and the open issues with their icons, each left out at zero. Under the mouse the place becomes the drag handle and the
+  counts become Unpin; without a mouse the handle always shows. The open project's row has the active fill. Beside a
+  folded sidebar the pins are their keys, with a dot when there is work in motion or an open issue. The pin toggle is
+  filled and accent when on; on Home the ones that are off show on hover and focus only.
 - Home (All projects): the directory, with tabs All / Needs you / In motion / Completed, a sort, one line per
   project and "Your space". The sidebar can scope it to one workspace.
 - Board: BoardHeader (title, count, search, Blocked filter, New item), List / Kanban / Table, one lane per

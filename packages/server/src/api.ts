@@ -33,7 +33,7 @@ export const handleError: ErrorHandler = (err, c) => {
   return c.json({ error: { code: "internal", message: err.message } }, 500);
 };
 
-const BOOLEAN_PARAMS = new Set(["includeDone", "includeArchived"]);
+const BOOLEAN_PARAMS = new Set(["includeDone", "includeArchived", "pinned"]);
 const NUMBER_PARAMS = new Set(["recent", "limit"]);
 
 /** Query strings are all text; turn the known boolean and numeric params into values the core schemas accept. */
@@ -41,7 +41,9 @@ function query(params: Record<string, string>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(params)) {
     if (value === "") continue;
-    if (BOOLEAN_PARAMS.has(key)) out[key] = value === "true" || value === "1";
+    // Not everything else is false here: false is a filter of its own, so the schema refuses what is neither.
+    if (key === "pinned" && !["true", "1", "false", "0"].includes(value)) out[key] = value;
+    else if (BOOLEAN_PARAMS.has(key)) out[key] = value === "true" || value === "1";
     else if (NUMBER_PARAMS.has(key)) out[key] = Number(value);
     else out[key] = value;
   }
@@ -136,6 +138,8 @@ export function createApi(services: Services, uiDir = DEFAULT_UI_DIR): Hono {
     const { archived, ...fields } = await body(c.req);
     let project = Object.keys(fields).length > 0 ? projects.update({ ...fields, id }) : projects.get(id);
     if (archived !== undefined) project = { ...project, ...projects.archive({ id, archived }) };
+    // Back in the list only now, it takes the place asked for.
+    if (archived === false && typeof fields.pinned === "number") project = { ...project, ...projects.update({ id, pinned: fields.pinned }) };
     return c.json(project);
   });
   api.delete("/projects/:id", (c) => {

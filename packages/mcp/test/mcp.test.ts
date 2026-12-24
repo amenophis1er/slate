@@ -226,6 +226,10 @@ describe("mcp tools", () => {
     mkdirSync(path.join(root, "org", "app", ".git"), { recursive: true });
     expect((await call("update_project", { project_id: project.id, cwd: root, path: "org/app" })).path).toBe(path.join(root, "org", "app"));
     expect((await call("update_project", { project_id: project.id, path: repo })).path).toBe(repo);
+    expect((await call("update_project", { project_id: project.id, pinned: true })).pinned).toBe(1);
+    expect(await call("list_projects", { pinned: true })).toMatchObject([{ id: project.id, pinned: 1 }]);
+    expect((await call("update_project", { project_id: project.id, pinned: false })).pinned).toBeNull();
+    expect(await call("list_projects", { pinned: true })).toEqual([]);
     const updated = await call("update_project", { cwd: repo, description: "the app", milestones: ["v1", "v2"], archived: true });
     expect(updated).toMatchObject({ id: project.id, description: "the app", milestones: ["v1", "v2"], archived: true });
     expect(await call("list_projects", { workspace_id: ws.id })).toEqual([]);

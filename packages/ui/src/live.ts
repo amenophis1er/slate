@@ -33,8 +33,8 @@ function keysFor(e: SlateEvent): string[][] {
   if (family === "architecture") return [["architecture", e.projectId ?? e.id]];
   // An artifact was written: the project's lists and the open document. Nothing on a board shows artifacts.
   if (family === "artifact") return [["artifacts", e.projectId ?? ""], ["artifact", e.id]];
-  // An issue was filed, counted or decided: the project's inbox, and the item it is linked to. The board is as it was.
-  if (family === "issue") return [["issues", e.projectId ?? ""], ["issue", e.id], ["item"]];
+  // An issue was filed, counted or decided: the project's inbox, the item it is linked to, and the open ones a pin counts. The board is as it was.
+  if (family === "issue") return [["issues", e.projectId ?? ""], ["issue", e.id], ["item"], ["overview"]];
   // An issue names the project it came from and the item it became, and whether that is done.
   const issues = [["issues"], ["issue"]];
   // Every event can change a count or the next item on Home.

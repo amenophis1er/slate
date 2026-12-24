@@ -6,6 +6,7 @@ import { idSchema, workspaceCreateSchema, workspaceUpdateSchema } from "../schem
 import type { WorkspaceCreateInput, WorkspaceUpdateInput } from "../schemas.js";
 import type { ScanCandidate, Workspace, WorkspaceWithCounts } from "../types.js";
 import { type Ctx, parse } from "./context.js";
+import { renumberPins } from "./pins.js";
 import { dropManagedFolder } from "./managed.js";
 import { type WorkspaceRow, toWorkspace, workspaceRow } from "./rows.js";
 
@@ -125,6 +126,7 @@ export function createWorkspaceService(ctx: Ctx) {
       db.prepare("DELETE FROM statuses WHERE scope_type = 'project' AND scope_id IN (SELECT id FROM projects WHERE workspace_id = ?)").run(id);
       db.prepare("DELETE FROM statuses WHERE scope_type = 'workspace' AND scope_id = ?").run(id);
       db.prepare("DELETE FROM workspaces WHERE id = ?").run(id);
+      renumberPins(store);
       ctx.emit("workspace.deleted", { workspaceId: id, id });
       return own;
     });
