@@ -1,3 +1,4 @@
+import type { ChecklistPoint } from "./ticks.js";
 import type { CommitInfo } from "./git.js";
 import type { IssueState, LinkKind, RefType, StatusKind } from "./schemas.js";
 import type { SheetCell } from "./sheet.js";
@@ -234,6 +235,17 @@ export interface ItemDetail extends Item {
   blocked: boolean;
   /** The issues accepted as this item or closed as its duplicates, and those that came back once it was done; absent when there are none. */
   issues?: ItemIssue[];
+}
+
+/** The checklist in an item's details, point by point, with how many are ticked. */
+export interface Checklist {
+  id: string;
+  key: string | null;
+  title: string;
+  revision: number;
+  done: number;
+  total: number;
+  points: ChecklistPoint[];
 }
 
 /** An issue as its item shows it. */

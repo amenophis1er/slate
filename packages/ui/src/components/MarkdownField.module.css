@@ -6,3 +6,6 @@
 .preview :global(.st-prose) > :first-child {
   margin-top: 0;
 }
+.preview input {
+  cursor: pointer;
+}

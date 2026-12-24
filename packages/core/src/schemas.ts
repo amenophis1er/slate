@@ -141,6 +141,12 @@ export const itemMoveSchema = z.object({
   /** Destination must be a done kind; the sha is resolved in the project's repository and attached as a commit ref. */
   commit: commitShaSchema.optional(),
 });
+export const checklistTickSchema = z.object({
+  id: idSchema,
+  text: z.string().trim().min(1).max(2000),
+  under: z.string().trim().min(1).max(2000).optional(),
+  done: z.boolean().default(true),
+});
 export const itemListSchema = z.object({
   projectId: idSchema.optional(),
   workspaceId: idSchema.optional(),
@@ -200,6 +206,7 @@ export type ItemFieldsInput = z.input<typeof itemFieldsSchema>;
 export type ItemCreateInput = z.input<typeof itemCreateSchema>;
 export type ItemCreateManyInput = z.input<typeof itemCreateManySchema>;
 export type ItemUpdateInput = z.input<typeof itemUpdateSchema>;
+export type ChecklistTickInput = z.input<typeof checklistTickSchema>;
 export type ItemMoveInput = z.input<typeof itemMoveSchema>;
 export type ItemListInput = z.input<typeof itemListSchema>;
 export type ItemBoardInput = z.input<typeof itemBoardSchema>;

@@ -357,6 +357,19 @@ accept an optional `expected_revision`. When provided and stale, the call fails
 with `conflict` and returns the current item. The UI sends it from the drawer;
 agents usually omit it.
 
+### Checklists in details
+
+A checklist is the tasks (`- [ ]`) in an item's details; slate supports one and asks for
+none. One point is ticked or unticked by its words, in the details as they are at that
+moment (one transaction), so the text is not sent again and an edit made just before
+stays. All the words of the point must match, as written or as read on the page, whatever the
+case; `under` names a heading or list item it is in when several points say
+the same. A point that is not there is `not_found`, one of several alike
+`invalid_argument`: nothing is ticked on a guess, and the message lists what there is.
+The page ticks by the text it showed, as in documents, and details saved from it keep the
+ticks made while they were written, but for a point that was reworded, added to or taken
+out: what it says now has not been verified.
+
 ### Projects without a repository
 
 `projects.create` without a `path` makes a project that has no repository (a trip,
@@ -1056,6 +1069,8 @@ GET    /items/:id/commits?limit=      commit refs that resolve + commits mention
 GET    /projects/:id/prs              { items: { [itemId]: [status] }, pending }: the known status of the unfinished items' pull requests; the rest is read behind the answer
 GET    /items/:id/prs                 { refs: { [refId]: status }, pending }
 PATCH  /items/:id                     { ..., expectedRevision? }
+GET    /items/:id/checklist           { id, key, title, revision, done, total, points: [{ text, under: string[], done }] }, the headings and list items a point is under, the nearest last
+POST   /items/:id/checklist           { text, under?, done? }   ticks one point (done: false unticks it); the checklist as it is then
 DELETE /items/:id
 POST   /items/:id/move                { status?, position?|after?|before?, expectedRevision?, commit? }   commit needs a done status; sha from any workspace repository
 GET    /items/:id/moves               [{ itemId, projectId, from, to, by, client, at }], oldest first
@@ -1128,6 +1143,7 @@ tools again rather than keep the old ones until it restarts.
 | `get_item` | item_id | item with details, refs (commit refs carry `commit` or null, with the project it was found in; pr refs carry `pr`, their status, when it is already known), links, blocked, and `discovered_commits` (mentioning commits not attached yet, from every workspace repository) |
 | `get_item_commits` | item_id, limit? | `items.commits`: attached commit refs that resolve plus discovered commits across the workspace, newest first, with `source` and `project_id`/`project_name`/`project_path`; `limit` is per repository |
 | `update_item` | item_id, title?, details?, milestone?, priority?, tags?, expected_revision? | item |
+| `tick_item` | item_id, point, under?, done? | item id, key, title, revision, `done` and `total`, and `left`: the points not ticked |
 | `move_item` | item_id, status?, after?/before?/position?, expected_revision?, commit? | item; `commit` (done destination only) is the sha that completed the item, looked up in the workspace's repositories (own project first) and attached as a ref |
 | `delete_item` | item_id, confirm: true | ok |
 | `get_next` | project_id?, cwd?, milestone?: string \| null | next item (rule below) with refs and blockers, or null; `milestone` keeps to one phase, `null` to items without one |
@@ -1717,6 +1733,8 @@ slate issues accept <issue> [--status <col>] [--top|--after <item>|--before <ite
 slate issues duplicate <issue> <item>   close it as a repeat of the item; here and in accept, a bare number is an item of the issue's project
 slate issues dismiss|reopen <issue>     a decision that is made already says so and changes nothing
 slate edit [item] [--title] [--details|--details-file] [--milestone <m>|none] [--priority 0-3] [--tags a,b] [--expect <revision>]   change only the fields given; empty details or tags clear them
+slate tick [item] [<point>] [--under <heading>]   tick one point of the checklist in its details; without a point, list them
+slate untick [item] <point> [--under <heading>]
 slate search <text> [--all] [--all-projects|--project <project>] [--status <col>] [--milestone <m>] [--tag <t>] [--limit <n>]   search_items: the project resolved from cwd, every project when it is in none or the text is an item's key; --all includes done items
 slate next [--milestone <name>|none] [--project <project>]   print next item with refs and blockers; none: items without a milestone
 slate scan todos [--add]     TODO/FIXME comments in the project resolved from cwd (git-ignored files skipped); --add makes backlog items of the untracked ones

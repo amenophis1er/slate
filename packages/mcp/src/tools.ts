@@ -64,9 +64,11 @@ const refShape = z.object({
   target: z.string().min(1),
   label: z.string().optional(),
 });
+const CHECKLIST = "If the work has steps that can be verified, end with a checklist (- [ ]), and tick a point only once it is verified.";
+
 const addItemShape = {
   title: titleSchema,
-  details: detailsSchema.optional().describe("Markdown: context, acceptance criteria, notes."),
+  details: detailsSchema.optional().describe(`Markdown: context, acceptance criteria, notes. ${CHECKLIST}`),
   status: statusKeySchema.optional().describe("The column. Default: the project's default one."),
   milestone: milestoneSchema.optional().describe("Phase. A new name is added to the project's list."),
   priority: prioritySchema.optional().describe("0 none to 3 high. Does not affect get_next."),
@@ -371,7 +373,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
   tool(
     "add_items",
     "Add several items to one project, in order: all are created or none. Fields are add_item's. Link them afterwards with link_items when they depend on each other.",
-    { project_id: projectId, items: z.array(z.object(addItemShape)).min(1) },
+    { project_id: projectId, items: z.array(z.object({ ...addItemShape, details: detailsSchema.optional() })).min(1) },
     WRITE,
     (a) => services.items.createMany({ projectId: project(a).id, items: a.items.map(itemFields) }),
   );
@@ -414,7 +416,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     {
       item_id: itemId,
       title: titleSchema.optional(),
-      details: detailsSchema.nullable().optional(),
+      details: detailsSchema.nullable().optional().describe(CHECKLIST),
       milestone: milestoneSchema.nullable().optional(),
       priority: prioritySchema.optional(),
       tags: tagsSchema.optional(),
@@ -431,6 +433,22 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
         tags: a.tags,
         expectedRevision: a.expected_revision,
       }),
+  );
+
+  tool(
+    "tick_item",
+    "Tick one point of the checklist in an item's details, without sending them again: an edit someone else just made stays. Returns the points left.",
+    {
+      item_id: itemId,
+      point: z.string().min(1).describe("All its words."),
+      under: z.string().min(1).optional().describe("The heading or list item it is under, when several say the same."),
+      done: z.boolean().optional().describe("false unticks it."),
+    },
+    WRITE,
+    (a) => {
+      const { points, ...list } = services.items.tick({ id: a.item_id, text: a.point, under: a.under, done: a.done });
+      return { ...list, left: points.filter((p) => !p.done).map((p) => p.text) };
+    },
   );
 
   tool(

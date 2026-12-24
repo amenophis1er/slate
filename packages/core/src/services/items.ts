@@ -4,6 +4,7 @@ import { type FindOptions, defaultBranchShas, findCommitsMentioning } from "../g
 import { itemKey, resolveItemId, takeItemNumber } from "../keys.js";
 import {
   DEFAULT_LIST_LIMIT,
+  checklistTickSchema,
   idSchema,
   itemBoardSchema,
   itemCommitsSchema,
@@ -20,6 +21,7 @@ import {
   projectCommitsSchema,
 } from "../schemas.js";
 import type {
+  ChecklistTickInput,
   ItemBoardInput,
   ItemCreateInput,
   ItemCreateManyInput,
@@ -31,7 +33,8 @@ import type {
   ItemUpdateInput,
   StatusKind,
 } from "../schemas.js";
-import type { Board, Item, ItemCommit, ItemCommitSummary, ItemDetail, ItemSummary, NextResult, ProjectCommits, ProjectRecentCommit, Status } from "../types.js";
+import { pointsOf, setPoint } from "../ticks.js";
+import type { Board, Checklist, Item, ItemCommit, ItemCommitSummary, ItemDetail, ItemSummary, NextResult, ProjectCommits, ProjectRecentCommit, Status } from "../types.js";
 import { type Ctx, parse } from "./context.js";
 import type { LinkService } from "./links.js";
 import { movedBy, recordMove } from "./moves.js";
@@ -481,6 +484,28 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     });
   }
 
+  /** The points of the checklist in an item's details. */
+  function checklist(id: string): Checklist {
+    const item = get(resolveItemId(store, parse(idSchema, id)));
+    const points = pointsOf(item.details ?? "");
+    return { id: item.id, key: item.key, title: item.title, revision: item.revision, done: points.filter((p) => p.done).length, total: points.length, points };
+  }
+
+  /** Ticks one point, or unticks it, in the details as they are by now: the rest of them stays as someone else just wrote it. */
+  function tick(input: ChecklistTickInput): Checklist {
+    const { text, under, done, ...parsed } = parse(checklistTickSchema, input);
+    const id = resolveItemId(store, parsed.id);
+    return store.tx(() => {
+      const item = get(id);
+      const next = setPoint(item.details ?? "", { text, under, done });
+      const name = item.key ?? item.id;
+      if ("missing" in next) throw new SlateError("not_found", `nothing changed in ${name}: ${next.missing}`);
+      if ("unsure" in next) throw invalid(`nothing changed in ${name}: ${next.unsure}`);
+      if (next.content !== (item.details ?? "")) update({ id, details: next.content });
+      return checklist(id);
+    });
+  }
+
   /** Attaches a commit ref for a full sha unless one with that sha (or an abbreviation of it) is already there. */
   function attachCommit(itemId: string, sha: string): void {
     const already = refs.forItem(itemId).some((r) => r.type === "commit" && sha.startsWith(r.target));
@@ -623,7 +648,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     });
   }
 
-  return { list, board, get, getResolved, withCommits, commits, relatedCommits, projectCommits, syncFromGit, create, createMany, restore, setRevision, update, move, remove, next, claim, release };
+  return { list, board, get, getResolved, withCommits, commits, relatedCommits, projectCommits, syncFromGit, create, createMany, restore, setRevision, update, checklist, tick, move, remove, next, claim, release };
 }
 
 export type ItemService = ReturnType<typeof createItemService>;

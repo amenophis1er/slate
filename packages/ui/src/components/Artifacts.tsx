@@ -1,3 +1,4 @@
+import { tickIn } from "@slate/core/ticks";
 import { AppWindow, ArrowLeft, Check, Copy, Download, ExternalLink, FileText, FolderInput, Globe, History as HistoryIcon, LayoutGrid, type LucideIcon, Package, Pencil, Plus, Printer, Search, Shapes, Table2, Trash2, X } from "lucide-react";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -10,7 +11,6 @@ import { FrameNetwork } from "./FrameNetwork";
 import { SiteView } from "./SiteView";
 import { wording } from "../canvas";
 import { toggleTask } from "../doc";
-import { tickIn } from "../ticks";
 import { since } from "../home";
 import { useKeys } from "../keys";
 import { keys, useArtifact, useArtifactAt, useArtifactRevisions, useItemArtifacts } from "../queries";

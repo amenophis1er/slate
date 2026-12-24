@@ -18,6 +18,11 @@
       "@slate/source": "./src/content.ts",
       "types": "./dist/content.d.ts",
       "default": "./dist/content.js"
+    },
+    "./ticks": {
+      "@slate/source": "./src/ticks.ts",
+      "types": "./dist/ticks.d.ts",
+      "default": "./dist/ticks.js"
     }
   },
   "files": [
@@ -31,6 +36,9 @@
   "dependencies": {
     "fractional-indexing": "^4.0.0",
     "isomorphic-git": "^1.42.4",
+    "mdast-util-from-markdown": "^2.0.3",
+    "mdast-util-gfm": "^3.1.0",
+    "micromark-extension-gfm": "^3.0.0",
     "nanoid": "^6.0.1",
     "yaml": "^2.9.1",
     "zod": "^4.6.5"

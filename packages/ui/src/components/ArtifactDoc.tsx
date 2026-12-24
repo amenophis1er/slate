@@ -1,14 +1,12 @@
 import { Check, Copy } from "lucide-react";
-import { type ReactNode, createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import { type OutlineEntry, firstLine, looksLikeMermaid, outlineOf, slug } from "../doc";
 import { CALLOUT_NAME, DOC_PLUGINS, codeLanguage, textOf } from "../docrender";
 import styles from "./ArtifactDoc.module.css";
 import { Diagram } from "./Diagram";
 import { PROSE, keyLink } from "./Markdown";
-
-/** The source line of the task item a checkbox belongs to. */
-const TaskLine = createContext<number | null>(null);
+import { TaskBox, TaskItem } from "./Tasks";
 
 /** A code block with its language and a button to copy it. */
 function Code({ lang, text, children }: { lang: string | null; text: string; children: ReactNode }) {
@@ -114,16 +112,7 @@ export default function ArtifactDoc({ content, title, onToggleTask }: Props) {
           </aside>
         );
       },
-      li: ({ node, children, className, ...props }) =>
-        className?.includes("task-list-item") ? (
-          <li {...props} className={className}>
-            <TaskLine.Provider value={node?.position?.start.line ?? null}>{children}</TaskLine.Provider>
-          </li>
-        ) : (
-          <li {...props} className={className}>
-            {children}
-          </li>
-        ),
+      li: TaskItem,
       input: ({ node: _, ...props }) => <TaskBox {...props} enabled={canToggle} onToggle={(line) => toggle.current?.(line)} />,
     }),
     [opening, title, canToggle],
@@ -194,12 +183,4 @@ export default function ArtifactDoc({ content, title, onToggleTask }: Props) {
       </div>
     </div>
   );
-}
-
-/** A task's checkbox: it ticks the task in the source when the document can be written, and only shows otherwise. */
-function TaskBox({ enabled, onToggle, type, checked, disabled: _, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { enabled: boolean; onToggle: (line: number) => void }) {
-  const line = useContext(TaskLine);
-  if (type !== "checkbox") return <input {...props} type={type} />;
-  const live = enabled && line !== null;
-  return <input {...props} type="checkbox" checked={checked ?? false} disabled={!live} onChange={() => live && onToggle(line)} />;
 }

@@ -12,6 +12,7 @@
     "add_items": "Add several cards together: all of them, or none.",
     "get_item": "A card with its details, references, links and commits.",
     "update_item": "Change a card’s title, details, milestone, priority or tags.",
+    "tick_item": "Tick one point of a card’s checklist, leaving the rest of its text alone.",
     "move_item": "Move a card to another column, or reorder it.",
     "delete_item": "Delete a card for good.",
     "link_items": "Say that one card blocks another, or relates to it.",
