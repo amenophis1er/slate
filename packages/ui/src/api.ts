@@ -1,3 +1,4 @@
+import { tickIn, withTicksOf } from "@slate/core/ticks";
 import { leaving, Unreachable } from "./inOrder";
 import type {
   DesignOp,
@@ -282,6 +283,35 @@ export const api = {
   item: (id: string) => request<ItemDetail>("GET", `/items/${id}`),
   createItem: (body: NewItem) => request<ItemDetail>("POST", "/items", body),
   updateItem: (id: string, patch: ItemPatch) => request<ItemDetail>("PATCH", `/items/${id}`, patch),
+  /** Saves details written from `seen`: when they changed meanwhile by ticks only, those are kept. */
+  saveDetails: async (id: string, { seen, ...patch }: ItemPatch & { seen: string }) => {
+    const written = patch.details ?? "";
+    for (;;) {
+      try {
+        return await request<ItemDetail>("PATCH", `/items/${id}`, patch);
+      } catch (err) {
+        if (!(err instanceof ApiError) || err.code !== "conflict") throw err;
+        const now = await request<ItemDetail>("GET", `/items/${id}`);
+        const details = withTicksOf(written, seen, now.details ?? "");
+        if (details === null) throw err;
+        patch = { ...patch, details: details || null, expectedRevision: now.revision };
+      }
+    }
+  },
+  /** Ticks or unticks the task on `line` of the details as they were seen, wherever it is by now; fails when that is not certain. */
+  tickDetails: async (id: string, seen: string, line: number) => {
+    for (;;) {
+      const now = await request<ItemDetail>("GET", `/items/${id}`);
+      const next = tickIn(now.details ?? "", seen, line);
+      if ("missing" in next) throw new Error(`The details changed meanwhile, and ${next.missing}, so that box was not changed.`);
+      if (next.content === (now.details ?? "")) return now;
+      try {
+        return await request<ItemDetail>("PATCH", `/items/${id}`, { details: next.content, expectedRevision: now.revision });
+      } catch (err) {
+        if (!(err instanceof ApiError) || err.code !== "conflict") throw err;
+      }
+    }
+  },
   moveItem: (id: string, move: MoveInput) => request<ItemDetail>("POST", `/items/${id}/move`, move),
   deleteItem: (id: string) => request<{ ok: true }>("DELETE", `/items/${id}`),
   itemCommits: (id: string) => request<ItemCommit[]>("GET", `/items/${id}/commits`),

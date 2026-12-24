@@ -10,7 +10,8 @@ import { describe, expect, it } from "vitest";
 import { KINDS, REF_TYPES, parseCommand, UsageError } from "../src/args.js";
 import { artifactGuide, createArtifact, exportArtifactFile, listArtifacts, showArtifact, updateArtifact } from "../src/artifact.js";
 import { addItem, currentItem, doneItem, exportProject, importProject, itemFor, listItems, moveItem, nextItem, projectAdd, projectNamed, showItem, wsAdd, wsScan } from "../src/client.js";
-import { addRef, claimItem, editItem, linkItems, overview, refTypeOf, releaseItem, removeRef, searchItems } from "../src/items.js";
+import { api } from "../src/http.js";
+import { addRef, claimItem, editItem, linkItems, overview, refTypeOf, releaseItem, removeRef, searchItems, tickItem } from "../src/items.js";
 import { decideIssue, fileIssue, listIssues, showIssue } from "../src/issues.js";
 import { cleanups, freePort, tempDir } from "./helpers.js";
 
@@ -157,6 +158,27 @@ describe("the daily loop in a terminal", () => {
     await editItem(port, tempDir(), { item: key, title: "From nowhere" });
     expect((await show()).title).toBe("From nowhere");
     await expect(editItem(port, tempDir(), { title: "x" })).rejects.toThrow(/inside|no item given|context/);
+  });
+
+  it("lists the points of a checklist, and ticks one of them", async () => {
+    const { port, app, add, json } = await setup();
+    const key = await add(app, "Roof", { details: "Before the rain.\n\n- [ ] Beams\n\n## Outside\n\n- [x] Tiles\n- [ ] Gutter" });
+    expect(await tickItem(port, app, { item: key, done: true })).toEqual([`${key}  1/3  Roof`, "  [ ] Beams", "  Outside", "  [x] Tiles", "  [ ] Gutter"]);
+    expect(await tickItem(port, app, { item: key, point: "gutter", under: "outside", done: true })).toEqual([`ticked “gutter” in ${key}, 2/3: Roof`]);
+    expect(await tickItem(port, app, { item: key, point: "Tiles", done: false })).toEqual([`unticked “Tiles” in ${key}, 1/3: Roof`]);
+    expect((await json(showItem(port, app, key, true))).details).toBe("Before the rain.\n\n- [ ] Beams\n\n## Outside\n\n- [ ] Tiles\n- [x] Gutter");
+    await expect(tickItem(port, app, { item: key, point: "Chimney", done: true })).rejects.toThrow(/no point says “Chimney”.*“Beams”/);
+    // By its id too, which one word of ten letters is not.
+    const { id } = await api<{ id: string }>(port, "GET", `/items/${key}`);
+    expect((await tickItem(port, app, { point: id, done: true }))[0]).toBe(`${key}  1/3  Roof`);
+    await expect(tickItem(port, app, { point: id, done: false })).rejects.toThrow(/which point/);
+    await expect(tickItem(port, app, { point: "Migrations", done: true })).rejects.toThrow(/no item given/);
+    const plain = await add(app, "Plain");
+    expect(await tickItem(port, app, { item: plain, done: true })).toEqual([`${plain} has no checklist: Plain`]);
+    expect(parseCommand(["tick", "SLT-4"])).toEqual({ name: "tick", item: "SLT-4", done: true });
+    expect(parseCommand(["tick", "All tests pass", "--under", "Api"])).toEqual({ name: "tick", point: "All tests pass", under: "Api", done: true });
+    expect(parseCommand(["untick", "4", "Tests"])).toEqual({ name: "tick", item: "4", point: "Tests", done: false });
+    expect(() => parseCommand(["untick", "4"])).toThrow(/which point/);
   });
 
   it("claims for this worktree, which next then gives back here and skips elsewhere", async () => {

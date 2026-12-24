@@ -1,4 +1,6 @@
 import { type QueryClient, queryOptions, replaceEqualDeep, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { tickIn } from "@slate/core/ticks";
+import { useMemo, useState } from "react";
 import { type Artifact, type Board, type ItemDetail, type ItemPatch, type MoveInput, type Overview, api } from "./api";
 import { moveCard, patchCard } from "./board";
 import { markLocalMove } from "./flip";
@@ -189,15 +191,26 @@ export function useMoveItem() {
 }
 
 export interface UpdateVars extends ItemPatch {
+  /** The details that new ones were written from. */
+  seen?: string;
   id: string;
   projectId: string;
 }
 
+/** The details being saved, by item: the page shows them already, so a point is ticked in them only once they are there. */
+const saving = new Map<string, Promise<unknown>>();
+
 export function useUpdateItem() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, projectId: _, ...patch }: UpdateVars) => api.updateItem(id, patch),
-    onMutate: async ({ id, projectId, expectedRevision: _, ...patch }) => {
+    mutationFn: ({ id, projectId: _, seen, ...patch }: UpdateVars) => {
+      if (seen === undefined) return api.updateItem(id, patch);
+      const save = api.saveDetails(id, { ...patch, seen });
+      const settled = save.catch(() => undefined).then(() => void (saving.get(id) === settled && saving.delete(id)));
+      saving.set(id, settled);
+      return save;
+    },
+    onMutate: async ({ id, projectId, expectedRevision: _, seen: _s, ...patch }) => {
       await qc.cancelQueries({ queryKey: keys.item(id), exact: true });
       const before = qc.getQueryData<ItemDetail>(keys.item(id));
       if (before) qc.setQueryData(keys.item(id), { ...before, ...patch });
@@ -236,6 +249,44 @@ export function usePinProject() {
       void qc.invalidateQueries({ queryKey: keys.overview });
     },
   });
+}
+
+/**
+ * An item's details with the ticks made in them at once, and what makes one: saved one after the other, each to the
+ * details as they are by then. Those not saved yet are made again to whatever details are read meanwhile.
+ */
+export function useDetailTicks(item: ItemDetail, onError: (err: Error) => void): { details: string; tick: (line: number) => void } {
+  const qc = useQueryClient();
+  const [pending, setPending] = useState<{ seen: string; line: number }[]>([]);
+  const save = useMutation({
+    scope: { id: `tick-${item.id}` },
+    mutationFn: async ({ seen, line }: { seen: string; line: number }) => {
+      await saving.get(item.id);
+      return api.tickDetails(item.id, seen, line);
+    },
+    onSuccess: (saved) => qc.setQueryData<ItemDetail>(keys.item(item.id), (now) => (now && now.revision > saved.revision ? now : saved)),
+    onError: (err) => {
+      onError(err);
+      void qc.invalidateQueries({ queryKey: keys.item(item.id) });
+    },
+    onSettled: (_d, _e, made) => setPending((all) => all.filter((t) => t !== made)),
+  });
+  const details = useMemo(
+    () =>
+      pending.reduce((text, { seen, line }) => {
+        const next = tickIn(text, seen, line);
+        return "content" in next ? next.content : text;
+      }, item.details ?? ""),
+    [item.details, pending],
+  );
+  const tick = (line: number) => {
+    // As in documents: a box whose task cannot be found in the text, such as a second one on its line, does nothing.
+    if ("missing" in tickIn(details, details, line)) return;
+    const made = { seen: details, line };
+    setPending((all) => [...all, made]);
+    save.mutate(made);
+  };
+  return { details, tick };
 }
 
 /** Mutations whose effect is best seen by refetching what is on screen. */

@@ -294,6 +294,9 @@ slate issues dismiss|reopen <issue>
 slate edit [item] [--title <t>] [--details <text> | --details-file <file>|-] [--milestone <m>|none]
            [--priority 0-3] [--tags a,b] [--expect <revision>]
                                    change only the fields given
+slate tick [item] [<point>] [--under <heading>]
+                                   tick one point of the item's checklist; without one, list them
+slate untick [item] <point> [--under <heading>]
 slate search <text> [--all] [--all-projects | --project <project>] [--status <col>] [--milestone <m>] [--tag <t>] [--limit <n>]
                                    items of this project with the text; --all includes done ones
 slate next [--milestone <name>|none] [--project <project>]

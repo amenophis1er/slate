@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "re
 import { type ItemLayout, useDrawerWidth } from "../itemLayout";
 import { ApiError, type ItemDetail, type ItemPatch, type Project, type Ref, type RefType, type Status, type StatusKind, api } from "../api";
 import { isEditable } from "../keys";
-import { keys, useArtifacts, useItem, useItemArtifacts, useItemCommits, useItemPrs, useMoveItem, useProject, useUpdateItem } from "../queries";
+import { keys, useArtifacts, useDetailTicks, useItem, useItemArtifacts, useItemCommits, useItemPrs, useMoveItem, useProject, useUpdateItem } from "../queries";
 import { stamp } from "../time";
 import { Button, Drawer as Sheet, ItemBody, ItemProperties, PropertyField, TooltipButton } from "../vendor/strata";
 import { ArtifactList } from "./Artifacts";
@@ -189,11 +189,13 @@ function DrawerBody({ item, workspaceId, projects, blockerRequest, onOpen, onCom
   const [linkingArtifact, setLinkingArtifact] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
+  const { details, tick } = useDetailTicks(item, (err) => setError(err.message));
+
   const fail = (err: unknown) => {
     if (err instanceof ApiError && err.code === "conflict") setConflict(true);
     else setError(err instanceof Error ? err.message : String(err));
   };
-  const save = (patch: ItemPatch, baseRevision = item.revision) =>
+  const save = (patch: ItemPatch & { seen?: string }, baseRevision = item.revision) =>
     update.mutate({ id: item.id, projectId: item.projectId, ...patch, expectedRevision: baseRevision }, { onError: fail, onSuccess: () => setError(null) });
   const moveTo = (status: string) => move.mutate({ id: item.id, projectId: item.projectId, status, expectedRevision: item.revision }, { onError: fail });
   const refresh = () => {
@@ -310,7 +312,7 @@ function DrawerBody({ item, workspaceId, projects, blockerRequest, onOpen, onCom
           <TitleField value={item.title} revision={item.revision} onSave={(title, base) => save({ title }, base)} />
           <Actions statuses={statuses} status={item.status} onMove={moveTo} />
         </div>
-        <MarkdownField value={item.details ?? ""} revision={item.revision} onSave={(details, base) => save({ details: details || null }, base)} />
+        <MarkdownField value={details} revision={item.revision} onSave={(details, base, seen) => save({ details: details || null, seen }, base)} onTick={tick} />
         <LinkList
           item={item}
           workspaceId={workspaceId}

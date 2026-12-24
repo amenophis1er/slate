@@ -232,6 +232,9 @@ export function createApi(services: Services, uiDir = DEFAULT_UI_DIR): Hono {
     return c.json(services.moves.forProject(projectId(c), { ...(since ? { since } : {}), ...(until ? { until } : {}) }));
   });
   api.patch("/items/:id", async (c) => c.json(await items.withCommits(items.update({ ...(await body(c.req)), id: c.req.param("id") }))));
+  // The checklist in the details: its points, and one of them ticked ({ text, under?, done? }) without sending the rest.
+  api.get("/items/:id/checklist", (c) => c.json(items.checklist(c.req.param("id"))));
+  api.post("/items/:id/checklist", async (c) => c.json(items.tick({ ...(await body(c.req)), id: c.req.param("id") } as Parameters<typeof items.tick>[0])));
   api.delete("/items/:id", (c) => {
     items.remove(c.req.param("id"));
     return c.json({ ok: true });

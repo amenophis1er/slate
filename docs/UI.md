@@ -64,7 +64,7 @@ a well-made native utility: quiet, dense, precise, fast.
   check and Mark done; Send back and Mark done; Reopen), Status / Milestone / Priority as labelled
   outlined selects (status with its kind dot, milestone with a flag), tags input, details
   (markdown; rendered by default when there is text, a click on it or Write edits it as plain
-  text in the body font, saved on blur), refs list (type icon,
+  text in the body font, saved on blur; a task's checkbox ticks it, which is no click to edit), refs list (type icon,
   label or target in mono, click opens file viewer or external link; a commit ref shows short sha in mono,
   subject ellipsized, date in mono-sm fg-subtle at the right, author and full sha on hover, and an
   unknown sha a "not found" caption; a commit from another project's repository in the workspace shows

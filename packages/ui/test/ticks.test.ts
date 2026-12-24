@@ -4,14 +4,14 @@ import ReactMarkdown from "react-markdown";
 import { expect, describe, it } from "vitest";
 import { toggleTask } from "../src/doc";
 import { DOC_PLUGINS } from "../src/docrender";
-import { tasksOf, tickIn } from "../src/ticks";
+import { pointsOf, setPoint, tasksOf, tickIn, withTicksOf } from "@slate/core/ticks";
 
 describe("tickIn", () => {
   const text = (...lines: string[]) => lines.join("\n");
   it("ticks the task where it is by then, once", () => {
     expect(tickIn("- [ ] zero\n- [ ] one", "- [ ] one", 1)).toEqual({ content: "- [ ] zero\n- [x] one" });
     expect(tickIn("- [x] one", "- [ ] one\n- [ ] two", 1)).toEqual({ content: "- [x] one" });
-    expect(tickIn("- [ ] one\nmore", "- [x] one", 1)).toEqual({ content: "- [ ] one\nmore" });
+    expect(tickIn("- [ ] one\n\nmore", "- [x] one", 1)).toEqual({ content: "- [ ] one\n\nmore" });
     expect(tickIn("- [ ] two", "- [ ] one", 1)).toEqual({ missing: "“one” is not in it as it was" });
   });
 
@@ -52,6 +52,74 @@ describe("tickIn", () => {
     expect(tickIn(`${fenced}\n- [ ] one`, "- [ ] one", 1)).toEqual({ content: `${fenced}\n- [x] one` });
     expect(tickIn(`More\n\n${fenced}\n- [ ] one`, `${fenced}\n- [ ] one`, 5)).toEqual({ content: `More\n\n${fenced}\n- [x] one` });
   });
+});
+
+describe("setPoint", () => {
+  const text = "## Api\n- [ ] Tests\n- [x] `docs/API.md` is **written**\n## Ui\n- [ ] Tests\n- Screens\n  - [ ] The board\n    and the drawer\n";
+  it("lists the points, with what they are under", () => {
+    expect(pointsOf(text)).toEqual([
+      { text: "Tests", under: ["Api"], done: false },
+      { text: "`docs/API.md` is **written**", under: ["Api"], done: true },
+      { text: "Tests", under: ["Ui"], done: false },
+      { text: "The board and the drawer", under: ["Ui", "Screens"], done: false },
+    ]);
+  });
+  it("ticks and unticks the one with all the words, whatever their marks", () => {
+    expect(setPoint(text, { text: "the board and the drawer", done: true })).toEqual({ content: text.replace("[ ] The board", "[x] The board") });
+    expect(setPoint(text, { text: "- [x] docs/API.md is written", done: false })).toEqual({ content: text.replace("[x]", "[ ]") });
+    expect(setPoint(text, { text: "docs/API.md is written", done: true })).toEqual({ content: text });
+    expect(setPoint(text, { text: "Tests", under: "## ui", done: true })).toHaveProperty("missing");
+    expect(setPoint(text, { text: "Tests", under: "ui", done: true })).toEqual({ content: text.replace("## Ui\n- [ ]", "## Ui\n- [x]") });
+  });
+  it("keeps what is in code, and reads every mark as the page does", () => {
+    const code = "- [ ] Check `a*b` and `c_d`";
+    expect(setPoint(code, { text: "Check ab and cd", done: true })).toHaveProperty("missing");
+    for (const words of ["Check `a*b` and `c_d`", "check a*b and c_d"]) expect(setPoint(code, { text: words, done: true })).toHaveProperty("content");
+    expect(setPoint("- [ ] __Tests__ [pass](http://x)", { text: "Tests pass", done: true })).toEqual({ content: "- [x] __Tests__ [pass](http://x)" });
+    const linked = "- [ ] Read [the docs][docs]\n\n## See [it][docs]\n- [ ] x\n\n[docs]: https://example.com";
+    for (const words of ["Read the docs", "Read [the docs][docs]"]) expect(setPoint(linked, { text: words, done: true })).toEqual({ content: linked.replace("[ ] Read", "[x] Read") });
+    expect(setPoint(linked, { text: "x", under: "see it", done: true })).toHaveProperty("content");
+    const image = "- [ ] ![](a.png)\n- [ ] real";
+    for (const words of ["- [ ]", "[](b)", "![](zzz)"]) expect(setPoint(image, { text: words, done: true })).toHaveProperty("missing");
+    expect(setPoint(image, { text: "![](a.png)", done: true })).toEqual({ content: image.replace("[ ] !", "[x] !") });
+    expect(setPoint("- [ ] 1. foo", { text: "foo", done: true })).toHaveProperty("missing");
+    // Of two alike, the one written so.
+    expect(setPoint("- [ ] iOS\n- [ ] IOS", { text: "IOS", done: true })).toEqual({ content: "- [ ] iOS\n- [x] IOS" });
+    expect(setPoint("- [ ] iOS\n- [ ] IOS", { text: "ios", done: true })).toHaveProperty("unsure");
+  });
+  it("counts lines as the parser does, whatever ends them", () => {
+    expect(setPoint("a\r- [ ] x\n- [ ] y", { text: "x", done: true })).toEqual({ content: "a\r- [x] x\n- [ ] y" });
+    expect(setPoint("a\r\n- [ ] x\r\n- [ ] y\r\n", { text: "y", done: true })).toEqual({ content: "a\r\n- [ ] x\r\n- [x] y\r\n" });
+    expect(tickIn("a\r- [ ] x\n- [ ] y\nend", "a\r- [ ] x\n- [ ] y\nend", 2)).toEqual({ content: "a\r- [x] x\n- [ ] y\nend" });
+    expect(toggleTask("a\r- [ ] x\n- [ ] y", 2)).toBe("a\r- [x] x\n- [ ] y");
+  });
+  it("refuses what is gone or not certain, and says what there is", () => {
+    expect(setPoint(text, { text: "The board", done: true })).toEqual({ missing: "no point says “The board”; give all its words. Its points: “Tests”, “`docs/API.md` is **written**”, “Tests”, “The board and the drawer”" });
+    expect(setPoint(text, { text: "Tests", done: true })).toEqual({ unsure: "2 points say “Tests”; say which with under: “Api”, “Ui”" });
+    expect(setPoint("- [ ] a\n- [ ] a", { text: "a", done: true })).toEqual({ unsure: "2 points say “a”; reword one so that they differ" });
+    expect(setPoint(text, { text: "Tests", under: "Apii", done: true })).toEqual({ missing: "“Tests” is not under “Apii”, but under “Api”, “Ui”" });
+    // Told apart by what is further out, and one that is under nothing by itself.
+    expect(setPoint("# A\n## Steps\n- [ ] a\n# B\n## Steps\n- [ ] a", { text: "a", done: true })).toEqual({ unsure: "2 points say “a”; say which with under: “A”, “B”" });
+    expect(setPoint("- [ ] a\n# B\n- [ ] a", { text: "a", done: true })).toEqual({ unsure: "2 points say “a”; say which with under: “B”, or reword the other so that they differ" });
+    expect(setPoint("Plain", { text: "a", done: true })).toEqual({ missing: "it has no checklist" });
+  });
+});
+
+it("keeps the ticks made while a text was written", () => {
+  const seen = "Do\n- [ ] one\n- [x] two\n- [ ] three";
+  const now = "Do\n- [x] one\n- [ ] two\n- [x] three";
+  expect(withTicksOf("Do it now\n\n- [ ] zero\n- [ ] one\n- [x] two", seen, now)).toBe("Do it now\n\n- [ ] zero\n- [x] one\n- [ ] two");
+  expect(withTicksOf("- [ ] one\n- [ ] one", seen, now)).toBeNull();
+  expect(withTicksOf("mine", seen, `${now}\nmore`)).toBeNull();
+  expect(withTicksOf("mine", seen, seen)).toBe("mine");
+  // Reworded on its second line, it is another point; and a mark in a code example is no tick.
+  expect(withTicksOf("- [ ] Verify\n  new", "- [ ] Verify\n  old", "- [x] Verify\n  old")).toBe("- [ ] Verify\n  new");
+  // Nor when what is below it changed, but a task there is a point of its own.
+  for (const [was, is] of [["\n\n  old", "\n\n  new"], ["\n  - old", "\n  - new"]]) expect(withTicksOf(`- [ ] Verify${is}`, `- [ ] Verify${was}`, `- [x] Verify${was}`)).toBe(`- [ ] Verify${is}`);
+  expect(withTicksOf("- [ ] Verify\n  - [ ] new", "- [ ] Verify\n  - [ ] old", "- [x] Verify\n  - [ ] old")).toBe("- [x] Verify\n  - [ ] new");
+  expect(tickIn("- [ ] Verify\n  new", "- [ ] Verify\n  old", 1)).toEqual({ missing: "“Verify old” is not in it as it was" });
+  const code = "- [ ] a\n\n```\n- [ ] b\n```";
+  expect(withTicksOf("mine", code, code.replace("[ ] b", "[x] b"))).toBeNull();
 });
 
 it("finds the tasks the page draws a checkbox for", () => {

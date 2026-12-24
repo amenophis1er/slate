@@ -1,6 +1,6 @@
 import { statSync } from "node:fs";
 import path from "node:path";
-import type { Item, ItemDetail, LinkKind, Overview, Ref, RefType, StatusKind } from "@slate/core";
+import type { Checklist, Item, ItemDetail, LinkKind, Overview, Ref, RefType, StatusKind } from "@slate/core";
 import { type BriefItem, briefItem, briefOverview } from "@slate/mcp/brief";
 import { ApiError, api } from "./http.js";
 import { type Runner, run } from "./run.js";
@@ -29,7 +29,11 @@ export interface SearchOptions {
 
 /** Whether the text is an item's key, not just shaped like one (utf-8). */
 async function isItemKey(port: number, text: string): Promise<boolean> {
-  if (!/^[a-z]{2,5}-\d+$/i.test(text)) return false;
+  return /^[a-z]{2,5}-\d+$/i.test(text) && isItem(port, text);
+}
+
+/** Whether an item goes by this key or id. */
+function isItem(port: number, text: string): Promise<boolean> {
   return api(port, "GET", `/items/${q(text)}`).then(
     () => true,
     (err: unknown) => {
@@ -91,6 +95,30 @@ export async function editItem(port: number, cwd: string, options: EditOptions):
   const changes = { ...fields, ...(details === undefined ? {} : { details: details === "" ? null : details }) };
   const edited = await api<ItemDetail>(port, "PATCH", `/items/${q(item.id)}`, { ...changes, expectedRevision: expect ?? item.revision });
   return [`edited ${label(edited)} (${Object.keys(changes).join(", ")}), revision ${edited.revision}: ${edited.title}`];
+}
+
+/** `slate tick [item] <point>`, and `untick`; without a point, the item's points as they are. */
+export async function tickItem(port: number, cwd: string, options: { item?: string; point?: string; under?: string; done: boolean }): Promise<string[]> {
+  // One word alone may be an item's id, which only the server can tell from a point of the branch's item ("Migrations").
+  if (options.item === undefined && options.under === undefined && options.point !== undefined && /^[\w-]{10}$/.test(options.point) && (await isItem(port, options.point))) {
+    if (!options.done) throw new Error(`which point of ${options.point}? slate untick ${options.point} <point>`);
+    options = { item: options.point, done: true };
+  }
+  const { item } = await itemFor(port, cwd, options.item);
+  const at = `/items/${q(item.id)}/checklist`;
+  if (options.point === undefined) {
+    const list = await api<Checklist>(port, "GET", at);
+    if (list.total === 0) return [`${label(list)} has no checklist: ${list.title}`];
+    const lines: string[] = [];
+    let under: string | undefined;
+    for (const p of list.points) {
+      if (p.under.at(-1) !== under) lines.push(`  ${(under = p.under.at(-1)) ?? ""}`.trimEnd());
+      lines.push(`  [${p.done ? "x" : " "}] ${p.text}`);
+    }
+    return [`${label(list)}  ${list.done}/${list.total}  ${list.title}`, ...lines];
+  }
+  const list = await api<Checklist>(port, "POST", at, { text: options.point, under: options.under, done: options.done });
+  return [`${options.done ? "ticked" : "unticked"} “${options.point}” in ${label(list)}, ${list.done}/${list.total}: ${list.title}`];
 }
 
 /** `slate claim [item]`: for this worktree unless `by` names someone, so `slate next` elsewhere passes it over. */

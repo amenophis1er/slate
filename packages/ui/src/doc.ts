@@ -1,3 +1,5 @@
+import { TASK, linesOf } from "@slate/core/ticks";
+
 /** One heading of a document's outline. */
 export interface OutlineEntry {
   id: string;
@@ -30,18 +32,16 @@ export function outlineOf(headings: { id: string; depth: number; text: string }[
   return headings.map((h) => ({ id: h.id, level: h.depth - top + 1, text: h.text.trim() })).filter((h) => h.level <= 3 && h.text !== "");
 }
 
-export const TASK = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/;
-
 /**
  * The markdown with the task on `line` (from 1) ticked or unticked; null when that line is not a task. The line comes
  * from where the rendered checkbox's list item starts in the source.
  */
 export function toggleTask(content: string, line: number): string | null {
-  const lines = content.split("\n");
+  const lines = linesOf(content);
   const at = lines[line - 1];
   if (at === undefined || !TASK.test(at)) return null;
   lines[line - 1] = at.replace(TASK, (_, before: string, mark: string, after: string) => `${before}${mark === " " ? "x" : " "}${after}`);
-  return lines.join("\n");
+  return lines.join("");
 }
 
 /** The line (from 1) of the first text in the markdown: where a heading that repeats the title would be. */

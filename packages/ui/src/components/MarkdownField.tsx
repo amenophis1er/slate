@@ -1,16 +1,20 @@
 import { PenLine } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Markdown } from "./Markdown";
 import styles from "./MarkdownField.module.css";
+import { taskComponents } from "./Tasks";
 
 interface Props {
   value: string;
   revision: number;
-  onSave: (value: string, baseRevision: number) => void;
+  /** `seen` is the text the edit was made from, at `baseRevision`. */
+  onSave: (value: string, baseRevision: number, seen: string) => void;
+  /** Ticks or unticks the task on a line of the value. */
+  onTick: (line: number) => void;
 }
 
 /** Details: shown as sanitized markdown, edited as plain text (click the text or Write) and saved on blur. */
-export function MarkdownField({ value, revision, onSave }: Props) {
+export function MarkdownField({ value, revision, onSave, onTick }: Props) {
   const [mode, setMode] = useState<"write" | "preview">(value.trim() ? "preview" : "write");
   const editor = useRef<HTMLTextAreaElement>(null);
   const edit = () => {
@@ -18,7 +22,10 @@ export function MarkdownField({ value, revision, onSave }: Props) {
     requestAnimationFrame(() => editor.current?.focus());
   };
   const [draft, setDraft] = useState(value);
-  const [base, setBase] = useState<number | null>(null);
+  const [base, setBase] = useState<{ revision: number; text: string } | null>(null);
+  const tick = useRef(onTick);
+  tick.current = onTick;
+  const tasks = useMemo(() => taskComponents((line) => tick.current(line)), []);
   useEffect(() => {
     if (base === null) setDraft(value);
   }, [value, base]);
@@ -43,7 +50,7 @@ export function MarkdownField({ value, revision, onSave }: Props) {
           aria-label="Details"
           placeholder="Write details in Markdown…"
           value={draft}
-          onFocus={() => setBase(revision)}
+          onFocus={() => setBase({ revision, text: draft })}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             // Esc leaves the field (saving it), and only that: the item stays open.
@@ -53,7 +60,7 @@ export function MarkdownField({ value, revision, onSave }: Props) {
             }
           }}
           onBlur={() => {
-            if (draft !== value && base !== null) onSave(draft, base);
+            if (base !== null && draft !== base.text) onSave(draft, base.revision, base.text);
             setBase(null);
           }}
         />
@@ -63,10 +70,10 @@ export function MarkdownField({ value, revision, onSave }: Props) {
           className={styles.preview}
           title="Click to edit"
           onClick={(e) => {
-            if (!(e.target as HTMLElement).closest("a")) edit();
+            if (!(e.target as HTMLElement).closest("a, input")) edit();
           }}
         >
-          <Markdown className="st-prose" source={value} />
+          <Markdown className="st-prose" source={value} components={tasks} />
         </div>
       ) : (
         <button type="button" className="st-empty-details" onClick={edit}>

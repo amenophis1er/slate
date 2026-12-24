@@ -63,6 +63,7 @@ export type Command =
   | ({ name: "search"; port?: string } & SearchOptions)
   /** `detailsFile` is a path, or `-` for stdin. */
   | ({ name: "edit"; detailsFile?: string; port?: string } & EditOptions)
+  | { name: "tick"; item?: string; point?: string; under?: string; done: boolean; port?: string }
   | { name: "claim"; item?: string; by?: string; minutes?: number; force: boolean; port?: string }
   | { name: "release"; item?: string; by?: string; force: boolean; port?: string }
   | { name: "link"; from: string; kind: LinkWord; to: string; remove: boolean; port?: string }
@@ -210,6 +211,16 @@ export function parseCommand(argv: string[]): Command {
       const changes = { ...strings(values, "title"), ...(milestone === undefined ? {} : { milestone: milestone === "none" ? null : milestone }), ...fields(values) };
       if (Object.keys(changes).length === 0) throw new UsageError(`nothing to change; usage: ${usage}`);
       return { name: "edit", ...(positionals[0] ? { item: positionals[0] } : {}), ...changes, ...whole(values, "expect", 1, Number.MAX_SAFE_INTEGER), ...withPort(values) };
+    }
+    case "tick":
+    case "untick": {
+      const usage = `slate ${command} [item] <point> [--under <heading>]${command === "tick" ? " | slate tick [item]" : ""}`;
+      const { values, positionals } = parse(rest, { under: { type: "string" }, ...port }, [0, 2], usage);
+      // Alone, a key or a number is the item, whose points are listed; anything else is a point of the branch's item.
+      const alone = positionals.length === 1 && !/^([a-z]{2,5}-)?\d+$/i.test(positionals[0]!);
+      const [item, point] = alone ? [undefined, positionals[0]] : positionals;
+      if (point === undefined && (command === "untick" || values.under !== undefined)) throw new UsageError(`which point? usage: ${usage}`);
+      return { name: "tick", ...(item ? { item } : {}), ...(point === undefined ? {} : { point }), ...strings(values, "under"), done: command === "tick", ...withPort(values) };
     }
     case "claim": {
       const { values, positionals } = parse(rest, { by: { type: "string" }, minutes: { type: "string" }, force: { type: "boolean" }, ...port }, [0, 1], "slate claim [item] [--minutes <n>] [--by <who>] [--force]");

@@ -83,7 +83,7 @@ describe("mcp surface", () => {
       [
         "list_workspaces", "create_workspace", "update_workspace", "delete_workspace", "scan_workspace",
         "list_projects", "create_project", "update_project", "delete_project", "resolve_context",
-        "get_board", "export_board", "import_board", "scan_todos", "add_item", "add_items", "get_item", "get_item_commits", "get_touched_components", "update_item", "move_item", "delete_item",
+        "get_board", "export_board", "import_board", "scan_todos", "add_item", "add_items", "get_item", "get_item_commits", "get_touched_components", "update_item", "tick_item", "move_item", "delete_item",
         "get_next", "claim_item", "release_item", "get_overview", "attach_ref", "remove_ref", "read_ref", "link_items", "unlink_items", "search_items", "set_statuses",
         "create_artifact", "get_artifact_guide", "update_artifact", "read_artifact", "export_artifact", "list_artifacts", "move_artifact", "delete_artifact", "get_focus",
         "file_issue", "triage_issues",
@@ -314,6 +314,15 @@ describe("mcp tools", () => {
     const upd = await call("update_item", { item_id: ui.id, title: "UI shell", milestone: null, expected_revision: 2 });
     expect(upd).toMatchObject({ title: "UI shell", milestone: null, revision: 3 });
 
+    // One point of the checklist is ticked in the details as they are by then; one that is not certain is refused.
+    await call("update_item", { item_id: ui.id, details: "Shell.\n\n- [ ] Header\n- [ ] Footer" });
+    expect(await call("tick_item", { item_id: ui.id, point: "header" })).toMatchObject({ key: ui.key, revision: 5, done: 1, total: 2, left: ["Footer"] });
+    expect((await call("get_item", { item_id: ui.id })).details).toBe("Shell.\n\n- [x] Header\n- [ ] Footer");
+    expect(await call("tick_item", { item_id: ui.id, point: "Header", done: false })).toMatchObject({ done: 0, left: ["Header", "Footer"] });
+    expect(await callError("tick_item", { item_id: ui.id, point: "Foot" })).toMatchObject({ code: "not_found", message: expect.stringContaining("“Header”, “Footer”") });
+    const sentence = /tick a point only once it is verified/;
+    for (const name of ["add_item", "update_item"]) expect(((await client.listTools()).tools.find((t) => t.name === name)!.inputSchema.properties as Json).details.description).toMatch(sentence);
+
     expect((await callError("delete_item", { item_id: ui.id })).code).toBe("schema");
     expect(await call("delete_item", { item_id: ui.id, confirm: true })).toEqual({ ok: true });
     expect((await callError("get_item", { item_id: ui.id })).code).toBe("not_found");
@@ -501,7 +510,7 @@ describe("mcp tools", () => {
     // A client may load every definition up front. Raise this only when a tool is worth it.
     const { tools } = await client.listTools();
     const definitions = tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
-    expect(JSON.stringify(definitions).length).toBeLessThan(40_000);
+    expect(JSON.stringify(definitions).length).toBeLessThan(41_000);
     await linked.close();
   });
 

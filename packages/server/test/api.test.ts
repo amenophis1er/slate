@@ -330,6 +330,24 @@ describe("items", () => {
     expect((await api.call("GET", `/api/items/${one.data.id}`)).status).toBe(404);
   });
 
+  it("reads an item's checklist and ticks one point, keeping an edit made just before", async () => {
+    const api = setup();
+    const { a } = await seed(api);
+    const { data: item } = await api.call("POST", "/api/items", { projectId: a.id, title: "Ship", details: "- [ ] Tests\n- [ ] Docs" });
+    const at = `/api/items/${item.id}/checklist`;
+    expect((await api.call("GET", at)).data).toMatchObject({ revision: 1, done: 0, total: 2, points: [{ text: "Tests", under: [], done: false }, { text: "Docs" }] });
+    await api.call("PATCH", `/api/items/${item.id}`, { details: "Edited.\n\n- [ ] New\n- [ ] Tests\n- [ ] Docs" });
+    expect(await api.call("POST", at, { text: "Tests" })).toMatchObject({ status: 200, data: { revision: 3, done: 1, total: 3 } });
+    expect((await api.call("GET", `/api/items/${item.id}`)).data.details).toBe("Edited.\n\n- [ ] New\n- [x] Tests\n- [ ] Docs");
+    // Ticked already: nothing changes.
+    expect((await api.call("POST", at, { text: "Tests" })).data.revision).toBe(3);
+    expect((await api.call("POST", at, { text: "Tests", done: false })).data).toMatchObject({ revision: 4, done: 0 });
+    expect(await api.call("POST", at, { text: "Gone" })).toMatchObject({ status: 404, data: { error: { code: "not_found" } } });
+    await api.call("PATCH", `/api/items/${item.id}`, { details: "- [ ] a\n- [ ] a" });
+    expect(await api.call("POST", at, { text: "a" })).toMatchObject({ status: 400, data: { error: { message: expect.stringContaining("2 points say") } } });
+    expect((await api.call("POST", at, {})).status).toBe(400);
+  });
+
   it("answers a stale expectedRevision with 409 conflict carrying the current item", async () => {
     const item = (await api.call("POST", "/api/items", { projectId: ctx.a.id, title: "x" })).data;
     await api.call("PATCH", `/api/items/${item.id}`, { title: "y" });

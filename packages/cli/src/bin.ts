@@ -50,6 +50,10 @@ Usage:
              [--priority 0-3] [--tags a,b] [--expect <revision>]
                                      change only the fields given; an empty --details or --tags clears them;
                                      --expect refuses when the item is no longer at that revision
+  slate tick [item] [<point>] [--under <heading>]
+  slate untick [item] <point> [--under <heading>]
+                                     one point of the item's checklist, by all its words, the rest of its
+                                     details left as they are; tick without a point lists them
   slate search <text> [--all] [--all-projects | --project <project>] [--status <col>] [--milestone <m>] [--tag <t>] [--limit <n>]
                                      items of this directory's project with the text in their title or details;
                                      --all includes done ones, --all-projects looks everywhere
@@ -334,6 +338,8 @@ async function execute(cmd: Command): Promise<number> {
     }
     case "search":
       return print(await items.searchItems(port, process.cwd(), cmd));
+    case "tick":
+      return print(await items.tickItem(port, process.cwd(), cmd));
     case "claim":
       return print(await items.claimItem(port, process.cwd(), cmd));
     case "release":
