@@ -44,6 +44,8 @@ export interface Project {
   description: string | null;
   milestones: string[];
   archived: boolean;
+  /** Its place, from 1, in the user's list of pinned projects, one list for every workspace; null when it is not pinned. An archived one is not shown there. */
+  pinned: number | null;
   createdAt: string;
   updatedAt: string;
   missing: boolean;
@@ -297,6 +299,8 @@ export interface OverviewProject extends Project {
   counts: Record<StatusKind, number>;
   /** Items not in a done column that have an open blocker. */
   blocked: number;
+  /** Issues waiting in its inbox. */
+  openIssues: number;
   /** What get_next would return for this project, or null. */
   next: { id: string; title: string } | null;
   /** The latest change to the project or any of its items (ISO time). */

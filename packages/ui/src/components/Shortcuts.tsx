@@ -10,6 +10,7 @@ const GROUPS: { label: string; keys: [string[], string][] }[] = [
     keys: [
       [[`${MOD}K`], "Command palette"],
       [["g", "h"], "Go home"],
+      [["g", "1–9"], "Open that pinned project, on the same page"],
       [["?"], "These shortcuts"],
       [["Esc"], "Close the open item, or let go of the selection"],
       [["m"], "Minimise the open item to the tray at the bottom"],

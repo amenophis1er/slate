@@ -39,6 +39,7 @@ export interface ProjectRow {
   arch_at: string | null;
   arch_state: string | null;
   arch_error: string | null;
+  pinned: number | null;
 }
 
 export interface StatusRow {
@@ -113,6 +114,7 @@ export function toProject(row: ProjectRow): Project {
     description: row.description,
     milestones: JSON.parse(row.milestones) as string[],
     archived: row.archived === 1,
+    pinned: row.pinned,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     // slate's own folder holds nothing the project needs: its absence is no repository gone missing.

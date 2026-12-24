@@ -51,3 +51,35 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Strata's columns with room for two buttons at the end: pin and board. */
+.columns.columns {
+  grid-template-columns: minmax(0, 2.25fr) minmax(145px, 1fr) minmax(112px, 0.85fr) 86px 66px;
+}
+.quick {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+/* A pin that is on always shows; the others where the mouse or the focus is, or where there is no mouse. */
+@media (hover: hover) {
+  .columns:not(:hover, :focus-within) .pin[aria-pressed="false"] {
+    opacity: 0;
+  }
+}
+@container (width <= 900px) {
+  .columns.columns {
+    grid-template-columns: minmax(0, 2fr) 144px 105px 66px;
+  }
+}
+@container (width <= 700px) {
+  .columns.columns {
+    grid-template-columns: minmax(0, 1fr) 66px;
+  }
+  .quick {
+    align-items: flex-start;
+  }
+  .quick .pin {
+    margin-top: 9px;
+  }
+}

@@ -1,0 +1,253 @@
+/* The pinned projects: under All projects in the sidebar, or as their keys beside the folded one. */
+.pins {
+  flex: none;
+  margin: 0 0 12px;
+}
+.pins h4 {
+  display: block;
+  margin: 8px 0 4px;
+  padding: 0 10px;
+}
+.pins ol {
+  max-height: 40dvh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+.pins .row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 1px 0;
+  border-radius: 6px;
+}
+.pins .row:hover,
+.pins .row:focus-within {
+  background: var(--st-hover);
+}
+.pins .current,
+.pins .current:hover {
+  background: var(--st-selection);
+}
+.pins .dragging {
+  z-index: 1;
+  background: var(--st-hover);
+}
+
+.pins .row button {
+  min-height: 34px;
+  background: none;
+}
+.pins .row .handle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  padding: 0;
+  color: var(--st-muted);
+  font: var(--st-meta) var(--st-mono);
+  cursor: grab;
+  touch-action: none;
+}
+.pins .handle > * {
+  grid-area: 1 / 1;
+}
+.pins .handle svg {
+  opacity: 0;
+}
+.pins .row:hover .handle svg,
+.pins .handle:focus-visible svg {
+  opacity: 1;
+}
+.pins .row:hover .handle span,
+.pins .handle:focus-visible span {
+  opacity: 0;
+}
+
+.pins .row .open {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 10px 7px 2px;
+  font-size: var(--st-body);
+  text-align: left;
+}
+.pins .row .open[aria-current] {
+  color: var(--st-accent);
+  font-weight: 650;
+}
+.pins .name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pins .work,
+.pins .work code {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.pins .work {
+  gap: 8px;
+}
+.pins .work code {
+  gap: 3px;
+  font-weight: 400;
+}
+.pins .work svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Unpin takes the place of the counts under the mouse or the keyboard's focus. */
+.pins .row .unpin {
+  position: absolute;
+  right: 0;
+  width: 34px;
+  padding: 0;
+  justify-content: center;
+  color: var(--st-muted);
+  opacity: 0;
+  pointer-events: none;
+}
+.pins .row:hover .unpin,
+.pins .row .unpin:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.pins .row .unpin:hover {
+  color: var(--st-ink);
+}
+.pins .row:hover .work,
+.pins .row:has(.unpin:focus-visible) .work {
+  visibility: hidden;
+}
+
+/* The pin beside a project's name. */
+.toggle.toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  color: var(--st-muted);
+}
+.toggle.toggle:hover {
+  color: var(--st-ink);
+}
+.toggle.toggle[aria-pressed="true"] {
+  color: var(--st-accent);
+}
+/* Strata colours every icon in the project menu. */
+.toggle.toggle.toggle svg {
+  color: inherit;
+}
+.toggle[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+.named {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.named > :first-child {
+  flex: 1;
+  position: static;
+  min-width: 0;
+}
+.option {
+  display: flex;
+  align-items: center;
+}
+.option > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Beside the folded sidebar. */
+.strip {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  background: var(--st-surface);
+  border-right: 1px solid var(--st-line);
+}
+.strip > :global(.st-expand) {
+  flex: 1 0 auto;
+  border-right: 0;
+}
+/* With pins under it, it takes its own height, so that they are at the top. */
+.strip > :global(.st-expand):not(:last-child) {
+  flex: none;
+  padding-bottom: 14px;
+}
+.folded.folded {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  margin: 0;
+  padding: 8px 4px;
+  overflow: hidden auto;
+  border-top: 1px solid var(--st-line);
+  scrollbar-width: none;
+}
+.folded button {
+  position: relative;
+  flex: none;
+  justify-content: center;
+  min-width: 42px;
+  min-height: 32px;
+  padding: 0 4px;
+}
+.folded button code {
+  font-size: 12px;
+}
+.folded button[aria-current] {
+  background: var(--st-selection);
+}
+.folded button[aria-current] code {
+  color: var(--st-accent);
+  font-weight: 650;
+}
+.folded i {
+  position: absolute;
+  top: 5px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--st-accent);
+}
+@media (width <= 800px) {
+  .strip {
+    display: none;
+  }
+}
+
+/* No mouse to hover with: the handle and the counts both show, and a pin is let go beside the project's name. */
+@media (hover: none) {
+  .pins .row button {
+    min-height: 40px;
+  }
+  .pins .row .handle svg {
+    opacity: 1;
+  }
+  .pins .row .handle span {
+    opacity: 0;
+  }
+  .pins .row .unpin {
+    display: none;
+  }
+  .pins .row:hover .work {
+    visibility: visible;
+  }
+}

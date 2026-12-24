@@ -23,6 +23,11 @@ Usage:
   slate project path <project> [<folder>]
                                      the project's repository moved, or it has one now: point it at <folder>
                                      (default: here)
+  slate project pin [<project>] [--at <n>]
+                                     keep a project (default: this directory's) in the sidebar's Pinned list, at the
+                                     end or at place <n>; again with --at moves it
+  slate project unpin [<project>]    take it out of the list
+  slate project pins                 the pinned projects in order, with what is in motion and the open issues
   slate ws add <name> <path>         create a workspace
   slate ws path <workspace> [<folder>]
                                      the workspace's folder moved: point it at <folder> (default: here); its projects follow
@@ -113,8 +118,8 @@ A <project> is a key (SLT), a name or an id. --project names it in place of this
 a repository or from anywhere; a bare item number in the same command is then that project's.
 An <issue> is a key (SLT-I3), I3 in this project, or an id. In its commands an item's bare number is one of the
 issue's project.
-ls, show, next, current, search, overview, issues and its commands, artifact ls and artifact show take --json: one line,
-empty fields left out.
+ls, show, next, current, search, overview, project pins, issues and its commands, artifact ls and artifact show take
+--json: one line, empty fields left out.
 
 Every command that talks to the server takes --port <n> (default 4848, or SLATE_PORT).
 HTML frames are drawn for agents by the Chrome, Edge, Chromium or Brave installed here, or by the
@@ -299,6 +304,12 @@ async function execute(cmd: Command): Promise<number> {
       return print(await client.projectAdd(port, process.cwd(), cmd.project, cmd));
     case "project-path":
       return print(await client.projectPath(port, cmd.project, cmd.dir));
+    case "project-pin":
+      return print(await client.projectPin(port, process.cwd(), cmd.project, cmd.at ?? true));
+    case "project-unpin":
+      return print(await client.projectPin(port, process.cwd(), cmd.project, false));
+    case "project-pins":
+      return print(await client.projectPins(port, cmd.json));
     case "ws-path":
       return print(await client.wsPath(port, cmd.workspace, cmd.dir));
     case "ws-add":

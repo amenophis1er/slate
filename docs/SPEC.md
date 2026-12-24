@@ -93,6 +93,7 @@ CREATE TABLE projects (
   description   TEXT,
   milestones    TEXT NOT NULL DEFAULT '[]', -- JSON array of strings, ordered; roadmap view order
   archived      INTEGER NOT NULL DEFAULT 0,
+  pinned        INTEGER,                    -- place in the user's list of pinned projects, from 1; null: not pinned (schema 23)
   created_at    TEXT NOT NULL,
   updated_at    TEXT NOT NULL,
   UNIQUE (workspace_id, name)
@@ -752,6 +753,12 @@ link changes, whether columns, milestones or the description changed, and
 bytes (tested).
 
 
+**Pinned projects.** One list for the whole store, across workspaces: `projects.update { pinned }` (the UI, PATCH, MCP
+`update_project`, `slate project pin`) puts a project at its end (`true`; one that is pinned already stays where it
+is), at a place (a number from 1, the end when there are fewer) or out of it (`false`). `pinned` on a project is its
+place, always 1, 2, 3… over the ones shown. An archived project leaves the list and comes back at its end. A pin is no
+change to the project: `updatedAt` and `lastActivity` stay. It sends `project.updated` for the project that was moved.
+
 **Roadmap file (opt-in).** `projects.update { roadmapFile }` (a path inside the
 project, e.g. `docs/ROADMAP.md`; null turns it off; MCP `update_project roadmap_file`;
 a checkbox in project settings) makes the server keep that file in the board-file
@@ -946,10 +953,10 @@ one and add no behavior. The table doubles as the operation matrix.
 | `workspaces.update` | id, name?, rootPath? | a new root (the folder moved) must exist and overlap no other workspace; its projects move with it, keeping their place inside; not the personal space; unknown fields are refused | workspace.updated, project.updated per project |
 | `workspaces.remove` | id | cascades projects, items, statuses; returns the folders kept for projects without a repository that have files in them | workspace.deleted |
 | `workspaces.scan` | id | read-only discovery (section 3) | |
-| `projects.list` | workspaceId?, includeArchived? | | |
+| `projects.list` | workspaceId?, includeArchived?, pinned? | by name; `pinned: true` gives only the pinned ones in the user's order, false only the others | |
 | `projects.get` | id | includes effective statuses and milestones | |
 | `projects.create` | workspaceId?, name, path?, description? | workspaceId inferred from path when omitted; containment check; idempotent on path; without path, a project without a repository (section 3), refused with `conflict` when the workspace has a project of the name | project.created |
-| `projects.update` | id, name?, path?, description?, milestones?, remap? | milestone removal rules (section 3); a new path (the repository moved) must exist, be inside the project's workspace, be the top of its git repository if in one, and be no other project's (not the personal space's); on a project without a repository it attaches one, with `keptFolder` when slate's folder stays; unknown fields are refused | project.updated |
+| `projects.update` | id, name?, path?, description?, milestones?, remap?, pinned? | `pinned`: section 3, "Pinned projects"; milestone removal rules (section 3); a new path (the repository moved) must exist, be inside the project's workspace, be the top of its git repository if in one, and be no other project's (not the personal space's); on a project without a repository it attaches one, with `keptFolder` when slate's folder stays; unknown fields are refused | project.updated |
 | `projects.archive` | id, archived | | project.updated |
 | `projects.remove` | id | cascades items; returns the folder kept for a project without a repository when files are in it | project.deleted |
 | `projects.resolve` | cwd | section 3 resolution | |
@@ -984,7 +991,7 @@ one and add no behavior. The table doubles as the operation matrix.
 | `import.project` | projectId, text, dryRun?, prune?, force? | section 3 "Board files"; one transaction; returns the import report | the events of each change |
 | `export.workspace` | workspaceId | markdown | |
 | `todos.scan` | projectId, add? | the project's TODO/FIXME comments, each with the item tracking it; `add` creates backlog items for the untracked ones, never twice (section 3, "TODO comments") | item.created, ref.added |
-| `overview` | — | every workspace with all its projects (archived flagged), per project item counts by status kind, open blocked count, and the `items.next` pick (id, title) or null; set-based, one aggregate query | |
+| `overview` | — | every workspace with all its projects (archived flagged), per project item counts by status kind, open blocked count, the number of open issues, and the `items.next` pick (id, title) or null; set-based, one aggregate query for the items and one for the issues | |
 
 Error codes: `not_found`, `invalid_argument`, `invalid_anchor`, `conflict`,
 `containment`, `status_in_use`, `milestone_in_use`, `inbox_full`, `link_cycle`, `no_project`,
@@ -1012,10 +1019,11 @@ GET    /workspaces/:id/statuses
 PUT    /workspaces/:id/statuses       { statuses, remap? }
 GET    /workspaces/:id/export.md
 
-GET    /projects?workspaceId=&includeArchived=
+GET    /projects?workspaceId=&includeArchived=&pinned=   pinned=true: only the pinned ones, in the user's order
 POST   /projects                      { workspaceId?, name, path?, description? }   no path: no repository
 GET    /projects/:id
-PATCH  /projects/:id                  { name?, key?, path?, description?, milestones?, remap?, archived?, gitTransitions?, roadmapFile?, archAuto? }
+PATCH  /projects/:id                  { name?, key?, path?, description?, milestones?, remap?, archived?, gitTransitions?, roadmapFile?, archAuto?, pinned? }
+                                      pinned: true (at the end), a place from 1, or false; the answer's `pinned` is its place, or null
 DELETE /projects/:id
 GET    /projects/:id/board?includeDone=
 GET    /projects/:id/statuses
@@ -1105,10 +1113,10 @@ tools again rather than keep the old ones until it restarts.
 | `update_workspace` | workspace_id, name?, root_path? | workspace |
 | `delete_workspace` | workspace_id, confirm: true | ok |
 | `scan_workspace` | workspace_id | candidates with `registered` flag; no side effects |
-| `get_overview` | — | `GET /overview` in short: workspaces with their projects (id, key, name, archived), counts by kind, blocked, next item, last activity |
-| `list_projects` | workspace_id?, include_archived? | projects, without timestamps or the settings that are off or empty; `arch_run` only when it failed or was skipped |
+| `get_overview` | — | `GET /overview` in short: workspaces with their projects (id, key, name, archived, pinned), counts by kind, blocked, open issues, next item, last activity |
+| `list_projects` | workspace_id?, include_archived?, pinned? | projects (`pinned: true`: the user's pinned ones, in their order), without timestamps or the settings that are off or empty; `arch_run` only when it failed or was skipped |
 | `create_project` | name, path?, workspace_id?, description? | project; without path it has no repository, in the workspace cwd is in or the only one |
-| `update_project` | project_id, name?, path?, description?, milestones?, remap?, archived? | project |
+| `update_project` | project_id, name?, path?, description?, milestones?, remap?, archived?, pinned? | project |
 | `delete_project` | project_id, confirm: true | ok, `kept_folder` when slate's folder for it has files in it |
 | `resolve_context` | cwd? | { workspace, project } |
 | `get_board` | project_id?, cwd?, include_done? | columns in order, each with ordered items (id, title, milestone, priority, tags, ref count, blocked, blocked_by: open blockers as {id, title}) |
@@ -1407,6 +1415,11 @@ an absolute base, since pages are no longer all at the root.
   no items fold into one line under the grid. A card or row opens the project's
   Overview. Data from `GET /overview`; live on the unfiltered `/events` stream.
   Reached from the header mark, `g h`, or the palette's "Go home".
+- **Pinned projects**: under All projects in the sidebar, on every page and on Home: the projects the user pinned, of
+  every workspace, in their order; nothing while there are none. A click, or `g` then the place (`g 1` to `g 9`), opens
+  one on the page that is open (its board when it has no such page, and from Home, Settings and Workspace). Each shows
+  its items in motion and its open issues, live. Pinned and unpinned beside the project's name, in the project menu, on
+  Home and from the palette; moved by dragging, or with the handle and the arrow keys. A folded sidebar keeps their keys.
 - **Issues view**: the project's inbox, with the number of open ones beside its name in the sidebar (no read state per
   user). Two lists, Open and Closed; a row says the key, title, how many times, reporter, project it came from, when it
   was last seen and, once closed, what became of it. It opens in place (its address names it) to the details, where it
@@ -1690,6 +1703,9 @@ slate connect [--list|--dry-run|--yes] [--port <n>]   register `slate mcp` with 
 slate mcp                    stdio MCP server (client of the running server; starts it if needed)
 slate project add <name> [--path <folder>] [--workspace <workspace>]   create a project; without --path it has no repository and goes in --workspace, else the workspace the cwd is in, else the only one
 slate project path <project> [<folder>]   the project's repository moved, or it has one now: point it at <folder> (default: here); doctor suggests it for a missing path
+slate project pin [<project>] [--at <n>]   pin a project (default: the cwd's) at the end of the list, or at place <n>
+slate project unpin [<project>]
+slate project pins           the pinned projects in order, with the items in motion and the open issues of each
 slate ws add <name> <path>   create workspace
 slate ws scan <name> [--register]   discover repos; --register creates projects for them
 slate ws path <workspace> [<folder>]   the workspace's folder moved: point it at <folder> (default: here); its projects follow
@@ -1731,7 +1747,7 @@ slate arch [generate|check|verify]   the architecture map of the repository (plu
 slate doctor                 checks: db readable, schema version, lock file, service unit, port, missing project paths
 ```
 
-A `<project>` (`--project`, `export`, `import --project`, `project path`) is an id, a key or a
+A `<project>` (`--project`, `export`, `import --project`, `project path`, `project pin`) is an id, a key or a
 name: as written first, then in any case, archived projects included; one that fits two
 projects is refused with their ids. `--project` replaces the cwd's project, for a project
 without a repository or from anywhere, and a bare item number in the same command
@@ -1740,7 +1756,7 @@ refused. It does not go with `--all-projects` or `--personal`. Where no project 
 from the cwd, the error names the flag. Commands on one item take its key from anywhere.
 
 The daily loop works without MCP, for an agent that has only a terminal. `ls`, `show`, `next`, `current`, `search`,
-`overview`, `issues` and its commands, `artifact ls` and `artifact show` take `--json`: one line, camelCase, empty fields
+`overview`, `project pins`, `issues` and its commands, `artifact ls` and `artifact show` take `--json`: one line, camelCase, empty fields
 left out. What `issues` and its commands print, in JSON or to anything but a terminal, says that the texts are their
 reporters' (as `triage_issues` does). `slate issue` refuses the bare name of a
 `slate issues` command as a title (`slate issue ls`). An artifact

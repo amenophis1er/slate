@@ -31,6 +31,11 @@ export type Command =
   | { name: "ws-add"; workspace: string; path: string; port?: string }
   /** `slate project path <project> [<folder>]`: the project's repository moved to `folder` (default: here). */
   | { name: "project-path"; project: string; dir: string; port?: string }
+  /** `slate project pin [<project>]`: at the end of the user's list, or at a place in it. */
+  | { name: "project-pin"; project?: string; at?: number; port?: string }
+  | { name: "project-unpin"; project?: string; port?: string }
+  /** `slate project pins`: the user's pinned projects, in their order. */
+  | { name: "project-pins"; json?: true; port?: string }
   /** `slate project add <name>`: a project, without a repository unless `path` names one. */
   | { name: "project-add"; project: string; path?: string; workspace?: string; port?: string }
   /** `slate ws path <workspace> [<folder>]`: the workspace's folder moved to `folder` (default: here). */
@@ -356,7 +361,22 @@ export function parseCommand(argv: string[]): Command {
           ...withPort(values),
         };
       }
-      if (sub !== "path") throw new UsageError(`usage: ${addUsage} | ${usage}`);
+      const pinUsage = "slate project pin [<project>] [--at <n>]";
+      if (sub === "pin") {
+        const { values, positionals } = parse(more, { at: { type: "string" }, ...port }, [0, 1], pinUsage);
+        const at = str(values.at);
+        if (values.at !== undefined && !/^[1-9]\d{0,5}$/.test(at ?? "")) throw new UsageError(`--at is a place in the list, from 1; usage: ${pinUsage}`);
+        return { name: "project-pin", ...(positionals[0] ? { project: positionals[0] } : {}), ...(at ? { at: Number(at) } : {}), ...withPort(values) };
+      }
+      if (sub === "unpin") {
+        const { values, positionals } = parse(more, { ...port }, [0, 1], "slate project unpin [<project>]");
+        return { name: "project-unpin", ...(positionals[0] ? { project: positionals[0] } : {}), ...withPort(values) };
+      }
+      if (sub === "pins") {
+        const { values } = parse(more, { ...jsonFlag, ...port }, 0, "slate project pins [--json]");
+        return { name: "project-pins", ...withJson(values), ...withPort(values) };
+      }
+      if (sub !== "path") throw new UsageError(`usage: ${addUsage} | ${usage} | ${pinUsage} | slate project unpin [<project>] | slate project pins`);
       const { values, positionals } = parse(more, { ...port }, [1, 2], usage);
       return { name: "project-path", project: positionals[0]!, dir: positionals[1] ?? ".", ...withPort(values) };
     }

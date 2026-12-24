@@ -55,6 +55,27 @@ async function seed(api: Api) {
   return { root, alpha, beta, ws, a, b };
 }
 
+describe("pinned projects", () => {
+  it("are pinned, placed, listed and unpinned", async () => {
+    const api = setup();
+    const { a, b } = await seed(api);
+    expect(a.pinned).toBeNull();
+    expect((await api.call("PATCH", `/api/projects/${a.key}`, { pinned: true })).data.pinned).toBe(1);
+    expect((await api.call("PATCH", `/api/projects/${b.id}`, { pinned: 1 })).data.pinned).toBe(1);
+    const pinned = async (value = "true") => (await api.call("GET", `/api/projects?pinned=${value}`)).data.map((p: { name: string }) => p.name);
+    expect(await pinned()).toEqual(["beta", "alpha"]);
+    expect((await api.call("GET", "/api/overview")).data.workspaces[0].projects.map((p: { pinned: number; openIssues: number }) => [p.pinned, p.openIssues])).toEqual([[2, 0], [1, 0]]);
+    expect((await api.call("PATCH", `/api/projects/${b.id}`, { pinned: false })).data.pinned).toBeNull();
+    expect([await pinned(), await pinned("false")]).toEqual([["alpha"], ["beta"]]);
+    expect((await api.call("PATCH", `/api/projects/${b.id}`, { pinned: 0 })).status).toBe(400);
+    expect((await api.call("GET", "/api/projects?pinned=yes")).status).toBe(400);
+    // Out of the archive and at a place, in one request.
+    await api.call("PATCH", `/api/projects/${b.id}`, { archived: true });
+    expect((await api.call("PATCH", `/api/projects/${b.id}`, { archived: false, pinned: 1 })).data).toMatchObject({ archived: false, pinned: 1 });
+    expect(await pinned()).toEqual(["beta", "alpha"]);
+  });
+});
+
 describe("errors", () => {
   it("maps core error codes to HTTP statuses with the error shape", async () => {
     const api = setup();

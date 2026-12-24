@@ -242,7 +242,7 @@ export const api = {
   createProject: (body: { workspaceId: string; name: string; path?: string }) => request<ProjectDetail>("POST", "/projects", body),
   updateProject: (
     id: string,
-    body: { name?: string; path?: string; key?: string; gitTransitions?: boolean; artifactCdns?: boolean; roadmapFile?: string | null; archAuto?: boolean; description?: string | null; milestones?: string[]; remap?: Record<string, string | null>; archived?: boolean },
+    body: { name?: string; path?: string; key?: string; gitTransitions?: boolean; artifactCdns?: boolean; roadmapFile?: string | null; archAuto?: boolean; description?: string | null; milestones?: string[]; remap?: Record<string, string | null>; archived?: boolean; pinned?: boolean | number },
   ) => request<ProjectDetail>("PATCH", `/projects/${id}`, body),
   deleteProject: (id: string) => request<{ ok: true; keptFolder?: string }>("DELETE", `/projects/${id}`),
   setProjectStatuses: (id: string, statuses: StatusInput[], remap?: Record<string, string>) =>

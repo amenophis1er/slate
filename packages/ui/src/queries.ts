@@ -1,7 +1,8 @@
 import { type QueryClient, queryOptions, replaceEqualDeep, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type Artifact, type Board, type ItemDetail, type ItemPatch, type MoveInput, api } from "./api";
+import { type Artifact, type Board, type ItemDetail, type ItemPatch, type MoveInput, type Overview, api } from "./api";
 import { moveCard, patchCard } from "./board";
 import { markLocalMove } from "./flip";
+import { withPin } from "./pins";
 
 export const keys = {
   overview: ["overview"] as const,
@@ -42,7 +43,18 @@ export const keys = {
   agents: ["agents"] as const,
 };
 
-export const useOverview = () => useQuery({ queryKey: keys.overview, queryFn: api.overview });
+/** The pin changes the server has not answered yet, in the order they were made. */
+const pinning: { id: string; pinned: boolean | number }[] = [];
+
+/** An overview read meanwhile (every event asks for one) does not have those changes yet: they are made to it again. */
+export const useOverview = () =>
+  useQuery({
+    queryKey: keys.overview,
+    queryFn: async () => {
+      const read = await api.overview();
+      return pinning.reduce((o, { id, pinned }) => withPin(o, id, pinned), read);
+    },
+  });
 
 export const useWorkspaces = () => useQuery({ queryKey: keys.workspaces, queryFn: api.workspaces });
 
@@ -203,6 +215,25 @@ export function useUpdateItem() {
     onSettled: (_d, _e, { projectId }) => {
       void qc.invalidateQueries({ queryKey: keys.board(projectId) });
       void qc.invalidateQueries({ queryKey: keys.project(projectId) });
+    },
+  });
+}
+
+/** Pins a project (at the end, or at a place in the list) or unpins it. The list shows it at once, one change after another. */
+export function usePinProject() {
+  const qc = useQueryClient();
+  return useMutation({
+    scope: { id: "pins" },
+    mutationFn: ({ id, pinned }: { id: string; pinned: boolean | number }) => api.updateProject(id, { pinned }),
+    onMutate: async (change) => {
+      pinning.push(change);
+      await qc.cancelQueries({ queryKey: keys.overview });
+      qc.setQueryData<Overview>(keys.overview, (o) => o && withPin(o, change.id, change.pinned));
+    },
+    // The server has the last word, also on a change it refused.
+    onSettled: (_d, _e, change) => {
+      pinning.splice(pinning.indexOf(change), 1);
+      void qc.invalidateQueries({ queryKey: keys.overview });
     },
   });
 }
