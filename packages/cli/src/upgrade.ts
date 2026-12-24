@@ -24,7 +24,7 @@ export const MANUAL_STEPS = [
   "  slate start --daemon        (or `slate service install` to refresh the service unit)",
 ];
 
-function real(p: string): string {
+export function real(p: string): string {
   try {
     return realpathSync(p);
   } catch {

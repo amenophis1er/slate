@@ -33,11 +33,11 @@ describe("launchd plist", () => {
   });
 
   it("escapes XML and parses back to bin and port", () => {
-    const tricky = spec({ bin: "/Users/a&b/<x>/bin.js" });
+    const tricky = spec({ bin: "/Users/a&b/<x>/bin.js", home: "/Users/a&b/.slate" });
     const plist = renderPlist(tricky);
     expect(plist).toContain("<string>/Users/a&amp;b/&lt;x&gt;/bin.js</string>");
-    expect(parsePlist(plist)).toEqual({ bin: tricky.bin });
-    expect(parsePlist(renderPlist(spec({ port: 5000 })))).toEqual({ bin: spec().bin, port: 5000 });
+    expect(parsePlist(plist)).toEqual({ bin: tricky.bin, home: tricky.home });
+    expect(parsePlist(renderPlist(spec({ port: 5000 })))).toEqual({ bin: spec().bin, port: 5000, home: spec().home });
     expect(parsePlist("<plist/>")).toBeNull();
   });
 });
@@ -58,9 +58,9 @@ describe("systemd unit", () => {
   });
 
   it("parses back bin and port, undoing the escapes", () => {
-    const odd = spec({ bin: '/home/me/$HOME/"q"/100%/bin.js' });
-    expect(parseSystemdUnit(renderSystemdUnit(odd))).toEqual({ bin: odd.bin });
-    expect(parseSystemdUnit(renderSystemdUnit(spec({ port: 6000 })))).toEqual({ bin: spec().bin, port: 6000 });
+    const odd = spec({ bin: '/home/me/$HOME/"q"/100%/bin.js', home: '/home/me/$HOME/"q"/100%/.slate' });
+    expect(parseSystemdUnit(renderSystemdUnit(odd))).toEqual({ bin: odd.bin, home: odd.home });
+    expect(parseSystemdUnit(renderSystemdUnit(spec({ port: 6000 })))).toEqual({ bin: spec().bin, port: 6000, home: spec().home });
     expect(parseSystemdUnit("[Service]\n")).toBeNull();
   });
 });
@@ -91,7 +91,7 @@ describe("service manager on macOS", () => {
     expect(existsSync(path.join(userHome, "rb", "logs"))).toBe(true);
     expect(calls).toEqual(["launchctl print gui/501/com.slate.server", `launchctl bootstrap gui/501 ${unit}`]);
     expect(await service.state()).toBe("running");
-    expect(service.unit()).toEqual({ bin: spec().bin });
+    expect(service.unit()).toEqual({ bin: spec().bin, home: spec().home });
 
     calls.length = 0;
     await service.restart();
@@ -141,7 +141,7 @@ describe("service manager on Linux", () => {
     expect(readFileSync(unit, "utf8")).toContain("Restart=on-failure");
     expect(calls).toEqual(["systemctl --user daemon-reload", "systemctl --user enable --now slate.service"]);
     expect(await service.state()).toBe("running");
-    expect(service.unit()).toEqual({ bin: spec().bin, port: 4900 });
+    expect(service.unit()).toEqual({ bin: spec().bin, port: 4900, home: spec().home });
 
     calls.length = 0;
     await service.install(spec({ logFile: path.join(userHome, "logs", "server.log") }));
