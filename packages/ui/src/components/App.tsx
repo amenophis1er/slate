@@ -7,7 +7,7 @@ import { useLiveEvents } from "../live";
 import { summarize } from "../overview";
 import { type BoardView, IndexContent, IndexRoot, IndexScreen } from "../vendor/strata";
 import type { Command } from "../commands";
-import { useArchitecture, useArchitectureStatus, useArtifacts, useBoard, useBoards, useItem, useMoveItem, useOverview, useProject, useProjectCommits, useProjects, useWorkspaces } from "../queries";
+import { useArchitecture, useArchitectureStatus, useArtifacts, useBoard, useBoards, useIssues, useItem, useMoveItem, useOverview, useProject, useProjectCommits, useProjects, useWorkspaces } from "../queries";
 import { load, save } from "../storage";
 import { useTheme } from "../theme";
 import { TOUCH_VIEW, type TouchScope, commitStamp, scopeParam } from "../touch";
@@ -22,6 +22,7 @@ import { Drawer } from "./Drawer";
 import { FirstRun } from "./FirstRun";
 import { Home } from "./Home";
 import { useItemLayout, useTray } from "../itemLayout";
+import { Issues } from "./Issues";
 import { Overview } from "./Overview";
 import { Roadmap } from "./Roadmap";
 import { Settings } from "./Settings";
@@ -92,6 +93,8 @@ export function App() {
   const archTab = views.length > 0 || archStatus.data?.supported === true;
   const artifacts = useArtifacts(url.project);
   const artifactsTab = personal || (artifacts.data?.length ?? 0) > 0;
+  // The personal space holds no work to report on, so it has no inbox.
+  const issues = useIssues(project.data && !personal ? project.data.id : null);
   /** An open artifact takes the whole window: no header, no sidebar, only its own bar and a way back. */
   const immersive = url.view === "artifacts" && !!url.project && !!url.artifact;
   const noWorkspaces = workspaces.data !== undefined && userWorkspaces.length === 0 && !personal;
@@ -215,6 +218,11 @@ export function App() {
     }
     if (e.key !== "Escape") return false;
     if (url.item) go({ item: null });
+    else if (view === "issues" && url.issue) {
+      // What has the focus may go with it: it goes to the row's own button.
+      document.querySelector<HTMLElement>('[data-issue] > button[aria-expanded="true"]')?.focus();
+      go({ issue: null });
+    }
     else if (immersive) return false;
     else if (selectedId) setSelectedId(null);
     else return false;
@@ -299,7 +307,7 @@ export function App() {
         });
       });
     }
-    for (const [id, label] of [["overview", "Overview"], ["board", "Board"], ["roadmap", "Roadmap"], ["architecture", "Architecture"], ["artifacts", "Artifacts"], ["workspace", "Workspace"]] as [View, string][]) {
+    for (const [id, label] of [["overview", "Overview"], ["board", "Board"], ["roadmap", "Roadmap"], ["issues", "Issues"], ["architecture", "Architecture"], ["artifacts", "Artifacts"], ["workspace", "Workspace"]] as [View, string][]) {
       if (id === "architecture" && !archTab) continue;
       if (id === "artifacts" && !artifactsTab) continue;
       if (id !== view && (url.project || id === "workspace")) list.push({ id: `view:${id}`, label: `Switch to ${label} view`, run: () => go({ view: id }) });
@@ -392,6 +400,23 @@ export function App() {
               setMilestoneFilter({ project: url.project, value: m });
               go({ view: "board", item: null });
             }}
+          />
+        </Page>
+      )}
+      {!firstRun && view === "issues" && url.project && project.data && !personal && (
+        <Page>
+          <Issues
+            key={url.project}
+            project={project.data}
+            issues={issues.data}
+            error={issues.error}
+            onRetry={() => void issues.refetch()}
+            board={board.data}
+            projects={projectList}
+            open={url.issue}
+            onOpen={(issue) => go({ issue })}
+            onMoved={(to) => go(to, { replace: true })}
+            onItem={(id) => openItem(id)}
           />
         </Page>
       )}
@@ -491,6 +516,7 @@ export function App() {
               settingsTab={url.tab}
               architecture={!home && archTab}
               artifacts={!home && artifactsTab}
+              issues={issues.data?.open ?? 0}
               homeScope={homeScope}
               onHomeScope={(id) => {
                 setHomeScope(id);

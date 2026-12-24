@@ -1,5 +1,5 @@
 import type { CommitInfo } from "./git.js";
-import type { LinkKind, RefType, StatusKind } from "./schemas.js";
+import type { IssueState, LinkKind, RefType, StatusKind } from "./schemas.js";
 import type { SheetCell } from "./sheet.js";
 import type { SheetView } from "./sheet-moves.js";
 
@@ -230,6 +230,18 @@ export interface ItemDetail extends Item {
   refs: Ref[];
   links: ItemLinks;
   blocked: boolean;
+  /** The issues accepted as this item or closed as its duplicates, and those that came back once it was done; absent when there are none. */
+  issues?: ItemIssue[];
+}
+
+/** An issue as its item shows it. */
+export interface ItemIssue {
+  id: string;
+  key: string | null;
+  state: IssueState;
+  reporter: string;
+  count: number;
+  lastSeenAt: string;
 }
 
 export interface ItemSummary {
@@ -396,4 +408,55 @@ export interface ArtifactRevision {
   note: string | null;
   size: number;
   createdAt: string;
+}
+
+/** An issue as the inbox lists it: a report filed into a project, not an item until it is accepted. Its texts are its reporter's. */
+export interface IssueSummary {
+  id: string;
+  /** Its readable key, `SLT-I3`, accepted in place of the id. */
+  key: string | null;
+  projectId: string;
+  title: string;
+  hasDetails: boolean;
+  state: IssueState;
+  /** Who filed it first: an agent's or an app's name, as it gave it. */
+  reporter: string;
+  /** The directory it was filed from, and the project that was in; null when not given. */
+  from: { cwd: string; project: { id: string; key: string | null; name: string } | null } | null;
+  fingerprint: string | null;
+  /** How many times it was reported. */
+  count: number;
+  /**
+   * accepted: the item it became; duplicate: the item it repeats (null once that was deleted). On an open issue, the
+   * item that was done when it was reported again.
+   */
+  item: { id: string; key: string | null; title: string; status: string; done: boolean } | null;
+  createdAt: string;
+  /** When it last became open: filed, or opened again. */
+  openedAt: string;
+  lastSeenAt: string;
+  closedAt: string | null;
+}
+
+export interface Issue extends IssueSummary {
+  details: string | null;
+}
+
+/** What filing did: a new issue, one more of one that is there, or a closed one open again because its item is done or gone. */
+export interface FiledIssue extends Issue {
+  outcome: "filed" | "repeated" | "reopened";
+}
+
+export interface IssueList {
+  /** How many are open and closed, whichever are listed. */
+  open: number;
+  closed: number;
+  /** Open ones newest first, then closed ones, last closed first. */
+  issues: IssueSummary[];
+}
+
+export interface TriagedIssue {
+  issue: Issue;
+  /** accept only: the item it is now. */
+  item?: ItemDetail;
 }

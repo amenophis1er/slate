@@ -14,6 +14,9 @@ import type {
   ItemPrs,
   ItemTouch,
   Item,
+  Issue,
+  IssueList,
+  TriagedIssue,
   Link,
   MilestoneTouch,
   LinkKind,
@@ -61,6 +64,11 @@ export type {
   ItemTouch,
   ItemTouchedComponent,
   Item,
+  ItemIssue,
+  Issue,
+  IssueList,
+  IssueSummary,
+  TriagedIssue,
   LinkKind,
   MilestoneTouch,
   MilestoneTouchedComponent,
@@ -167,6 +175,9 @@ export interface MoveInput extends Placement {
   /** Done destinations only: the sha that completed the item, attached as a commit ref. */
   commit?: string;
 }
+
+/** What becomes of an issue; `status` and a place are for accept, `itemId` for duplicate. */
+export type TriageInput = ({ action: "accept"; status: string } & Placement) | { action: "duplicate"; itemId: string } | { action: "dismiss" } | { action: "reopen" };
 
 export interface NewItem extends Placement {
   projectId: string;
@@ -283,6 +294,11 @@ export const api = {
   /** The components a milestone's commits changed: null for items without a milestone, undefined for every item. */
   touch: (projectId: string, milestone: string | null | undefined) =>
     request<MilestoneTouch>("GET", `/projects/${projectId}/touch${milestone === undefined ? "" : `?milestone=${encodeURIComponent(milestone ?? "")}`}`),
+
+  /** Every issue of the project, open and closed: both are bounded, and the page shows how many there are of each. */
+  issues: (projectId: string) => request<IssueList>("GET", `/projects/${projectId}/issues?state=all`),
+  issue: (id: string) => request<Issue>("GET", `/issues/${encodeURIComponent(id)}`),
+  triageIssue: (id: string, decision: TriageInput) => request<TriagedIssue>("POST", `/issues/${id}/triage`, decision),
 
   addRef: (itemId: string, body: { type: RefType; target: string; label?: string | null }) => request<Ref>("POST", `/items/${itemId}/refs`, body),
   removeRef: (itemId: string, refId: string) => request<{ ok: true }>("DELETE", `/items/${itemId}/refs/${refId}`),

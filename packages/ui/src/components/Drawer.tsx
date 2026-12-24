@@ -13,6 +13,7 @@ import { ComponentList } from "./ComponentList";
 import styles from "./Drawer.module.css";
 import { DrawerResizer } from "./DrawerResizer";
 import { FileViewer } from "./FileViewer";
+import { ItemIssues } from "./Issues";
 import { ItemLayoutPicker } from "./ItemLayoutPicker";
 import { type LinkSection, LinkList } from "./LinkList";
 import { MarkdownField } from "./MarkdownField";
@@ -289,6 +290,14 @@ function DrawerBody({ item, workspaceId, projects, blockerRequest, onOpen, onCom
                   </div>
                   {linkingArtifact && <RefForm types={["artifact"]} onAdd={addRef} onDone={() => setLinkingArtifact(false)} />}
                   <ArtifactList projectId={item.projectId} itemId={item.id} refs={item.refs} onOpen={onArtifact} onUnlink={removeRef} />
+                </div>
+              )}
+              {item.issues && (
+                <div className={styles.block}>
+                  <div className="st-item-heading">
+                    <h3>Reported as</h3>
+                  </div>
+                  <ItemIssues issues={item.issues} />
                 </div>
               )}
               <CommitList commits={commits} projectId={item.projectId} onAttach={(c) => api.addRef(item.id, { type: "commit", target: c.sha }).then(refresh, fail)} />

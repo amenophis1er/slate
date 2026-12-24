@@ -34,6 +34,8 @@ export const keys = {
   /** Likewise under the item's and the board's keys, so a pr ref added or an item reopened shows its status. */
   itemPrs: (id: string) => ["item", id, "prs"] as const,
   projectPrs: (projectId: string) => ["board", projectId, "prs"] as const,
+  issues: (projectId: string) => ["issues", projectId] as const,
+  issue: (id: string) => ["issue", id] as const,
   search: (workspaceId: string, q: string) => ["items", workspaceId, q] as const,
   workspaceStatuses: (id: string) => ["statuses", id] as const,
   health: ["health"] as const,
@@ -131,6 +133,9 @@ export const useProjectPrs = (projectId: string | null) =>
 
 export const useItemPrs = (id: string, enabled: boolean) =>
   useQuery({ queryKey: keys.itemPrs(id), queryFn: () => api.itemPrs(id), enabled, refetchInterval: prInterval });
+
+export const useIssues = (projectId: string | null) => useQuery({ queryKey: keys.issues(projectId ?? ""), queryFn: () => api.issues(projectId!), enabled: !!projectId });
+export const useIssue = (id: string) => useQuery({ queryKey: keys.issue(id), queryFn: () => api.issue(id) });
 
 export const useSearch = (workspaceId: string | null, q: string) =>
   useQuery({

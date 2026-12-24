@@ -7,6 +7,7 @@ import { type ServiceOptions, createCtx } from "./context.js";
 import { createExportService } from "./export.js";
 import { createRoadmapFileService } from "./roadmap-file.js";
 import { createImportService } from "./import.js";
+import { createIssueService } from "./issues.js";
 import { createItemService } from "./items.js";
 import { createLinkService } from "./links.js";
 import { createMoveService } from "./moves.js";
@@ -32,6 +33,7 @@ export function createServices(store: Store, options: ServiceOptions = {}) {
   const links = createLinkService(ctx);
   const items = createItemService(ctx, refs, links);
   const moves = createMoveService(ctx);
+  const issues = createIssueService(ctx, projects, items);
   const exporter = createExportService(workspaces, projects, items);
   const roadmapFile = createRoadmapFileService(ctx, exporter);
   const importer = createImportService(ctx, projects, statuses, items, refs, links, roadmapFile);
@@ -42,7 +44,7 @@ export function createServices(store: Store, options: ServiceOptions = {}) {
   const archAuto = createArchAutoService(ctx);
   const artifacts = createArtifactService(ctx);
   const personal = createPersonalService(ctx, projects, options.personalRoot);
-  return { store, events, workspaces, projects, statuses, items, moves, refs, prs, links, export: exporter, import: importer, overview, todos, roadmapFile, architecture, archAuto, touch, artifacts, personal };
+  return { store, events, workspaces, projects, statuses, items, issues, moves, refs, prs, links, export: exporter, import: importer, overview, todos, roadmapFile, architecture, archAuto, touch, artifacts, personal };
 }
 
 export type Services = ReturnType<typeof createServices>;

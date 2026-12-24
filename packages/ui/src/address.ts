@@ -7,8 +7,8 @@
  */
 import { TOUCH_VIEW } from "./touch";
 
-export type View = "overview" | "board" | "roadmap" | "architecture" | "artifacts" | "workspace" | "settings";
-export const VIEWS: View[] = ["overview", "board", "roadmap", "architecture", "artifacts", "workspace", "settings"];
+export type View = "overview" | "board" | "roadmap" | "issues" | "architecture" | "artifacts" | "workspace" | "settings";
+export const VIEWS: View[] = ["overview", "board", "roadmap", "issues", "architecture", "artifacts", "workspace", "settings"];
 /** The views that have an address without a project. */
 const ROOT_VIEWS = new Set<string>(["workspace", "settings"]);
 const PROJECT_KEY = /^[A-Za-z]{2,5}$/;
@@ -27,6 +27,8 @@ export interface UrlState {
   component: string | null;
   /** The artifact open in the Artifacts view (its key, or its id), only with that view. */
   artifact: string | null;
+  /** The issue open in the Issues view (its key, or its id), only with that view. */
+  issue: string | null;
   /** A design's frame open on its own (its id), only with an open artifact. */
   frame: string | null;
   /** A project key in the address whose project is not known yet; the app asks the server and renders once it is. */
@@ -56,7 +58,7 @@ const decode = (s: string) => {
 export function fromAddress(pathname: string, search: string, names: Names): UrlState {
   const params = new URLSearchParams(search);
   const parts = pathname.split("/").filter(Boolean).map(decode);
-  const state: UrlState = { view: "overview", project: null, item: null, arch: null, milestone: null, component: null, artifact: null, frame: null, pending: null, tab: null };
+  const state: UrlState = { view: "overview", project: null, item: null, arch: null, milestone: null, component: null, artifact: null, issue: null, frame: null, pending: null, tab: null };
   let detail: string | null = null;
 
   if (parts.length > 0 && ROOT_VIEWS.has(parts[0]!)) {
@@ -78,6 +80,7 @@ export function fromAddress(pathname: string, search: string, names: Names): Url
   if (!state.project && !state.pending) state.project = params.get("project");
   if (state.view === "architecture") state.arch = detail ?? params.get("arch");
   if (state.view === "artifacts") state.artifact = detail ?? params.get("artifact");
+  if (state.view === "issues") state.issue = detail ?? params.get("issue");
   if (state.view === "settings") state.tab = detail;
   if (!state.artifact) state.frame = null;
   if (state.view === "architecture" && state.arch === TOUCH_VIEW) {
@@ -100,6 +103,7 @@ export function toAddress(state: UrlState, names: Names): string {
     if (state.view === "architecture" && state.arch) path += `/${segment(state.arch)}`;
     if (state.view === "artifacts" && state.artifact) path += `/${segment(state.artifact)}`;
     if (state.view === "artifacts" && state.artifact && state.frame) path += `/${segment(state.frame)}`;
+    if (state.view === "issues" && state.issue) path += `/${segment(state.issue)}`;
     if (state.view === "settings" && state.tab) path += `/${segment(state.tab)}`;
   } else if (state.project) {
     // A project whose key is not known (yet): the older form names it by id.
@@ -107,6 +111,7 @@ export function toAddress(state: UrlState, names: Names): string {
     if (state.view !== "overview") params.set("view", state.view);
     if (state.view === "architecture" && state.arch) params.set("arch", state.arch);
     if (state.view === "artifacts" && state.artifact) params.set("artifact", state.artifact);
+    if (state.view === "issues" && state.issue) params.set("issue", state.issue);
   } else if (ROOT_VIEWS.has(state.view)) path = `/${state.view}${state.view === "settings" && state.tab ? `/${segment(state.tab)}` : ""}`;
 
   if (state.view === "architecture" && state.arch === TOUCH_VIEW) {

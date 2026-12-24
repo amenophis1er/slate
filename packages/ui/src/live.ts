@@ -23,6 +23,8 @@ const TYPES = [
   "artifact.created",
   "artifact.updated",
   "artifact.deleted",
+  "issue.created",
+  "issue.updated",
 ] as const;
 
 function keysFor(e: SlateEvent): string[][] {
@@ -31,6 +33,10 @@ function keysFor(e: SlateEvent): string[][] {
   if (family === "architecture") return [["architecture", e.projectId ?? e.id]];
   // An artifact was written: the project's lists and the open document. Nothing on a board shows artifacts.
   if (family === "artifact") return [["artifacts", e.projectId ?? ""], ["artifact", e.id]];
+  // An issue was filed, counted or decided: the project's inbox, and the item it is linked to. The board is as it was.
+  if (family === "issue") return [["issues", e.projectId ?? ""], ["issue", e.id], ["item"]];
+  // An issue names the project it came from and the item it became, and whether that is done.
+  const issues = [["issues"], ["issue"]];
   // Every event can change a count or the next item on Home.
   const overview = ["overview"];
   switch (family) {
@@ -38,13 +44,13 @@ function keysFor(e: SlateEvent): string[][] {
       return [overview, ["workspaces"], ["projects"], ["statuses"]];
     case "project":
       // Its folder may be another now, or its first: what is read from the repository goes with it.
-      return [overview, ["projects"], ["project", e.id], ["board", e.id], ["architecture", e.id]];
+      return [overview, ["projects"], ["project", e.id], ["board", e.id], ["architecture", e.id], ...issues];
     case "statuses":
-      return [overview, ["project"], ["board"], ["statuses"], ["item"]];
+      return [overview, ["project"], ["board"], ["statuses"], ["item"], ...issues];
     default:
       // Blocked flags cross projects, so every board and open item may change.
       // (An artifact names its item: a renamed or deleted one shows there.)
-      return [overview, ["board"], ["item"], ["items"], ["artifacts"], ["artifact"]];
+      return [overview, ["board"], ["item"], ["items"], ["artifacts"], ["artifact"], ...issues];
   }
 }
 

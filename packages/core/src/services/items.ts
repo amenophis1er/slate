@@ -45,6 +45,7 @@ import {
   type RefRow,
   effectiveStatuses,
   isBlocked,
+  itemIssues,
   itemRow,
   projectRow,
   requireStatus,
@@ -87,7 +88,8 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
   const db = store.db;
 
   function detail(row: ItemRow): ItemDetail {
-    return { ...toItem(row), claim: claimOf(row, ctx.now()), refs: refs.forItem(row.id), links: links.forItem(row.id), blocked: isBlocked(store, row.id) };
+    const issues = itemIssues(store, row.id);
+    return { ...toItem(row), claim: claimOf(row, ctx.now()), refs: refs.forItem(row.id), links: links.forItem(row.id), blocked: isBlocked(store, row.id), ...(issues.length > 0 ? { issues } : {}) };
   }
 
   function get(id: string): ItemDetail {

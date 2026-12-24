@@ -77,16 +77,17 @@ function subscribe(onChange: () => void) {
 }
 
 /**
- * Where an item key (`SLT-42`) or an artifact key (`SLT-A3`) written in text leads: the item open over the current
- * view, or the artifact in its project's Artifacts. Null when the key's project is not one the page knows, so text
+ * Where an item key (`SLT-42`), an artifact key (`SLT-A3`) or an issue key (`SLT-I3`) written in text leads: the item
+ * open over the current view, the artifact in its project's Artifacts, or the issue in its Issues. Null when the key's project is not one the page knows, so text
  * that only looks like a key (`UTF-8`) stays text.
  */
 export function keyTarget(key: string): Partial<UrlState> | null {
-  const m = /^([A-Za-z]{2,5})-(A?)(\d{1,9})$/.exec(key);
+  const m = /^([A-Za-z]{2,5})-([AI]?)(\d{1,9})$/.exec(key);
   if (!m) return null;
   const project = names.projectId(m[1]!);
   if (!project) return null;
   const upper = key.toUpperCase();
+  if (m[2]!.toUpperCase() === "I") return { project, view: "issues", issue: upper, item: null };
   return m[2] ? { project, view: "artifacts", artifact: upper, frame: null, item: null } : { item: upper };
 }
 
@@ -99,6 +100,8 @@ export function navigate(patch: Partial<UrlState>, { replace = false } = {}): vo
   const next = { ...snapshot(), ...patch };
   // Naming a project (or none) settles which one: a key still being looked up no longer stands.
   if ("project" in patch) next.pending = null;
+  // An open issue is the project's: another project has its own.
+  if (next.project !== snapshot().project && !("issue" in patch)) next.issue = null;
   const address = toAddress(next, names);
   if (address === here()) return;
   history[replace ? "replaceState" : "pushState"](null, "", address);

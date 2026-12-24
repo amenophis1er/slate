@@ -11,7 +11,7 @@ const names: Names = {
   itemKey: (id) => flip(items)[id] ?? null,
 };
 const none: Names = { projectId: () => null, projectKey: () => null, itemId: () => null, itemKey: () => null };
-const blank: UrlState = { view: "overview", project: null, item: null, arch: null, milestone: null, component: null, artifact: null, frame: null, pending: null, tab: null };
+const blank: UrlState = { view: "overview", project: null, item: null, arch: null, milestone: null, component: null, artifact: null, issue: null, frame: null, pending: null, tab: null };
 const read = (address: string, known = names) => {
   const [path, search = ""] = address.split("?");
   return fromAddress(path!, search, known);
@@ -29,6 +29,8 @@ describe("a page's address", () => {
       ["/SLT/artifacts", { project: "p1", view: "artifacts" }],
       ["/SLT/artifacts/SLT-A1", { project: "p1", view: "artifacts", artifact: "SLT-A1" }],
       ["/SLT/artifacts/SLT-A1/roasters-seal", { project: "p1", view: "artifacts", artifact: "SLT-A1", frame: "roasters-seal" }],
+      ["/SLT/issues", { project: "p1", view: "issues" }],
+      ["/SLT/issues/SLT-I3", { project: "p1", view: "issues", issue: "SLT-I3" }],
       ["/KL/settings", { project: "p2", view: "settings" }],
       ["/workspace", { view: "workspace" }],
       ["/settings", { view: "settings" }],
@@ -47,6 +49,8 @@ describe("a page's address", () => {
 
   it("still reads the older form, and writes it for a project whose key is not known", () => {
     expect(read("/?project=p1&view=artifacts&artifact=SLT-A1&item=i42")).toEqual({ ...blank, project: "p1", view: "artifacts", artifact: "SLT-A1", item: "i42" });
+    expect(read("/?project=p1&view=issues&issue=SLT-I3")).toEqual({ ...blank, project: "p1", view: "issues", issue: "SLT-I3" });
+    expect(toAddress({ ...blank, project: "p9", view: "issues", issue: "i9" }, names)).toBe("/?project=p9&view=issues&issue=i9");
     expect(read("/?view=workspace")).toEqual({ ...blank, view: "workspace" });
   });
 

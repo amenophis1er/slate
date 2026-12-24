@@ -14,6 +14,7 @@ const STATUS: Partial<Record<ErrorCode, ContentfulStatusCode>> = {
   claimed: 409,
   status_in_use: 409,
   milestone_in_use: 409,
+  inbox_full: 409,
   link_cycle: 409,
   browser: 503,
 };
@@ -276,6 +277,19 @@ export function createApi(services: Services, uiDir = DEFAULT_UI_DIR): Hono {
   });
 
   // The personal space: artifacts that belong to no repository. GET says whether it is there; POST makes it if not.
+  api.get("/projects/:id/issues", (c) => c.json(services.issues.list({ ...query(c.req.query()), projectId: projectId(c) })));
+  // 201 for a new issue; one that was there already, now counted once more, is a 200.
+  api.post("/projects/:id/issues", async (c) => {
+    const issue = services.issues.file({ ...(await body(c.req)), projectId: projectId(c) });
+    return c.json(issue, issue.outcome === "filed" ? 201 : 200);
+  });
+  api.get("/issues/:id", (c) => c.json(services.issues.get(c.req.param("id"))));
+  api.post("/issues/:id/triage", async (c) => {
+    const b = await body(c.req);
+    const { position: _, after: __, before: ___, ...rest } = b;
+    return c.json(services.issues.triage({ ...rest, placement: placementOf(b), id: c.req.param("id") }));
+  });
+
   api.get("/personal", (c) => c.json({ project: services.personal.find() }));
   api.post("/personal", (c) => c.json({ project: services.personal.ensure() }));
 

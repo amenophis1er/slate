@@ -29,6 +29,10 @@ Usage:
   slate ws scan <name> [--register]  find git repositories; --register adds them as projects
   slate add "title" [--details <text> | --details-file <file>|-] [--status <key>] [--milestone <name>]
             [--priority 0-3] [--tags a,b] [--blocked-by <item>]... [--project <project>]
+  slate issue "title" [--details <text> | --details-file <file>|-] [--project <project or path>]
+              [--by <who>] [--fingerprint <id>]
+                                     report a problem: it waits in the project's Issues tab, off the board, until
+                                     accepted; the same fingerprint (or reporter and title) again only counts
   slate edit [item] [--title <t>] [--details <text> | --details-file <file>|-] [--milestone <m>|none]
              [--priority 0-3] [--tags a,b] [--expect <revision>]
                                      change only the fields given; an empty --details or --tags clears them;
@@ -272,7 +276,7 @@ async function execute(cmd: Command): Promise<number> {
   // Only when it is needed: `slate current` runs on every status line.
   const artifacts = () => import("./artifact.js");
   const withDetails = async <C extends { name: string; details?: string; detailsFile?: string }>(c: C): Promise<C> =>
-    c.detailsFile === undefined ? c : { ...c, details: await artifacts().then(async (a) => a.someText(await a.readInput(c.detailsFile!, process.cwd()), `no text in ${c.detailsFile === "-" ? "stdin" : c.detailsFile}, ${c.name === "add" ? "so no item was added; leave the option out for an item without details" : `so nothing was changed; --details "" clears the details`}`)) };
+    c.detailsFile === undefined ? c : { ...c, details: await artifacts().then(async (a) => a.someText(await a.readInput(c.detailsFile!, process.cwd()), `no text in ${c.detailsFile === "-" ? "stdin" : c.detailsFile}, ${c.name === "add" ? "so no item was added; leave the option out for an item without details" : c.name === "issue" ? "so nothing was filed" : `so nothing was changed; --details "" clears the details`}`)) };
   // Someone at a terminal is the user; output that goes to a program is an agent's (or a script's).
   const author = process.stdout.isTTY ? "user" : "agent";
   if (process.env.SLATE_NO_START) {
@@ -291,6 +295,10 @@ async function execute(cmd: Command): Promise<number> {
       return print(await client.wsScan(port, cmd.workspace, cmd.register));
     case "add":
       return print(await client.addItem(port, process.cwd(), await withDetails(cmd)));
+    case "issue": {
+      const { name: _, port: __, detailsFile: ___, by = author, ...issue } = await withDetails(cmd);
+      return print(await (await import("./issues.js")).fileIssue(port, process.cwd(), { ...issue, by }));
+    }
     case "edit": {
       const { name: _, port: __, detailsFile: ___, ...edit } = await withDetails(cmd);
       return print(await items.editItem(port, process.cwd(), edit));

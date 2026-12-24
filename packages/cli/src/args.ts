@@ -37,6 +37,8 @@ export type Command =
   | { name: "ws-scan"; workspace: string; register: boolean; port?: string }
   | { name: "scan-todos"; add: boolean; port?: string }
   | { name: "add"; title: string; status?: string; milestone?: string; blockedBy: string[]; details?: string; detailsFile?: string; priority?: number; tags?: string[]; project?: string; port?: string }
+  /** `slate issue "title"`: a report in a project's inbox; `project` may be a path here. */
+  | { name: "issue"; title: string; details?: string; detailsFile?: string; fingerprint?: string; by?: string; project?: string; port?: string }
   /** `milestone: null` (from `--milestone none`) asks for items without a milestone. */
   | { name: "next"; milestone?: string | null; project?: string; json?: true; port?: string }
   /** `slate start <item>`: a branch for the item, checked out, and the item moved to the first active column. */
@@ -394,6 +396,18 @@ export function parseCommand(argv: string[]): Command {
         ...strings(values, "project"),
         ...withPort(values),
       };
+    }
+    case "issue": {
+      const { details, "details-file": detailsFile } = fieldOptions;
+      const { values, positionals } = parse(
+        rest,
+        { details, "details-file": detailsFile, fingerprint: { type: "string" }, by: { type: "string" }, ...projectFlag, ...port },
+        1,
+        'slate issue "title" [--details <text> | --details-file <file>|-] [--project <project or path>] [--by <who>] [--fingerprint <id>]',
+      );
+      const title = positionals[0]!.trim();
+      if (!title) throw new UsageError("the issue title cannot be empty");
+      return { name: "issue", title, ...fields(values), ...strings(values, "fingerprint", "by", "project"), ...withPort(values) };
     }
     case "export": {
       const { values, positionals } = parse(rest, { output: { type: "string", short: "o" }, ...port }, [0, 1], "slate export [project] [-o <file>] [--port <n>]");

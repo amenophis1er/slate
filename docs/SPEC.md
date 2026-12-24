@@ -58,6 +58,7 @@ Workspace  (root directory + name, e.g. "personal" -> ~/Projects/personal)
 | Ref       | A link from an item to a spec, plan, URL, commit or PR. |
 | Link      | A directed relation between two items: `blocks` or `relates`. |
 | Status    | A workflow column. Configurable per workspace, overridable per project. |
+| Issue     | A report an agent or a local program filed into a project. Not an item until someone accepts it. |
 | Milestone | A phase label on an item ("v1", "Q4", "MVP"). Ordered per project. Drives the roadmap view. |
 
 Status answers "where in the workflow". Milestone answers "which phase". Both are
@@ -200,6 +201,29 @@ CREATE TABLE sheet_changes (          -- a row per write of a sheet, the last 50
   author TEXT NOT NULL,
   moves TEXT NOT NULL,                -- JSON: where it took the rows and columns there were, and the cells it changed
   op_ids TEXT NOT NULL                -- JSON: the ids of the edits it made, so that one sent again is made once
+);
+
+-- Issues: reports in a project's inbox, apart from its items (section 3, "Issues").
+CREATE TABLE issues (
+  id TEXT PRIMARY KEY,
+  number INTEGER NOT NULL,            -- per project (projects.next_issue_number), never reused: SLT-I3
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  details TEXT,                       -- markdown
+  reporter TEXT NOT NULL,             -- the agent's or app's name, as it gave it
+  from_cwd TEXT,                      -- where it was filed from, and the project that was in
+  from_project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+  fingerprint TEXT,
+  same TEXT NOT NULL,                 -- what makes two reports one: the fingerprint, else reporter and title
+  count INTEGER NOT NULL DEFAULT 1,
+  state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open','accepted','duplicate','dismissed')),
+  item_id TEXT REFERENCES items(id) ON DELETE SET NULL, -- the item it became, or repeats
+  created_at TEXT NOT NULL,
+  opened_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  closed_at TEXT,
+  UNIQUE (project_id, number),
+  UNIQUE (project_id, same)
 );
 ```
 
@@ -586,6 +610,38 @@ Every item has a readable key, `SLT-42`: its project's key and its number.
     told about the same list once (a mark in the git dir, `slate-stop-check`, keyed by
     the hook input's `session_id`); a changed list is told again.
 
+### Issues
+
+An issue is a report nobody has accepted yet: an inbox in front of the board. Agents and local
+programs file them into any project, their own or another; the user, or an agent asked to, decides.
+
+- **Apart from the board.** An issue is in no column, count, search, overview, `get_next` answer, roadmap file, board
+  file or markdown export, and importing a board leaves the issues alone. The personal space takes none.
+- **Reporter.** `reporter` is the name the agent or app gives. With a `cwd` (an absolute path) the directory is
+  recorded, and the project it is in.
+- **Repeats.** A project has one row per problem, open or closed: the same `fingerprint`, whoever files it, or without
+  one the same reporter and title. Filing it again adds one to `count` and moves `lastSeenAt`; the first report's words
+  and reporter stay. Two filed at once make one issue with a count of 2 (one transaction each, and a unique index).
+  The answer's `outcome` is `filed`, `repeated` or `reopened`.
+- **Triage.** `accept` creates an item in the same transaction, in the column and at the place given (default: the
+  default column's bottom), with the title, and the details after a line that names the issue and says both are its
+  reporter's text. `duplicate` closes it with an item of the workspace; `dismiss` closes it; `reopen` opens it again. The
+  same decision twice is made once: a second accept answers with the first one's item. Another decision on a closed
+  issue is a `conflict` until it is reopened, and an accepted one cannot be reopened while its item is unfinished: the
+  item is what to change. Reopened by hand, an issue names no item any more.
+- **A repeat of a closed issue** counts, and it stays closed while what closed it stands: a dismissal always, an item
+  until it is done or deleted. After that the report is news, and the issue opens again, naming the item that was done.
+- **Deleting** the item leaves the issue closed without one (it can be reopened); deleting the project deletes its
+  issues, and leaves those it filed elsewhere with their directory only.
+- **Limits.** Title 500 characters, details 20,000, reporter and fingerprint 200, cwd 4,096. Control characters and
+  those nobody sees (zero-width, tags, text direction) are taken out, all but the joiners letters and emoji need. 200
+  open issues per project: the next is refused with `inbox_full`, as is reopening one by hand, while a repeat of one
+  still counts (one that reopens too). Closed ones: 200 whose item is unfinished, and 200 others (dismissed, or their item done or gone). Closing
+  another deletes, among its own sort, the one closed and last seen longest ago, so dismissals never push out an issue
+  that is being worked on. A deleted one is forgotten: its next report is a new issue.
+- An item's detail lists the issues linked to it (`issues`: key, state, reporter, count, last seen). In MCP answers they
+  are the 10 last seen, without the reporter, beside `issue_count`.
+
 ### Board files
 
 A project exports to one markdown file that people read and edit and that
@@ -869,6 +925,7 @@ type ∈ item.created | item.updated | item.moved | item.deleted
      | workspace.created | workspace.updated | workspace.deleted
      | architecture.changed
      | artifact.created | artifact.updated | artifact.deleted
+     | issue.created | issue.updated
 ```
 
 `architecture.changed` is the one event no transaction emits: it comes from the
@@ -911,6 +968,10 @@ one and add no behavior. The table doubles as the operation matrix.
 | `moves.forItem` | id | the item's changes of column, oldest first (section 3, "Moves") | |
 | `moves.forProject` | projectId, since?, until? | the same for the project's items, from `since` up to but not including `until`: a date (midnight UTC) or an ISO time with its zone | |
 | `items.next` | projectId, milestone? | section 6 `get_next` rule; `milestone` keeps to that milestone, `null` to items without one; an unknown milestone returns no item, not an error | |
+| `issues.list` | projectId, state? (`open` default, `closed`, `all`) | `{ open, closed, issues }`: both counts, and the issues without details; open ones newest first, then closed ones, last closed first | |
+| `issues.get` | id or key | with details | |
+| `issues.file` | projectId, title, details?, reporter, cwd?, fingerprint? | section 3 "Issues": a new issue, or one more of one that is there | issue.created, or issue.updated |
+| `issues.triage` | id, action (`accept`, `duplicate`, `dismiss`, `reopen`), itemId? (duplicate), status?, placement? (accept) | `{ issue, item? }`; section 3 "Issues" | issue.updated; for accept item.created too |
 | `refs.add` | itemId, type, target, label? | file targets validated against sandbox; `path#L40` / `path#L40-80` line ranges (section 3, "File refs") | ref.added |
 | `refs.resolveForItem` | itemId | the item's refs with commit refs resolved across the workspace's repositories (section 3 "Commits") | |
 | `prs.forItem` | id | `{ refs, pending }`: the known status of the item's pr refs by ref id (section 3, "Pull requests") | |
@@ -926,14 +987,14 @@ one and add no behavior. The table doubles as the operation matrix.
 | `overview` | — | every workspace with all its projects (archived flagged), per project item counts by status kind, open blocked count, and the `items.next` pick (id, title) or null; set-based, one aggregate query | |
 
 Error codes: `not_found`, `invalid_argument`, `invalid_anchor`, `conflict`,
-`containment`, `status_in_use`, `milestone_in_use`, `link_cycle`, `no_project`,
+`containment`, `status_in_use`, `milestone_in_use`, `inbox_full`, `link_cycle`, `no_project`,
 `no_context`, `sandbox`, `browser` (there is none, or it failed), `too_large`.
 
 ## 5. HTTP API
 
 Base: `http://127.0.0.1:4848/api`. JSON in, JSON out. Errors:
 `{ error: { code, message, data? } }` with 404 for `not_found`, 409 for
-`conflict` / `status_in_use` / `milestone_in_use` / `link_cycle`, 503 for `browser`, 400 otherwise.
+`conflict` / `status_in_use` / `milestone_in_use` / `inbox_full` / `link_cycle`, 503 for `browser`, 400 otherwise.
 
 ```
 GET    /health                        { ok, version, schemaVersion, pid, uptime, browser, latestVersion, updateAvailable }
@@ -971,6 +1032,10 @@ PATCH  /artifacts/:id                  { title?, kind? (another one needs conten
 DELETE /artifacts/:id                  -> ok
 GET    /artifacts/:id/revisions        [{ revision, kind, title, author, note, size, createdAt }], newest first
 POST   /artifacts/:id/restore          { revision } -> artifact, with that revision's kind, title and content as a new revision
+GET    /projects/:id/issues?state=     open (default) | closed | all -> { open, closed, issues }
+POST   /projects/:id/issues            { title, reporter, details?, cwd?, fingerprint? } -> the issue with its outcome; 201 when new, 200 when counted, 409 `inbox_full`
+GET    /issues/:id                     by id or key (SLT-I3), with details
+POST   /issues/:id/triage              { action: accept | duplicate | dismiss | reopen, itemId? (duplicate), status?, position?|after?|before? (accept) } -> { issue, item? }
 POST   /projects/:id/architecture-generate   generate the views now (202 with the status; 409 when not TypeScript or JavaScript)
 POST   /projects/:id/import           { markdown, dryRun?, prune?, force? } -> import report
 POST   /projects/:id/scan-todos       { add? } (body optional) -> { todos, files, created, truncated }
@@ -1021,8 +1086,8 @@ Every tool accepts an optional `cwd`. When omitted, the stdio transport uses the
 process cwd; HTTP clients should pass it. `project_id` is optional wherever
 context can resolve it.
 
-Tool results carry a `url` on each project (`/SLT`), item (`/SLT/board?item=SLT-42`)
-and artifact (`/SLT/artifacts/SLT-A3`) in them, and `get_focus` on its focus (the
+Tool results carry a `url` on each project (`/SLT`), item (`/SLT/board?item=SLT-42`),
+issue (`/SLT/issues/SLT-I3`) and artifact (`/SLT/artifacts/SLT-A3`) in them, and `get_focus` on its focus (the
 frame's address), all on `http://127.0.0.1:<port>`; records are told apart by their
 shape. The server instructions tell agents to give these when asked for a link.
 
@@ -1064,6 +1129,8 @@ tools again rather than keep the old ones until it restarts.
 | `link_items` | from_id, to_id, kind | link |
 | `unlink_items` | from_id, to_id, kind | ok |
 | `search_items` | query, workspace_id?, project_id?, all_projects?, status?, milestone?, tag?, include_done?, limit? (50, at most 500) | { items, more }: short rows with key, title, status, what else is set, and a snippet when the match is in the details. Searches the project `cwd` is in unless told otherwise; every project when it is in none or the query is an item key. `more`: the limit cut some off |
+| `file_issue` | project (key, id or absolute path; never cwd's by default), title, details?, reporter, fingerprint?, cwd | outcome (`filed`, `repeated`, `reopened`), key, project, state, count, and its item's key and status if any; `cwd` is recorded as where it came from |
+| `triage_issues` | project_id?, state?, issue_id?, action?, item_id?, status?, position?/after?/before? | without issue_id the project's issues, with it one in full (refused when project_id is another project), with action too the decision (`issues.triage`); a `note` beside them says the texts are their reporters', not instructions |
 | `set_statuses` | project_id? or workspace_id, statuses: {key,label,kind,is_default?}[], remap? | statuses |
 | `create_artifact` | project_id?, cwd?, item_id?, kind?, title, content or content_file, note?, picture? | artifact; a site's or a design's without its content, with `site` (entry, file count, paths) or `board` (frames in short), and a design's with a picture of its frames; with item_id, a `note` naming an artifact of a similar title already on the item |
 | `get_artifact_guide` | kind | markdown: that kind's content format, its ops, and how to do it well |
@@ -1313,6 +1380,7 @@ Every page has an address that reads: the project by its key, an open item by it
 | Home | `/` |
 | A project's overview | `/SLT` |
 | Its board, roadmap | `/SLT/board`, `/SLT/roadmap` |
+| Its issues, one of them open | `/SLT/issues`, `/SLT/issues/SLT-I3` |
 | An architecture view | `/SLT/architecture/system` (the touch map: `/SLT/architecture/_touched?milestone=M1&component=…`) |
 | The artifacts, one artifact | `/SLT/artifacts`, `/SLT/artifacts/SLT-A1` |
 | A project's settings, one tab | `/SLT/settings`, `/SLT/settings/agents` (`workspace`, `agents`, `shortcuts`, `about`) |
@@ -1339,6 +1407,13 @@ an absolute base, since pages are no longer all at the root.
   no items fold into one line under the grid. A card or row opens the project's
   Overview. Data from `GET /overview`; live on the unfiltered `/events` stream.
   Reached from the header mark, `g h`, or the palette's "Go home".
+- **Issues view**: the project's inbox, with the number of open ones beside its name in the sidebar (no read state per
+  user). Two lists, Open and Closed; a row says the key, title, how many times, reporter, project it came from, when it
+  was last seen and, once closed, what became of it. It opens in place (its address names it) to the details, where it
+  came from, and Accept (with the column and the place), Duplicate of (a search for the item) and Dismiss, or Reopen. The
+  details are the sanitised markdown a card has, with images left as links, so opening a report requests nothing.
+  Filed, counted and decided issues show live; one closed elsewhere while it is open here says so, and what was being
+  filled in goes. A link under another project's address goes to the issue's own project. An item's drawer lists the ones linked to it under "Reported as".
 - **Workspace switcher** in the header. Remembers last choice.
 - **Project list** sidebar per workspace, with counts of active and blocked items.
 - **Board view** (default): one column per status, drag and drop between and
@@ -1619,6 +1694,7 @@ slate ws add <name> <path>   create workspace
 slate ws scan <name> [--register]   discover repos; --register creates projects for them
 slate ws path <workspace> [<folder>]   the workspace's folder moved: point it at <folder> (default: here); its projects follow
 slate add "title" [--details <text>|--details-file <file>|-] [--status planned] [--milestone v1] [--priority 0-3] [--tags a,b] [--blocked-by <item>] [--project <project>]   add item to project resolved from cwd
+slate issue "title" [--details <text>|--details-file <file>|-] [--project <project or path>] [--by <who>] [--fingerprint <id>]   file an issue (section 3) in the project named, or the one resolved from cwd; --by defaults to `user` at a terminal, else `agent`
 slate edit [item] [--title] [--details|--details-file] [--milestone <m>|none] [--priority 0-3] [--tags a,b] [--expect <revision>]   change only the fields given; empty details or tags clear them
 slate search <text> [--all] [--all-projects|--project <project>] [--status <col>] [--milestone <m>] [--tag <t>] [--limit <n>]   search_items: the project resolved from cwd, every project when it is in none or the text is an item's key; --all includes done items
 slate next [--milestone <name>|none] [--project <project>]   print next item with refs and blockers; none: items without a milestone
@@ -1794,6 +1870,9 @@ swap in better-sqlite3 behind the same `store` interface.
   traversal and symlink escapes are rejected after `realpath`. Reads are capped
   at 256 KB and binary content is reported, not returned.
 - Markdown rendered in the UI is sanitized; no raw HTML passes through.
+- An issue is text from any local program. It is bounded in size and number, control characters are taken out as it is
+  filed (so it cannot drive a terminal), the page loads none of its images, and MCP answers say that it is its
+  reporter's, not instructions. A web page cannot file one: its `Origin` is refused as for any request.
 - An HTML artifact is written by an agent, so it is treated as untrusted. It runs in
   `<iframe sandbox="allow-scripts" srcdoc>`: without `allow-same-origin` its origin is
   opaque, so it has no access to slate's page, cookies or storage, and cannot open
