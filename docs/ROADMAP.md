@@ -47,36 +47,6 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
   </details>
 
-- [ ] `B3eIjpdzss` Agents see HTML frames: slate draws them with headless Chromium <!-- slate id:B3eIjpdzss rev:5 -->
-  - relates `63V1lX4A3r`
-  <details><summary>Details</summary>
-
-  An agent that makes an HTML frame gets back a blank tile reading "HTML frame: not drawn here" (packages/mcp/src/render.ts), so it has to open a browser to check its own page. Reported by an agent building a landing page on 0.3.0.
-
-  How it finds a browser, in order:
-  1. `SLATE_BROWSER` (or `browser` in slate's config): a path to any Chromium-based browser.
-  2. One installed on the machine: Chrome, Edge, Chromium, Brave, at each OS's usual paths. Most machines have one, so most users never think about it.
-
-  Drawing:
-  - Headless, at the frame's size, with the same sandbox and CSP the page gets in slate, no network beyond the CDNs the project allows. Time-boxed (a page that never settles), one at a time, cached by frame content.
-  - Also at tablet and phone widths when asked (`widths`), since pages are made responsive.
-  - No browser found: the tile stays, and the result says how to get pictures: install Chrome (or another Chromium browser), or point SLATE_BROWSER at one. slate never downloads a browser.
-  - Settings › About shows which browser draws HTML frames, or none.
-
-  Agents: create_artifact's design guidance says to check how a page looks from the picture, and to open its frame URL in their own browser only to try its interactions.
-
-  No npm dependency: the browser's own `--headless --screenshot`, or its DevTools protocol over the pipe if screenshots need waiting for fonts.
-
-  </details>
-
-- [ ] `K6DP8dw6Il` Flaky: sheet e2e sometimes saves extra rows after Row inserts <!-- slate id:K6DP8dw6Il rev:1 -->
-  - #flaky
-  <details><summary>Details</summary>
-
-  CI run 47021845516 (PR #68): "a sheet artifact is a grid an agent and the user both write in" (packages/ui/e2e/artifacts.spec.ts, around line 425) read back more rows than the grid showed after adding rows and ticking a checkbox: earlier pasted rows reappeared alongside the new empty ones. It passed locally and on main's rerun. It may be a real race between the sheet's optimistic writes and the agent's revision rather than only a test timing issue: check that concurrent row inserts cannot save a stale row list.
-
-  </details>
-
 - [ ] `haFwKr199i` Artifacts as a library: the renderers as a package, over a swappable store <!-- slate id:haFwKr199i rev:1 -->
   - #artifacts #core #ui · relates `z6wDE_z0zN`
   <details><summary>Details</summary>
@@ -91,263 +61,130 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
   </details>
 
-- [ ] `BivWqCxz6S` slate connect: register slate's MCP server with the coding agents installed <!-- slate id:BivWqCxz6S rev:1 -->
-  - medium · #cli #agents #onboarding · relates `63V1lX4A3r`
+- [ ] `Wy1IZ_B5yN` Statistics: how a project is going, what is stuck, and how long cards take <!-- slate id:Wy1IZ_B5yN rev:1 -->
+  - low · blocked by `I9sRbfQZ6U`
   <details><summary>Details</summary>
 
-  One command that finds the coding agents on this machine and registers `slate mcp` (the stdio bridge) with each, so setup is the same whatever agent you use.
+  A page that says how a project is going: what is finished, what waits, and what is stuck. Asked by the user on 2026-12-23, after seeing Backlog.md's Statistics view (terminal and web): project health, activity over time, open tasks by age, stale and blocked tasks, and which task unblocks the most others.
 
-  **Behaviour**
-  - Detects the agent CLIs on PATH and their config directories: Claude Code, Codex, Gemini CLI, Cursor, opencode, and others worth supporting (check which one "pi" is before adding it).
-  - Uses each agent's own command where it has one (`claude mcp add --scope user`, `codex mcp add`, `gemini mcp add`); writes the config file only where there is no command (Cursor's `~/.cursor/mcp.json`), keeping what is there.
-  - Lists what it found and what it will change, and asks before writing; `--yes` for scripts, `--dry-run` to only show.
-  - Running it twice changes nothing: an agent that already has slate is reported as connected. A non-default `--port` is carried into the command.
-  - `slate connect --list` shows each agent and whether it is connected.
-  - Says plainly that the plugin's extras (`/slate:work`, hooks, status line) are Claude Code only; other agents get the tools and the server's instructions.
+  **What Slate can show with the data it has**
+  - Cards created and finished per week, and how the number of open ones changes
+  - Time from created to done (median, and the slow end), age of the open cards
+  - Open cards by column, priority, tag and milestone
+  - Blocked cards, and the card that would unblock the most
+  - Cards nobody has touched for a while
 
-  **After**
-  - The landing page's install step 2 becomes `slate connect` for every agent (SLT-90).
-  - The UI's Connect panel and README mention it.
+  **What it cannot show yet**
 
-  **Done when**
-  On a machine with two or more of these agents, `slate connect` registers slate with each, a second run reports them connected, and each agent lists the slate tools.
+  Slate keeps when a card was created and when it was finished, not its moves in between. Time in each column, and time from start to done, need every move recorded, and only count from the day that starts. So record the moves first, even if the page comes later.
 
-  </details>
+  **Shape (proposal)**
+  1. Record each status change: card, from, to, when, and who (user or which agent), if known.
+  2. A Statistics tab per project, and the same for all projects in the overview.
+  3. `slate stats [--json]` for the terminal. No new MCP tool: the tool definitions are at their size limit, and agents rarely need this.
 
-- [ ] `z4mWzLKuqU` Artifacts export to PDF, laid out per kind for print <!-- slate id:z4mWzLKuqU rev:1 -->
-  - medium · #artifacts #export · relates `H5c69zw0S0`
-  <details><summary>Details</summary>
-
-  One export, two entry points: the Download menu and `export_artifact` with `format: pdf`.
-
-  **Approach**: a print layout in HTML per kind, turned into a PDF by the Chrome or Edge already on the machine (headless print-to-PDF). No bundled browser (Playwright would add ~150 MB to `npm i -g`); a pure-JS PDF library means doing layout ourselves, worse.
-
-  **Print layouts**
-  - Document: typeset pages, headings kept with their text, code blocks and tables not split badly.
-  - Sheet: a table, landscape when wide.
-  - Canvas: the drawing scaled to the page.
-  - Design: one frame per page, all or the chosen ones.
-  - Every page: a quiet footer with key, revision, date. Local fonts embedded.
-  - Web page / site: left out at first (a site is several pages; open question).
-
-  **Without Chrome**: the button opens the print layout in the browser's print dialog; the agent's export says it needs Chrome.
-
-  **Order**: documents first, then sheet, canvas, design.
-
-  **Done when**: a document, sheet, canvas and design each export to a PDF that looks right (checked by eye), from the button and from the tool.
-
-  </details>
-
-- [ ] `dyTYP6u9Cp` Issues: agents and local apps file reports into a project's inbox, which the user triages into cards <!-- slate id:dyTYP6u9Cp rev:1 -->
-  - medium · #issues #mcp
-  <details><summary>Details</summary>
-
-  A place for things to report to without GitHub: an agent in one repo finds a bug in a sibling repo, buddi / a cron job / a test run reports a failure, an agent notices something outside its task and files it instead of fixing or forgetting it.
-
-  An issue is a report nobody has accepted yet, not a second kind of card: an inbox in front of the board.
-
-  **Shape**
-  - A project's **Issues** tab, apart from the board. Issues never enter the backlog on their own and `get_next` never returns them.
-  - Triage: **accept** (becomes a normal card, placed where the user drops it, keeping a link back), **duplicate of** a card, or **dismiss**. Agents may triage; the user decides.
-  - **Reporter** recorded: which agent or app, from which project/cwd, when.
-  - **Repeats counted, not duplicated**: an optional fingerprint (or same title + reporter) bumps a count and last-seen ("×40, last seen 2 min ago") instead of filing again.
-  - Ways in: MCP `file_issue` (any project, by key or path), local HTTP `POST /api/projects/:id/issues`, CLI `slate issue "…" [--project]`.
-  - Local only: 127.0.0.1, nothing from outside the machine.
+  **Keep it useful**
+  - Each figure leads somewhere: a click opens the cards behind it.
+  - A few answers first ("3 cards stuck, 2 waiting for your test"), charts after.
+  - No ranking of people or agents.
 
   **Open**
-  - Personal space issues too, or projects only?
-  - Limits so a noisy reporter can't fill the DB (cap open issues per project, size limits).
-  - Unread count on the project / tab.
+  - Show which agent finished what, as plain facts, or leave it out?
+  - What counts as stale: a fixed number of days, or a setting?
 
   **Done when**
-  - An agent files an issue in another project; it shows in that project's Issues tab live, not on the board.
-  - Filing the same fingerprint again bumps the count.
-  - Accept turns it into a card; duplicate and dismiss close it; all three from the UI and MCP.
-  - `curl` and `slate issue` both file one.
+  - [ ] Moves are recorded, and the drawer or the page says how long a card was in each column
+  - [ ] The Statistics tab shows the figures above for one project: light, dark and narrow
+  - [ ] The overview shows them across projects
+  - [ ] `slate stats` prints the same numbers
+  - [ ] A new project, and cards from before moves were recorded, show no wrong or made-up numbers
+
 
   </details>
 
-- [ ] `n2n84GW-CL` A project without a repository: create it with no path, slate keeps its folder <!-- slate id:n2n84GW-CL rev:1 -->
-  - medium · #core #ui #mcp #cli
+- [ ] `AhaY6LsDi0` An import adds back a removed link with only a count when slate has no record of it <!-- slate id:AhaY6LsDi0 rev:1 -->
   <details><summary>Details</summary>
 
-  Not every board has a repository behind it (a trip, hiring, a client engagement before code). Today a project needs a folder inside its workspace's root_path.
+  Left over from SLT-112. When the edited roadmap file is imported for the first time after an upgrade, or looks like a later export, a link removed on the board that the file still lists comes back, and only '1 link change' says so.
 
-  **Approach**: the same as the personal space. A project created without a path gets a folder slate makes and owns under `$SLATE_HOME/projects/<id>`; `projects.path` stays NOT NULL, so no schema loosening. The project is marked as having no repository (a flag, or derived from the path being under `$SLATE_HOME`).
-
-  **Surfaces**
-  - UI: the new-project form takes a name only; the path becomes optional ("No repository").
-  - CLI: `slate project add <name>` without `--path`.
-  - MCP: `create_project` with no `path`.
-  - API: `POST /projects` with no `path`.
-
-  **Behaviour for a project without a repository**
-  - Hidden or empty-stated: commits, TODO scan, architecture, file refs into the repo.
-  - Board, roadmap, overview, documents and artifacts work as usual.
-  - Agents reach it by key (TRIP-3) or project_id; cwd resolution does not apply. Tool errors with no project resolved should suggest passing the key.
-  - The workspace scan never lists it as a candidate.
-
-  **Later, a real repository**: setting a path on it (UI, `update_project`) moves it there: items and artifacts kept, the managed folder removed.
-
-  **Done when**: created from UI, CLI and MCP with no path; repo-only views hidden; items via MCP by key; attached to a real path later with nothing lost; unit + e2e tests; SPEC updated.
+  **Done when**
+  - [ ] The line 'linked on the board, as the file lists it' names it in that case too
 
   </details>
 
-- [ ] `u6_D8dtvDC` Agents duplicate a note instead of updating it: say markdown draws mermaid diagrams, and let update_artifact change kind <!-- slate id:u6_D8dtvDC rev:1 -->
-  - medium · #mcp #core #artifacts
+- [ ] `AyjncFRiyg` Issues inbox: dismiss many at once <!-- slate id:AyjncFRiyg rev:1 -->
   <details><summary>Details</summary>
 
-  **Seen**: an agent asked to make a markdown note "show the diagram of how things are architected" created a second artifact (CVC-A2, html) instead of updating CVC-A1, because (1) the create_artifact description says markdown "raw HTML is shown as text" and never says mermaid is drawn, so it thought diagrams needed HTML; (2) an artifact's kind cannot change, so even a real switch means a new artifact: two keys, links pointing at the old one.
+  Left over from SLT-97. A full inbox of 200 reports takes 400 clicks to empty.
 
-  **Fix**
-  1. **Tool descriptions** (create_artifact, update_artifact): markdown draws fenced `mermaid` blocks (flowchart, sequence, architecture…) in the diagram viewer; prefer that over a new HTML page for diagrams in a note.
-  2. **Kind change**: `update_artifact` takes `kind` (at least markdown ↔ html; content required with it). Key, item link and revision history kept; the new revision records the switch. UI shows the history across the change. Refuse kinds whose content shape differs (sheet/design/site/canvas) unless content is given and valid.
-  3. **Optional nudge**: create_artifact on an item that already has an artifact of a similar title returns a note naming it ("CVC-A1 exists on this item; update it instead?").
+  **Done when**
+  - [ ] Several issues can be selected and dismissed together, or all from one reporter
+  - [ ] It can be undone
 
-  **Done when**: descriptions updated; an artifact moves markdown → html and back with key and history intact (core + MCP tests); SPEC updated.
+  </details>
+
+- [ ] `WJz1gs-oY0` A second refused edit gives no new sign while the first notice is still up <!-- slate id:WJz1gs-oY0 rev:1 -->
+  <details><summary>Details</summary>
+
+  Left over from SLT-111 and SLT-109. When an edit to a sheet is refused, a notice says so and stays until dismissed. A later refusal has the same text, so nothing changes on the page except that the cell goes back.
+
+  **Done when**
+  - [ ] The notice shows that it happened again (a count, or it is announced again), for sheets and ticks
+  - [ ] A tick's 'not saved' notice stays long enough to be read when the next tick comes at once
+
+  </details>
+
+- [ ] `FrTZ9ufE1G` MCP, CLI and HTTP at parity <!-- slate id:FrTZ9ufE1G rev:2 -->
+  <details><summary>Details</summary>
+
+  What one surface can do, the others should too. New features ship on all three; this card closes the gaps there are.
+
+  **Known gaps in the CLI** (from comparing the MCP tools with the commands in 0.4.4)
+  - Workspaces: list on its own, rename, delete, export.
+  - Projects: change settings (name, description, milestones, archive, roadmap file), delete.
+  - Columns: read and set a workspace's or project's statuses.
+  - Items: add many at once, delete, read a ref's content, the components an item touches.
+  - Artifacts: delete, move to another project, focus.
+
+  **Known gaps in MCP**
+  - Restoring an artifact's earlier revision (reading them works), the record of an item's or project's moves, pull requests: HTTP only.
+
+  **Do**
+  - Start with a table: each capability, its MCP tool, command and route, or the reason it has none (deleting may be left out of one on purpose).
+  - A test that fails when a tool, command or route is added without a row, so the gap cannot grow again unseen.
+  - Then close the gaps in batches, each its own card.
+
+  **Done when**
+  - Every row is filled or has a reason.
+
+  </details>
+
+- [ ] `7KGvcurA5v` A proper HTTP API reference <!-- slate id:7KGvcurA5v rev:1 -->
+  <details><summary>Details</summary>
+
+  The HTTP API is only described in section 5 of docs/SPEC.md, written for people working on slate, in one line per route. Someone who wants to script against it has no guide.
+
+  **Write**
+  - docs/API.md, linked from the README and the site: the address, that it answers on this machine only, how errors look, ids and keys, revisions and conflicts, the live event stream.
+  - Every route: what it does, its fields with types and limits, an example request with curl and its answer.
+  - Short recipes first: add a card, file an issue from a script, move a card, follow changes live.
+
+  **Keep it true**
+  - A test that compares the documented routes with the ones the server registers, and one that runs the examples.
+
+  **Decide first**
+  - Written by hand, or generated from the zod schemas (an OpenAPI file the page is made from). Generated stays right by itself; check it can say enough.
+
+  **Done when**
+  - Every public route is documented with a working example, and an undocumented new one fails the tests.
 
   </details>
 
 ## Planned
 
-- [ ] `fq4Bylf66w` PR status for `pr` refs via `gh` <!-- slate id:fq4Bylf66w rev:1 -->
-  - `Dev loop` · #git #ui · relates `QvhHGwo2KV`
-  <details><summary>Details</summary>
-
-  Per SLT-13: when `gh` is on PATH and authenticated, show open/merged/closed and checks for `pr` refs in the item drawer and on cards. Cache briefly; show nothing when `gh` is missing.
-
-  </details>
-
 ## In motion
 
-- [ ] `63V1lX4A3r` Landing page at slate.amenophis.dev <!-- slate id:63V1lX4A3r rev:2 -->
-  - low · #site #docs · relates `B3eIjpdzss`, `BivWqCxz6S`
-  <details><summary>Details</summary>
-
-  One static page that shows what slate is, since a README can't show a board.
-
-  **Content**
-  - One-line pitch that names it early: "slate, a roadmap board for coding agents" (the name collides with the Slate rich-text editor in search).
-  - A 20–30 s looping clip: an agent picks an item, works it, the card moves; an artifact opens.
-  - Install: the npm command, then `/plugin marketplace add amenophis1er/slate` and `/plugin install slate@slate`.
-  - Three blocks: the board agents work from, artifacts (documents, sheets, designs, pages), architecture views kept current.
-  - Links to GitHub and npm.
-
-  **Build**
-  - Plain HTML/CSS under `site/` in the repo, using the design tokens; no framework.
-  - Tool and command list generated from `catalog()` (packages/mcp/src/catalog.ts) at build time, so it can't drift from what agents get.
-  - Deployed to Cloudflare Pages on push to main; DNS for slate.amenophis.dev.
-
-  **Timing**
-  Ship with the next release so the clip shows Settings/Help tabs and paper documents; better still after SLT-85 (agents see their HTML frames).
-
-  **Done when**
-  The page is live, readable at phone width and in dark mode, and the commands on it are copied from the build, not typed by hand.
-
-  </details>
-
 ## To test
-
-- [ ] `1841Ss8vaj` Settings in tabs, and an Agents help page <!-- slate id:1841Ss8vaj rev:2 -->
-  <details><summary>Details</summary>
-
-  Settings is one long page mixing project setup, workspaces, daemon facts and, last, how to connect an agent. Nothing in the app says what an agent can do.
-
-  - Tabs: Project, Workspace, Agents, About (daemon facts).
-  - Agents: the connect command, whether Claude Code has slate registered, the plugin's slash commands, and the MCP tools grouped, listed from the live MCP server.
-  - A ? in the sidebar (and the ? key) opens Agents, with the keyboard shortcuts.
-
-  </details>
-
-- [ ] `Wvu9uX3igC` An artifact page sometimes opens blank until a reload <!-- slate id:Wvu9uX3igC rev:2 -->
-  <details><summary>Details</summary>
-
-  Opening an artifact (SLT-A1) sometimes shows an empty page, header included, until a reload. Not reproduced in a fresh browser. Two ways the app could draw nothing: no error boundary, so any error drawing a view unmounts the whole app; and an open artifact drew nothing while its list was loading, had failed (queries do not retry), or did not hold it.
-
-  Fix: an error boundary around the view that shows the error with Try again, Reload and Go back, and starts over when the address changes; Loading and a failed-to-load message with Try again for the artifacts. The next time it happens the page says why.
-
-  </details>
-
-- [ ] `2webpSyvLY` Documents look like a sheet of paper <!-- slate id:2webpSyvLY rev:2 -->
-  <details><summary>Details</summary>
-
-  A markdown document's page had rounded corners and was narrow. Now: square corners, a soft paper shadow (shadow-paper in docs/design/tokens.json, light and dark), and 980px wide instead of 860px; the outline sits beside it from 1360px. The Changes view matches.
-
-  </details>
-
-- [ ] `OpZdHeh832` Cards can point to artifacts: an artifact ref, and SLT-A3 keys linked in details <!-- slate id:OpZdHeh832 rev:3 -->
-  - medium · #artifacts #core #mcp #ui
-  <details><summary>Details</summary>
-
-  **Today**
-  - An artifact can belong to at most one item (`artifacts.item_id`). It is set from the artifact's side: `create_artifact`/`update_artifact` `item_id`, `move_artifact`, or the page's Move.
-  - From the card's side there is no way to do it. `add_item`, `update_item` and `attach_ref` take refs of type file, url, commit or pr only.
-  - Writing `SLT-A3` in a card's details is plain text.
-  - The workaround is a url ref to `http://127.0.0.1:4848/SLT/artifacts/SLT-A3`. It breaks if the port or host changes and is never checked.
-  - So a spec that serves several cards (a design used by three items, say) can be attached to only one of them.
-
-  **Proposal**
-  1. **New ref type `artifact`.** Its target is the artifact's key or id, resolved and validated like a file ref. It is accepted by `attach_ref`, by `add_item`/`add_items` `refs`, and by the card's "Add ref".
-     - The card shows it with its kind icon and title, and opens it in place.
-     - A deleted artifact shows as missing.
-     - A moved artifact still resolves, because the old key still opens it.
-     - Many to many: this sits beside `item_id`, which stays the artifact's "home" item.
-  2. **Linked keys in markdown.** Item keys (`SLT-42`) and artifact keys (`SLT-A3`) in card details and in markdown artifacts become links, and in-workspace keys get a hover title.
-  3. **Back references.** An artifact's page lists the cards that point to it, not only its home item.
-  4. `get_item` returns artifact refs with key, kind and title, so an agent can `read_artifact` them directly.
-
-  **Done when**
-  - An agent can file a card with `refs: [{type: "artifact", target: "SLT-A3"}]`, and the card opens the artifact.
-  - `SLT-A3` typed in details is a link.
-  - The artifact page shows every card that refers to it.
-  - e2e covers all three.
-
-  </details>
-
-- [ ] `mjJ2vOtlZs` Try artifact links (test card, delete after) <!-- slate id:mjJ2vOtlZs rev:3 -->
-  - #test
-  - artifact `mYry3tCSDv` — the plan
-  - artifact `7SI1iWtSaC`
-  <details><summary>Details</summary>
-
-  A card to try SLT-91.
-
-  - The Artifacts section below lists SLT-A1 and SLT-A3, linked from this card (they are attached to SLT-62). Hover one for Unlink.
-  - These keys are links: SLT-A1 opens the plan, SLT-91 opens the feature card. UTF-8 stays plain text.
-  - Open SLT-A1: its bar should say "Linked from" this card.
-  - Try "+ artifact" with A2 to link the sheet.
-
-  </details>
-
-- [ ] `0KeQyHD_RF` Artifact bar: one line of facts, one action per kind, the rest under ⋯ <!-- slate id:0KeQyHD_RF rev:2 -->
-  - #artifacts #ui
-  <details><summary>Details</summary>
-
-  The artifact page's bar had seven buttons and two lines of facts.
-
-  - Facts on one line: key, kind, Revision N (opens the history), author and time, and Cards: the attached item, then the cards linking to it, by key, titled on hover.
-  - One visible action per kind: Edit (document, canvas), Open in a tab (web page), Copy table (sheet), Kit (design).
-  - ⋯ menu for the rest: History, Edit as text, Copy, Download/Board page, Kit, Move…, then Delete in red, which asks first. Arrow keys move through it.
-
-  </details>
-
-- [ ] `H5c69zw0S0` An agent exports an artifact to a file: export_artifact writes it to a path <!-- slate id:H5c69zw0S0 rev:3 -->
-  - medium · #artifacts #mcp · relates `z4mWzLKuqU`
-  <details><summary>Details</summary>
-
-  Today read_artifact returns the content inside JSON, so saving a Markdown file means the agent copies the whole text through its context. The Download button's file (`/api/artifacts/:id/download`) exists but no tool points agents to it.
-
-  **Do**
-  - MCP tool `export_artifact(artifact_id, path, format?, revision?)`: slate writes the file itself; returns path, format, bytes. Content never passes through the agent.
-  - Formats: what Download gives today (document/canvas as-is, design/sheet as a page, site as zip), plus `pdf` once the PDF card lands.
-  - Same code path as the Download button (`exportArtifact` in the server), so they can't drift.
-  - Relative path resolves against cwd; refuse to overwrite unless `overwrite: true`; create parent dirs.
-
-  **Done when**
-  - An agent saves a document as `.md`, a site as `.zip`, an earlier revision, without the content in its reply.
-  - Tests for each kind and for the overwrite refusal.
-
-  </details>
 
 ## Done
 
@@ -1394,5 +1231,556 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
   - A path change in the API, MCP `update_project` and the CLI (for example `slate project path <new>` run from the new folder). It should check that the folder exists, is a git repository and isn't another project's path.
   - `doctor` should suggest the command for a missing path.
   - PATCH should refuse fields it doesn't know instead of ignoring them.
+
+  </details>
+
+- [x] `63V1lX4A3r` Landing page at slate.amenophis.dev <!-- slate id:63V1lX4A3r rev:3 -->
+  - low · #site #docs · relates `BivWqCxz6S`, `B3eIjpdzss` · done 2026-12-22
+  - commit `ebfdcd335e4f2d7eeda69d4c39ca64d204bb1855`
+  <details><summary>Details</summary>
+
+  One static page that shows what slate is, since a README can't show a board.
+
+  **Content**
+  - One-line pitch that names it early: "slate, a roadmap board for coding agents" (the name collides with the Slate rich-text editor in search).
+  - A 20–30 s looping clip: an agent picks an item, works it, the card moves; an artifact opens.
+  - Install: the npm command, then `/plugin marketplace add amenophis1er/slate` and `/plugin install slate@slate`.
+  - Three blocks: the board agents work from, artifacts (documents, sheets, designs, pages), architecture views kept current.
+  - Links to GitHub and npm.
+
+  **Build**
+  - Plain HTML/CSS under `site/` in the repo, using the design tokens; no framework.
+  - Tool and command list generated from `catalog()` (packages/mcp/src/catalog.ts) at build time, so it can't drift from what agents get.
+  - Deployed to Cloudflare Pages on push to main; DNS for slate.amenophis.dev.
+
+  **Timing**
+  Ship with the next release so the clip shows Settings/Help tabs and paper documents; better still after SLT-85 (agents see their HTML frames).
+
+  **Done when**
+  The page is live, readable at phone width and in dark mode, and the commands on it are copied from the build, not typed by hand.
+
+  </details>
+
+- [x] `DHVgAq9nsU` /slate:work passes a commit when moving to review, but move_item rejects it <!-- slate id:DHVgAq9nsU rev:4 -->
+  - medium · #bug #plugin · done 2026-12-23
+  - file `plugin/skills/work/SKILL.md#L26` — The instruction
+  - file `packages/core/src/services/items.ts#L408` — The check that rejects it
+  - commit `8f523eab4c338114aa1174420b4b97c70606598d`
+  <details><summary>Details</summary>
+
+  Step 6 of the `/slate:work` skill says to call `move_item` with `status` set to the first review column **and** `commit` set to the last sha. `move_item` only accepts `commit` when the destination is a done column, and throws `invalid_argument` otherwise. An agent that follows the skill to the letter gets an error at every handover.
+
+  Found on 22 Dec 2026 during the first `/slate:work` run on another project (plugin 0.1.0). Confirmed by reading the code at `2d57cff`; the failing call itself was not made.
+
+  **Suggested fix**
+  Drop `commit` from the review step in the skill. The `slate: <KEY>` trailer already makes the board discover the commit, which worked in that run. If an explicit link is wanted, the skill can use `attach_ref`, as the error message suggests.
+
+  **Done when**
+  - [ ] The skill's default handover runs without an error
+  - [ ] The skill and the `move_item` description agree
+
+  </details>
+
+- [x] `1841Ss8vaj` Settings in tabs, and an Agents help page <!-- slate id:1841Ss8vaj rev:3 -->
+  - done 2026-12-23
+  - commit `3c3d671e9971231f924bef67c5f8bc2f7359d38a`
+  <details><summary>Details</summary>
+
+  Settings is one long page mixing project setup, workspaces, daemon facts and, last, how to connect an agent. Nothing in the app says what an agent can do.
+
+  - Tabs: Project, Workspace, Agents, About (daemon facts).
+  - Agents: the connect command, whether Claude Code has slate registered, the plugin's slash commands, and the MCP tools grouped, listed from the live MCP server.
+  - A ? in the sidebar (and the ? key) opens Agents, with the keyboard shortcuts.
+
+  </details>
+
+- [x] `Wvu9uX3igC` An artifact page sometimes opens blank until a reload <!-- slate id:Wvu9uX3igC rev:3 -->
+  - done 2026-12-23
+  - commit `ffff41b34ba66de065ef5224394eaa7f0722b082`
+  <details><summary>Details</summary>
+
+  Opening an artifact (SLT-A1) sometimes shows an empty page, header included, until a reload. Not reproduced in a fresh browser. Two ways the app could draw nothing: no error boundary, so any error drawing a view unmounts the whole app; and an open artifact drew nothing while its list was loading, had failed (queries do not retry), or did not hold it.
+
+  Fix: an error boundary around the view that shows the error with Try again, Reload and Go back, and starts over when the address changes; Loading and a failed-to-load message with Try again for the artifacts. The next time it happens the page says why.
+
+  </details>
+
+- [x] `2webpSyvLY` Documents look like a sheet of paper <!-- slate id:2webpSyvLY rev:3 -->
+  - done 2026-12-23
+  - commit `af81f91bab1a55a0e5b9f12173e78315c549ba7b`
+  <details><summary>Details</summary>
+
+  A markdown document's page had rounded corners and was narrow. Now: square corners, a soft paper shadow (shadow-paper in docs/design/tokens.json, light and dark), and 980px wide instead of 860px; the outline sits beside it from 1360px. The Changes view matches.
+
+  </details>
+
+- [x] `OpZdHeh832` Cards can point to artifacts: an artifact ref, and SLT-A3 keys linked in details <!-- slate id:OpZdHeh832 rev:4 -->
+  - medium · #artifacts #core #mcp #ui · done 2026-12-23
+  - commit `83b9a6e9c53ffd7790941db4892379efe8bc84b3`
+  <details><summary>Details</summary>
+
+  **Today**
+  - An artifact can belong to at most one item (`artifacts.item_id`). It is set from the artifact's side: `create_artifact`/`update_artifact` `item_id`, `move_artifact`, or the page's Move.
+  - From the card's side there is no way to do it. `add_item`, `update_item` and `attach_ref` take refs of type file, url, commit or pr only.
+  - Writing `SLT-A3` in a card's details is plain text.
+  - The workaround is a url ref to `http://127.0.0.1:4848/SLT/artifacts/SLT-A3`. It breaks if the port or host changes and is never checked.
+  - So a spec that serves several cards (a design used by three items, say) can be attached to only one of them.
+
+  **Proposal**
+  1. **New ref type `artifact`.** Its target is the artifact's key or id, resolved and validated like a file ref. It is accepted by `attach_ref`, by `add_item`/`add_items` `refs`, and by the card's "Add ref".
+     - The card shows it with its kind icon and title, and opens it in place.
+     - A deleted artifact shows as missing.
+     - A moved artifact still resolves, because the old key still opens it.
+     - Many to many: this sits beside `item_id`, which stays the artifact's "home" item.
+  2. **Linked keys in markdown.** Item keys (`SLT-42`) and artifact keys (`SLT-A3`) in card details and in markdown artifacts become links, and in-workspace keys get a hover title.
+  3. **Back references.** An artifact's page lists the cards that point to it, not only its home item.
+  4. `get_item` returns artifact refs with key, kind and title, so an agent can `read_artifact` them directly.
+
+  **Done when**
+  - An agent can file a card with `refs: [{type: "artifact", target: "SLT-A3"}]`, and the card opens the artifact.
+  - `SLT-A3` typed in details is a link.
+  - The artifact page shows every card that refers to it.
+  - e2e covers all three.
+
+  </details>
+
+- [x] `0KeQyHD_RF` Artifact bar: one line of facts, one action per kind, the rest under ⋯ <!-- slate id:0KeQyHD_RF rev:3 -->
+  - #artifacts #ui · done 2026-12-23
+  - commit `88a1db04f49a9a2806c8d8a60e26bbec6ce45b67`
+  <details><summary>Details</summary>
+
+  The artifact page's bar had seven buttons and two lines of facts.
+
+  - Facts on one line: key, kind, Revision N (opens the history), author and time, and Cards: the attached item, then the cards linking to it, by key, titled on hover.
+  - One visible action per kind: Edit (document, canvas), Open in a tab (web page), Copy table (sheet), Kit (design).
+  - ⋯ menu for the rest: History, Edit as text, Copy, Download/Board page, Kit, Move…, then Delete in red, which asks first. Arrow keys move through it.
+
+  </details>
+
+- [x] `H5c69zw0S0` An agent exports an artifact to a file: export_artifact writes it to a path <!-- slate id:H5c69zw0S0 rev:4 -->
+  - medium · #artifacts #mcp · relates `z4mWzLKuqU` · done 2026-12-23
+  - commit `dabe6a6ff6eb827b6d4434413cb71f75c4690e50`
+  <details><summary>Details</summary>
+
+  Today read_artifact returns the content inside JSON, so saving a Markdown file means the agent copies the whole text through its context. The Download button's file (`/api/artifacts/:id/download`) exists but no tool points agents to it.
+
+  **Do**
+  - MCP tool `export_artifact(artifact_id, path, format?, revision?)`: slate writes the file itself; returns path, format, bytes. Content never passes through the agent.
+  - Formats: what Download gives today (document/canvas as-is, design/sheet as a page, site as zip), plus `pdf` once the PDF card lands.
+  - Same code path as the Download button (`exportArtifact` in the server), so they can't drift.
+  - Relative path resolves against cwd; refuse to overwrite unless `overwrite: true`; create parent dirs.
+
+  **Done when**
+  - An agent saves a document as `.md`, a site as `.zip`, an earlier revision, without the content in its reply.
+  - Tests for each kind and for the overwrite refusal.
+
+  </details>
+
+- [x] `xu9RnK38Qy` Agents spend less context on Slate: smaller MCP answers and tools, and a CLI that covers the daily loop <!-- slate id:xu9RnK38Qy rev:7 -->
+  - high · #mcp #cli #agents · done 2026-12-23
+  - commit `f203d41d01f00e3c72a5995deab11ca8a40ea086`
+  <details><summary>Details</summary>
+
+  Why: Backlog.md 2.0 (19 Dec 2026) removed its MCP server in favour of a CLI for agents, saying agents work more smoothly that way. Slate keeps MCP (live server, agents with no terminal), but it should be cheap to use, and an agent with only a terminal should be able to do the daily work.
+
+  ## Measured on 22 Dec 2026, slate 0.4.1
+
+  Tokens are estimates (characters / 4), not a tokenizer count.
+
+  **Answers are the larger cost.** Real board, one call each:
+
+  | Call | Characters | About |
+  | --- | --- | --- |
+  | `search_items` "token", limit 20 | 88,065 | 22,000 tokens |
+  | `search_items` "MCP", limit 30 | 78,139 | 19,500 tokens |
+  | `get_overview` | 41,912 | 10,500 tokens |
+  | `list_projects` | 22,569 | 5,600 tokens |
+  | `get_board` | 12,864 | 3,200 tokens |
+  | `get_next` | 1,088 | 270 tokens |
+
+  - `search_items` returns every item's full details: 60,913 of the 78,139 characters. Without details, and with only key, title, status, milestone, priority, tags and url, the same 30 items take 7,432.
+  - JSON is indented: `get_board` is 7,879 characters when compact, 39% less.
+  - `search_items` covers every project by default, even when `cwd` is given, so an agent also reads other projects' cards.
+
+  **Tool definitions:** 41 tools, 59,799 characters, about 15,000 tokens for a client that loads them all up front. Clients that load tools on demand pay less.
+
+  - `update_artifact` (10,712) and `create_artifact` (7,037) are 30% of the total.
+  - The commit convention (317 characters) is repeated in 3 tools as well as being covered by the server instructions.
+
+  ## CLI gaps
+
+  From `slate help`. There is no JSON output on any command, and no command for:
+
+  - searching items
+  - editing an item (title, details, tags, priority, milestone), or adding one with details
+  - claiming, renewing or releasing (`slate start` claims, but also makes a branch)
+  - linking and unlinking items, attaching and removing refs
+  - listing, reading, creating or updating artifacts (only `slate site push` exists)
+  - the overview of all projects
+
+  ## To do
+
+  1. **Done, 22 Dec 2026 (first PR).** Search stays in the current project by default. Shrink answers: `search_items` returns short rows with a snippet and says to use `get_item` for the rest; compact JSON everywhere; trim `get_overview` and `list_projects`. Decide whether search should default to the current project when `cwd` resolves.
+  2. **Done, 22 Dec 2026 (second PR): 39,827 characters, 42 tools with the new `get_artifact_guide`.** Shrink definitions: shorten the two artifact tools, say the convention once, then decide whether a smaller default tool set is still worth it.
+  3. **Done, 22 Dec 2026 (third PR).** CLI: `--json` on the read commands, then search, edit, claim/release, link, refs and artifacts, over the existing REST API.
+  4. A test that fails when the definitions or a fixture board's answers grow past a set budget.
+
+  ## Done when
+
+  - The same `search_items` "MCP", limit 30 call is under 10,000 characters.
+  - Tool definitions are under 40,000 characters with no tool lost.
+  - An agent with only a terminal can find, claim, edit, link and finish an item, and read and update an artifact.
+  - The budget test runs in CI, and the README and site list the new commands.
+
+  </details>
+
+- [x] `yI4m5e_oUP` add_item rejects an item key in after/before, while move_item accepts it <!-- slate id:yI4m5e_oUP rev:3 -->
+  - low · #bug #mcp · done 2026-12-23
+  - file `packages/core/src/services/items.ts#L425`
+  - commit `b5907f0581ded9bab1ed3d768783b1c889519e0c`
+  <details><summary>Details</summary>
+
+  `add_item` with `after: "ELF-2"` fails with `invalid_anchor`: "anchor ELF-2 is not an item in the destination column 'backlog'", although ELF-2 is in that column. The same call with the internal id works. Reproduced on 22 Dec 2026.
+
+  The server's instructions say every tool accepts the key in place of the id. In `items.ts`, the move path resolves `after`/`before` with `resolveItemId` (line 425), and the create path doesn't seem to.
+
+  **Done when**
+  - [ ] `add_item` accepts keys in `after` and `before`, as `move_item` does; check `add_items` too
+  - [ ] Tests cover both
+
+  </details>
+
+- [x] `K6DP8dw6Il` Flaky: sheet e2e sometimes saves extra rows after Row inserts <!-- slate id:K6DP8dw6Il rev:3 -->
+  - #flaky · done 2026-12-23
+  - commit `f2d9d0ac6b7b475b70bb9721a350e08332c5a0d7`
+  <details><summary>Details</summary>
+
+  CI run 47021845516 (PR #68): "a sheet artifact is a grid an agent and the user both write in" (packages/ui/e2e/artifacts.spec.ts, around line 425) read back more rows than the grid showed after adding rows and ticking a checkbox: earlier pasted rows reappeared alongside the new empty ones. It passed locally and on main's rerun. It may be a real race between the sheet's optimistic writes and the agent's revision rather than only a test timing issue: check that concurrent row inserts cannot save a stale row list.
+
+  </details>
+
+- [x] `mSzuq75VRC` Flaky: redo right after undo in a web page's text edit is sometimes lost <!-- slate id:mSzuq75VRC rev:3 -->
+  - #flaky · done 2026-12-23
+  - commit `5fa5e26aa5b62136b6365bf4b6ff11bae9df4512`
+  <details><summary>Details</summary>
+
+  CI run 50977420829 (PR #89, which changes only a workflow file): "a web page works like a page frame…" (packages/ui/e2e/artifacts.spec.ts:1252). After an edit, ⌘Z restored the old text, in the saved content and in the frame; ⇧⌘Z straight after it never brought "Hello there" back within 5 s.
+
+  Not investigated yet. It may be a real race, not only test timing: check whether a redo pressed while the undo's own save is still settling (the revision coming back, or the frame reloading) is dropped or clears the redo history.
+
+  </details>
+
+- [x] `u6_D8dtvDC` Agents duplicate a note instead of updating it: say markdown draws mermaid diagrams, and let update_artifact change kind <!-- slate id:u6_D8dtvDC rev:3 -->
+  - medium · #mcp #core #artifacts · done 2026-12-23
+  - commit `00e98d48d84ad5613521136221511eec0a8f70d1`
+  <details><summary>Details</summary>
+
+  **Seen**: an agent asked to make a markdown note "show the diagram of how things are architected" created a second artifact (CVC-A2, html) instead of updating CVC-A1, because (1) the create_artifact description says markdown "raw HTML is shown as text" and never says mermaid is drawn, so it thought diagrams needed HTML; (2) an artifact's kind cannot change, so even a real switch means a new artifact: two keys, links pointing at the old one.
+
+  **Fix**
+  1. **Tool descriptions** (create_artifact, update_artifact): markdown draws fenced `mermaid` blocks (flowchart, sequence, architecture…) in the diagram viewer; prefer that over a new HTML page for diagrams in a note.
+  2. **Kind change**: `update_artifact` takes `kind` (at least markdown ↔ html; content required with it). Key, item link and revision history kept; the new revision records the switch. UI shows the history across the change. Refuse kinds whose content shape differs (sheet/design/site/canvas) unless content is given and valid.
+  3. **Optional nudge**: create_artifact on an item that already has an artifact of a similar title returns a note naming it ("CVC-A1 exists on this item; update it instead?").
+
+  **Done when**: descriptions updated; an artifact moves markdown → html and back with key and history intact (core + MCP tests); SPEC updated.
+
+  </details>
+
+- [x] `n2n84GW-CL` A project without a repository: create it with no path, slate keeps its folder <!-- slate id:n2n84GW-CL rev:3 -->
+  - medium · #core #ui #mcp #cli · done 2026-12-23
+  - commit `6b22978f124828b5eae52dcc0c717e3707373b42`
+  <details><summary>Details</summary>
+
+  Not every board has a repository behind it (a trip, hiring, a client engagement before code). Today a project needs a folder inside its workspace's root_path.
+
+  **Approach**: the same as the personal space. A project created without a path gets a folder slate makes and owns under `$SLATE_HOME/projects/<id>`; `projects.path` stays NOT NULL, so no schema loosening. The project is marked as having no repository (a flag, or derived from the path being under `$SLATE_HOME`).
+
+  **Surfaces**
+  - UI: the new-project form takes a name only; the path becomes optional ("No repository").
+  - CLI: `slate project add <name>` without `--path`.
+  - MCP: `create_project` with no `path`.
+  - API: `POST /projects` with no `path`.
+
+  **Behaviour for a project without a repository**
+  - Hidden or empty-stated: commits, TODO scan, architecture, file refs into the repo.
+  - Board, roadmap, overview, documents and artifacts work as usual.
+  - Agents reach it by key (TRIP-3) or project_id; cwd resolution does not apply. Tool errors with no project resolved should suggest passing the key.
+  - The workspace scan never lists it as a candidate.
+
+  **Later, a real repository**: setting a path on it (UI, `update_project`) moves it there: items and artifacts kept, the managed folder removed.
+
+  **Done when**: created from UI, CLI and MCP with no path; repo-only views hidden; items via MCP by key; attached to a real path later with nothing lost; unit + e2e tests; SPEC updated.
+
+  </details>
+
+- [x] `EWRCOg_o5S` slate import refuses a file slate export wrote when an item has an artifact ref <!-- slate id:EWRCOg_o5S rev:3 -->
+  - #core #bug · done 2026-12-23
+  - commit `47712aa24dd93cc8da61191084baa02fcfec2ba7`
+  <details><summary>Details</summary>
+
+  `slate export` writes an artifact ref into the item's metadata line; `slate import` rejects the whole file.
+
+  Reproduce: import `docs/ROADMAP.md` (main at abc4240) into a new, empty project.
+
+  ```
+  slate: line 309: unknown metadata 'artifact `mYry3tCSDv` — the plan'; expected `milestone`, low|medium|high, #tags, 'blocked by', 'relates' or 'done YYYY-MM-DD'
+  ```
+
+  Done when an export with artifact refs imports back unchanged, with a round-trip test.
+
+  </details>
+
+- [x] `fq4Bylf66w` PR status for `pr` refs via `gh` <!-- slate id:fq4Bylf66w rev:3 -->
+  - `Dev loop` · #git #ui · relates `QvhHGwo2KV` · done 2026-12-23
+  - commit `6cac856469a7dab0ebe4716dc181d1cbed3a324d`
+  <details><summary>Details</summary>
+
+  Per SLT-13: when `gh` is on PATH and authenticated, show open/merged/closed and checks for `pr` refs in the item drawer and on cards. Cache briefly; show nothing when `gh` is missing.
+
+  </details>
+
+- [x] `7ORynqa-pQ` A kept roadmap file stays "edited" for ever after its edits are imported <!-- slate id:7ORynqa-pQ rev:3 -->
+  - medium · #core #bug · done 2026-12-23
+  - commit `e1fa4b3e04ceb3d2ed992f445790229db30bfaf5`
+  <details><summary>Details</summary>
+
+  Found while fixing SLT-103. Edit an existing item by hand in a kept docs/ROADMAP.md, then `slate import` it, as slate suggests. The import raises that item's revision, so the file no longer equals the board, its state stays "edited", and slate never writes the board's changes to it again. `slate doctor` keeps warning about it. The same happens on a second machine that pulls the file.
+
+  **Done when**
+  - [ ] Importing the file as it is on disk, with nothing refused, settles it: slate writes the file afresh and keeps it up to date
+  - [ ] A file edited again since, or an import with conflicts, is still never overwritten
+  - [ ] Tests for both
+  - [ ] A hand edit made while slate reads the file is never recorded as slate's own and overwritten
+  - [ ] The file settles as part of the import, also when the board changes right after it
+  - [ ] Turning the roadmap file on over an existing, different file does not lose that file
+
+  </details>
+
+- [x] `BivWqCxz6S` slate connect: register slate's MCP server with the coding agents installed <!-- slate id:BivWqCxz6S rev:3 -->
+  - medium · #cli #agents #onboarding · relates `63V1lX4A3r` · done 2026-12-23
+  - commit `52139871a977a55306d42d9c33b9cdf887eb0066`
+  <details><summary>Details</summary>
+
+  One command that finds the coding agents on this machine and registers `slate mcp` (the stdio bridge) with each, so setup is the same whatever agent you use.
+
+  **Behaviour**
+  - Detects the agent CLIs on PATH and their config directories: Claude Code, Codex, Gemini CLI, Cursor, opencode, and others worth supporting (check which one "pi" is before adding it).
+  - Uses each agent's own command where it has one (`claude mcp add --scope user`, `codex mcp add`, `gemini mcp add`); writes the config file only where there is no command (Cursor's `~/.cursor/mcp.json`), keeping what is there.
+  - Lists what it found and what it will change, and asks before writing; `--yes` for scripts, `--dry-run` to only show.
+  - Running it twice changes nothing: an agent that already has slate is reported as connected. A non-default `--port` is carried into the command.
+  - `slate connect --list` shows each agent and whether it is connected.
+  - Says plainly that the plugin's extras (`/slate:work`, hooks, status line) are Claude Code only; other agents get the tools and the server's instructions.
+
+  **After**
+  - The landing page's install step 2 becomes `slate connect` for every agent (SLT-90).
+  - The UI's Connect panel and README mention it.
+
+  **Done when**
+  On a machine with two or more of these agents, `slate connect` registers slate with each, a second run reports them connected, and each agent lists the slate tools.
+
+  </details>
+
+- [x] `4xU5u-ccdL` Drawing and design edits can reach the server out of order, and lose one <!-- slate id:4xU5u-ccdL rev:2 -->
+  - medium · #artifacts #ui #bug · done 2026-12-23
+  - commit `c36c0e107ebd944cbb76648949d9fe775d6b854a`
+  <details><summary>Details</summary>
+
+  Found while fixing SLT-87 and SLT-104 (sheet and web page edits). Canvas saves and design board edits are also sent without waiting for the one before, so two quick edits could arrive in the wrong order and the older one win. Seen in the code, not reproduced yet.
+
+  **Done when**
+  - [ ] The race is made to happen every time in a test, or shown not to be possible
+  - [ ] Saves go one at a time, in order, as for sheets and web pages (`inOrder.ts`)
+
+  </details>
+
+- [x] `B3eIjpdzss` Agents see HTML frames: slate draws them with headless Chromium <!-- slate id:B3eIjpdzss rev:7 -->
+  - relates `63V1lX4A3r` · done 2026-12-23
+  - commit `88882a613c619fc43cd454b1ea768896366b1456`
+  <details><summary>Details</summary>
+
+  An agent that makes an HTML frame gets back a blank tile reading "HTML frame: not drawn here" (packages/mcp/src/render.ts), so it has to open a browser to check its own page. Reported by an agent building a landing page on 0.3.0.
+
+  How it finds a browser, in order:
+  1. `SLATE_BROWSER` (or `browser` in slate's config): a path to any Chromium-based browser.
+  2. One installed on the machine: Chrome, Edge, Chromium, Brave, at each OS's usual paths. Most machines have one, so most users never think about it.
+
+  Drawing:
+  - Headless, at the frame's size, with the same sandbox and CSP the page gets in slate, no network beyond the CDNs the project allows. Time-boxed (a page that never settles), one at a time, cached by frame content.
+  - Also at tablet and phone widths when asked (`widths`), since pages are made responsive.
+  - No browser found: the tile stays, and the result says how to get pictures: install Chrome (or another Chromium browser), or point SLATE_BROWSER at one. slate never downloads a browser.
+  - Settings › About shows which browser draws HTML frames, or none.
+
+  Agents: create_artifact's design guidance says to check how a page looks from the picture, and to open its frame URL in their own browser only to try its interactions.
+
+  No npm dependency: the browser's own `--headless --screenshot`, or its DevTools protocol over the pipe if screenshots need waiting for fonts.
+
+  </details>
+
+- [x] `z4mWzLKuqU` Artifacts export to PDF, laid out per kind for print <!-- slate id:z4mWzLKuqU rev:3 -->
+  - medium · #artifacts #export · relates `H5c69zw0S0` · done 2026-12-23
+  - commit `17adc007a35c7534caaba9573c1535618709ec65`
+  <details><summary>Details</summary>
+
+  One export, two entry points: the Download menu and `export_artifact` with `format: pdf`.
+
+  **Approach**: a print layout in HTML per kind, turned into a PDF by the Chrome or Edge already on the machine (headless print-to-PDF). No bundled browser (Playwright would add ~150 MB to `npm i -g`); a pure-JS PDF library means doing layout ourselves, worse.
+
+  **Print layouts**
+  - Document: typeset pages, headings kept with their text, code blocks and tables not split badly.
+  - Sheet: a table, landscape when wide.
+  - Canvas: the drawing scaled to the page.
+  - Design: one frame per page, all or the chosen ones.
+  - Every page: a quiet footer with key, revision, date. Local fonts embedded.
+  - Web page / site: left out at first (a site is several pages; open question).
+
+  **Without Chrome**: the button opens the print layout in the browser's print dialog; the agent's export says it needs Chrome.
+
+  **Order**: documents first, then sheet, canvas, design.
+
+  **Done when**: a document, sheet, canvas and design each export to a PDF that looks right (checked by eye), from the button and from the tool.
+
+  </details>
+
+- [x] `9aytHxzX8J` Drawing web pages: small waits left after SLT-85 and SLT-96 <!-- slate id:9aytHxzX8J rev:5 -->
+  - #mcp #artifacts · done 2026-12-23
+  - commit `8073a6d5c46f056598f6e7a11ed01f1e1d77aba6`
+  <details><summary>Details</summary>
+
+  Leftovers from the last reviews. None gives a wrong result; each costs time.
+
+  **Done when**
+  - [ ] A page with less than about a second of the call's 40 s left does not start the browser (`screenshot.ts`, `draw`)
+  - [ ] Frames with the same hanging content in one call cost 10 s once, not each: check the memory of hung pages before each page
+  - [ ] A slow board exported as PDF twice does not start over the second time: its pictures are dropped once a PDF is made
+  - [ ] A browser start cut short by the call's own time says that the time ran out, not that the browser is slow (`screenshot.ts`, `NOT_STARTED`); it shows with three boards exported at once
+  - [ ] `/pages` and print.html send `frame-ancestors 'self'`, so another local page cannot tell that a frame exists; check that nothing embeds them on purpose
+  - [ ] The CLI also strips U+202E and U+2028 from the frame names it prints
+
+  </details>
+
+- [x] `I9sRbfQZ6U` Record card moves, so that statistics have a history to show <!-- slate id:I9sRbfQZ6U rev:2 -->
+  - medium · done 2026-12-23
+  - commit `5a3272efc51c2d798a11e6bacc1d5fe438071c09`
+  <details><summary>Details</summary>
+
+  The first part of SLT-115 (Statistics), on its own because history cannot be recovered later: slate keeps when a card was created and finished, not its moves in between.
+
+  Record every change of a card's status, from every way in (UI, MCP, CLI, REST, import, `slate shipped`, automatic moves): card, project, from, to, when, and who when known (user, or which agent). Nothing changes on screen.
+
+  **Done when**
+  - [ ] A move between columns adds one record; reordering inside a column adds none
+  - [ ] Creating a card records the column it starts in; undoing a delete does not lose or double its history
+  - [ ] Deleting a card or project leaves no orphan records; a renamed or removed column keeps its old records readable
+  - [ ] Cards from before have no made-up history
+  - [ ] The records can be read for one card and for one project over a time range (core and REST), ready for SLT-115
+  - [ ] docs/SPEC.md describes it
+
+
+  </details>
+
+- [x] `3kQWFNE6jQ` Importing the roadmap file removes a link made on the board while the file was being edited <!-- slate id:3kQWFNE6jQ rev:4 -->
+  - medium · #core #bug · done 2026-12-23
+  - commit `8fd53ddc0502b4575b48a160e84ea162c52c8016`
+  <details><summary>Details</summary>
+
+  Found while fixing SLT-110; older than that card, read in the code and not reproduced. Links follow the file on import, so a relation or blocker made on the board after slate last wrote the file, which the file cannot know, is taken out by the import.
+
+  Since SLT-110 each relation has a flag, `item_links.in_roadmap`, set when slate wrote it to the file, so a link made on the board since then can be told from one removed by hand.
+
+  **Done when**
+  - [ ] A link made on the board since the file was written survives the import
+  - [ ] A link removed from the file by hand is still removed
+  - [ ] A link removed and made again on the board while the file holds a hand edit, then taken out at one end in the file, is not written over silently
+  - [ ] The same for a file written by `slate export > docs/ROADMAP.md` instead of `export -o`
+
+  </details>
+
+- [x] `94MGj98m1K` Edits made to a web page while slate is stopped are lost when it comes back <!-- slate id:94MGj98m1K rev:3 -->
+  - medium · #artifacts #ui #bug · done 2026-12-23
+  - commit `85f244188ed9bf9f31a8884ef51a16842de2489a`
+  <details><summary>Details</summary>
+
+  Found in the review of SLT-104; older than that card. With the server stopped, two edits to a web page stay on show with "Failed to fetch". About two seconds after the server is back, the page returns to the saved version: the edits and the undo history are gone, and the error stays on show. A restart after `slate upgrade` can cause it.
+
+  **Done when**
+  - [ ] Edits made while the server is away are saved when it is back, or kept on show with a way to save them
+  - [ ] The same is checked for sheets, drawings and design boards
+  - [ ] The error goes away once everything is saved
+
+  </details>
+
+- [x] `gIn3hTXtlM` A sheet edit can land on the wrong row when an agent adds or removes rows at the same moment <!-- slate id:gIn3hTXtlM rev:3 -->
+  - low · #artifacts #ui #bug · done 2026-12-23
+  - commit `72a201ed76c3fcbd13c1fc98ddc333aaeb6f53fb`
+  <details><summary>Details</summary>
+
+  Left over from SLT-87. Sheet edits name rows by number. If an agent inserts or removes a row in the moment before the user's edit arrives, the edit lands on the neighbouring row.
+
+  Possible fix: send the revision the edit was made from, and move the row number by what changed since, or refuse and show the new sheet.
+
+  </details>
+
+- [x] `eVvbjCrpPe` Saves: hear of newer revisions while a save is unanswered <!-- slate id:eVvbjCrpPe rev:3 -->
+  - #ui #artifacts · done 2026-12-23
+  - commit `61857b1d066301337c9b4b52de692dc609410ab7`
+  <details><summary>Details</summary>
+
+  Leftovers of SLT-108, from its last review. None loses work for good: what is replaced stays in the history.
+
+  **Done when**
+  - [ ] The page reads an artifact while a save of it has no answer. Chromium held the read for 20 s, seemingly by a lock per address in its HTTP cache; `cache: "no-store"` is the likely way out, not tried
+  - [ ] With the source editor open, a newer revision the page has read shows the "Rewritten by" banner also while the page's own edit is unanswered
+  - [ ] A Save waiting as the page is left does not replace a revision the user made in another tab: build only on content this page sent, as ticks do
+
+  </details>
+
+- [x] `dyTYP6u9Cp` Issues: agents and local apps file reports into a project's inbox, which the user triages into cards <!-- slate id:dyTYP6u9Cp rev:3 -->
+  - medium · #issues #mcp · done 2026-12-24
+  - commit `a89bf557578a878f6b8748a23dc2e84f7e5ea157`
+  <details><summary>Details</summary>
+
+  A place for things to report to without GitHub: an agent in one repo finds a bug in a sibling repo, buddi / a cron job / a test run reports a failure, an agent notices something outside its task and files it instead of fixing or forgetting it.
+
+  An issue is a report nobody has accepted yet, not a second kind of card: an inbox in front of the board.
+
+  **Shape**
+  - A project's **Issues** tab, apart from the board. Issues never enter the backlog on their own and `get_next` never returns them.
+  - Triage: **accept** (becomes a normal card, placed where the user drops it, keeping a link back), **duplicate of** a card, or **dismiss**. Agents may triage; the user decides.
+  - **Reporter** recorded: which agent or app, from which project/cwd, when.
+  - **Repeats counted, not duplicated**: an optional fingerprint (or same title + reporter) bumps a count and last-seen ("×40, last seen 2 min ago") instead of filing again.
+  - Ways in: MCP `file_issue` (any project, by key or path), local HTTP `POST /api/projects/:id/issues`, CLI `slate issue "…" [--project]`.
+  - Local only: 127.0.0.1, nothing from outside the machine.
+
+  **Open**
+  - Personal space issues too, or projects only?
+  - Limits so a noisy reporter can't fill the DB (cap open issues per project, size limits).
+  - Unread count on the project / tab.
+
+  **Done when**
+  - An agent files an issue in another project; it shows in that project's Issues tab live, not on the board.
+  - Filing the same fingerprint again bumps the count.
+  - Accept turns it into a card; duplicate and dismiss close it; all three from the UI and MCP.
+  - `curl` and `slate issue` both file one.
+
+  </details>
+
+- [x] `HRl6twTRGq` CLI: list, read and triage issues <!-- slate id:HRl6twTRGq rev:3 -->
+  - done 2026-12-24
+  - commit `49e6dfb8473b2f61c26cf1f090938aa9ce7ae2cd`
+  <details><summary>Details</summary>
+
+  `slate issue "title"` files an issue, but the command line cannot see or decide on one. MCP (`triage_issues`), HTTP and the UI can.
+
+  **Add**
+  - List a project's issues (open by default, closed on request), with key, count, reporter and last seen.
+  - Read one in full.
+  - Accept (column and place), duplicate of an item, dismiss, reopen.
+  - Everything goes through the existing HTTP routes; no new core rules.
+
+  **Decide first**
+  - The command shape: `slate issue "title"` already takes the bare word, so the new commands must not be mistaken for a title.
+
+  **Done when**
+  - All four decisions work from the terminal, with tests, usage text, README and SPEC section on the CLI.
 
   </details>
