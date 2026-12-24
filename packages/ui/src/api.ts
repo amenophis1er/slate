@@ -133,7 +133,26 @@ async function send(url: string, init: RequestInit, text: string | null): Promis
   }
 }
 
+/**
+ * The writes on their way, and when the last to fail did: a page is not reloaded before they are answered. Those sent
+ * with a signal are a queue's, which sends them again itself (saves.ts); and which frame is on show is no change.
+ */
+export const writes = { pending: 0, failedAt: 0 };
+
 async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  if (method === "GET" || signal || path === "/update" || path.endsWith("/focus")) return reach<T>(method, path, body, signal);
+  writes.pending++;
+  try {
+    return await reach<T>(method, path, body);
+  } catch (err) {
+    writes.failedAt = Date.now();
+    throw err;
+  } finally {
+    writes.pending--;
+  }
+}
+
+async function reach<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   try {
     return await answer<T>(method, path, body, signal);
   } catch (err) {

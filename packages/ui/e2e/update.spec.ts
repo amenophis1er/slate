@@ -217,6 +217,25 @@ test.describe("a tab older than the server", () => {
     expect(await api("GET", `/items/${second.id}`)).toMatchObject({ title: "Buy six hinges" });
   });
 
+  test("waits for a reference being removed too", async ({ page }) => {
+    const item = await api<{ id: string }>("POST", "/items", { projectId, title: "Paint the door", refs: [{ type: "url", target: "https://example.com/paint" }] });
+    await outdated(page);
+    await page.goto(`${base}/?project=${projectId}&view=board&item=${item.id}`);
+    let answered = false;
+    await page.route("**/api/**", async (route) => {
+      if (route.request().method() !== "DELETE") return route.fallback();
+      await new Promise((r) => setTimeout(r, 1500));
+      answered = true;
+      await route.continue();
+    });
+    await page.getByRole("button", { name: /^Remove .*paint/i }).click();
+    const loaded = page.waitForEvent("load");
+    await news(page).getByRole("button", { name: "Reload" }).dispatchEvent("click");
+    await loaded;
+    expect(answered).toBe(true);
+    expect(await api("GET", `/items/${item.id}`)).toMatchObject({ refs: [] });
+  });
+
   test("does not reload when a save already on its way fails", async ({ page }) => {
     const item = await api<{ id: string }>("POST", "/items", { projectId, title: "Paint the door" });
     await outdated(page);

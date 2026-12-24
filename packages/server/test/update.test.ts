@@ -73,6 +73,10 @@ describe("an update from the page", () => {
     expect(await get()).toMatchObject({ version: "1.0.0", installed: "1.1.0" });
     expect((await post()).status).toBe(409);
     expect(launch).not.toHaveBeenCalled();
+    // Left behind by an install that failed: it can be tried again.
+    writeUpdateRun(home, { ...newUpdateRun("1.0.0", "1.1.0"), state: "failed", error: "EACCES" });
+    expect(await get()).toMatchObject({ installed: "1.0.0", run: { state: "failed" } });
+    expect((await post()).status).toBe(202);
   });
 
   it("is turned off and on in config.json at once", async () => {

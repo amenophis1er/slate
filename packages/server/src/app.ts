@@ -71,7 +71,10 @@ export function createApp({ services, port, version, startedAt = Date.now(), uiD
     } catch {
       // the package is being replaced
     }
-    return { version, installed, ...status, run: updates && slateHome ? readUpdateRun(slateHome) : null, ...(slateHome ? { log: updateLogPath(slateHome) } : {}) };
+    const run = updates && slateHome ? readUpdateRun(slateHome) : null;
+    // What an install that failed left behind (pnpm keeps it a while) is not installed.
+    if (run?.state === "failed" && run.to === installed) installed = version;
+    return { version, installed, ...status, run, ...(slateHome ? { log: updateLogPath(slateHome) } : {}) };
   };
   app.get("/api/update", (c) => c.json(updateNow()));
   let starting = false;

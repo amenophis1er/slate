@@ -42,7 +42,7 @@ export function useUpdate() {
     setBusy(true);
     setProblem(null);
     try {
-      const state = await settled(qc);
+      const state = await settled();
       if (state === "saved") await then();
       else setProblem(HELD[state]);
     } catch (err) {
