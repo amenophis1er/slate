@@ -28,6 +28,9 @@ describe("what the page says about versions", () => {
   it("tells how an update goes, and when the server stays away", () => {
     expect(newsOf(info({ run: run() }), "1.0.0", "1.1.0", NOW)).toEqual({ kind: "updating", version: "1.1.0", late: false });
     expect(newsOf(info({ run: run() }), "1.0.0", null, NOW + LATE_MS + 1)).toMatchObject({ late: true });
+    // From a tab that is behind already; and once the server that answers is the next one, that tab is to be reloaded.
+    expect(newsOf(info({ run: run() }), "0.9.0", null, NOW)).toMatchObject({ kind: "updating", version: "1.1.0" });
+    expect(newsOf(info({ version: "1.1.0", updateAvailable: false, run: run() }), "1.0.0", null, NOW)).toMatchObject({ kind: "stale" });
   });
 
   it("tells that one failed and what runs, until dismissed or no longer true", () => {

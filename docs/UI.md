@@ -48,10 +48,10 @@ a well-made native utility: quiet, dense, precise, fast.
   counts become Unpin; without a mouse the handle always shows. The open project's row has the active fill. Beside a
   folded sidebar the pins are their keys, with a dot when there is work in motion or an open issue. The pin toggle is
   filled and accent when on; on Home the ones that are off show on hover and focus only.
-- Versions: one notice at the foot of the sidebar, above Settings, the most pressing first: this tab is older than the
-  server (Reload), an update is running, a newer one is installed but not running (`slate restart`), it failed (Try again), a newer version is out (Update, What's new). Beside a
-  folded sidebar it is an icon; over an open artifact, which has no sidebar, only what is about the tab itself shows, in
-  the bottom left corner. A form with a Save of its own tells `useUnsaved` while it holds something, so that a reload waits.
+- Versions: one notice at the foot of the sidebar, above Settings, the most pressing first: an update is running, another
+  version is installed than the one that runs (`slate restart`), this tab is of another version than the server (Reload),
+  the update failed (Try again), a newer version is out (Update, What's new). Beside a folded sidebar it is an icon; over
+  an open artifact, which has no sidebar, only a running update and the reload show, in the bottom left corner. A form with a Save of its own tells `useUnsaved` while it holds something, so that a reload waits.
 - Home (All projects): the directory, with tabs All / Needs you / In motion / Completed, a sort, one line per
   project and "Your space". The sidebar can scope it to one workspace.
 - Board: BoardHeader (title, count, search, Blocked filter, New item), List / Kanban / Table, one lane per

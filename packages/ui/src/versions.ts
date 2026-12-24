@@ -20,6 +20,8 @@ export function newsOf(info: UpdateInfo | undefined, page: string | null, dismis
   const updating: UpdateNews = run?.state === "running" ? { kind: "updating", version: run.to, late: now - Date.parse(run.startedAt) > LATE_MS } : null;
   // The page may be of either by now: to reload it would not help.
   if (info.installed !== info.version) return updating ?? { kind: "behind", version: info.installed };
+  // Asked for in a tab older than the server: it is the next one that is on its way.
+  if (updating && run!.to !== info.version) return updating;
   if (page !== null && info.version !== page) return { kind: "stale", version: info.version };
   if (updating) return updating;
   if (!info.updateAvailable || !latest) return null;

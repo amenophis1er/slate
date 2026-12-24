@@ -6,8 +6,8 @@ import { BIN } from "./daemon.js";
 import { home } from "./local.js";
 import { type Runner, mustRun, run } from "./run.js";
 import { type ServiceManager, serviceFor } from "./service.js";
-import { installedVersion } from "./version.js";
-import { MANUAL_STEPS, type UpgradeDeps, detectInstall, upgrade } from "./upgrade.js";
+import { type InstallMethod, MANUAL_STEPS, type UpgradeDeps, detectInstall, globalEntries, upgrade } from "./upgrade.js";
+import { versionOf } from "./version.js";
 
 /** Tells `slate upgrade` which update, asked for in a page, it is. */
 export const UPDATE_ID = "SLATE_UPDATE_ID";
@@ -95,9 +95,29 @@ export async function launchUpdate(id: string, service: ServiceManager | null, d
   }
 }
 
+/**
+ * Reads the version installed now. pnpm keeps each version in a folder of its own, so the files next to a running server
+ * never change: it is read where the package manager has the current one, which is looked up once.
+ */
+export function installedNow(bin = BIN, detect: (bin: string) => Promise<InstallMethod | null> = detectInstall): () => string {
+  let method: InstallMethod | null = null;
+  let asked = false;
+  return () => {
+    if (!asked) {
+      asked = true;
+      void detect(bin).then((found) => (method = found), () => {});
+    }
+    const entry = method && globalEntries(method.root)[0];
+    return versionOf(entry ?? bin);
+  };
+}
+
 export function pageUpdater(service: ServiceManager | null = serviceFor()): Updater {
+  const installed = installedNow();
+  // Looked up while the server that runs is still the one installed: later it may not be found any more.
+  installed();
   return {
-    installed: installedVersion,
+    installed,
     byHand: async () => ((await detectInstall(BIN)) ? null : MANUAL_STEPS),
     launch: (id) => launchUpdate(id, service),
   };

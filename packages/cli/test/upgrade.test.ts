@@ -1,11 +1,11 @@
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { newUpdateRun, readUpdateRun, writeUpdateCache, writeUpdateRun } from "@slate/server";
 import { describe, expect, it } from "vitest";
 import type { Command } from "../src/args.js";
 import { ServiceManager } from "../src/service.js";
 import { systemd } from "../src/systemd.js";
-import { launchUpdate, recorded } from "../src/update.js";
+import { installedNow, launchUpdate, recorded } from "../src/update.js";
 import { tellOfUpdate } from "../src/update-notice.js";
 import { type InstallMethod, type Previous, type UpgradeDeps, detectInstall, globalEntries, npmLatest, upgrade } from "../src/upgrade.js";
 import { fakeRunner, tempDir } from "./helpers.js";
@@ -241,6 +241,26 @@ describe("an update kept for the pages", () => {
     expect(await recorded(deps, dir, asked.id)).toBe(0);
     expect(log).toEqual([]);
     expect(readUpdateRun(dir)).toMatchObject({ state: "failed", error: "npm does not offer 0.2.0 here yet: its latest is 0.1.0. Try again later." });
+  });
+
+  it("reads the installed version where pnpm has the current one, not next to the server that runs", async () => {
+    const root = tempDir();
+    const install = (version: string) => {
+      const pkg = path.join(root, "store", version, "slateboard");
+      mkdirSync(path.join(pkg, "dist"), { recursive: true });
+      writeFileSync(path.join(pkg, "dist", "bin.js"), "");
+      writeFileSync(path.join(pkg, "package.json"), JSON.stringify({ version }));
+      mkdirSync(path.join(root, "global"), { recursive: true });
+      rmSync(path.join(root, "global", "slateboard"), { force: true });
+      symlinkSync(pkg, path.join(root, "global", "slateboard"));
+      return path.join(pkg, "dist", "bin.js");
+    };
+    const installed = installedNow(install("0.1.0"), async () => ({ manager: "pnpm", root: path.join(root, "global") }));
+    installed();
+    await Promise.resolve();
+    expect(installed()).toBe("0.1.0");
+    install("0.2.0");
+    expect(installed()).toBe("0.2.0");
   });
 
   it("runs as a unit of its own under systemd, which stops all that a service started", async () => {

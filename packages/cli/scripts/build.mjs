@@ -3,7 +3,7 @@
 // ./migrations (where core looks, relative to the bundle) and the built UI to
 // dist/ui (where the server looks first). The published package's only dependencies are
 // TypeScript and the native SVG renderer that draws design frames for agents.
-import { chmodSync, cpSync, existsSync, renameSync, rmSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
@@ -18,6 +18,14 @@ if (existsSync(at("package.json.orig"))) {
 const ui = at("../ui/dist");
 if (!existsSync(`${ui}/index.html`)) {
   console.error(`slate build: ${ui}/index.html is missing; build @slate/ui first (pnpm -r build)`);
+  process.exit(1);
+}
+
+// A page of another version than its server asks to be reloaded, which would not help here.
+const { version } = JSON.parse(readFileSync(at("package.json"), "utf8"));
+const carries = (f) => f.endsWith(".js") && [`"${version}"`, `'${version}'`, `\`${version}\``].some((v) => readFileSync(`${ui}/assets/${f}`, "utf8").includes(v));
+if (!readdirSync(`${ui}/assets`).some(carries)) {
+  console.error(`slate build: the UI in ${ui} was built for another version than ${version}; build it again (pnpm -r build)`);
   process.exit(1);
 }
 
