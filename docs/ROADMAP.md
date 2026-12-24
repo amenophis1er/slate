@@ -180,6 +180,22 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
   </details>
 
+- [ ] `CyvxBgznyI` Web pages: an Undo pressed as the page reloads can be lost <!-- slate id:CyvxBgznyI rev:1 -->
+  <details><summary>Details</summary>
+
+  Seen once, in the release run of 0.4.4 (GitHub run 51475493618): `e2e/server-away.spec.ts`, "edits to a web page made while the server is stopped…", pressed Undo twice 10 ms apart and the second did nothing.
+
+  After an undo the page's frame is loaded again. `HtmlEditor.tsx` and the head script in `htmledit.ts` already take a key pressed in the old page or early in the new one, but between the two documents there is a moment when nobody hears it. Pressing Undo again works, and no edit is lost.
+
+  **Do**
+  - Close the gap if it can be done simply, for example by keeping the keyboard focus outside the frame while it reloads, or by not reloading for an undo the page can show in place.
+  - Else let the test wait until the page shows the first undo before it presses again, so that it stops failing releases.
+
+  **Done when**
+  - The test passes 50 times in a row on a slowed-down machine.
+
+  </details>
+
 ## Planned
 
 ## In motion
@@ -1782,5 +1798,92 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
   **Done when**
   - All four decisions work from the terminal, with tests, usage text, README and SPEC section on the CLI.
+
+  </details>
+
+- [x] `GL5EKMP5s_` Pinned projects: one click to the projects being worked on <!-- slate id:GL5EKMP5s_ rev:4 -->
+  - done 2026-12-24
+  - commit `56f8a081e3b4be57b54e992f2802ef6265a17cec`
+  <details><summary>Details</summary>
+
+  With many projects and agents at once, switching means the project dropdown, and the workspace one first when the project is in another.
+
+  **Do**
+  - A "Pinned" list in the sidebar under "All projects", on every page and on Home, across workspaces. Nothing shows while nothing is pinned.
+  - A click opens the project on the same page (Board to Board, Roadmap, Issues…), or its Board when it has no such page.
+  - Each pin shows its cards in motion and its open issues, live.
+  - Pin and unpin from the project's name in the sidebar, the project dropdown and Home. Drag to reorder, with a keyboard way too.
+  - A shortcut for each of the first nine, listed with the others.
+  - Reachable with the sidebar folded and on a phone.
+  - Only what the user pins: no list of recent projects, which would move under the mouse.
+  - Saved in slate, not in the browser: the same in every tab. Archived projects leave the list and come back with it.
+  - MCP, CLI and HTTP can pin, unpin and list pins.
+
+  **Done when**
+  - [ ] A pin made in one tab shows in another at once, and is there after a restart
+  - [ ] Switching keeps the page
+  - [ ] Counts follow the work live
+  - [ ] Pinning works from MCP, the CLI and HTTP
+  - [ ] Works folded, on a phone, by keyboard, in dark
+  - [ ] The user has approved the look
+
+  </details>
+
+- [x] `tglkrDTdXF` Checklists on cards: tick one point at a time <!-- slate id:tglkrDTdXF rev:3 -->
+  - done 2026-12-24
+  - commit `6d98e637a6dd641c23f607323f8b8a5e6c302001`
+  <details><summary>Details</summary>
+
+  Slate supports checklists on cards and does not require them. Today, ticking one box in a card means sending its whole text again: slow, and it can overwrite what the user just edited. On the card's page the boxes cannot be ticked at all; in documents they can.
+
+  **Do**
+  - Tick or untick one point of a card's details, named so that a change to the text around it does not make it the wrong one. A point that is gone or not certain is refused, never guessed (documents do this already: `packages/ui/src/ticks.ts`).
+  - On all four: an MCP tool or option, a CLI command, an HTTP route, and the boxes on the card's page.
+  - Once ticking works, one sentence on the details field of `add_item` and `update_item`, no more, as agents read it in every session: "If the work has steps that can be verified, end with a checklist (- [ ]), and tick a point only once it is verified."
+
+  **Stays outside slate**
+  - Which cards need a checklist, and how strict to be: each user's CLAUDE.md or memory.
+
+  **Done when**
+  - [ ] One point can be ticked and unticked from MCP, the CLI, HTTP and the page
+  - [ ] An edit to the text made at the same moment is kept
+  - [ ] A point that is gone or not certain is refused with a clear message
+  - [ ] The sentence is on both tools
+
+  </details>
+
+- [x] `aY4KhaowrA` Checklists on cards: progress on the board, and a word when points are left <!-- slate id:aY4KhaowrA rev:3 -->
+  - blocked by `tglkrDTdXF` · done 2026-12-24
+  - commit `9282ee760e42104e50fb53ee7922fa22fec9b79f`
+  <details><summary>Details</summary>
+
+  **Do**
+  - Progress such as "4/9" on a card with a checklist, visible on the board without opening it. A card without one shows nothing. Also in what MCP, the CLI and HTTP say of a card.
+  - When a card moves to a done column with unticked points, say so, with how many. Only a warning: the move goes through, as a point may no longer apply. In the page, and in the answers of MCP, the CLI and HTTP.
+
+  **Decide first**
+  - Whether moves made by git (a merged branch, `slate shipped`) say it too, and where, since nobody is looking then.
+
+  **Done when**
+  - [ ] The board shows the count and it follows a tick live
+  - [ ] A move to done with points left warns on every surface and still moves
+  - [ ] The user has approved how both look
+
+  </details>
+
+- [x] `ajaoC3QEtS` Roadmap pane: refresh at once with the Slate plugin's tools <!-- slate id:ajaoC3QEtS rev:6 -->
+  - done 2026-12-24
+  <details><summary>Details</summary>
+
+  The roadmap pane (a Claude Code mod, version 0.2.0, installed in `~/.claude/skills/roadmap-pane`) reads the board again as soon as Claude uses slate, but only for tools named `mcp__slate__…`. The Slate plugin's are named `mcp__plugin_slate_slate__…`, so a change made with them shows at the next poll, up to 10 seconds later.
+
+  **Do**
+  - In `hooks/register.tsx`, the `tool.call` hook: accept both names.
+  - A test for each name; raise the version.
+
+  The mod is not in this repository; make the change at its source too, or the next copy brings the old line back.
+
+  **Done when**
+  - With the pane open, a card moved with the plugin's `move_item` shows its new column at once.
 
   </details>
