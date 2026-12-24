@@ -370,6 +370,14 @@ The page ticks by the text it showed, as in documents, and details saved from it
 ticks made while they were written, but for a point that was reworded, added to or taken
 out: what it says now has not been verified.
 
+Items and board cards carry `checklist: { done, total }` when their details have one. A
+move to a done column that leaves points goes through and says how many in its answer
+(`warning`), which the CLI prints (`slate mv`, `slate done`, `slate shipped`) and the page
+shows, with an Undo that puts the item back where it was. An import that moves an item
+there says it in its `warnings`. Moves slate makes by itself from commits never go to done,
+so they warn nobody; the card shows its count in every column, in the danger colour when it
+is done with points left.
+
 ### Projects without a repository
 
 `projects.create` without a `path` makes a project that has no repository (a trip,
@@ -976,14 +984,14 @@ one and add no behavior. The table doubles as the operation matrix.
 | `statuses.forProject` | projectId | effective list | |
 | `statuses.setForScope` | scope, statuses[], remap? | section 3 replacement | statuses.changed, item.moved per remapped item |
 | `items.list` | projectId?, workspaceId?, status?, milestone?, tag?, q?, includeDone?, limit (default 200, max 1000) | `q` matches title and details, case-insensitive | |
-| `items.board` | projectId, includeDone? | columns in order with ordered items, `blocked` flag and `blockedBy` (open blockers as `{ id, title }`, in link order; one query for the whole board) | |
+| `items.board` | projectId, includeDone? | columns in order with ordered items, `checklist` count, `blocked` flag and `blockedBy` (open blockers as `{ id, title }`, in link order; one query for the whole board) | |
 | `items.get` | id | with refs, links (both directions), `blocked`; REST and MCP resolve commit refs (`commit`, section 3 "Commits") | |
 | `items.projectCommits` | projectId, limit? (per repository, default 500), recent? (default 5) | the commit index: `items` maps each item id with commits to `{ count, last: { sha, shortSha, date } }` (distinct attached refs that resolve plus mentioning commits), `recent` lists the project's newest related commits with their `itemIds`; one walk per repository matches every item id, cached until HEAD moves | |
 | `items.commits` | id, limit? (default 500 commits walked per repository) | commit refs that resolve plus commits mentioning the id, from every project repository in the workspace, newest first, `source: 'ref' \| 'discovered'`, with `projectId`, `projectName`, `projectPath`; read-only git access | |
 | `items.create` | projectId, title, details?, status? (default status), milestone?, priority?, tags?, placement?, refs? | atomic with refs; appends unknown milestone | item.created, ref.added |
 | `items.createMany` | projectId, items[] | one transaction; all or nothing; appended in given order | item.created each |
 | `items.update` | id, title?, details?, milestone?, priority?, tags?, expectedRevision? | `null` clears a nullable field; omitted leaves it | item.updated |
-| `items.move` | id, status?, placement?, expectedRevision?, commit? | section 3 ordering and completion; `commit` needs a `done` destination, must exist in a repository of the workspace (own project first), and is attached as a commit ref in the same transaction (idempotent) | item.moved, ref.added |
+| `items.move` | id, status?, placement?, expectedRevision?, commit? | section 3 ordering and completion; `commit` needs a `done` destination, must exist in a repository of the workspace (own project first), and is attached as a commit ref in the same transaction (idempotent); `warning` when it is done with checklist points left | item.moved, ref.added |
 | `items.remove` | id | hard delete; refs and links cascade | item.deleted |
 | `moves.forItem` | id | the item's changes of column, oldest first (section 3, "Moves") | |
 | `moves.forProject` | projectId, since?, until? | the same for the project's items, from `since` up to but not including `until`: a date (midnight UTC) or an ISO time with its zone | |

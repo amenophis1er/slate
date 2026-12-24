@@ -39,6 +39,32 @@
   align-items: center;
   gap: 2px;
 }
+.checklist {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+/* In a heading or a table cell, after the words. */
+:is(h3, td) > .checklist {
+  margin-left: 8px;
+  font: var(--st-meta) var(--st-mono);
+  letter-spacing: 0;
+  color: var(--st-muted);
+  font-variant-numeric: tabular-nums;
+}
+.checklist svg {
+  width: 13px;
+  height: 13px;
+}
+/* Beside the item's name in the table, whose button would take the whole line. */
+td:has(> .checklist.checklist.checklist) > button {
+  display: inline;
+  width: auto;
+}
+/* Done, with points left. */
+.checklist.checklist[data-state="left"] {
+  color: var(--st-danger);
+}
 /* Someone (an agent's worktree) is on it: its folder name, the full holder on hover. */
 .claim {
   display: inline-flex;

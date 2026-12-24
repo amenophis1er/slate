@@ -200,9 +200,9 @@ export async function shipped(port: number, cwd: string, options: ShippedOptions
       continue;
     }
     try {
-      await api(port, "POST", `/items/${q(item.id)}/move`, { status: done.key, commit, expectedRevision: item.revision });
+      const { warning } = await api<ItemDetail>(port, "POST", `/items/${q(item.id)}/move`, { status: done.key, commit, expectedRevision: item.revision });
       moved += 1;
-      lines.push(`  done        ${label(item).padEnd(9)} ${item.title} (${short(commit)})`);
+      lines.push(`  done        ${label(item).padEnd(9)} ${item.title} (${short(commit)})${warning ? `; ${warning}` : ""}`);
     } catch (err) {
       failed += 1;
       lines.push(`  failed      ${label(item).padEnd(9)} ${item.title}: ${err instanceof Error ? err.message : String(err)}`);

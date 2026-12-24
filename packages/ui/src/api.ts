@@ -313,6 +313,18 @@ export const api = {
     }
   },
   moveItem: (id: string, move: MoveInput) => request<ItemDetail>("POST", `/items/${id}/move`, move),
+  /** Moves an item only while it still is in the column `from`, whatever else changes on it meanwhile. */
+  moveItemFrom: async (id: string, from: string, move: MoveInput) => {
+    for (;;) {
+      const now = await request<ItemDetail>("GET", `/items/${id}`);
+      if (now.status !== from) throw new Error("it was moved elsewhere just now");
+      try {
+        return await request<ItemDetail>("POST", `/items/${id}/move`, { ...move, expectedRevision: now.revision });
+      } catch (err) {
+        if (!(err instanceof ApiError) || err.code !== "conflict") throw err;
+      }
+    }
+  },
   deleteItem: (id: string) => request<{ ok: true }>("DELETE", `/items/${id}`),
   itemCommits: (id: string) => request<ItemCommit[]>("GET", `/items/${id}/commits`),
   projectCommits: (projectId: string) => request<ProjectCommits>("GET", `/projects/${projectId}/commits?recent=5`),

@@ -145,6 +145,11 @@ export function withTicksOf(theirs: string, seen: string, now: string): string |
   return out;
 }
 
+export interface ChecklistProgress {
+  done: number;
+  total: number;
+}
+
 /** One point of a checklist: its words, the headings and list items it is under (the nearest last), and whether it is ticked. */
 export interface ChecklistPoint {
   text: string;
@@ -164,6 +169,14 @@ function says(there: Words, asked: string): boolean {
   const [written, onPage, wanted, wantedRead] = [there.text, there.read, words, read].map((w) => w.toLowerCase());
   // What reads as nothing, such as an image alone, is known only as it is written.
   return wanted !== "" && (wanted === written || (onPage !== "" && (wanted === onPage || wantedRead === onPage)));
+}
+
+/** How many points a checklist has, and how many are ticked; null for a text without one. */
+export function progressOf(content: string | null): ChecklistProgress | null {
+  // Most texts have none, and are not parsed to learn it.
+  if (!content || !/\[[ xX]\]/.test(content)) return null;
+  const points = pointsOf(content);
+  return points.length === 0 ? null : { done: points.filter((p) => p.done).length, total: points.length };
 }
 
 const quoted = (words: string[]) => words.map((w) => `“${w}”`).join(", ");

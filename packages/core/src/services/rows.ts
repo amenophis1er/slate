@@ -3,6 +3,7 @@ import { SlateError, notFound } from "../errors.js";
 import type { IssueState, StatusKind } from "../schemas.js";
 import { issueKey, itemKey, resolveItemId } from "../keys.js";
 import type { Store } from "../store.js";
+import { progressIn } from "./progress.js";
 import type { ArchRunState, Claim, Item, ItemIssue, Project, Ref, Status, Workspace } from "../types.js";
 
 export interface WorkspaceRow {
@@ -127,6 +128,7 @@ export function toStatus(row: StatusRow): Status {
 }
 
 export function toItem(row: ItemRow): Item {
+  const checklist = progressIn(row.details);
   return {
     id: row.id,
     key: itemKey(row.project_key ?? null, row.number),
@@ -143,6 +145,7 @@ export function toItem(row: ItemRow): Item {
     updatedAt: row.updated_at,
     completedAt: row.completed_at,
     claim: claimOf(row),
+    ...(checklist && { checklist }),
   };
 }
 

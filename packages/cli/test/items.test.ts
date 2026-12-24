@@ -173,6 +173,13 @@ describe("the daily loop in a terminal", () => {
     expect((await tickItem(port, app, { point: id, done: true }))[0]).toBe(`${key}  1/3  Roof`);
     await expect(tickItem(port, app, { point: id, done: false })).rejects.toThrow(/which point/);
     await expect(tickItem(port, app, { point: "Migrations", done: true })).rejects.toThrow(/no item given/);
+    expect((await listItems(port, app)).join("\n")).toMatch(/Roof {2}\[1\/3/);
+    expect((await json(listItems(port, app, { json: true }))).columns.flatMap((c: { items?: { key: string; checklist?: unknown }[] }) => c.items ?? []).find((i: { key: string }) => i.key === key).checklist).toEqual({ done: 1, total: 3 });
+    expect((await showItem(port, app, key)).join("\n")).toContain("checklist 1/3");
+    expect((await json(showItem(port, app, key, true))).checklist).toEqual({ done: 1, total: 3 });
+    expect(await moveItem(port, app, key, "done")).toEqual([`moved ${key} to Done: Roof`, "  2 of its 3 checklist points are not ticked"]);
+    await moveItem(port, app, key, "planned");
+    expect(await doneItem(port, app, key)).toEqual([`done ${key}: Roof`, "  2 of its 3 checklist points are not ticked"]);
     const plain = await add(app, "Plain");
     expect(await tickItem(port, app, { item: plain, done: true })).toEqual([`${plain} has no checklist: Plain`]);
     expect(parseCommand(["tick", "SLT-4"])).toEqual({ name: "tick", item: "SLT-4", done: true });

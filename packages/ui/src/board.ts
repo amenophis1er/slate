@@ -33,6 +33,36 @@ export function moveCard(board: Board, id: string, status: string, placement: Pl
   return { ...board, columns };
 }
 
+/** Where a card is: its column, and the cards above it there, the nearest first. */
+export interface CardPlace {
+  status: string;
+  above: string[];
+}
+
+export function placeOf(board: Board, id: string): CardPlace | null {
+  for (const { key, items } of board.columns) {
+    const index = items.findIndex((i) => i.id === id);
+    if (index >= 0) return { status: key, above: items.slice(0, index).map((i) => i.id).reverse() };
+  }
+  return null;
+}
+
+/**
+ * Whether a card has left the column a move put it in, or the board. One read while the move was on its way still has the
+ * card where it was, at an earlier revision: that is not leaving.
+ */
+export function movedOn(board: Board, id: string, move: { to: string; revision: number }): boolean {
+  const card = board.columns.flatMap((c) => c.items).find((i) => i.id === id);
+  return !card || (card.status !== move.to && card.revision > move.revision);
+}
+
+/** The move that puts a card back where it was: under the nearest card that was above it and still is in that column. */
+export function moveBack(board: Board | undefined, place: CardPlace): { status: string } & Placement {
+  const there = new Set(board?.columns.find((c) => c.key === place.status)?.items.map((i) => i.id));
+  const after = place.above.find((id) => there.has(id));
+  return { status: place.status, ...(after ? { after } : { position: "top" }) };
+}
+
 export function patchCard(board: Board, id: string, patch: Partial<ItemSummary>): Board {
   return {
     ...board,

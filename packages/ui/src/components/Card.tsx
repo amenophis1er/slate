@@ -1,6 +1,7 @@
 import { useSortable } from "@dnd-kit/sortable";
-import { ArrowUp, Flag, LockKeyhole, Paperclip, UserRound } from "lucide-react";
+import { ArrowUp, Flag, ListChecks, LockKeyhole, Paperclip, UserRound } from "lucide-react";
 import { type ButtonHTMLAttributes, type Ref, useState } from "react";
+import type { ChecklistProgress } from "@slate/core/ticks";
 import type { ItemSummary } from "../api";
 import { CommitMark, useCommitSummary } from "./Commits";
 import { PrMark, useItemPullRequests } from "./PullRequests";
@@ -14,7 +15,21 @@ interface FaceProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Kanban spells the blocker out ("Waiting on SLT-4"); the list shows the key alone. */
   verbose?: boolean;
   dragging?: boolean;
+  /** It is in a done column: points still left on its checklist stand out. */
+  finished?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
+}
+
+/** "4/9": how much of an item's checklist is ticked. */
+export function ChecklistMark({ done, total, finished = false }: ChecklistProgress & { finished?: boolean }) {
+  const left = total - done;
+  const said = left === 0 ? `All ${total} checklist points ticked` : `${done} of ${total} checklist points ticked${finished ? ", though it is done" : ""}`;
+  return (
+    <span className={styles.checklist} data-state={left === 0 ? "all" : finished ? "left" : undefined} role="img" aria-label={said} title={said}>
+      <ListChecks aria-hidden="true" />
+      {done}/{total}
+    </span>
+  );
 }
 
 /**
@@ -22,7 +37,7 @@ interface FaceProps extends ButtonHTMLAttributes<HTMLButtonElement> {
  * what Slate also shows on a card: who holds a claim, its pull request, related commits and the ref count. ItemRow's markup is
  * reproduced rather than used because it takes no ref (drag and drop needs one) and no extra content.
  */
-export function ItemFace({ item, selected = false, waitingOn, verbose = false, dragging = false, buttonRef, className = "", ...props }: FaceProps) {
+export function ItemFace({ item, selected = false, waitingOn, verbose = false, dragging = false, finished = false, buttonRef, className = "", ...props }: FaceProps) {
   const commits = useCommitSummary(item.id);
   const prs = useItemPullRequests(item.id);
   const [copied, setCopied] = useState(false);
@@ -67,8 +82,9 @@ export function ItemFace({ item, selected = false, waitingOn, verbose = false, d
         </span>
       </span>
       {item.priority >= 3 && <ArrowUp className="st-high-priority" aria-label="High priority" />}
-      {(item.claim || commits || prs || (item.refCount > 0 && !item.blocked)) && (
+      {(item.checklist || item.claim || commits || prs || (item.refCount > 0 && !item.blocked)) && (
         <span className={styles.extras}>
+          {item.checklist && <ChecklistMark {...item.checklist} finished={finished} />}
           {item.claim && (
             <span className={styles.claim} title={`Claimed by ${item.claim.by} until ${new Date(item.claim.until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}>
               <UserRound aria-hidden="true" />
@@ -103,11 +119,12 @@ interface CardProps {
   selected: boolean;
   waitingOn?: string;
   verbose: boolean;
+  finished: boolean;
   onOpen: (id: string) => void;
 }
 
 /** An item on the board that can be dragged to another lane or place (pointer or keyboard) and opens on click. */
-export function Card({ item, column, selected, waitingOn, verbose, onOpen }: CardProps) {
+export function Card({ item, column, selected, waitingOn, verbose, finished, onOpen }: CardProps) {
   const { setNodeRef, attributes, listeners, isDragging } = useSortable({ id: item.id, data: { column } });
   // The button is already a button; selection is aria-pressed, not dnd-kit's.
   const { role: _role, "aria-pressed": _pressed, "aria-roledescription": _description, ...dnd } = attributes;
@@ -118,6 +135,7 @@ export function Card({ item, column, selected, waitingOn, verbose, onOpen }: Car
       selected={selected}
       waitingOn={waitingOn}
       verbose={verbose}
+      finished={finished}
       data-card-id={item.id}
       className={isDragging ? styles.origin : ""}
       aria-roledescription="card"

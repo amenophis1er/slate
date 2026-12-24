@@ -453,7 +453,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "move_item",
-    "Move an item to another column (status), to the bottom unless placed, or reorder it. Use it when you start work (an active column), finish it (review or done), or reprioritize. A done column completes the item and unblocks what it blocks: pass the commit that completed it, which is attached as a ref (any other column rejects commit).",
+    "Move an item to another column (status), to the bottom unless placed, or reorder it. Use it when you start work (an active column), finish it (review or done), or reprioritize. A done column completes the item and unblocks what it blocks: pass the commit that completed it, which is attached as a ref (any other column rejects commit). `warning` in the answer says when points of its checklist are not ticked.",
     {
       item_id: itemId,
       status: statusKeySchema.optional(),

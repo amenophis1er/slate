@@ -1,5 +1,7 @@
 import { PenLine } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { progressOf } from "@slate/core/ticks";
+import { ChecklistMark } from "./Card";
 import { Markdown } from "./Markdown";
 import styles from "./MarkdownField.module.css";
 import { taskComponents } from "./Tasks";
@@ -15,6 +17,7 @@ interface Props {
 
 /** Details: shown as sanitized markdown, edited as plain text (click the text or Write) and saved on blur. */
 export function MarkdownField({ value, revision, onSave, onTick }: Props) {
+  const checklist = useMemo(() => progressOf(value), [value]);
   const [mode, setMode] = useState<"write" | "preview">(value.trim() ? "preview" : "write");
   const editor = useRef<HTMLTextAreaElement>(null);
   const edit = () => {
@@ -33,7 +36,10 @@ export function MarkdownField({ value, revision, onSave, onTick }: Props) {
   return (
     <div className="st-details-block">
       <div className="st-item-heading">
-        <h3>Details</h3>
+        <h3>
+          Details
+          {checklist && <ChecklistMark {...checklist} />}
+        </h3>
         <div className="st-mode-group" role="group" aria-label="Details mode">
           <button type="button" aria-pressed={mode === "write"} onClick={() => setMode("write")}>
             Write

@@ -320,6 +320,8 @@ describe("mcp tools", () => {
     expect((await call("get_item", { item_id: ui.id })).details).toBe("Shell.\n\n- [x] Header\n- [ ] Footer");
     expect(await call("tick_item", { item_id: ui.id, point: "Header", done: false })).toMatchObject({ done: 0, left: ["Header", "Footer"] });
     expect(await callError("tick_item", { item_id: ui.id, point: "Foot" })).toMatchObject({ code: "not_found", message: expect.stringContaining("“Header”, “Footer”") });
+    expect((await call("search_items", { query: "UI shell" })).items[0]).toMatchObject({ checklist: "0/2" });
+    expect(await call("move_item", { item_id: ui.id, status: "done" })).toMatchObject({ status: "done", warning: "2 of its 2 checklist points are not ticked" });
     const sentence = /tick a point only once it is verified/;
     for (const name of ["add_item", "update_item"]) expect(((await client.listTools()).tools.find((t) => t.name === name)!.inputSchema.properties as Json).details.description).toMatch(sentence);
 

@@ -16,6 +16,36 @@ describe("export", () => {
     expect(md).not.toContain(project.path);
   });
 
+  it("an import that moves an item to done says which points are left, and one with all ticked says nothing", () => {
+    const { add, services, project } = setup();
+    const ship = add("Ship", { details: "- [x] Tests\n- [ ] Docs\n- [ ] Shown" });
+    const one = add("Tell", { details: "- [ ] Mail" });
+    const all = add("Pack", { details: "- [x] Box" });
+    const ticked = services.export.project(project.id).replaceAll(/^- \[ \] (`.*(?:Ship|Tell|Pack) )/gm, "- [x] $1");
+    const result = services.import.project(project.id, ticked);
+    expect(result.moved.map((m) => m.to)).toEqual(["done", "done", "done"]);
+    expect(result.warnings).toEqual(["'Ship' is done, but 2 of its 3 checklist points are not ticked", "'Tell' is done, but its only checklist point is not ticked"]);
+    expect(services.items.get(ship.id).checklist).toEqual({ done: 1, total: 3 });
+    expect([one, all].map((i) => services.items.get(i.id).status)).toEqual(["done", "done"]);
+  });
+
+  it("reads a board of long checklists again without parsing them again", () => {
+    const { add, services, project } = setup();
+    const details = (n: number) => `Card ${n}\n\n${Array.from({ length: 60 }, (_, i) => `- [${i % 2 ? "x" : " "}] Point ${i} with \`code\` and **words**`).join("\n")}`;
+    const items = Array.from({ length: 60 }, (_, n) => add(`Card ${n}`, { details: details(n) }));
+    services.items.board({ projectId: project.id });
+    const from = performance.now();
+    for (let i = 0; i < 20; i++) services.items.board({ projectId: project.id });
+    // Parsed each time, this takes several seconds.
+    expect(performance.now() - from).toBeLessThan(1000);
+    // A tick is seen at once, and what a reader does to its answer stays with it.
+    const first = services.items.get(items[0]!.id);
+    first.checklist!.done = 0;
+    expect(services.items.get(items[0]!.id).checklist).toEqual({ done: 30, total: 60 });
+    services.items.tick({ id: items[0]!.id, text: "Point 0 with code and words" });
+    expect(services.items.get(items[0]!.id).checklist).toEqual({ done: 31, total: 60 });
+  });
+
   it("renders a workspace with nested project sections, and a single item", () => {
     const { add, services, workspace, root } = setup();
     const x = add("x");
