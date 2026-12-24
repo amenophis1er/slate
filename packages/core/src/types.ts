@@ -1,4 +1,4 @@
-import type { ChecklistPoint } from "./ticks.js";
+import type { ChecklistPoint, ChecklistProgress } from "./ticks.js";
 import type { CommitInfo } from "./git.js";
 import type { IssueState, LinkKind, RefType, StatusKind } from "./schemas.js";
 import type { SheetCell } from "./sheet.js";
@@ -120,6 +120,8 @@ export interface Item {
   updatedAt: string;
   completedAt: string | null;
   claim: Claim | null;
+  /** The checklist in the details; absent when there is none. */
+  checklist?: ChecklistProgress;
 }
 
 export interface Ref {
@@ -235,6 +237,8 @@ export interface ItemDetail extends Item {
   blocked: boolean;
   /** The issues accepted as this item or closed as its duplicates, and those that came back once it was done; absent when there are none. */
   issues?: ItemIssue[];
+  /** Only in the answer to a move to a done column that left points of the checklist not ticked: how many, in words. */
+  warning?: string;
 }
 
 /** The checklist in an item's details, point by point, with how many are ticked. */
@@ -268,6 +272,8 @@ export interface ItemSummary {
   priority: number;
   tags: string[];
   refCount: number;
+  /** The checklist in the details; absent when there is none. */
+  checklist?: ChecklistProgress;
   blocked: boolean;
   /** Open blockers (not in a done column), in link order; empty when not blocked. */
   blockedBy: { id: string; title: string }[];

@@ -2,8 +2,9 @@ import { type QueryClient, queryOptions, replaceEqualDeep, useMutation, useQueri
 import { tickIn } from "@slate/core/ticks";
 import { useMemo, useState } from "react";
 import { type Artifact, type Board, type ItemDetail, type ItemPatch, type MoveInput, type Overview, api } from "./api";
-import { moveCard, patchCard } from "./board";
+import { moveCard, patchCard, placeOf } from "./board";
 import { markLocalMove } from "./flip";
+import { say } from "./notice";
 import { withPin } from "./pins";
 
 export const keys = {
@@ -171,18 +172,25 @@ export interface MoveVars extends MoveInput {
   id: string;
   projectId: string;
   status: string;
+  /** Only while it still is in this column. */
+  from?: string;
 }
 
 export function useMoveItem() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, projectId: _, ...move }: MoveVars) => api.moveItem(id, move),
+    mutationFn: ({ id, projectId: _, from, ...move }: MoveVars) => (from === undefined ? api.moveItem(id, move) : api.moveItemFrom(id, from, move)),
     onMutate: async ({ id, projectId, status, position, after, before }) => {
       markLocalMove(id);
-      return { rollback: await optimistic(qc, projectId, (b) => moveCard(b, id, status, { position, after, before })) };
+      const shown = qc.getQueryData<Board>(keys.board(projectId));
+      const from = shown && placeOf(shown, id);
+      return { from, rollback: await optimistic(qc, projectId, (b) => moveCard(b, id, status, { position, after, before })) };
     },
     onError: (_err, _vars, ctx) => ctx?.rollback(),
-    onSuccess: (item) => qc.setQueryData(keys.item(item.id), item),
+    onSuccess: ({ warning, ...item }, _vars, ctx) => {
+      qc.setQueryData<ItemDetail>(keys.item(item.id), item);
+      if (warning) say({ text: `${item.key ?? item.title} is done, but ${warning}.`, itemId: item.id, ...(ctx.from && { undo: { projectId: item.projectId, from: ctx.from, to: item.status, revision: item.revision } }) });
+    },
     onSettled: (_d, _e, { projectId, id }) => {
       void qc.invalidateQueries({ queryKey: keys.board(projectId) });
       void qc.invalidateQueries({ queryKey: keys.item(id) });

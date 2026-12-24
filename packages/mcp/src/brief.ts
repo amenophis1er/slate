@@ -33,6 +33,7 @@ export interface BriefItem {
   priority?: number | null;
   tags?: string[];
   claimedBy?: string | null;
+  checklist?: string | null;
   snippet?: string | null;
 }
 
@@ -47,6 +48,7 @@ export function briefItem(item: Item, query: string): BriefItem {
       priority: item.priority || null,
       tags: item.tags,
       claimedBy: item.claim?.by ?? null,
+      checklist: item.checklist ? `${item.checklist.done}/${item.checklist.total}` : null,
       snippet: item.title.toLowerCase().includes(query.toLowerCase()) ? null : snippet(item.details, query),
     }),
   };

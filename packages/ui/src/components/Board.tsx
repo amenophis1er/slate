@@ -23,7 +23,7 @@ import { summarize } from "../overview";
 import { keys, useMoveItem, useProjectPrs } from "../queries";
 import { BoardHeader, BoardSearch, BoardViews, Button, DataTable, EmptyState, GroupedList } from "../vendor/strata";
 import styles from "./Board.module.css";
-import { ItemFace } from "./Card";
+import { ChecklistMark, ItemFace } from "./Card";
 import { Column } from "./Column";
 import { NewItem } from "./NewItem";
 import { PRIORITY_NAMES } from "./PriorityGlyph";
@@ -259,7 +259,7 @@ export function Board({ board, selectedId, createPending = false, onCreateStarte
           </Column>
         ))}
         <DragOverlay dropAnimation={null}>
-          {active && <ItemFace item={active} waitingOn={waitingOn(active.id)} verbose={view === "Kanban"} dragging tabIndex={-1} />}
+          {active && <ItemFace item={active} waitingOn={waitingOn(active.id)} verbose={view === "Kanban"} finished={board.columns.find((c) => c.key === active.status)?.kind === "done"} dragging tabIndex={-1} />}
         </DragOverlay>
       </DndContext>
     );
@@ -323,7 +323,7 @@ interface TableProps {
 function BoardTable({ board, rows, sort, onSort, selectedId, blockers, onOpen, onStatus }: TableProps) {
   return (
     <DataTable columns={TABLE_COLUMNS} sort={sort} onSort={onSort}>
-      {rows.map(({ item }) => {
+      {rows.map(({ item, column }) => {
         const first = item.blocked ? item.blockedBy[0] : undefined;
         const label = item.key ?? item.title;
         return (
@@ -335,6 +335,7 @@ function BoardTable({ board, rows, sort, onSort, selectedId, blockers, onOpen, o
               <button type="button" onClick={() => onOpen(item.id)}>
                 {item.title}
               </button>
+              {item.checklist && <ChecklistMark {...item.checklist} finished={column.kind === "done"} />}
             </td>
             <td>
               <select aria-label={`Status for ${label}`} value={item.status} onChange={(e) => onStatus(item.id, e.target.value)}>

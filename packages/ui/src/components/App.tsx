@@ -23,6 +23,7 @@ import { Drawer } from "./Drawer";
 import { FirstRun } from "./FirstRun";
 import { Home } from "./Home";
 import { useItemLayout, useTray } from "../itemLayout";
+import { NoticeBar } from "./NoticeBar";
 import { Issues } from "./Issues";
 import { Overview } from "./Overview";
 import { Roadmap } from "./Roadmap";
@@ -605,6 +606,7 @@ export function App() {
           onClose={() => setPalette(false)}
         />
       )}
+      {(!drawer || drawerLeaving) && <NoticeBar openId={url.item} onOpen={(id) => go({ item: id })} />}
     </IndexRoot>
   );
 }

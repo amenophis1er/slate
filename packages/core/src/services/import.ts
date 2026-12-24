@@ -304,7 +304,8 @@ export function createImportService(
       if (refsChanged) syncRefs(items.get(existing.id), wanted);
       if (changed.length > 0 || refsChanged) result.updated.push({ id: existing.id, title: entry.title, fields: refsChanged ? [...changed, "refs"] : changed });
       if (statusChanged) {
-        items.move({ id: existing.id, status: target.key });
+        const { warning } = items.move({ id: existing.id, status: target.key });
+        if (warning) result.warnings.push(`'${entry.title}' is done, but ${warning}`);
         result.moved.push({ id: existing.id, title: entry.title, from: existing.status, to: target.key });
       }
       // The date is the board's: one typed over it, or taken out, is not applied. A box just ticked has none yet.

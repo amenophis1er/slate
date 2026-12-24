@@ -17,6 +17,7 @@ import { ItemIssues } from "./Issues";
 import { ItemLayoutPicker } from "./ItemLayoutPicker";
 import { type LinkSection, LinkList } from "./LinkList";
 import { MarkdownField } from "./MarkdownField";
+import { NoticeBar } from "./NoticeBar";
 import { PRIORITY_NAMES } from "./PriorityGlyph";
 import { RefForm, RefList } from "./RefList";
 import { TagsField } from "./TagsField";
@@ -164,6 +165,7 @@ export function Drawer({ itemId, workspaceId, projects, blockerRequest, leaving 
         {sized && <DrawerResizer {...sized} />}
         {content}
       </aside>
+      {!leaving && <NoticeBar openId={itemId} onOpen={onOpen} />}
     </Sheet>
   );
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Board, BoardColumn, ItemSummary, StatusKind } from "../src/api";
-import { blockerKeys, cardCounts, filterColumns, moveCard, placementAt, roadmap, sortRows } from "../src/board";
+import { blockerKeys, cardCounts, filterColumns, movedOn, moveBack, moveCard, patchCard, placementAt, placeOf, roadmap, sortRows } from "../src/board";
 
 const card = (id: string, extra: Partial<ItemSummary> = {}): ItemSummary => ({
   id,
@@ -124,5 +124,30 @@ describe("sortRows", () => {
     expect(sortRows(b, rows(b), [4, 1], blockerKeys(b)).map((r) => r.item.milestone)).toEqual(["v1", "v1", "v1", "v2", "v0", null]);
     b.columns[0]!.items[1]!.blockedBy = [{ id: "c", title: "c" }];
     expect(sortRows(b, rows(b), [6, 1], blockerKeys(b))[0]!.item.id).toBe("b");
+  });
+});
+
+describe("putting a card back", () => {
+  it("goes under the nearest card that was above it and still is there, else to the top", () => {
+    const before = board();
+    const place = placeOf(before, "b")!;
+    expect(place).toEqual({ status: "backlog", above: ["a"] });
+    const moved = moveCard(before, "b", "doing", { position: "bottom" });
+    expect(moveBack(moved, place)).toEqual({ status: "backlog", after: "a" });
+    expect(moveBack(moveCard(moved, "a", "doing", { position: "bottom" }), place)).toEqual({ status: "backlog", position: "top" });
+    expect(moveBack(moved, placeOf(before, "a")!)).toEqual({ status: "backlog", position: "top" });
+    const { status, ...placement } = moveBack(moved, place);
+    expect(moveCard(moved, "b", status, placement).columns[0]!.items.map((i) => i.id)).toEqual(["a", "b"]);
+    expect(placeOf(before, "gone")).toBeNull();
+  });
+
+  it("knows a card that moved on from a board read before the move", () => {
+    const move = { to: "doing", revision: 2 };
+    const at = (status: string, revision: number) => patchCard(moveCard(board(), "a", status, { position: "bottom" }), "a", { revision });
+    expect(movedOn(at("doing", 2), "a", move)).toBe(false);
+    expect(movedOn(at("doing", 5), "a", move)).toBe(false);
+    expect(movedOn(at("backlog", 1), "a", move)).toBe(false);
+    expect(movedOn(at("backlog", 3), "a", move)).toBe(true);
+    expect(movedOn(board(), "gone", move)).toBe(true);
   });
 });

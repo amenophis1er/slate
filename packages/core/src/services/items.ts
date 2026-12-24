@@ -34,6 +34,7 @@ import type {
   StatusKind,
 } from "../schemas.js";
 import { pointsOf, setPoint } from "../ticks.js";
+import { pointsLeft, progressIn } from "./progress.js";
 import type { Board, Checklist, Item, ItemCommit, ItemCommitSummary, ItemDetail, ItemSummary, NextResult, ProjectCommits, ProjectRecentCommit, Status } from "../types.js";
 import { type Ctx, parse } from "./context.js";
 import type { LinkService } from "./links.js";
@@ -280,6 +281,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
 
   function summary(row: ItemRow, blockedBy: ItemSummary["blockedBy"], now = ctx.now()): ItemSummary {
     const refCount = (db.prepare("SELECT count(*) AS n FROM refs WHERE item_id = ?").get(row.id) as { n: number }).n;
+    const checklist = progressIn(row.details);
     return {
       id: row.id,
       key: itemKey(row.project_key ?? null, row.number),
@@ -290,6 +292,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
       priority: row.priority,
       tags: JSON.parse(row.tags) as string[],
       refCount,
+      ...(checklist && { checklist }),
       blocked: blockedBy.length > 0,
       blockedBy,
       revision: row.revision,
@@ -480,7 +483,10 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
         () => keyFor(ctx, row.project_id, target.key, place ?? { position: "bottom" }, row.id),
         (key) => putInColumn(ctx, row, workspaceId, from, target, key, now),
       );
-      return get(row.id);
+      const moved = get(row.id);
+      const warning = target.kind === "done" && from?.kind !== "done" ? pointsLeft(moved.checklist) : null;
+      // The move goes through: a point may no longer apply. It is said to who moved it.
+      return warning ? { ...moved, warning } : moved;
     });
   }
 

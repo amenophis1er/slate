@@ -414,6 +414,7 @@ export function itemJson(item: ItemDetail, project: Project) {
       blocked: item.blocked,
       claim: item.claim,
       completedAt: item.completedAt,
+      checklist: item.checklist,
       details: item.details,
       refs: item.refs.map((r) => ({ id: r.id, type: r.type, target: r.artifact?.key ?? r.target, ...said({ label: r.label, title: r.artifact?.title }) })),
       blockedBy: linked(item.links.blockedBy),
@@ -442,7 +443,7 @@ export async function listItems(port: number, cwd: string, options: { all?: bool
         const items = c.items.filter(inMilestone).map((i) => ({
           key: label(i),
           title: i.title,
-          ...said({ milestone: i.milestone, priority: i.priority || null, tags: i.tags, blocked: i.blocked, claimedBy: i.claim?.by, refs: i.refCount || null }),
+          ...said({ milestone: i.milestone, priority: i.priority || null, tags: i.tags, blocked: i.blocked, claimedBy: i.claim?.by, refs: i.refCount || null, checklist: i.checklist }),
         }));
         return { ...column, count: items.length, items };
       });
@@ -458,7 +459,7 @@ export async function listItems(port: number, cwd: string, options: { all?: bool
     const items = options.milestone ? column.items.filter((i) => (i.milestone ?? "").toLowerCase() === options.milestone!.toLowerCase()) : column.items;
     lines.push(`${column.label} (${items.length})`);
     for (const i of items) {
-      const meta = [i.milestone, i.blocked && "blocked", i.priority === 3 && "high"].filter(Boolean).join(" · ");
+      const meta = [i.checklist && `${i.checklist.done}/${i.checklist.total}`, i.milestone, i.blocked && "blocked", i.priority === 3 && "high"].filter(Boolean).join(" · ");
       lines.push(`  ${label(i).padEnd(9)} ${i.title}${meta ? `  [${meta}]` : ""}`);
     }
   }
@@ -474,7 +475,7 @@ export async function showItem(port: number, cwd: string, ref?: string, json = f
     const rows = commits.map((c) => ({ sha: c.sha, subject: c.subject, date: c.date, source: c.source, ...(c.projectId === item.projectId ? {} : { project: c.projectName }) }));
     return [JSON.stringify({ ...itemJson(item, project), ...said({ commits: rows }) })];
   }
-  const meta = [item.milestone && `milestone ${item.milestone}`, item.priority && `priority ${item.priority}`, item.tags.length && `tags ${item.tags.join(", ")}`, item.claim && `claimed by ${item.claim.by}`].filter(Boolean);
+  const meta = [item.milestone && `milestone ${item.milestone}`, item.priority && `priority ${item.priority}`, item.tags.length && `tags ${item.tags.join(", ")}`, item.claim && `claimed by ${item.claim.by}`, item.checklist && `checklist ${item.checklist.done}/${item.checklist.total}`].filter(Boolean);
   const lines = [`${label(item)}  ${item.title}`, `  ${status?.label ?? item.status} · ${project.name}${meta.length ? ` · ${meta.join(" · ")}` : ""}`];
   if (item.details) lines.push("", ...item.details.split("\n").map((l) => `  ${l}`));
   const section = (name: string, rows: string[]) => rows.length && lines.push("", `  ${name}`, ...rows.map((r) => `    ${r}`));
@@ -490,8 +491,8 @@ export async function showItem(port: number, cwd: string, ref?: string, json = f
 export async function moveItem(port: number, cwd: string, ref: string, column: string, top = false): Promise<string[]> {
   const { item, project } = await itemFor(port, cwd, ref);
   const to = statusNamed(project.statuses, column);
-  await api(port, "POST", `/items/${q(item.id)}/move`, { status: to.key, ...(top ? { position: "top" } : {}), expectedRevision: item.revision });
-  return [`moved ${label(item)} to ${to.label}: ${item.title}`];
+  const { warning } = await api<ItemDetail>(port, "POST", `/items/${q(item.id)}/move`, { status: to.key, ...(top ? { position: "top" } : {}), expectedRevision: item.revision });
+  return [`moved ${label(item)} to ${to.label}: ${item.title}`, ...(warning ? [`  ${warning}`] : [])];
 }
 
 /**
@@ -503,6 +504,6 @@ export async function doneItem(port: number, cwd: string, ref?: string, commit?:
   const done = project.statuses.find((s) => s.kind === "done");
   if (!done) throw new Error(`${project.name} has no done column`);
   const sha = commit === undefined ? undefined : await commitSha(cwd, commit, git);
-  await api(port, "POST", `/items/${q(item.id)}/move`, { status: done.key, ...(sha ? { commit: sha } : {}), expectedRevision: item.revision });
-  return [`done ${label(item)}${sha ? ` with ${sha.slice(0, 7)}` : ""}: ${item.title}`];
+  const { warning } = await api<ItemDetail>(port, "POST", `/items/${q(item.id)}/move`, { status: done.key, ...(sha ? { commit: sha } : {}), expectedRevision: item.revision });
+  return [`done ${label(item)}${sha ? ` with ${sha.slice(0, 7)}` : ""}: ${item.title}`, ...(warning ? [`  ${warning}`] : [])];
 }

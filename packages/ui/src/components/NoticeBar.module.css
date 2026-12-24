@@ -1,0 +1,87 @@
+/* Over the page, clear of the tray at the bottom of the window, also over an open item. */
+.place {
+  position: fixed;
+  z-index: 80;
+  inset: auto 16px 64px;
+  display: flex;
+  justify-content: center;
+  container-type: inline-size;
+  pointer-events: none;
+}
+/* The board is pale and quiet: in the colour of the count it is about, it is not missed. */
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 760px;
+  padding: 10px 10px 10px 16px;
+  font-size: var(--st-body);
+  font-weight: 600;
+  color: var(--st-paper);
+  background: var(--st-danger);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px var(--st-shadow-floating);
+  pointer-events: auto;
+  animation: rise 0.22s ease-out;
+}
+.notice > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notice {
+    animation: none;
+  }
+}
+/* The design system draws buttons and their focus for paper: here they take the notice's own colours. Its rules are scoped
+   and win a tie, so these are heavier. */
+.notice .button.button.button {
+  color: inherit;
+  background: none;
+  border-color: currentColor;
+}
+.notice .button.button.button:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.close:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.notice .button.button.button:focus-visible,
+.notice .close.close.close:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+.close svg {
+  width: 16px;
+  height: 16px;
+}
+/* Too narrow for one line: the words have the first to themselves. */
+@container (max-width: 520px) {
+  .notice {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .notice > span {
+    flex: 1 0 calc(100% - 32px);
+  }
+}

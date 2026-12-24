@@ -330,6 +330,27 @@ describe("items", () => {
     expect((await api.call("GET", `/api/items/${one.data.id}`)).status).toBe(404);
   });
 
+  it("says how far a checklist is, and warns when a move to done leaves points", async () => {
+    const api = setup();
+    const { a } = await seed(api);
+    const add = async (details?: string) => (await api.call("POST", "/api/items", { projectId: a.id, title: "Ship", details })).data;
+    const move = async (id: string, status: string) => (await api.call("POST", `/api/items/${id}/move`, { status })).data;
+    const item = await add("- [x] Tests\n- [ ] Docs\n- [ ] Shown");
+    expect(item.checklist).toEqual({ done: 1, total: 3 });
+    const none = await add("Costs [ ] nothing");
+    expect(none).not.toHaveProperty("checklist");
+    const cards = (await api.call("GET", `/api/projects/${a.id}/board`)).data.columns.flatMap((c: any) => c.items);
+    expect(cards.find((c: any) => c.id === item.id).checklist).toEqual({ done: 1, total: 3 });
+    expect(cards.find((c: any) => c.id === none.id)).not.toHaveProperty("checklist");
+    expect(await move(item.id, "in_motion")).not.toHaveProperty("warning");
+    expect(await move(item.id, "done")).toMatchObject({ status: "done", warning: "2 of its 3 checklist points are not ticked" });
+    // Said once, to who moved it.
+    expect((await api.call("GET", `/api/items/${item.id}`)).data).not.toHaveProperty("warning");
+    expect(await move(none.id, "done")).not.toHaveProperty("warning");
+    const ready = await add("- [x] Tests");
+    expect(await move(ready.id, "done")).not.toHaveProperty("warning");
+  });
+
   it("reads an item's checklist and ticks one point, keeping an edit made just before", async () => {
     const api = setup();
     const { a } = await seed(api);

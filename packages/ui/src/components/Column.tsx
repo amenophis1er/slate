@@ -63,7 +63,7 @@ export function Column({ column, activeId, dropIndex, selectedId, verbose, waiti
           return (
             <Fragment key={item.id}>
               {lineHere && <div className={styles.drop} />}
-              <Card item={item} column={column.key} selected={item.id === selectedId} waitingOn={waitingOn(item.id)} verbose={verbose} onOpen={onOpen} />
+              <Card item={item} column={column.key} selected={item.id === selectedId} waitingOn={waitingOn(item.id)} verbose={verbose} finished={column.kind === "done"} onOpen={onOpen} />
             </Fragment>
           );
         })}
