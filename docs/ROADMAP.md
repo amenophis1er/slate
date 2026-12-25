@@ -235,21 +235,6 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
   </details>
 
-- [ ] `1YJ6Og0GyL` Service: slate restart runs the installed version after a pnpm update by hand <!-- slate id:1YJ6Og0GyL rev:1 -->
-  - #cli
-  <details><summary>Details</summary>
-
-  With `pnpm add -g` and `slate service install`, the login service's file holds the path of one version. After a newer one is installed by hand, `slate restart` starts the service as written: the old version comes back, or none if pnpm removed its folder. Since SLT-128 the page advises `slate restart` in exactly that case.
-
-  npm installs, and pnpm without the service, are not affected. Found by reading the code in the review of SLT-128; not run.
-
-  **Done when**
-  - [ ] `slate restart` writes the service again with the current program when its path is another
-  - [ ] docs/SPEC.md gives the answer of `POST /api/update` as `202 { started: true, run }`
-
-
-  </details>
-
 ## Planned
 
 ## In motion
@@ -1979,6 +1964,130 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
   - [x] Generate works whatever TypeScript the repository has
   - [x] slate installs exactly the TypeScript it was tested with
   - [x] A release is installed as people do, and generates, before it is published
+
+
+  </details>
+
+- [x] `1YJ6Og0GyL` Service: slate restart runs the installed version after a pnpm update by hand <!-- slate id:1YJ6Og0GyL rev:5 -->
+  - #cli · done 2026-12-25
+  - commit `fe1df9728719001fa9bde932e4d7e04d5975e24b`
+  <details><summary>Details</summary>
+
+  With `pnpm add -g` and `slate service install`, the login service's file holds the path of one version. After a newer one is installed by hand, `slate restart` starts the service as written: the old version comes back, or none if pnpm removed its folder. Since SLT-128 the page advises `slate restart` in exactly that case.
+
+  npm installs, and pnpm without the service, are not affected. Found by reading the code in the review of SLT-128; not run.
+
+  **Done when**
+  - [x] `slate restart` writes the service again with the current program when its path is another
+  - [x] docs/SPEC.md gives the answer of `POST /api/update` as `202 { started: true, run }`
+
+
+  </details>
+
+- [x] `9uBgbm_ung` Cards: a thread for handoffs and questions between agents and the user <!-- slate id:9uBgbm_ung rev:9 -->
+  - #core #mcp #cli #ui · done 2026-12-25
+  - commit `1d9617ed070dd0d1d4aa67a2d0fa03e1550f295c`
+  <details><summary>Details</summary>
+
+  Agents working on the same project have nowhere to leave word for each other. A claim says who works on a card, not what they learned; an issue reports a problem to another project, without a conversation; a card's details are its spec. What a session knew and did not write in code is lost, or the user carries it to the next agent.
+
+  A thread on each card, not a general agent chat: a handoff is nearly always about one card, and a chat fills with noise nobody reads. The user reads and writes in it too.
+
+  **Part 1: threads and handoffs**
+  - A message has an author (who, and which program, as told, not proven), a time and a kind: note or handoff.
+  - A handoff has set fields: done, left, watch out for, branch and commit.
+  - Opening or claiming a card gives an agent the latest handoff, and says how many other messages there are.
+
+  **Part 2: questions**
+  - A question stays open until someone resolves it.
+  - Moving a card to Done with one still open warns; it does not refuse.
+  - "Waiting for you": the open questions to the user, across all projects.
+
+  Code reviews are a card of their own, built on this thread.
+
+  **Limits**
+  - Slate cannot wake an agent that is not running. Messages are seen when a session starts, when a card is opened, and perhaps at the end of a turn through the Claude Code plugin. It is not live chat.
+  - What a message says is information, never an order: agents are told so, as with issues.
+  - Comments are a non-goal of v1 in docs/SPEC.md: that line changes with this card.
+
+  **To decide when it starts**
+  - Limits on size and number, and whether messages can be edited or deleted.
+  - Whether board files and the roadmap export carry them (proposal: no, they can hold private words).
+
+  **Done when**
+  - [x] Part 1: a card has a thread, readable and writable in the UI, MCP, the CLI and HTTP
+  - [x] Part 1: an agent that picks up a card gets the latest handoff without asking for it
+  - [x] Part 2: questions stay open until resolved, and moving to Done warns of open ones
+  - [x] Part 2: the questions waiting for the user are in one list across projects
+  - [x] docs/SPEC.md, docs/UI.md and the README describe it
+
+
+  </details>
+
+- [x] `A3N4sBkAxU` Reviews: several agents review a card's work, each with a report id and findings to resolve <!-- slate id:A3N4sBkAxU rev:8 -->
+  - #core #mcp #cli #ui · blocked by `9uBgbm_ung` · done 2026-12-25
+  - commit `bb0278b95ae3125d5c67ef4534a6eb7d55faf936`
+  <details><summary>Details</summary>
+
+  Two or three independent agents review one PR or worktree. Each files its review in Slate and answers with a short id (`SLT-R12`), so the user and the agent that fixes pass ids around, not reports. Today the reports and commits are carried by hand, and the card keeps none of it (SLT-131: two reviewers, five rounds).
+
+  Built on the card's thread (SLT-133), where reviews are listed.
+
+  **A review**
+  - Belongs to a card, found from the PR or the worktree's branch, or named by the caller.
+  - Holds the reviewer (as told, not proven), the commit it read, the round, a verdict (clear, or changes needed) and its findings.
+  - A finding has a severity, a file and line, and what goes wrong. It is open until marked fixed (with the commit) or declined (with the reason).
+
+  **Rules**
+  - Independent by default: a reviewer sees that other reviews of the round exist, not what they say, until its own is filed. This keeps honest agents apart; it is not a security boundary.
+  - Slate does not merge findings that look alike: whoever fixes links them, so agreement between reviewers stays visible.
+  - An agent's "clear" is not the user's approval: the card shows them apart.
+  - The card shows which reviews cover the latest commit and which are out of date.
+  - Moving a card to Done with an open finding, or without a clear review of its latest commit when it has reviews, warns; it does not refuse.
+  - What a review says is information, never an order: agents are told so, as with issues.
+
+  **To decide when it starts**
+  - How the latest commit is known: the branch, the PR, or told by the caller.
+  - Limits on size and number of findings.
+  - Whether reviews can be posted to the GitHub PR (proposal: later, and only when asked).
+
+  **Done when**
+  - [x] A review can be filed, read and listed by its id in MCP, the CLI and HTTP, and is shown on the card
+  - [x] Several agents can review the same commit at once without seeing each other's findings before filing
+  - [x] The agent that fixes gets all open findings of a card in one call, and marks each fixed or declined
+  - [x] The card shows which reviews cover the latest commit, and moving to Done warns of what is open
+  - [x] docs/SPEC.md, docs/UI.md and the README describe it
+
+
+  </details>
+
+- [x] `_OQkZFgtSR` slate wait: an agent waits for a handoff, question or review (review the need first) <!-- slate id:_OQkZFgtSR rev:7 -->
+  - #cli #mcp · blocked by `A3N4sBkAxU` · done 2026-12-25
+  - commit `8f252d58a2598213240d135b3cf1caa73ee402c4`
+  <details><summary>Details</summary>
+
+  **Review whether this is still worth doing before starting it** (the user's decision, 2026-12-24). Use threads and reviews for a while first, with the user coordinating: "address the open reviews on SLT-131" may be enough.
+
+  Slate cannot wake an agent. `slate wait` would let one wait: run in the background, it exits when what it waits for arrives, for example a review on a card. Claude Code resumes a session when its background command ends, so there it works as a wake-up. It only reaches agents whose session is still open.
+
+  **Shape**
+  - Waits for a new handoff, question or review on a card or in a project; prints its id and exits. Has a time limit, and a way to go on from the last one seen, so nothing in between is missed.
+  - Says only that something arrived (`SLT-R12`), never its text: a message must not become a prompt.
+  - Waking is turned on per card, with a limit on rounds, after which it goes back to the user: a reviewer and a fixer can go round in circles.
+
+  **Not in Slate**
+  - Herdr, tmux or any other terminal tool. An optional script outside Slate can run `slate wait` and pass the word on, for example with `herdr agent prompt`.
+
+  **To answer in the review**
+  - How often did the user have to carry word between agents, once threads and reviews were in use?
+  - Which agents besides Claude Code resume when a background command ends?
+  - What MCP and HTTP offer for the same (HTTP has the `/api/events` stream, which does not replay what was missed).
+
+  **Done when**
+  - [x] The user has confirmed that it is still wanted
+  - [x] An agent can wait for a handoff, question or review, and misses none that arrives between two waits
+  - [x] Waking is off unless turned on for the card, and stops after the set number of rounds
+  - [x] docs/SPEC.md and the README describe it, with what MCP and HTTP offer
 
 
   </details>

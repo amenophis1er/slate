@@ -1,6 +1,6 @@
 {
   "name": "slateboard",
-  "version": "0.4.6",
+  "version": "0.4.7",
   "description": "Local kanban and roadmap board for Claude Code, Codex and any MCP coding agent: web UI, MCP server, CLI and REST API over one SQLite file",
   "keywords": [
     "roadmap",
