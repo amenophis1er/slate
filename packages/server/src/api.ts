@@ -15,6 +15,7 @@ const STATUS: Partial<Record<ErrorCode, ContentfulStatusCode>> = {
   status_in_use: 409,
   milestone_in_use: 409,
   inbox_full: 409,
+  thread_full: 409,
   link_cycle: 409,
   browser: 503,
 };
@@ -253,6 +254,17 @@ export function createApi(services: Services, uiDir = DEFAULT_UI_DIR): Hono {
     const b = await body(c.req);
     return c.json(items.release({ id: c.req.param("id"), by: b.by, force: b.force }));
   });
+
+  // An item's thread: notes, handoffs and questions; `/questions` lists the open ones for the user, in every project.
+  api.get("/items/:id/messages", (c) => c.json(services.messages.forItem(c.req.param("id"))));
+  api.post("/items/:id/messages", async (c) => c.json(await services.messages.post({ ...(await body(c.req)), itemId: c.req.param("id") }), 201));
+  api.get("/messages/:id", (c) => c.json(services.messages.get(c.req.param("id"))));
+  api.post("/messages/:id/resolve", async (c) => c.json(services.messages.resolve({ ...(await body(c.req)), id: c.req.param("id") })));
+  api.delete("/messages/:id", (c) => {
+    services.messages.remove(c.req.param("id"));
+    return c.json({ ok: true });
+  });
+  api.get("/questions", (c) => c.json(services.messages.waiting(query(c.req.query()))));
 
   /** A ref is addressed under its item; one that belongs to another item is as missing as one that does not exist. */
   function ownedRef(itemId: string, refId: string): void {

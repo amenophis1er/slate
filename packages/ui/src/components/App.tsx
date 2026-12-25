@@ -413,7 +413,7 @@ export function App() {
       {firstRun && <Page><FirstRun onCreated={selectWorkspace} /></Page>}
       {home && overview.data && (
         <Page>
-          <Home overview={overview.data} onPersonal={(id, artifact) => go({ project: id, view: "artifacts", artifact: artifact ?? null, item: null })} onProject={(id) => go({ project: id, item: null, view: "overview" })} onWorkspace={openWorkspace} scope={homeScope} onPin={pin} onBoard={(id) => go({ project: id, item: null, view: "board" })} />
+          <Home overview={overview.data} onPersonal={(id, artifact) => go({ project: id, view: "artifacts", artifact: artifact ?? null, item: null })} onProject={(id) => go({ project: id, item: null, view: "overview" })} onWorkspace={openWorkspace} onItem={(id, item) => go({ project: id, item, view: "board" })} scope={homeScope} onPin={pin} onBoard={(id) => go({ project: id, item: null, view: "board" })} />
         </Page>
       )}
       {!firstRun && view === "overview" && url.project && board.data && (

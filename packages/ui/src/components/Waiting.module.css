@@ -1,0 +1,66 @@
+/* Questions to the user, on Home above the projects. */
+.waiting {
+  margin-top: var(--st-gap-xl);
+  margin-bottom: var(--st-gap-xl);
+}
+.waiting h2 {
+  margin: 0 0 var(--st-gap-xs);
+  font-size: 16px;
+  font-weight: 640;
+}
+.waiting h2 code {
+  font: var(--st-meta) var(--st-mono);
+  color: var(--st-muted);
+}
+.waiting ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--st-line);
+}
+.waiting li {
+  border-bottom: 1px solid var(--st-line);
+}
+.waiting li button {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--st-gap-sm);
+  width: 100%;
+  height: auto;
+  padding: 10px var(--st-gap-sm);
+  border-radius: 0;
+  text-align: left;
+}
+.waiting li button:hover {
+  background: var(--st-hover);
+}
+.waiting li svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  color: var(--st-accent);
+}
+.main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: var(--st-body);
+}
+.main small {
+  color: var(--st-muted);
+  font-size: var(--st-label);
+  overflow-wrap: anywhere;
+}
+.waiting p {
+  margin: var(--st-gap-xs) 0 0;
+  color: var(--st-muted);
+  font-size: var(--st-label);
+}

@@ -147,6 +147,37 @@ export function resolveIssueId(store: Store, ref: string): string {
   return row.id;
 }
 
+/** A message key as people type it: `SLT-M3`. No other key reads this way. */
+const MESSAGE_KEY = /^([A-Za-z]{2,5})-[Mm](\d{1,9})$/;
+
+/** A message's key: its project's key, `-M`, and its number. Null while the project has no key. */
+export function messageKey(projectKey: string | null, number: number): string | null {
+  return projectKey ? `${projectKey}-M${number}` : null;
+}
+
+/** The next message number for a project, taken in the caller's transaction. */
+export function takeMessageNumber(store: Store, projectId: string): number {
+  const row = store.db.prepare("UPDATE projects SET next_message_number = next_message_number + 1 WHERE id = ? RETURNING next_message_number - 1 AS n").get(projectId) as
+    | { n: number }
+    | undefined;
+  if (!row) throw notFound("project", projectId);
+  return row.n;
+}
+
+/** The message id for a reference: the id itself, or a key (`SLT-M3`, any case, a project's current or old key). Unknown → not_found. */
+export function resolveMessageId(store: Store, ref: string): string {
+  const exact = store.db.prepare("SELECT id FROM messages WHERE id = ?").get(ref) as { id: string } | undefined;
+  if (exact) return exact.id;
+  const keyed = MESSAGE_KEY.exec(ref.trim());
+  const row = keyed
+    ? (store.db.prepare("SELECT m.id FROM messages m JOIN project_keys k ON k.project_id = m.project_id WHERE k.key = ? AND m.number = ?").get(keyed[1]!.toUpperCase(), Number(keyed[2])) as
+        | { id: string }
+        | undefined)
+    : undefined;
+  if (!row) throw notFound("message", ref);
+  return row.id;
+}
+
 /** The next item number for a project, taken in the caller's transaction. */
 export function takeItemNumber(store: Store, projectId: string): number {
   const row = store.db.prepare("UPDATE projects SET next_number = next_number + 1 WHERE id = ? RETURNING next_number - 1 AS n").get(projectId) as

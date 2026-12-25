@@ -33,6 +33,9 @@ export const keys = {
   item: (id: string) => ["item", id] as const,
   /** Under the item's key, so invalidating an item (SSE, refresh) refetches its commits too. */
   itemCommits: (id: string) => ["item", id, "commits"] as const,
+  /** Likewise its thread. */
+  thread: (id: string) => ["item", id, "messages"] as const,
+  questions: ["questions"] as const,
   /** Under the board's key, so whatever refreshes the board refreshes its commits too. */
   projectCommits: (projectId: string) => ["board", projectId, "commits"] as const,
   /** Likewise under the item's and the board's keys, so a pr ref added or an item reopened shows its status. */
@@ -152,6 +155,8 @@ export const useItemPrs = (id: string, enabled: boolean) =>
   useQuery({ queryKey: keys.itemPrs(id), queryFn: () => api.itemPrs(id), enabled, refetchInterval: prInterval });
 
 export const useIssues = (projectId: string | null) => useQuery({ queryKey: keys.issues(projectId ?? ""), queryFn: () => api.issues(projectId!), enabled: !!projectId });
+export const useThread = (itemId: string) => useQuery({ queryKey: keys.thread(itemId), queryFn: () => api.messages(itemId) });
+export const useQuestions = (workspaceId: string | null) => useQuery({ queryKey: [...keys.questions, workspaceId], queryFn: () => api.questions(workspaceId ?? undefined) });
 export const useIssue = (id: string) => useQuery({ queryKey: keys.issue(id), queryFn: () => api.issue(id) });
 
 export const useSearch = (workspaceId: string | null, q: string) =>

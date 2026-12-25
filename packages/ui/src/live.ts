@@ -25,6 +25,7 @@ const TYPES = [
   "artifact.deleted",
   "issue.created",
   "issue.updated",
+  "item.messages",
 ] as const;
 
 function keysFor(e: SlateEvent): string[][] {
@@ -35,22 +36,26 @@ function keysFor(e: SlateEvent): string[][] {
   if (family === "artifact") return [["artifacts", e.projectId ?? ""], ["artifact", e.id]];
   // An issue was filed, counted or decided: the project's inbox, the item it is linked to, and the open ones a pin counts. The board is as it was.
   if (family === "issue") return [["issues", e.projectId ?? ""], ["issue", e.id], ["item"], ["overview"]];
+  // A message was left, answered or deleted: the item's thread, the open questions its card counts, and those to the user, which Home counts. The item is as it was.
+  if (e.type === "item.messages") return [["item"], ["board", e.projectId ?? ""], ["questions"], ["overview"]];
   // An issue names the project it came from and the item it became, and whether that is done.
   const issues = [["issues"], ["issue"]];
   // Every event can change a count or the next item on Home.
   const overview = ["overview"];
+  // A question waiting for the user names its item and its project.
+  const questions = ["questions"];
   switch (family) {
     case "workspace":
-      return [overview, ["workspaces"], ["projects"], ["statuses"]];
+      return [overview, questions, ["workspaces"], ["projects"], ["statuses"]];
     case "project":
       // Its folder may be another now, or its first: what is read from the repository goes with it.
-      return [overview, ["projects"], ["project", e.id], ["board", e.id], ["architecture", e.id], ...issues];
+      return [overview, questions, ["projects"], ["project", e.id], ["board", e.id], ["architecture", e.id], ...issues];
     case "statuses":
       return [overview, ["project"], ["board"], ["statuses"], ["item"], ...issues];
     default:
       // Blocked flags cross projects, so every board and open item may change.
       // (An artifact names its item: a renamed or deleted one shows there.)
-      return [overview, ["board"], ["item"], ["items"], ["artifacts"], ["artifact"], ...issues];
+      return [overview, questions, ["board"], ["item"], ["items"], ["artifacts"], ["artifact"], ...issues];
   }
 }
 

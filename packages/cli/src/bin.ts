@@ -47,6 +47,19 @@ Usage:
   slate issues duplicate <issue> <item>
                                      close it as a repeat of that item
   slate issues dismiss|reopen <issue>
+  slate thread [item]                what agents and you left on an item, oldest first
+  slate thread note [item] <text>|-  a note on it
+  slate thread ask [item] <text>|- [--agent]
+                                     a question to the user, or with --agent to whoever works on it; it stays open
+                                     until resolved
+  slate thread handoff [item] --done <text> --left <text> [--watch-out <text>] [--branch <name>] [--commit <sha>]
+                                     when you stop before it is finished: who takes it up next (start, next, show)
+                                     sees the last one; branch and commit default to this directory's
+  slate thread resolve <question> [<answer>|-]
+  slate thread rm <message>          delete a message for good
+                                     note, ask, handoff and resolve take --by <who>
+  slate questions [--workspace <workspace>]
+                                     the open questions waiting for you, in every project or one workspace's
   slate edit [item] [--title <t>] [--details <text> | --details-file <file>|-] [--milestone <m>|none]
              [--priority 0-3] [--tags a,b] [--expect <revision>]
                                      change only the fields given; an empty --details or --tags clears them;
@@ -122,9 +135,9 @@ An <item> is a key (SLT-42), a number in this project (42) or an id; left out, t
 A <project> is a key (SLT), a name or an id. --project names it in place of this directory's, for a project without
 a repository or from anywhere; a bare item number in the same command is then that project's.
 An <issue> is a key (SLT-I3), I3 in this project, or an id. In its commands an item's bare number is one of the
-issue's project.
-ls, show, next, current, search, overview, project pins, issues and its commands, artifact ls and artifact show take
---json: one line, empty fields left out.
+issue's project. A <question> or <message> is a key (SLT-M3), M3 in this project, or an id.
+ls, show, next, current, search, overview, project pins, issues and its commands, thread, questions, artifact ls and
+artifact show take --json: one line, empty fields left out.
 
 Every command that talks to the server takes --port <n> (default 4848, or SLATE_PORT).
 HTML frames are drawn for agents by the Chrome, Edge, Chromium or Brave installed here, or by the
@@ -305,6 +318,8 @@ async function execute(cmd: Command): Promise<number> {
   const artifacts = () => import("./artifact.js");
   const withDetails = async <C extends { name: string; details?: string; detailsFile?: string }>(c: C): Promise<C> =>
     c.detailsFile === undefined ? c : { ...c, details: await artifacts().then(async (a) => a.someText(await a.readInput(c.detailsFile!, process.cwd()), `no text in ${c.detailsFile === "-" ? "stdin" : c.detailsFile}, ${c.name === "add" ? "so no item was added; leave the option out for an item without details" : c.name === "issue" ? "so nothing was filed" : `so nothing was changed; --details "" clears the details`}`)) };
+  /** The text, or stdin's for "-". */
+  const fromStdin = async (text: string, otherwise: string) => (text === "-" ? artifacts().then(async (a) => a.someText(await a.readInput("-", process.cwd()), `no text in stdin, ${otherwise}`)) : text);
   // Someone at a terminal is the user; output that goes to a program is an agent's (or a script's).
   const forProgram = !process.stdout.isTTY;
   const author = forProgram ? "agent" : "user";
@@ -340,6 +355,22 @@ async function execute(cmd: Command): Promise<number> {
       return print(await (await import("./issues.js")).showIssue(port, process.cwd(), cmd.issue, { ...cmd, forProgram }));
     case "issues-decide":
       return print(await (await import("./issues.js")).decideIssue(port, process.cwd(), { ...cmd, forProgram }));
+    case "thread":
+      return print(await (await import("./thread.js")).showThread(port, process.cwd(), { ...cmd, forProgram }));
+    case "questions":
+      return print(await (await import("./thread.js")).listQuestions(port, { ...cmd, forProgram }));
+    case "thread-post": {
+      const { name: _, port: __, by = author, ...message } = cmd;
+      const text = message.text === undefined ? {} : { text: await fromStdin(message.text, "so nothing was written") };
+      const commit = message.commit === undefined ? {} : { commit: await client.commitSha(process.cwd(), message.commit) };
+      return print(await (await import("./thread.js")).postMessage(port, process.cwd(), { ...message, ...text, ...commit, by }));
+    }
+    case "thread-resolve": {
+      const { answer, by = author, message } = cmd;
+      return print(await (await import("./thread.js")).resolveQuestion(port, process.cwd(), { message, by, ...(answer === undefined ? {} : { answer: await fromStdin(answer, "so the question stays open") }) }));
+    }
+    case "thread-rm":
+      return print(await (await import("./thread.js")).removeMessage(port, process.cwd(), cmd.message));
     case "edit": {
       const { name: _, port: __, detailsFile: ___, ...edit } = await withDetails(cmd);
       return print(await items.editItem(port, process.cwd(), edit));
@@ -372,13 +403,13 @@ async function execute(cmd: Command): Promise<number> {
     case "artifact-update":
       return print(await (await artifacts()).updateArtifact(port, process.cwd(), author, cmd));
     case "next":
-      return print(await client.nextItem(port, process.cwd(), cmd.milestone, cmd.json, cmd.project));
+      return print(await client.nextItem(port, process.cwd(), cmd.milestone, cmd.json, cmd.project, forProgram));
     case "scan-todos":
       return print(await client.scanTodos(port, process.cwd(), cmd.add));
     case "ls":
       return print(await client.listItems(port, process.cwd(), cmd));
     case "show":
-      return print(await client.showItem(port, process.cwd(), cmd.item, cmd.json));
+      return print(await client.showItem(port, process.cwd(), cmd.item, cmd.json, forProgram));
     case "mv":
       return print(await client.moveItem(port, process.cwd(), cmd.item, cmd.column, cmd.top));
     case "done":
@@ -394,7 +425,7 @@ async function execute(cmd: Command): Promise<number> {
       return print(await sitePush(port, process.cwd(), cmd));
     }
     case "start-item":
-      return print(await client.startItem(port, process.cwd(), cmd.item));
+      return print(await client.startItem(port, process.cwd(), cmd.item, undefined, forProgram));
     case "current": {
       const lines = await client.currentItem(port, process.cwd(), cmd.json);
       print(lines);

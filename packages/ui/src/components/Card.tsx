@@ -1,5 +1,5 @@
 import { useSortable } from "@dnd-kit/sortable";
-import { ArrowUp, Flag, ListChecks, LockKeyhole, Paperclip, UserRound } from "lucide-react";
+import { ArrowUp, Flag, ListChecks, LockKeyhole, MessageCircleQuestion, Paperclip, UserRound } from "lucide-react";
 import { type ButtonHTMLAttributes, type Ref, useState } from "react";
 import type { ChecklistProgress } from "@slate/core/ticks";
 import type { ItemSummary } from "../api";
@@ -28,6 +28,17 @@ export function ChecklistMark({ done, total, finished = false }: ChecklistProgre
     <span className={styles.checklist} data-state={left === 0 ? "all" : finished ? "left" : undefined} role="img" aria-label={said} title={said}>
       <ListChecks aria-hidden="true" />
       {done}/{total}
+    </span>
+  );
+}
+
+/** How many questions of the item's thread are open. */
+function QuestionMark({ count, finished }: { count: number; finished: boolean }) {
+  const said = `${count} open question${count === 1 ? "" : "s"}${finished ? ", though it is done" : ""}`;
+  return (
+    <span className={styles.questions} data-state={finished ? "left" : undefined} role="img" aria-label={said} title={said}>
+      <MessageCircleQuestion aria-hidden="true" />
+      {count}
     </span>
   );
 }
@@ -82,9 +93,10 @@ export function ItemFace({ item, selected = false, waitingOn, verbose = false, d
         </span>
       </span>
       {item.priority >= 3 && <ArrowUp className="st-high-priority" aria-label="High priority" />}
-      {(item.checklist || item.claim || commits || prs || (item.refCount > 0 && !item.blocked)) && (
+      {(item.checklist || item.openQuestions || item.claim || commits || prs || (item.refCount > 0 && !item.blocked)) && (
         <span className={styles.extras}>
           {item.checklist && <ChecklistMark {...item.checklist} finished={finished} />}
+          {item.openQuestions && <QuestionMark count={item.openQuestions} finished={finished} />}
           {item.claim && (
             <span className={styles.claim} title={`Claimed by ${item.claim.by} until ${new Date(item.claim.until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}>
               <UserRound aria-hidden="true" />

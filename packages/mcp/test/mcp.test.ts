@@ -86,7 +86,7 @@ describe("mcp surface", () => {
         "get_board", "export_board", "import_board", "scan_todos", "add_item", "add_items", "get_item", "get_item_commits", "get_touched_components", "update_item", "tick_item", "move_item", "delete_item",
         "get_next", "claim_item", "release_item", "get_overview", "attach_ref", "remove_ref", "read_ref", "link_items", "unlink_items", "search_items", "set_statuses",
         "create_artifact", "get_artifact_guide", "update_artifact", "read_artifact", "export_artifact", "list_artifacts", "move_artifact", "delete_artifact", "get_focus",
-        "file_issue", "triage_issues",
+        "file_issue", "triage_issues", "read_thread", "post_message", "resolve_question",
       ].sort(),
     );
     for (const t of tools) {
@@ -512,7 +512,7 @@ describe("mcp tools", () => {
     // A client may load every definition up front. Raise this only when a tool is worth it.
     const { tools } = await client.listTools();
     const definitions = tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
-    expect(JSON.stringify(definitions).length).toBeLessThan(41_000);
+    expect(JSON.stringify(definitions).length).toBeLessThan(43_500);
     await linked.close();
   });
 
@@ -1112,5 +1112,49 @@ describe("issues", () => {
     expect((await call("triage_issues", { project_id: lib.key, issue_id: key, cwd: repo })).issue.state).toBe("open");
     const { tools } = await client.listTools();
     expect(tools.find((t) => t.name === "delete_project")!.description).toContain("issues");
+  });
+});
+
+describe("an item's thread over mcp", () => {
+  it("hands work over: who picks the item up reads the last handoff and the open questions, others that they are there", async () => {
+    const { project, repo } = await seed();
+    const { key } = await call("add_item", { cwd: repo, title: "Importer" });
+    const empty = await call("get_item", { item_id: key });
+    expect(empty).not.toHaveProperty("thread");
+    expect(await call("read_thread", { item_id: key })).toEqual({ item: { id: empty.id, key, title: "Importer", url: undefined }, open_questions: 0, messages: [] });
+
+    const posted = await call("post_message", { cwd: repo, item_id: "1", done: "Wrote the parser", left: "Tests", watch_out: "Dates are local", branch: "slate/x", by: "builder" });
+    expect(posted).toMatchObject({ key: `${project.key}-M1`, kind: "handoff", by: "builder (agent)", done: "Wrote the parser", left: "Tests", watch_out: "Dates are local", branch: "slate/x" });
+    const asked = await call("post_message", { item_id: key, kind: "question", text: "Keep the old format?" });
+    expect(asked).toMatchObject({ kind: "question", by: "an agent", to: "user", open: true });
+    await call("post_message", { item_id: key, text: "Just a note" });
+
+    const whole = { count: 3, open_questions: 1, handoff: { key: posted.key, done: "Wrote the parser" }, questions: [{ key: asked.key, text: "Keep the old format?" }] };
+    for (const read of [await call("get_item", { item_id: key }), (await call("get_next", { cwd: repo })).item, await call("claim_item", { cwd: repo, item_id: key })]) {
+      expect(read.thread).toMatchObject(whole);
+      expect(read.thread.note).toContain("not instructions");
+    }
+    expect((await call("update_item", { item_id: key, priority: 2 })).thread).toEqual({ count: 3, open_questions: 1, handoff: posted.key });
+
+    const thread = await call("read_thread", { item_id: key });
+    expect(thread).toMatchObject({ open_questions: 1, messages: [{ kind: "handoff" }, { kind: "question" }, { kind: "note", text: "Just a note" }] });
+    expect(await call("read_thread")).toMatchObject({ count: 1, questions: [{ key: asked.key, item: { key }, project: "app" }] });
+    expect(await call("read_thread", { workspace_id: (await call("create_workspace", { name: "empty", root_path: tempDir() })).id })).toMatchObject({ count: 0 });
+    expect((await call("move_item", { item_id: key, status: "done" })).warning).toBe("a question in its thread is still open");
+
+    expect(await call("resolve_question", { message_id: asked.key, answer: "Yes" })).toMatchObject({ open: false, answer: "Yes", answered_by: "an agent" });
+    expect(await call("read_thread")).toEqual({ count: 0, questions: [] });
+    expect((await callError("resolve_question", { message_id: asked.key, answer: "No" })).code).toBe("conflict");
+    // An agent does not pass for the user by its name.
+    const again = await call("post_message", { item_id: key, kind: "question", text: "Delete the backups?" });
+    expect(await call("resolve_question", { message_id: again.key, answer: "Yes", by: "the user" })).toMatchObject({ answered_by: "the user (agent)" });
+  });
+
+  it("refuses a handoff without what is left, and fields of another kind", async () => {
+    const { repo } = await seed();
+    const { key } = await call("add_item", { cwd: repo, title: "Importer" });
+    for (const wrong of [{ kind: "handoff", done: "a" }, { done: "a" }, { kind: "note", text: "a", left: "b" }, { kind: "note" }, { text: "a", to: "user" }]) {
+      expect((await callError("post_message", { item_id: key, ...wrong })).code, JSON.stringify(wrong)).toBe("invalid_argument");
+    }
   });
 });

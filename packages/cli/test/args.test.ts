@@ -136,6 +136,23 @@ describe("parseCommand", () => {
     expect(() => parseCommand(["issue", "x", "--by", ""])).toThrow(/--by cannot be empty/);
   });
 
+  it("parses threads", () => {
+    expect(parseCommand(["thread"])).toEqual({ name: "thread" });
+    expect(parseCommand(["thread", "SLT-4", "--json"])).toEqual({ name: "thread", item: "SLT-4", json: true });
+    expect(parseCommand(["thread", "note", "Slow parser"])).toEqual({ name: "thread-post", kind: "note", text: "Slow parser" });
+    expect(parseCommand(["thread", "ask", "4", "-", "--agent", "--by", "me"])).toEqual({ name: "thread-post", kind: "question", item: "4", text: "-", to: "agent", by: "me" });
+    expect(parseCommand(["thread", "handoff", "--done", "a", "--left", "b", "--watch-out", "c"])).toEqual({ name: "thread-post", kind: "handoff", done: "a", left: "b", watchOut: "c" });
+    expect(parseCommand(["thread", "resolve", "M3", "CSV"])).toEqual({ name: "thread-resolve", message: "M3", answer: "CSV" });
+    expect(parseCommand(["thread", "resolve", "M3"])).toEqual({ name: "thread-resolve", message: "M3" });
+    expect(parseCommand(["thread", "rm", "SLT-M3"])).toEqual({ name: "thread-rm", message: "SLT-M3" });
+    expect(parseCommand(["questions", "--json"])).toEqual({ name: "questions", json: true });
+    expect(parseCommand(["questions", "--workspace", "acme"])).toEqual({ name: "questions", workspace: "acme" });
+    // An item alone is a text that was forgotten.
+    for (const wrong of [["note"], ["note", "SLT-4"], ["ask", "4"], ["note", "4", " "], ["note", "a", "--agent"], ["handoff", "--done", "a"], ["resolve"], ["resolve", "M3", ""], ["rm"], ["a", "b"]]) {
+      expect(() => parseCommand(["thread", ...wrong]), wrong.join(" ")).toThrow(UsageError);
+    }
+  });
+
   it("parses issues", () => {
     expect(parseCommand(["issues"])).toEqual({ name: "issues-ls", state: "open" });
     expect(parseCommand(["issues", "--all", "--project", "../lib", "--json"])).toEqual({ name: "issues-ls", state: "all", project: "../lib", json: true });

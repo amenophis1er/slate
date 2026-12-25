@@ -932,3 +932,27 @@ describe("issues", () => {
     ]);
   });
 });
+
+describe("threads", () => {
+  it("are read and written over http; what the page writes is the user's", async () => {
+    const api = setup();
+    const { a: project } = await seed(api);
+    const item = (await api.call("POST", "/api/items", { projectId: project.id, title: "Importer" })).data;
+    const post = (body: unknown) => api.call("POST", `/api/items/${item.key}/messages`, body);
+    const note = await post({ kind: "handoff", handoff: { done: "a", left: "b" }, name: "script" });
+    expect([note.status, note.data]).toMatchObject([201, { key: `${project.key}-M1`, author: { by: null, name: "script" }, handoff: { done: "a", left: "b" } }]);
+    const asked = (await post({ kind: "question", text: "Which?" })).data;
+    const fromPage = await api.app.request(`/api/items/${item.key}/messages`, { method: "POST", headers: { host: HOST, origin: `http://${HOST}`, "content-type": "application/json" }, body: JSON.stringify({ text: "Hello" }) });
+    expect(await fromPage.json()).toMatchObject({ kind: "note", author: { by: "user" } });
+    expect((await api.call("GET", `/api/items/${item.key}/messages`)).data).toMatchObject({ openQuestions: 1, messages: [{ kind: "handoff" }, { kind: "question" }, { kind: "note" }] });
+    expect((await api.call("GET", "/api/questions")).data).toMatchObject({ count: 1, questions: [{ id: asked.id, project: { key: project.key } }] });
+    expect((await api.call("POST", `/api/messages/${asked.key}/resolve`, { answer: "CSV" })).data.question.resolved).toMatchObject({ answer: "CSV" });
+    expect((await api.call("POST", `/api/messages/${asked.key}/resolve`, { answer: "JSON" })).status).toBe(409);
+    expect((await api.call("DELETE", `/api/messages/${asked.key}`)).status).toBe(200);
+    expect((await api.call("GET", `/api/messages/${asked.key}`)).status).toBe(404);
+    expect((await post({ text: "" })).status).toBe(400);
+    expect((await api.call("GET", "/api/items/nope/messages")).status).toBe(404);
+    const foreign = await api.app.request(`/api/items/${item.key}/messages`, { method: "POST", headers: { host: HOST, origin: "http://evil.example", "content-type": "text/plain" }, body: JSON.stringify({ text: "x" }) });
+    expect(foreign.status).toBe(403);
+  });
+});

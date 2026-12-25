@@ -349,3 +349,46 @@ export type IssueAction = z.infer<typeof issueActionSchema>;
 export type IssueFileInput = z.input<typeof issueFileSchema>;
 export type IssueListInput = z.input<typeof issueListSchema>;
 export type IssueTriageInput = z.input<typeof issueTriageSchema>;
+
+/** A message's words are bounded as an issue's are: any program on the machine may write them. */
+export const MAX_MESSAGE_TEXT = 20_000;
+const messageText = z
+  .string()
+  .transform((t) => plainText(t).trim())
+  .pipe(z.string().min(1).max(MAX_MESSAGE_TEXT));
+export const MESSAGE_KINDS = ["note", "handoff", "question"] as const;
+export const messageKindSchema = z.enum(MESSAGE_KINDS);
+export const handoffSchema = z
+  .object({
+    done: messageText,
+    left: messageText,
+    watchOut: messageText.optional(),
+    branch: issueLine(300).optional(),
+    commit: commitShaSchema.optional(),
+  })
+  .strict();
+export const messagePostSchema = z
+  .object({
+    itemId: idSchema,
+    kind: messageKindSchema.optional(),
+    /** A note's or a question's words. */
+    text: messageText.optional(),
+    handoff: handoffSchema.optional(),
+    /** question: who should answer. Default: the user, or whoever works on the item when the user asks. */
+    to: z.enum(["user", "agent"]).optional(),
+    /** Who writes it, by the name they give: "Codex reviewer". */
+    name: issueLine(200).optional(),
+    /** handoff: the absolute directory worked in, whose branch and commit it takes when it names none. */
+    cwd: pathSchema.max(4096).optional(),
+  })
+  .strict()
+  .refine((m) => (m.kind === "handoff") === (m.handoff !== undefined), { message: "a handoff needs what is done and what is left, and no other kind takes them" })
+  .refine((m) => (m.kind === "handoff") === (m.text === undefined), { message: "a note or a question needs text, and a handoff takes none: it has done, left and watch out for" })
+  .refine((m) => m.to === undefined || m.kind === "question", { message: "only a question is for someone" });
+export const messagesWaitingSchema = z.object({ workspaceId: idSchema.optional() }).strict();
+export const messageResolveSchema = z.object({ id: idSchema, answer: messageText.optional(), name: issueLine(200).optional() }).strict();
+
+export type MessageKind = z.infer<typeof messageKindSchema>;
+export type MessagePostInput = z.input<typeof messagePostSchema>;
+export type MessagesWaitingInput = z.input<typeof messagesWaitingSchema>;
+export type MessageResolveInput = z.input<typeof messageResolveSchema>;

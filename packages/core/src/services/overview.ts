@@ -64,6 +64,7 @@ export function createOverviewService(ctx: Ctx) {
     const projects = db.prepare("SELECT * FROM projects ORDER BY name").all() as unknown as ProjectRow[];
     const stats = new Map((db.prepare(STATS_SQL).all() as unknown as StatsRow[]).map((r) => [r.project_id, r]));
     const issues = new Map((db.prepare("SELECT project_id, count(*) AS n FROM issues WHERE state = 'open' GROUP BY project_id").all() as { project_id: string; n: number }[]).map((r) => [r.project_id, r.n]));
+    const questions = new Map((db.prepare("SELECT project_id, count(*) AS n FROM messages WHERE kind = 'question' AND resolved_at IS NULL AND for_user = 1 GROUP BY project_id").all() as { project_id: string; n: number }[]).map((r) => [r.project_id, r.n]));
     const byWorkspace = new Map<string, OverviewProject[]>(workspaces.map((w) => [w.id, []]));
     for (const row of projects) {
       const s = stats.get(row.id);
@@ -72,6 +73,7 @@ export function createOverviewService(ctx: Ctx) {
         counts: { backlog: s?.backlog ?? 0, active: s?.active ?? 0, review: s?.review ?? 0, done: s?.done ?? 0 },
         blocked: s?.blocked ?? 0,
         openIssues: issues.get(row.id) ?? 0,
+        waitingQuestions: questions.get(row.id) ?? 0,
         next: s?.next_id ? { id: s.next_id, title: s.next_title! } : null,
         lastActivity: s?.last_activity && s.last_activity > row.updated_at ? s.last_activity : row.updated_at,
       });
