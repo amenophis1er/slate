@@ -1,10 +1,9 @@
-import path from "node:path";
 import { SlateError, invalid } from "../errors.js";
-import { headCommit } from "../git.js";
 import { itemKey, resolveMessageId, takeMessageNumber } from "../keys.js";
 import { idSchema, messagePostSchema, messageResolveSchema, messagesWaitingSchema } from "../schemas.js";
 import type { MessagePostInput, MessageResolveInput, MessagesWaitingInput } from "../schemas.js";
 import type { Author, Message, MessageList, WaitingQuestion } from "../types.js";
+import { absolute, checkedOut } from "./checkout.js";
 import { type Ctx, parse } from "./context.js";
 import { caller } from "./moves.js";
 import type { ProjectService } from "./projects.js";
@@ -45,24 +44,11 @@ export function createMessageService(ctx: Ctx, projects: ProjectService) {
     };
   }
 
-  /** The branch and commit checked out at `cwd`, when it is in the item's project: nothing elsewhere, or where it cannot be read. */
-  async function checkedOut(cwd: string, itemId: string): Promise<{ branch?: string; commit?: string }> {
-    try {
-      const { project, branch } = projects.resolve(cwd);
-      if (project?.id !== itemRow(store, itemId).project_id) return {};
-      const commit = await headCommit(cwd);
-      return { ...(branch ? { branch } : {}), ...(commit ? { commit } : {}) };
-    } catch {
-      return {};
-    }
-  }
-
   async function post(input: MessagePostInput): Promise<Message> {
     const { itemId, kind = "note", text, handoff: given, to, name, cwd } = parse(messagePostSchema, input);
-    // Read against the server's own directory, a relative one would name another project.
-    if (cwd !== undefined && !path.isAbsolute(cwd)) throw invalid("cwd must be an absolute path");
+    absolute(cwd);
     // Where the work is: named in part, the rest is not guessed, since it may be of another branch.
-    const handoff = given && cwd !== undefined && given.branch === undefined && given.commit === undefined ? { ...given, ...(await checkedOut(cwd, itemId)) } : given;
+    const handoff = given && cwd !== undefined && given.branch === undefined && given.commit === undefined ? { ...given, ...(await checkedOut(projects, cwd, itemRow(store, itemId).project_id)) } : given;
     return store.tx(() => {
       const item = itemRow(store, itemId);
       const { n } = db.prepare("SELECT count(*) AS n FROM messages WHERE item_id = ?").get(item.id) as { n: number };

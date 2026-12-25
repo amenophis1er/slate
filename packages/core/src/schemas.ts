@@ -392,3 +392,87 @@ export type MessageKind = z.infer<typeof messageKindSchema>;
 export type MessagePostInput = z.input<typeof messagePostSchema>;
 export type MessagesWaitingInput = z.input<typeof messagesWaitingSchema>;
 export type MessageResolveInput = z.input<typeof messageResolveSchema>;
+
+/** Limits of a review: the longest text of a summary and of a finding, and how many findings it takes. */
+export const MAX_REVIEW_SUMMARY = 20_000;
+export const MAX_FINDING_TEXT = 5_000;
+export const MAX_FINDINGS = 50;
+const longText = (max: number) => z.string().transform(plainText).pipe(z.string().trim().min(1).max(max));
+export const SEVERITIES = ["high", "medium", "low"] as const;
+export const severitySchema = z.enum(SEVERITIES);
+export const VERDICTS = ["clear", "changes"] as const;
+export const verdictSchema = z.enum(VERDICTS);
+export const FINDING_STATES = ["open", "fixed", "declined", "duplicate"] as const;
+export const findingStateSchema = z.enum(FINDING_STATES);
+export const findingInputSchema = z
+  .object({
+    severity: severitySchema,
+    /** Relative to the repository, as git names it. */
+    file: issueLine(1000).optional(),
+    line: z.int().min(1).max(10_000_000).optional(),
+    /** What goes wrong, and when: markdown. */
+    text: longText(MAX_FINDING_TEXT),
+  })
+  .strict()
+  .refine((f) => f.line === undefined || f.file !== undefined, { message: "a line needs its file" });
+const reviewed = {
+  /** The item, or how to find it: one of its pull requests, else the branch checked out at `cwd`. */
+  itemId: idSchema.optional(),
+  /** The number or the address of a pull request attached to the item. */
+  pr: z.string().trim().min(1).max(2000).optional(),
+  /** The absolute directory read in: its commit and branch are the default ones. */
+  cwd: pathSchema.max(4096).optional(),
+  /** Who reviews, by the name they give: "Codex". */
+  reviewer: issueLine(200),
+  commit: commitShaSchema.optional(),
+  branch: issueLine(300).optional(),
+};
+const report = {
+  verdict: verdictSchema,
+  summary: longText(MAX_REVIEW_SUMMARY).optional(),
+  findings: z.array(findingInputSchema).max(MAX_FINDINGS).optional(),
+};
+const saysWhat = (r: { verdict?: string | undefined; summary?: string | undefined; findings?: unknown[] | undefined }) => r.verdict !== "changes" || r.summary !== undefined || (r.findings?.length ?? 0) > 0;
+const SAY_WHAT = { message: "a review that asks for changes says which: findings, or a summary" };
+export const reviewStartSchema = z.object(reviewed).strict();
+/** A review filed whole, without having been started. */
+export const reviewCreateSchema = z.object({ ...reviewed, ...report }).strict().refine(saysWhat, SAY_WHAT);
+/** What a review that was started came to. */
+export const reviewFileSchema = z.object({ id: idSchema, ...report }).strict().refine(saysWhat, SAY_WHAT);
+export const reviewReadSchema = z
+  .object({
+    /** A review of the reader's own that is filed: it may read the others of its round. */
+    as: idSchema.optional(),
+    /** Also what reviews say whose round is not over. */
+    all: z.boolean().optional(),
+  })
+  .strict();
+export const reviewListSchema = reviewReadSchema.extend({ itemId: idSchema });
+export const reviewGetSchema = reviewReadSchema.extend({ id: idSchema });
+export const findingSettleSchema = z
+  .object({
+    /** `SLT-R12.3`. */
+    finding: z.string().trim().min(1).max(100),
+    state: findingStateSchema,
+    /** fixed: the commit that does it. */
+    commit: commitShaSchema.optional(),
+    /** declined: why. Also for a fix or a duplicate, when there is something to say. */
+    reason: longText(MAX_FINDING_TEXT).optional(),
+    /** duplicate: the finding it repeats, on the same item. */
+    of: z.string().trim().min(1).max(100).optional(),
+  })
+  .strict()
+  .refine((f) => f.state !== "declined" || f.reason !== undefined, { message: "a finding is declined with a reason" })
+  .refine((f) => (f.state === "duplicate") === (f.of !== undefined), { message: "a duplicate names the finding it repeats (of), and nothing else does" })
+  .refine((f) => f.commit === undefined || f.state === "fixed", { message: "only a fixed finding takes a commit" });
+export const findingsSettleSchema = z.object({ findings: z.array(findingSettleSchema).min(1).max(200), name: issueLine(200).optional() }).strict();
+
+export type Severity = z.infer<typeof severitySchema>;
+export type Verdict = z.infer<typeof verdictSchema>;
+export type FindingState = z.infer<typeof findingStateSchema>;
+export type ReviewStartInput = z.input<typeof reviewStartSchema>;
+export type ReviewCreateInput = z.input<typeof reviewCreateSchema>;
+export type ReviewFileInput = z.input<typeof reviewFileSchema>;
+export type ReviewListInput = z.input<typeof reviewListSchema>;
+export type ReviewGetInput = z.input<typeof reviewGetSchema>;
+export type FindingsSettleInput = z.input<typeof findingsSettleSchema>;

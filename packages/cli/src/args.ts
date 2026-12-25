@@ -2,10 +2,19 @@ import { parseArgs } from "node:util";
 import type { ArtifactKind, RefType } from "@slate/core";
 import type { CreateArtifactOptions, ExportArtifactOptions, UpdateArtifactOptions } from "./artifact.js";
 import type { DecideOptions } from "./issues.js";
+import type { FindingState } from "@slate/core";
+import type { About } from "./review.js";
 import type { PostOptions } from "./thread.js";
 import type { EditOptions, LinkWord, SearchOptions } from "./items.js";
 
 export class UsageError extends Error {}
+
+export interface FindingInput {
+  severity: string;
+  text: string;
+  file?: string;
+  line?: number;
+}
 
 export const SERVICE_ACTIONS = ["install", "uninstall", "start", "stop", "restart", "status"] as const;
 export type ServiceAction = (typeof SERVICE_ACTIONS)[number];
@@ -57,6 +66,14 @@ export type Command =
   | ({ name: "thread-post"; by?: string; port?: string } & Omit<PostOptions, "by">)
   | { name: "thread-resolve"; message: string; answer?: string; by?: string; port?: string }
   | { name: "thread-rm"; message: string; port?: string }
+  /** `slate review`: the reviews of an item's work. */
+  | { name: "review"; item?: string; all?: true; as?: string; json?: true; port?: string }
+  | { name: "review-show"; review: string; all?: true; as?: string; json?: true; port?: string }
+  | ({ name: "review-start"; by?: string; port?: string } & About)
+  /** `summary` may be `-`, for stdin, and `findingsFile` too, but not both. */
+  | ({ name: "review-file"; review?: string; verdict: "clear" | "changes"; summary?: string; findings: FindingInput[]; findingsFile?: string; by?: string; port?: string } & About)
+  | { name: "review-settle"; findings: string[]; state: FindingState; commit?: string; reason?: string; of?: string; by?: string; port?: string }
+  | { name: "review-rm"; review: string; port?: string }
   /** `milestone: null` (from `--milestone none`) asks for items without a milestone. */
   | { name: "next"; milestone?: string | null; project?: string; json?: true; port?: string }
   /** `slate start <item>`: a branch for the item, checked out, and the item moved to the first active column. */
@@ -459,6 +476,8 @@ export function parseCommand(argv: string[]): Command {
       return parseIssues(rest);
     case "thread":
       return parseThread(rest);
+    case "review":
+      return parseReview(rest);
     case "questions": {
       const { values } = parse(rest, { workspace: { type: "string" }, ...jsonFlag, ...port }, 0, "slate questions [--workspace <workspace>] [--json]");
       return { name: "questions", ...strings(values, "workspace"), ...withJson(values), ...withPort(values) };
@@ -549,6 +568,77 @@ function parseThread(args: string[]): Command {
     default: {
       const { values, positionals } = parse(args, { ...jsonFlag, ...port }, [0, 1], Object.values(THREAD_USAGE).join("\n       "));
       return { name: "thread", ...(positionals[0] ? { item: positionals[0] } : {}), ...withJson(values), ...withPort(values) };
+    }
+  }
+}
+
+const REVIEW_USAGE = {
+  ls: "slate review [item] [--all] [--as <your review>] [--json]",
+  show: "slate review show <review> [--all] [--as <your review>] [--json]",
+  start: "slate review start [item] [--pr <number or url>] [--commit <sha>] [--branch <name>] [--by <who>]",
+  file: "slate review file [<review> | <item>] --clear | --changes [--summary <text>|-] [--finding '<high|medium|low> [<file>[:<line>]] - <what goes wrong>']... [--findings <file.json>|-] [--pr <pr>] [--commit <sha>] [--branch <name>] [--by <who>]",
+  fixed: "slate review fixed <finding>... [--commit <sha>] [--reason <text>] [--by <who>]",
+  declined: "slate review declined <finding>... --reason <text> [--by <who>]",
+  duplicate: "slate review duplicate <finding>... --of <finding> [--reason <text>] [--by <who>]",
+  reopen: "slate review reopen <finding>... [--by <who>]",
+  rm: "slate review rm <review>",
+};
+const SETTLES = { fixed: "fixed", declined: "declined", duplicate: "duplicate", reopen: "open" } as const;
+const REVIEW_REF = /^([a-z]{2,5}-)?r\d{1,9}$/i;
+const MANY = Number.MAX_SAFE_INTEGER;
+
+/** `high src/a.ts:12 - Loses the last row`; the file is optional, and so is its line. */
+function findingOf(given: string): FindingInput {
+  const m = /^\s*(high|medium|low)(?:\s+(\S.*?))??\s+-\s+(\S[\s\S]*)$/i.exec(given);
+  if (!m) throw new UsageError(`a finding is '<high|medium|low> [<file>[:<line>]] - <what goes wrong>', not '${given}'`);
+  const at = /^(.+):(\d+)$/.exec(m[2] ?? "");
+  return { severity: m[1]!.toLowerCase(), ...(m[2] ? { file: at?.[1] ?? m[2] } : {}), ...(at ? { line: Number(at[2]) } : {}), text: m[3]! };
+}
+
+function parseReview(args: string[]): Command {
+  const text = { type: "string" } as const;
+  const flag = { type: "boolean" } as const;
+  const [action, ...rest] = args;
+  const about = { pr: text, commit: text, branch: text, by: text };
+  const reading = (values: Record<string, unknown>) => ({ ...(values.all ? { all: true as const } : {}), ...strings(values, "as"), ...withJson(values), ...withPort(values) });
+  switch (action) {
+    case "show": {
+      const { values, positionals } = parse(rest, { all: flag, as: text, ...jsonFlag, ...port }, 1, REVIEW_USAGE.show);
+      return { name: "review-show", review: positionals[0]!, ...reading(values) };
+    }
+    case "start": {
+      const { values, positionals } = parse(rest, { ...about, ...port }, [0, 1], REVIEW_USAGE.start);
+      return { name: "review-start", ...(positionals[0] ? { item: positionals[0] } : {}), ...strings(values, "pr", "commit", "branch", "by"), ...withPort(values) };
+    }
+    case "file": {
+      const { values, positionals } = parse(rest, { ...about, clear: flag, changes: flag, summary: text, finding: { type: "string", multiple: true }, findings: text, ...port }, [0, 1], REVIEW_USAGE.file);
+      if (values.clear === values.changes) throw new UsageError(`say --clear or --changes; usage: ${REVIEW_USAGE.file}`);
+      const { summary, findings: findingsFile, ...given } = strings(values, "pr", "commit", "branch", "by", "summary", "findings");
+      if (summary === "-" && findingsFile === "-") throw new UsageError("only one of --summary and --findings can read stdin");
+      const [ref] = positionals;
+      const review = ref !== undefined && REVIEW_REF.test(ref.trim()) ? { review: ref } : ref === undefined ? {} : { item: ref };
+      if ("review" in review && Object.keys(given).length > 0) throw new UsageError(`a review that was started has its commit and reviewer; leave out ${Object.keys(given).map((k) => `--${k}`).join(", ")}`);
+      const findings = ((values.finding as string[] | undefined) ?? []).map(findingOf);
+      return { name: "review-file", ...review, verdict: values.clear ? "clear" : "changes", ...(summary ? { summary } : {}), findings, ...(findingsFile ? { findingsFile } : {}), ...given, ...withPort(values) };
+    }
+    case "fixed":
+    case "declined":
+    case "duplicate":
+    case "reopen": {
+      const own: Options = { fixed: { commit: text, reason: text }, declined: { reason: text }, duplicate: { of: text, reason: text }, reopen: {} }[action];
+      const { values, positionals } = parse(rest, { ...own, by: text, ...port }, [1, MANY], REVIEW_USAGE[action]);
+      const given = strings(values, "commit", "reason", "of", "by");
+      if (action === "declined" && !given.reason) throw new UsageError(`a finding is declined with a reason; usage: ${REVIEW_USAGE.declined}`);
+      if (action === "duplicate" && !given.of) throw new UsageError(`say which finding it repeats; usage: ${REVIEW_USAGE.duplicate}`);
+      return { name: "review-settle", findings: positionals, state: SETTLES[action], ...given, ...withPort(values) };
+    }
+    case "rm": {
+      const { values, positionals } = parse(rest, port, 1, REVIEW_USAGE.rm);
+      return { name: "review-rm", review: positionals[0]!, ...withPort(values) };
+    }
+    default: {
+      const { values, positionals } = parse(args, { all: flag, as: text, ...jsonFlag, ...port }, [0, 1], Object.values(REVIEW_USAGE).join("\n       "));
+      return { name: "review", ...(positionals[0] ? { item: positionals[0] } : {}), ...reading(values) };
     }
   }
 }

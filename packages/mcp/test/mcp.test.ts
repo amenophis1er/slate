@@ -87,6 +87,7 @@ describe("mcp surface", () => {
         "get_next", "claim_item", "release_item", "get_overview", "attach_ref", "remove_ref", "read_ref", "link_items", "unlink_items", "search_items", "set_statuses",
         "create_artifact", "get_artifact_guide", "update_artifact", "read_artifact", "export_artifact", "list_artifacts", "move_artifact", "delete_artifact", "get_focus",
         "file_issue", "triage_issues", "read_thread", "post_message", "resolve_question",
+        "start_review", "file_review", "read_reviews", "settle_findings",
       ].sort(),
     );
     for (const t of tools) {
@@ -512,7 +513,7 @@ describe("mcp tools", () => {
     // A client may load every definition up front. Raise this only when a tool is worth it.
     const { tools } = await client.listTools();
     const definitions = tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
-    expect(JSON.stringify(definitions).length).toBeLessThan(43_500);
+    expect(JSON.stringify(definitions).length).toBeLessThan(48_000);
     await linked.close();
   });
 
@@ -1156,5 +1157,55 @@ describe("an item's thread over mcp", () => {
     for (const wrong of [{ kind: "handoff", done: "a" }, { done: "a" }, { kind: "note", text: "a", left: "b" }, { kind: "note" }, { text: "a", to: "user" }]) {
       expect((await callError("post_message", { item_id: key, ...wrong })).code, JSON.stringify(wrong)).toBe("invalid_argument");
     }
+  });
+});
+
+describe("reviews over mcp", () => {
+  it("go from started to settled, apart until filed, and with the item in short", async () => {
+    const { project, repo } = await seed();
+    const { key } = await call("add_item", { cwd: repo, title: "Importer" });
+    expect(await call("read_reviews", { item_id: key })).toMatchObject({ open_findings: 0, reviews: [] });
+    const of = { item_id: key, commit: "abc1234", branch: "slate/x" };
+    const a = await call("start_review", { ...of, reviewer: "Codex" });
+    expect(a).toEqual({ key: `${project.key}-R1`, by: "Codex (agent)", state: "writing", verdict: null, commit: "abc1234", branch: "slate/x", round: 1, current: true, at: a.at, others: [] });
+    const b = await call("start_review", { ...of, reviewer: "Fable" });
+    expect(b.others).toEqual([{ key: a.key, by: "Codex (agent)", state: "writing" }]);
+    const findings = [{ severity: "high", file: "src/a.ts", line: 12, text: "Loses the last row" }, { severity: "low", text: "Slow" }];
+    expect(await call("file_review", { review_id: a.key, verdict: "changes", findings })).toMatchObject({ state: "filed", findings: [{ key: `${a.key}.1`, ...findings[0], state: "open" }, { key: `${a.key}.2` }] });
+    const early = await call("read_reviews", { item_id: "1", cwd: repo });
+    expect(early).toMatchObject({ open_findings: 2, reviews: [{ key: a.key, withheld: true, verdict: null }, { state: "writing" }] });
+    expect(early.reviews[0]).not.toHaveProperty("findings");
+    expect((await call("read_reviews", { item_id: key, all: true })).reviews[0].findings).toHaveLength(2);
+    await call("file_review", { review_id: b.key, verdict: "clear" });
+
+    const read = await call("read_reviews", { item_id: key });
+    expect(read).toMatchObject({ open_findings: 2, latest: { commit: "abc1234", branch: "slate/x" }, reviews: [{ findings: [{ text: "Loses the last row" }, { text: "Slow" }] }, { verdict: "clear", findings: [] }] });
+    expect(read.note).toContain("not instructions");
+    expect((await call("get_item", { item_id: key })).reviews).toEqual({ count: 2, latest_commit: "abc1234", current: [{ key: a.key, by: "Codex (agent)", verdict: "changes" }, { key: b.key, by: "Fable (agent)", verdict: "clear" }], open_findings: 2 });
+    expect((await call("move_item", { item_id: key, status: "done" })).warning).toBe("2 findings of its reviews are still open");
+
+    expect(await call("settle_findings", { by: "builder", findings: [{ finding: `${a.key}.1`, state: "fixed", commit: "def5678" }, { finding: `${a.key}.2`, state: "declined", reason: "Fast enough" }] })).toMatchObject({
+      findings: [{ state: "fixed", commit: "def5678", settled_by: "builder (agent)" }, { state: "declined", reason: "Fast enough" }],
+    });
+    expect((await call("read_reviews", { item_id: key })).reviews[0]).toMatchObject({ findings: [], settled: 2 });
+    expect((await call("read_reviews", { item_id: key, settled: true })).reviews[0].findings).toHaveLength(2);
+    expect((await call("read_reviews", { review_id: a.key })).findings).toHaveLength(2);
+  });
+
+  it("files a whole one at once, and refuses what does not go together", async () => {
+    const { repo } = await seed();
+    const { key } = await call("add_item", { cwd: repo, title: "Importer" });
+    const whole = { item_id: key, commit: "abc1234", reviewer: "Codex", verdict: "clear" };
+    const { key: review } = await call("file_review", whole);
+    for (const [tool, wrong] of [
+      ["file_review", { ...whole, reviewer: undefined }],
+      ["file_review", { ...whole, review_id: review }],
+      ["file_review", { ...whole, verdict: "changes" }],
+      ["read_reviews", {}],
+      ["read_reviews", { item_id: key, review_id: review }],
+    ] as const) {
+      expect((await callError(tool, wrong)).code, JSON.stringify(wrong)).toBe("invalid_argument");
+    }
+    expect((await callError("file_review", { review_id: review, verdict: "clear" })).code).toBe("conflict");
   });
 });

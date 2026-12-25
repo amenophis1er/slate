@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Message } from "../src/api";
-import { SHOWN, authorOf, shownOf } from "../src/thread";
+import { SHOWN, authorOf, byWhom, shownOf } from "../src/thread";
 
 const message = (n: number, kind: Message["kind"] = "note", resolved: object | null = null) => ({ id: `m${n}`, kind, question: kind === "question" ? { to: "user", resolved } : null }) as Message;
 
@@ -18,6 +18,7 @@ describe("a thread at first sight", () => {
     expect(authorOf({ by: "agent", name: null, client: "codex" })).toBe("codex (agent)");
     expect(authorOf({ by: "agent", name: null, client: null })).toBe("An agent");
     expect(authorOf({ by: null, name: null, client: null })).toBe("A terminal or script");
+    expect([byWhom({ by: "user", name: null, client: null }), byWhom({ by: null, name: null, client: null }), byWhom({ by: null, name: "Ada", client: null })]).toEqual(["you", "a terminal or script", "Ada (terminal or script)"]);
     // Not the user, whatever they call themselves.
     expect(authorOf({ by: "agent", name: "You", client: null })).toBe("You (agent)");
     expect(authorOf({ by: null, name: "You", client: null })).toBe("You (terminal or script)");

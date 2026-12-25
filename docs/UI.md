@@ -92,6 +92,10 @@ a well-made native utility: quiet, dense, precise, fast.
 - Thread: the last block of an item's main column. Each message leads with its icon and kind, then author, age and key in
   muted text; an open question to the user sits on --st-selection with Answer… and Resolve without an answer. Note and
   Question open a field in place (Cmd/Ctrl+Enter sends; Esc closes it only while empty). Delete confirms inline.
+- Reviews: above the thread, only when there are some. One line says how the latest commit stands. A review leads with its
+  verdict icon, who, and what they say ("says clear" is a reviewer's word, never an approval), the open count in accent,
+  then commit, round, age and key in muted text; it unfolds to its summary and findings. A finding has a rule at its left,
+  accent while open, and its severity, High in danger colour. Settled ones go muted and stay where they are.
 - Waiting for you: on Home, above the projects, the open questions to the user, two lines of text each, then item,
   project, author and age; nothing at all while there are none. A click opens the item.
 - Workspace view: the workspace's items in motion and to test, across projects.

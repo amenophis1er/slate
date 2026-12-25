@@ -1,6 +1,6 @@
 import type { ChecklistPoint, ChecklistProgress } from "./ticks.js";
 import type { CommitInfo } from "./git.js";
-import type { IssueState, LinkKind, MessageKind, RefType, StatusKind } from "./schemas.js";
+import type { FindingState, IssueState, LinkKind, MessageKind, RefType, Severity, StatusKind, Verdict } from "./schemas.js";
 import type { SheetCell } from "./sheet.js";
 import type { SheetView } from "./sheet-moves.js";
 
@@ -239,7 +239,9 @@ export interface ItemDetail extends Item {
   issues?: ItemIssue[];
   /** What was left on it for whoever comes next; absent when its thread is empty. */
   thread?: ItemThread;
-  /** Only in the answer to a move to a done column that left points of the checklist not ticked, or questions open: how many, in words. */
+  /** The reviews of its work in short; absent when there are none. */
+  reviews?: ItemReviews;
+  /** Only in the answer to a move to a done column that left points of the checklist not ticked, questions or findings open, or its latest commit without a clear review: in words. */
   warning?: string;
 }
 
@@ -278,6 +280,8 @@ export interface ItemSummary {
   checklist?: ChecklistProgress;
   /** Questions of its thread not settled yet; absent when there are none. */
   openQuestions?: number;
+  /** Findings of its reviews not settled yet; absent when there are none. */
+  openFindings?: number;
   blocked: boolean;
   /** Open blockers (not in a done column), in link order; empty when not blocked. */
   blockedBy: { id: string; title: string }[];
@@ -536,4 +540,82 @@ export interface MessageList {
 export interface WaitingQuestion extends Message {
   item: { id: string; key: string | null; title: string };
   project: { id: string; key: string | null; name: string };
+}
+
+/** One thing a review found wrong. */
+export interface Finding {
+  /** `SLT-R12.3`: its review's key (or id), and its number there. */
+  key: string;
+  severity: Severity;
+  file: string | null;
+  line: number | null;
+  text: string;
+  state: FindingState;
+  /** Null while it is open. `duplicateOf` is the key of the finding it repeats, whose state says how it goes. */
+  settled: { at: string; commit: string | null; reason: string | null; duplicateOf: string | null; author: Author } | null;
+}
+
+/** What became of a finding, without what it says. */
+export type SettledFinding = Pick<Finding, "key" | "state" | "settled">;
+
+/** Filed; still being written; or started long ago and never filed. */
+export type ReviewState = "filed" | "writing" | "abandoned";
+
+/** A review as others see it before they may read it. */
+export interface ReviewSummary {
+  id: string;
+  /** Its readable key, `SLT-R12`, accepted in place of the id. */
+  key: string | null;
+  itemId: string;
+  commit: string;
+  branch: string | null;
+  /** The item's reviews of one commit are a round. */
+  round: number;
+  /** Whether it read the latest commit slate knows of. */
+  current: boolean;
+  state: ReviewState;
+  /** `name` is always given. */
+  author: Author;
+  createdAt: string;
+  filedAt: string | null;
+  /** True when what it says is held back: others of its round are being written. */
+  withheld?: true;
+}
+
+export interface Review extends ReviewSummary {
+  /** These are null, and the findings none, until it is filed, and while it is withheld. */
+  verdict: Verdict | null;
+  summary: string | null;
+  findings: Finding[];
+}
+
+/** The commit reviews should cover: the tip of the branch, or the last one reviewed when slate cannot read that. */
+export interface LatestCommit {
+  commit: string;
+  branch: string | null;
+  /** Whether it is the branch's tip now, not only the last one somebody reviewed. */
+  fromBranch: boolean;
+}
+
+export interface ReviewList {
+  item: { id: string; key: string | null; title: string };
+  latest: LatestCommit | null;
+  /** Those held back count too. */
+  openFindings: number;
+  /** Oldest first. */
+  reviews: Review[];
+}
+
+/** An item's reviews in short. */
+export interface ItemReviews {
+  count: number;
+  latest: LatestCommit;
+  /** Those of the latest commit; a verdict that is withheld is null. */
+  current: { key: string; author: Author; state: ReviewState; verdict: Verdict | null }[];
+  openFindings: number;
+}
+
+/** A review just started or filed, with the others of its round: that they are there, not what they say. */
+export interface ReviewWithOthers extends Review {
+  others: { key: string; author: Author; state: ReviewState }[];
 }

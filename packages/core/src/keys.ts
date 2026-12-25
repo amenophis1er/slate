@@ -178,6 +178,48 @@ export function resolveMessageId(store: Store, ref: string): string {
   return row.id;
 }
 
+/** A review key as people type it: `SLT-R12`; `SLT-R12.3` is its third finding. No other key reads this way. */
+const REVIEW_KEY = /^([A-Za-z]{2,5})-[Rr](\d{1,9})$/;
+const FINDING = /^(.+)\.(\d{1,4})$/;
+
+/** A review's key: its project's key, `-R`, and its number. Null while the project has no key. */
+export function reviewKey(projectKey: string | null, number: number): string | null {
+  return projectKey ? `${projectKey}-R${number}` : null;
+}
+
+/** The next review number for a project, taken in the caller's transaction. */
+export function takeReviewNumber(store: Store, projectId: string): number {
+  const row = store.db.prepare("UPDATE projects SET next_review_number = next_review_number + 1 WHERE id = ? RETURNING next_review_number - 1 AS n").get(projectId) as
+    | { n: number }
+    | undefined;
+  if (!row) throw notFound("project", projectId);
+  return row.n;
+}
+
+/** The review id for a reference: the id itself, or a key (`SLT-R12`, any case, a project's current or old key). Unknown → not_found. */
+export function resolveReviewId(store: Store, ref: string): string {
+  const exact = store.db.prepare("SELECT id FROM reviews WHERE id = ?").get(ref) as { id: string } | undefined;
+  if (exact) return exact.id;
+  const keyed = REVIEW_KEY.exec(ref.trim());
+  const row = keyed
+    ? (store.db.prepare("SELECT r.id FROM reviews r JOIN project_keys k ON k.project_id = r.project_id WHERE k.key = ? AND r.number = ?").get(keyed[1]!.toUpperCase(), Number(keyed[2])) as
+        | { id: string }
+        | undefined)
+    : undefined;
+  if (!row) throw notFound("review", ref);
+  return row.id;
+}
+
+/** The finding a reference names: its review's key or id, a dot, and its number there (`SLT-R12.3`). Unknown → not_found. */
+export function resolveFinding(store: Store, ref: string): { reviewId: string; number: number } {
+  const m = FINDING.exec(ref.trim());
+  if (!m) throw invalid(`a finding is named by its review and its number there, like SLT-R12.3; not ${ref}`);
+  const reviewId = resolveReviewId(store, m[1]!);
+  const number = Number(m[2]);
+  if (!store.db.prepare("SELECT 1 FROM findings WHERE review_id = ? AND number = ?").get(reviewId, number)) throw notFound("finding", ref);
+  return { reviewId, number };
+}
+
 /** The next item number for a project, taken in the caller's transaction. */
 export function takeItemNumber(store: Store, projectId: string): number {
   const row = store.db.prepare("UPDATE projects SET next_number = next_number + 1 WHERE id = ? RETURNING next_number - 1 AS n").get(projectId) as

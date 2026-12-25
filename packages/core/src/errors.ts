@@ -9,6 +9,7 @@ export const ERROR_CODES = [
   "milestone_in_use",
   "inbox_full",
   "thread_full",
+  "reviews_full",
   "link_cycle",
   "no_project",
   "no_context",

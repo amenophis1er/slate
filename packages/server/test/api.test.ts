@@ -956,3 +956,27 @@ describe("threads", () => {
     expect(foreign.status).toBe(403);
   });
 });
+
+describe("reviews", () => {
+  it("are started, filed, read, settled and deleted over http", async () => {
+    const api = setup();
+    const { a: project } = await seed(api);
+    const item = (await api.call("POST", "/api/items", { projectId: project.id, title: "Importer" })).data;
+    const start = await api.call("POST", "/api/reviews", { itemId: item.key, reviewer: "Codex", commit: "abc1234" });
+    expect([start.status, start.data]).toMatchObject([201, { key: `${project.key}-R1`, state: "writing", author: { by: null, name: "Codex" }, others: [] }]);
+    const whole = await api.call("POST", "/api/reviews", { itemId: item.key, reviewer: "Fable", commit: "abc1234", verdict: "changes", findings: [{ severity: "low", text: "Slow" }] });
+    expect(whole.data).toMatchObject({ verdict: "changes", others: [{ key: start.data.key }] });
+    const url = `/api/items/${item.key}/reviews`;
+    expect((await api.call("GET", url)).data).toMatchObject({ openFindings: 1, reviews: [{}, { withheld: true, findings: [] }] });
+    expect((await api.call("GET", `${url}?all=true`)).data).toMatchObject({ openFindings: 1, reviews: [{}, { findings: [{ text: "Slow" }] }] });
+    expect((await api.call("GET", `${url}?as=${whole.data.key}`)).data.reviews[1].findings).toHaveLength(1);
+    expect((await api.call("POST", `/api/reviews/${start.data.key}/file`, { verdict: "clear" })).data).toMatchObject({ verdict: "clear" });
+    expect((await api.call("POST", `/api/reviews/${start.data.key}/file`, { verdict: "clear" })).status).toBe(409);
+    expect((await api.call("GET", `/api/reviews/${whole.data.key}`)).data.findings).toHaveLength(1);
+    const settled = await api.call("POST", "/api/findings/settle", { findings: [{ finding: `${whole.data.key}.1`, state: "declined", reason: "Fast enough" }] });
+    expect(settled.data).toMatchObject({ findings: [{ state: "declined" }] });
+    expect((await api.call("POST", "/api/findings/settle", { findings: [] })).status).toBe(400);
+    expect((await api.call("DELETE", `/api/reviews/${whole.data.key}`)).status).toBe(200);
+    expect((await api.call("GET", `/api/reviews/${whole.data.key}`)).status).toBe(404);
+  });
+});

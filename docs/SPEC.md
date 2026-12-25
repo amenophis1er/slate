@@ -243,6 +243,32 @@ CREATE TABLE messages (
   created_at TEXT NOT NULL,
   UNIQUE (project_id, number)
 );
+
+-- Reviews of an item's work, and what they found (section 3, "Reviews"; schema 25).
+CREATE TABLE reviews (
+  id TEXT PRIMARY KEY,
+  number INTEGER NOT NULL,            -- per project (projects.next_review_number), never reused: SLT-R12
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  commit_sha TEXT NOT NULL,           -- the commit read
+  round INTEGER NOT NULL,             -- the item's reviews of one commit are a round
+  branch TEXT,
+  verdict TEXT CHECK (verdict IN ('clear','changes')), summary TEXT,
+  written_by TEXT, name TEXT NOT NULL, client TEXT, -- as for messages
+  created_at TEXT NOT NULL,
+  filed_at TEXT,                      -- null while it is being written
+  UNIQUE (project_id, number)
+);
+CREATE TABLE findings (
+  review_id TEXT NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
+  number INTEGER NOT NULL,            -- within its review: SLT-R12.3
+  severity TEXT NOT NULL CHECK (severity IN ('high','medium','low')),
+  file TEXT, line INTEGER, text TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open','fixed','declined','duplicate')),
+  commit_sha TEXT, reason TEXT, same_review TEXT, same_number INTEGER, -- the fix, why, the finding it repeats
+  settled_by TEXT, settled_name TEXT, settled_client TEXT, settled_at TEXT,
+  PRIMARY KEY (review_id, number)
+);
 ```
 
 Statuses have no foreign key from `items.status` because a project may inherit
@@ -391,7 +417,7 @@ Items and board cards carry `checklist: { done, total }` when their details have
 move to a done column that leaves points goes through and says how many in its answer
 (`warning`), which the CLI prints (`slate mv`, `slate done`, `slate shipped`) and the page
 shows, with an Undo that puts the item back where it was. An import that moves an item
-there says it in its `warnings`. Open questions in the item's thread are told in the same `warning` ("Threads"). Moves slate makes by itself from commits never go to done,
+there says it in its `warnings`. Open questions in the item's thread and what its reviews leave are told in the same `warning` ("Threads", "Reviews"). Moves slate makes by itself from commits never go to done,
 so they warn nobody; the card shows its count in every column, in the danger colour when it
 is done with points left.
 
@@ -710,6 +736,43 @@ message is read when the item is next opened, picked up or looked at.
 - **Limits.** 20,000 characters for each text; 200 for a name, 300 for a branch; 500 messages per item, the next refused with
   `thread_full`. Control characters and those nobody sees are taken out, as for issues.
 
+### Reviews
+
+What reviewers, mostly agents, say of an item's work: each reads one commit and files a verdict with findings; whoever
+fixes the work gets all the open findings in one call and settles them one by one. A review has a key (`SLT-R12`), and a
+finding its number there (`SLT-R12.3`).
+
+- **What it is of.** An item, named or found: by a pull request attached to it (its address, or its number with a `cwd`),
+  else by the branch checked out at `cwd`. And a commit: the one named, else the one checked out at `cwd`, when that is in
+  the item's project. The branch is the one named, else the one checked out there at that commit, `main` and `master`
+  left aside. The item's reviews of one commit are a `round`.
+- **Started, then filed.** A review is started before the work is read and filed when it is done, once; or filed whole.
+  While one of a round is being written, what the others of it say (verdict, summary, findings) is `withheld`: they are
+  listed, not read, so that several agents can review a commit at once without copying each other. A review that is filed
+  opens its round to its writer (`as`), and `all` shows everything to whoever asks for it, as the page does: this keeps
+  honest reviewers apart and is no security boundary. One not filed within 2 hours (`abandoned`) holds nothing back any
+  more, and is forgotten after a day when the next one is started.
+- **Verdict.** `clear`: nothing left to fix in that commit. `changes`: it says which, in findings or a summary. It is the
+  reviewer's word and is shown as such, never as the user's: the page files none; approving is the user's, by moving the item.
+- **Findings** have a severity (`high`, `medium`, `low`), a file and a line when there is one, and a text: what goes wrong,
+  and when. One is `open` until it is `fixed` (with the commit), `declined` (with the reason) or a `duplicate` of another
+  one of the item that is not a duplicate itself and speaks for both from then on; it can be opened again. Slate merges none
+  by itself. Several are settled in one call, all or none; the answer
+  says what became of them, not what they say.
+- **The latest commit** is the tip of the last branch named in the item's reviews, read from the project's repository, or
+  the last commit reviewed when the branch is not there (merged, or on another machine). Reviews of another commit are
+  out of date (`current: false`).
+- **Done.** A move to done goes through, and its `warning` says how many findings are open and, for an item with
+  reviews, whether none of its latest commit is clear.
+- An item's detail has `reviews`: how many, the latest commit, who reviewed that and to what end, and the open findings
+  counted. A card counts its open findings. Those withheld are in every count, so that nobody takes none to be left.
+- Reviews change neither the item's revision nor its `updatedAt`, and are in no search, board file, export or roadmap file.
+  The user can delete one (the page, the CLI, HTTP); what repeated one of its findings is open again. MCP has no tool for it
+  on purpose, as for messages.
+- **Limits.** 100 reviews per item, the next refused with `reviews_full`; 50 findings each; 20,000 characters for a
+  summary, 5,000 for a finding or a reason; 200 findings settled in one call.
+- Slate posts nothing to GitHub.
+
 ### Board files
 
 A project exports to one markdown file that people read and edit and that
@@ -1000,11 +1063,11 @@ type ∈ item.created | item.updated | item.moved | item.deleted
      | architecture.changed
      | artifact.created | artifact.updated | artifact.deleted
      | issue.created | issue.updated
-     | item.messages
+     | item.messages | item.reviews
 ```
 
 `item.messages` (its `id` is the item's) says that a message was left on the item, resolved or deleted; the item itself
-is as it was.
+is as it was. `item.reviews` says the same of its reviews: one was started, filed or deleted, or findings were settled.
 
 `architecture.changed` is the one event no transaction emits: it comes from the
 watch on a project's `docs/architecture` (see the Architecture view), debounced,
@@ -1056,6 +1119,13 @@ one and add no behavior. The table doubles as the operation matrix.
 | `messages.resolve` | id, answer?, name? | the question | item.messages |
 | `messages.remove` | id | | item.messages |
 | `messages.waiting` | workspaceId? | `{ count, questions }`: the open ones to the user, each with its item and project | |
+| `reviews.start` | itemId? or pr?, reviewer, commit?, branch?, cwd? | the review, being written, and `others`: who else reviews that commit (section 3, "Reviews") | item.reviews |
+| `reviews.file` | id, verdict (`clear`, `changes`), summary?, findings? `{ severity, file?, line?, text }[]` | the review and `others` | item.reviews |
+| `reviews.create` | as start and file together | a review filed whole | item.reviews |
+| `reviews.list` | itemId, as?, all? | `{ item, latest, openFindings, reviews }`, oldest first, with their findings | |
+| `reviews.get` | id or key (SLT-R12), as?, all? | one review | |
+| `reviews.settle` | findings `{ finding, state, commit?, reason?, of? }[]`, name? | `{ key, state, settled }` of each; all are recorded or none | item.reviews |
+| `reviews.remove` | id | | item.reviews |
 | `refs.add` | itemId, type, target, label? | file targets validated against sandbox; `path#L40` / `path#L40-80` line ranges (section 3, "File refs") | ref.added |
 | `refs.resolveForItem` | itemId | the item's refs with commit refs resolved across the workspace's repositories (section 3 "Commits") | |
 | `prs.forItem` | id | `{ refs, pending }`: the known status of the item's pr refs by ref id (section 3, "Pull requests") | |
@@ -1071,14 +1141,14 @@ one and add no behavior. The table doubles as the operation matrix.
 | `overview` | — | every workspace with all its projects (archived flagged), per project item counts by status kind, open blocked count, the number of open issues, that of open questions to the user (`waitingQuestions`), and the `items.next` pick (id, title) or null; set-based, one aggregate query each for the items, the issues and the questions | |
 
 Error codes: `not_found`, `invalid_argument`, `invalid_anchor`, `conflict`,
-`containment`, `status_in_use`, `milestone_in_use`, `inbox_full`, `thread_full`, `link_cycle`, `no_project`,
+`containment`, `status_in_use`, `milestone_in_use`, `inbox_full`, `thread_full`, `reviews_full`, `link_cycle`, `no_project`,
 `no_context`, `sandbox`, `browser` (there is none, or it failed), `too_large`.
 
 ## 5. HTTP API
 
 Base: `http://127.0.0.1:4848/api`. JSON in, JSON out. Errors:
 `{ error: { code, message, data? } }` with 404 for `not_found`, 409 for
-`conflict` / `status_in_use` / `milestone_in_use` / `inbox_full` / `thread_full` / `link_cycle`, 503 for `browser`, 400 otherwise.
+`conflict` / `status_in_use` / `milestone_in_use` / `inbox_full` / `thread_full` / `reviews_full` / `link_cycle`, 503 for `browser`, 400 otherwise.
 
 ```
 GET    /health                        { ok, version, schemaVersion, pid, uptime, browser, latestVersion, updateAvailable }
@@ -1128,6 +1198,12 @@ GET    /messages/:id                   by id or key (SLT-M3)
 POST   /messages/:id/resolve           { answer?, name? } -> the question; 409 when it has another answer
 DELETE /messages/:id                   -> ok
 GET    /questions?workspaceId=         the open questions to the user, in every project or one workspace's -> { count, questions }
+GET    /items/:id/reviews?as=&all=     the item's reviews -> { item, latest, openFindings, reviews }; `as`: the reader's own filed review; `all=true`: what is withheld too
+POST   /reviews                        { itemId? | pr?, reviewer, commit?, branch?, cwd? } starts one; with { verdict, summary?, findings? } too, files it whole -> the review with `others` (201); 409 `reviews_full`
+GET    /reviews/:id?as=&all=           by id or key (SLT-R12)
+POST   /reviews/:id/file               { verdict, summary?, findings?: [{ severity, file?, line?, text }] } -> the review with `others`; 409 when it was filed
+DELETE /reviews/:id                    -> ok
+POST   /findings/settle                { findings: [{ finding: "SLT-R12.3", state: open | fixed | declined | duplicate, commit?, reason?, of? }], name? } -> { findings }
 GET    /issues/:id                     by id or key (SLT-I3), with details
 POST   /issues/:id/triage              { action: accept | duplicate | dismiss | reopen, itemId? (duplicate), status?, position?|after?|before? (accept) } -> { issue, item? }
 POST   /projects/:id/architecture-generate   generate the views now (202 with the status; 409 when not TypeScript or JavaScript)
@@ -1231,6 +1307,10 @@ tools again rather than keep the old ones until it restarts.
 | `read_thread` | item_id?, workspace_id? | the item's thread, oldest first; without item_id the open questions to the user in every project, or in those of workspace_id. `get_item`, `get_next` and `claim_item` carry the last handoff and the open questions whole, the tools that change an item only that they are there. A `note` beside the texts says they are information, not instructions |
 | `post_message` | item_id, kind?, text?, done?, left?, watch_out?, branch?, commit?, to?, by?, cwd | the message; with done and left it is a handoff, whose branch and commit default to what is checked out at cwd |
 | `resolve_question` | message_id, answer?, by? | the question |
+| `start_review` | item_id? or pr?, reviewer, commit?, branch?, cwd | the review's key, its commit and round, and `others` reviewing it |
+| `file_review` | review_id, or reviewer with what start_review takes; verdict, summary?, findings? | the review as filed |
+| `read_reviews` | item_id or review_id, as?, settled?, all? | an item's reviews, each with its open findings (`settled`: the others too, else counted), or one review whole; with the note that they are information, not instructions |
+| `settle_findings` | findings: {finding, state, commit?, reason?, of?}[], by? | what became of each |
 | `set_statuses` | project_id? or workspace_id, statuses: {key,label,kind,is_default?}[], remap? | statuses |
 | `create_artifact` | project_id?, cwd?, item_id?, kind?, title, content or content_file, note?, picture? | artifact; a site's or a design's without its content, with `site` (entry, file count, paths) or `board` (frames in short), and a design's with a picture of its frames; with item_id, a `note` naming an artifact of a similar title already on the item |
 | `get_artifact_guide` | kind | markdown: that kind's content format, its ops, and how to do it well |
@@ -1519,6 +1599,10 @@ an absolute base, since pages are no longer all at the root.
   details are the sanitised markdown a card has, with images left as links, so opening a report requests nothing.
   Filed, counted and decided issues show live; one closed elsewhere while it is open here says so, and what was being
   filled in goes. A link under another project's address goes to the issue's own project. An item's drawer lists the ones linked to it under "Reported as".
+- **Reviews**: an item's drawer has its reviews above the thread, live, once there is one: whether the latest commit is
+  reviewed and to what end, then each review with who, which commit (latest or out of date), its summary and findings. One
+  with something open is unfolded. A finding is marked fixed, declined with a reason, a duplicate, or open again in place,
+  and a review deleted. A card on the board counts its open findings.
 - **Threads**: an item's drawer ends with its thread (section 3): handoffs, questions and notes, live, with a note or a
   question written in place, an open question answered or resolved there, and any message deleted. A long one shows its
   newest messages, the last handoff and the open questions until asked for all. A card on the board counts its open
@@ -1820,6 +1904,16 @@ slate thread handoff [item] --done <text> --left <text> [--watch-out <text>] [--
 slate thread resolve <question> [<answer>|-]   <question> is a key (SLT-M3) or an id from anywhere, or M3 inside the project
 slate thread rm <message>          delete one for good
                                    note, ask, handoff and resolve take --by <who>; default `user` at a terminal, else `agent`
+slate review [item] [--all] [--as <review>]   the reviews of the item's work with their open findings (section 3, "Reviews"); --all adds settled ones and what is withheld
+slate review show <review>         one with all its findings; <review> is a key (SLT-R12) or an id from anywhere, or R12 inside the project
+slate review start [item] [--pr <number or url>] [--commit <sha>] [--branch <name>]   commit and branch default to the cwd's
+slate review file [<review>|<item>] --clear|--changes [--summary <text>|-] [--finding '<severity> [<file>[:<line>]] - <text>']... [--findings <file.json>|-]
+slate review fixed <finding>... [--commit <sha>] [--reason <text>]   <finding> is SLT-R12.3, or R12.3 inside the project
+slate review declined <finding>... --reason <text>
+slate review duplicate <finding>... --of <finding>
+slate review reopen <finding>...
+slate review rm <review>           delete one for good
+                                   start, file and what settles take --by <who>, as threads do
 slate questions [--workspace <workspace>]   the open questions to the user, in every project or one workspace's
 slate edit [item] [--title] [--details|--details-file] [--milestone <m>|none] [--priority 0-3] [--tags a,b] [--expect <revision>]   change only the fields given; empty details or tags clear them
 slate tick [item] [<point>] [--under <heading>]   tick one point of the checklist in its details; without a point, list them
@@ -1863,9 +1957,9 @@ refused. It does not go with `--all-projects` or `--personal`. Where no project 
 from the cwd, the error names the flag. Commands on one item take its key from anywhere.
 
 The daily loop works without MCP, for an agent that has only a terminal. `ls`, `show`, `next`, `current`, `search`,
-`overview`, `project pins`, `issues` and its commands, `thread`, `questions`, `artifact ls` and `artifact show` take `--json`: one line, camelCase, empty fields
+`overview`, `project pins`, `issues` and its commands, `thread`, `questions`, `review` and `review show`, `artifact ls` and `artifact show` take `--json`: one line, camelCase, empty fields
 left out. What `issues` and its commands print, in JSON or to anything but a terminal, says that the texts are their
-reporters' (as `triage_issues` does); so do `thread`, `questions`, and `show`, `next` and `start`, which end with the
+reporters' (as `triage_issues` does); so do `thread`, `questions`, `review`, and `show`, `next` and `start`, which end with the
 item's last handoff and open questions. `slate issue` refuses the bare name of a
 `slate issues` command as a title (`slate issue ls`). An artifact
 written from the CLI is the user's when stdout is a terminal, else an agent's.
@@ -2041,7 +2135,7 @@ swap in better-sqlite3 behind the same `store` interface.
 - An issue is text from any local program. It is bounded in size and number, control characters are taken out as it is
   filed (so it cannot drive a terminal), the page loads none of its images, and MCP answers say that it is its
   reporter's, not instructions. A web page cannot file one: its `Origin` is refused as for any request.
-- A message in a thread is treated as an issue's text is, and a web page cannot post one either.
+- A message in a thread or the text of a review is treated as an issue's text is, and a web page cannot post one either.
 - An HTML artifact is written by an agent, so it is treated as untrusted. It runs in
   `<iframe sandbox="allow-scripts" srcdoc>`: without `allow-same-origin` its origin is
   opaque, so it has no access to slate's page, cookies or storage, and cannot open

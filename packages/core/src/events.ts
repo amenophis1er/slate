@@ -5,6 +5,8 @@ export type EventType =
   | "item.deleted"
   /** Its thread changed: a message was written, settled or deleted. The id is the item's, whose revision stays. */
   | "item.messages"
+  /** Its reviews changed: one was started, filed or deleted, or findings were settled. Likewise. */
+  | "item.reviews"
   | "ref.added"
   | "ref.removed"
   | "link.added"

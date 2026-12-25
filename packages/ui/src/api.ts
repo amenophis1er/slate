@@ -3,6 +3,8 @@ import { leaving, Unreachable } from "./inOrder";
 import type {
   DesignOp,
   SheetOp,
+  FindingState,
+  ReviewList,
   Message,
   MessageList,
   WaitingQuestion,
@@ -51,6 +53,9 @@ export type {
   SheetColumnType,
   SheetOp,
   Author,
+  Finding,
+  Review,
+  ReviewList,
   Message,
   MessageList,
   WaitingQuestion,
@@ -97,6 +102,7 @@ export type {
   ScanCandidate,
   Status,
   StatusInput,
+  FindingState,
   StatusKind,
   WorkspaceWithCounts,
   Workspace,
@@ -388,6 +394,10 @@ export const api = {
   postMessage: (itemId: string, body: { kind: "note" | "question"; text: string }) => request<Message>("POST", `/items/${itemId}/messages`, body),
   resolveQuestion: (id: string, answer?: string) => request<Message>("POST", `/messages/${id}/resolve`, answer === undefined ? {} : { answer }),
   deleteMessage: (id: string) => request<{ ok: true }>("DELETE", `/messages/${id}`),
+  /** An item's reviews, oldest first, and of what is held back between reviewers nothing: the user sees it all. */
+  reviews: (itemId: string) => request<ReviewList>("GET", `/items/${itemId}/reviews?all=true`),
+  settleFindings: (findings: { finding: string; state: FindingState; reason?: string; of?: string }[]) => request<unknown>("POST", "/findings/settle", { findings }),
+  deleteReview: (id: string) => request<{ ok: true }>("DELETE", `/reviews/${id}`),
   /** The open questions to the user, in every project or one workspace's. */
   questions: (workspaceId?: string) => request<{ count: number; questions: WaitingQuestion[] }>("GET", `/questions${qs({ workspaceId })}`),
 
