@@ -535,12 +535,12 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "read_thread",
-    "An item's thread, oldest first: the notes, handoffs and questions agents and the user left on it. Without item_id, the open questions waiting for the user, in every project or those of workspace_id. Read-only.",
-    { item_id: itemId.optional(), workspace_id: idSchema.optional() },
+    "An item's thread, oldest first: the notes, handoffs and questions agents and the user left on it. Without item_id, the open questions waiting for the user, in every project, or those of workspace_id or project_id. Read-only.",
+    { item_id: itemId.optional(), workspace_id: idSchema.optional(), project_id: idSchema.optional() },
     READ,
     (a) => {
       if (a.item_id === undefined) {
-        const { count, questions } = services.messages.waiting({ workspaceId: a.workspace_id });
+        const { count, questions } = services.messages.waiting({ workspaceId: a.workspace_id, projectId: a.project_id });
         return { ...(count > 0 ? { note: LEFT } : {}), count, questions: questions.map((m) => ({ ...briefMessage(m), item: said(m.item), project: m.project.name })) };
       }
       const { item, openQuestions, wakes, messages } = services.messages.forItem(a.item_id);

@@ -78,7 +78,7 @@ export function Home({ overview, onPersonal, onProject, onWorkspace, onItem, onB
   return (
     <PageSurface kind="directory">
       <DirectoryHeader title={global ? "All projects" : dir.workspaces[0]!.name} summary={directoryLine(dir)} query={query} filter={setQuery} />
-      <Waiting workspaceId={global ? null : dir.workspaces[0]!.id} onItem={onItem} />
+      <Waiting workspaceId={global ? undefined : dir.workspaces[0]!.id} onItem={onItem} />
       <div className="st-dir-tools">
         <div className="st-view-switch" role="group" aria-label="Project filters">
           {HOME_TABS.map((name) => (

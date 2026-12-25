@@ -77,8 +77,8 @@ Usage:
                                      which, and where the next wait goes on; exits with 3 when nothing arrived
   slate wait allow [item] [--wakes <n>]
   slate wait off [item]              waiting is off until you allow it, for that many wake-ups (6), then off again
-  slate questions [--workspace <workspace>]
-                                     the open questions waiting for you, in every project or one workspace's
+  slate questions [--workspace <workspace>] [--project <project>]
+                                     the open questions waiting for you, in every project, one workspace's or one project
   slate edit [item] [--title <t>] [--details <text> | --details-file <file>|-] [--milestone <m>|none]
              [--priority 0-3] [--tags a,b] [--expect <revision>]
                                      change only the fields given; an empty --details or --tags clears them;
@@ -385,7 +385,7 @@ async function execute(cmd: Command): Promise<number> {
     case "wait-allow":
       return print(await (await import("./wait.js")).allowWakes(port, process.cwd(), cmd));
     case "questions":
-      return print(await (await import("./thread.js")).listQuestions(port, { ...cmd, forProgram }));
+      return print(await (await import("./thread.js")).listQuestions(port, process.cwd(), { ...cmd, forProgram }));
     case "thread-post": {
       const { name: _, port: __, by = author, ...message } = cmd;
       const text = message.text === undefined ? {} : { text: await fromStdin(message.text, "so nothing was written") };

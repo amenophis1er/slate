@@ -56,10 +56,13 @@ export async function showThread(port: number, cwd: string, { item: ref, json, f
   return [...(forProgram ? [LEFT] : []), `${label(item)}  ${item.title}`, ...messages.flatMap((m) => ["", ...messageLines(m)]), ...(waiting.length ? ["", ...waiting] : [])];
 }
 
-/** `slate questions`: the open ones for the user, in every project. */
-export async function listQuestions(port: number, { workspace, json, forProgram }: Omit<ReadOptions, "item"> & { workspace?: string }): Promise<string[]> {
-  const within = workspace === undefined ? "" : `?workspaceId=${q(byNameOrId(await api<WorkspaceWithCounts[]>(port, "GET", "/workspaces"), workspace, "workspace").id)}`;
-  const { count, questions } = await api<{ count: number; questions: WaitingQuestion[] }>(port, "GET", `/questions${within}`);
+/** `slate questions`: the open ones for the user, in every project, one workspace's or one project. */
+export async function listQuestions(port: number, cwd: string, { workspace, project, json, forProgram }: Omit<ReadOptions, "item"> & { workspace?: string; project?: string }): Promise<string[]> {
+  const within = [
+    ...(workspace === undefined ? [] : [`workspaceId=${q(byNameOrId(await api<WorkspaceWithCounts[]>(port, "GET", "/workspaces"), workspace, "workspace").id)}`]),
+    ...(project === undefined ? [] : [`projectId=${q((await contextProject(port, cwd, project)).id)}`]),
+  ];
+  const { count, questions } = await api<{ count: number; questions: WaitingQuestion[] }>(port, "GET", `/questions${within.length ? `?${within.join("&")}` : ""}`);
   if (json) return [JSON.stringify({ count, ...(count ? { note: LEFT } : {}), questions: questions.map((m) => ({ ...briefMessage(m), item: said({ key: m.item.key, title: m.item.title }), project: m.project.name })) })];
   if (count === 0) return ["no questions are waiting for you"];
   return [

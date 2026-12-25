@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type Board as BoardData, type Item, api } from "../api";
 import { useExit } from "../flip";
+import { questionsWaiting } from "../home";
 import { useLiveEvents } from "../live";
 import { isEditable, useKeys } from "../keys";
 import { summarize } from "../overview";
@@ -567,6 +568,7 @@ export function App() {
               architecture={!home && archTab}
               artifacts={!home && artifactsTab}
               pins={pins}
+              waiting={questionsWaiting(overview.data)}
               onOpenPin={openPin}
               onPin={pin}
               issues={issues.data?.open ?? 0}

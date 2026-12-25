@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { OverviewProject, OverviewWorkspace } from "../src/api";
-import { byRecent, directory, directoryLine, findsProject, inTab, nextLine, order, since } from "../src/home";
+import type { Overview, OverviewProject, OverviewWorkspace } from "../src/api";
+import { byRecent, directory, directoryLine, findsProject, inTab, nextLine, order, questionsWaiting, since, waitingLine } from "../src/home";
 
 const project = (name: string, counts: Partial<OverviewProject["counts"]>, extra: Partial<OverviewProject> = {}): OverviewProject =>
   ({ id: name, name, archived: false, blocked: 0, waitingQuestions: 0, next: null, lastActivity: "2026-01-01T00:00:00.000Z", counts: { backlog: 0, active: 0, review: 0, done: 0, ...counts }, ...extra }) as OverviewProject;
@@ -67,5 +67,14 @@ describe("home directory", () => {
     expect(ago(30 * 3_600_000)).toBe("yesterday");
     expect(ago(4 * 86_400_000)).toBe("4 days ago");
     expect(ago(21 * 86_400_000)).toBe("3 weeks ago");
+  });
+});
+
+describe("questions waiting", () => {
+  it("counts those of every workspace, without archived projects", () => {
+    const asks = (n: number, extra: Partial<OverviewProject> = {}) => project("p", {}, { waitingQuestions: n, ...extra });
+    expect(questionsWaiting({ workspaces: [workspace([asks(2), asks(5, { archived: true })]), workspace([asks(1)])] } as Overview)).toBe(3);
+    expect(questionsWaiting(undefined)).toBe(0);
+    expect([0, 1, 2].map(waitingLine)).toEqual(["", "1 question waiting for you", "2 questions waiting for you"]);
   });
 });

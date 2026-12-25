@@ -171,8 +171,13 @@ describe("a question", () => {
     expect(messages.waiting({ workspaceId: workspace.id }).count).toBe(2);
     expect(messages.waiting({ workspaceId: elsewhere.id })).toEqual({ count: 0, questions: [] });
     expect(codeOf(() => messages.waiting({ workspaceId: "nope" }))).toBe("not_found");
+    for (const ref of [trip.id, trip.key!]) expect(messages.waiting({ projectId: ref })).toMatchObject({ count: 1, questions: [{ id: second.id }] });
+    expect(messages.waiting({ workspaceId: elsewhere.id, projectId: trip.id }).count).toBe(0);
+    expect(codeOf(() => messages.waiting({ projectId: "nope" }))).toBe("not_found");
     messages.resolve({ id: first.id });
     services.projects.archive({ id: trip.id, archived: true });
     expect(messages.waiting()).toEqual({ count: 0, questions: [] });
+    expect(messages.waiting({ workspaceId: workspace.id }).count).toBe(0);
+    expect(messages.waiting({ projectId: trip.id }).count).toBe(1);
   });
 });

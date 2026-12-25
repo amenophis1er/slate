@@ -12,6 +12,8 @@ import type { useUpdate } from "../update";
 import { FoldedPins, PinButton, PinnedList } from "./Pins";
 import pinStyles from "./Pins.module.css";
 import { FoldedUpdate, UpdateNotice } from "./UpdateNotice";
+import { FoldedWaiting, WaitingCount } from "./Waiting";
+import { waitingLine } from "../home";
 import { ProjectPicker } from "./ProjectPicker";
 import { MinimizedRail, Milestone, MilestoneNavigation, Sidebar, WorkspaceSwitcher } from "../vendor/strata";
 
@@ -49,6 +51,8 @@ interface Props {
   artifacts: boolean;
   /** The pinned projects, of every workspace, in the user's order. */
   pins: Pin[];
+  /** The open questions to the user, in every project. */
+  waiting: number;
   /** Opens a pinned project on the page that is open. */
   onOpenPin: (id: string) => void;
   onPin: (id: string, pinned: boolean | number) => void;
@@ -131,6 +135,9 @@ export function Navigation(props: Props) {
   const match = (s: string) => s.toLowerCase().includes(term.trim().toLowerCase());
   const pages = PAGES.filter((p) => (personal ? p.id === "artifacts" : (props.architecture || p.id !== "architecture") && (props.artifacts || p.id !== "artifacts")));
   const where = home ? "Slate" : `${solo || !workspace ? "" : `${workspace.name} / `}${project?.name ?? workspace?.name ?? ""}`;
+  /** What a button that shows how many questions wait is called; its own words while none do. */
+  const withWaiting = (label: string) => (props.waiting > 0 ? `${label}, ${waitingLine(props.waiting)}` : undefined);
+  const projectCount = workspaces.reduce((n, w) => n + w.projectCount, 0);
   const settingsPage = view === "settings" && settingsTab !== "shortcuts";
   /** Open items, preceded by the ones in motion when there are any: `24`, or `2·24` for a busy project. */
   const workload = (p: Project) => {
@@ -146,9 +153,10 @@ export function Navigation(props: Props) {
   return (
     <>
       <div className="st-mobile-header">
-        <button type="button" title="Open navigation" aria-label={`Open navigation · ${where}`} onClick={() => onMobile(true)}>
+        <button type="button" title="Open navigation" aria-label={withWaiting(`Open navigation · ${where}`) ?? `Open navigation · ${where}`} onClick={() => onMobile(true)}>
           <Menu aria-hidden />
           <span aria-hidden="true">{where}</span>
+          <WaitingCount count={props.waiting} />
         </button>
         <button type="button" aria-label="Search and commands" onClick={props.onPalette}>
           <Search aria-hidden />
@@ -160,6 +168,7 @@ export function Navigation(props: Props) {
             <PanelLeft aria-hidden />
             {home ? "Projects" : (project?.name ?? "Projects")}
           </button>
+          <FoldedWaiting count={props.waiting} onOpen={props.onHome} />
           <FoldedPins pins={props.pins} current={current} onOpen={props.onOpenPin} />
           <FoldedUpdate update={props.update} onOpen={() => fold(false)} />
         </div>
@@ -189,10 +198,11 @@ export function Navigation(props: Props) {
         {menu && <button type="button" tabIndex={-1} className="st-click-away" aria-label="Dismiss choices" onClick={close} />}
         {home ? (
           <div className="st-sidebar-links st-home-links">
-            <button type="button" aria-current={props.homeScope === null ? "page" : undefined} onClick={act(() => props.onHomeScope(null))}>
+            <button type="button" aria-current={props.homeScope === null ? "page" : undefined} aria-label={withWaiting(`All projects, ${projectCount}`)} onClick={act(() => props.onHomeScope(null))}>
               <House aria-hidden />
               All projects
-              <code>{workspaces.reduce((n, w) => n + w.projectCount, 0)}</code>
+              <WaitingCount count={props.waiting} />
+              <code>{projectCount}</code>
             </button>
             {pinnedList}
             {workspaces.length > 1 && <h4>Workspaces</h4>}
@@ -207,9 +217,10 @@ export function Navigation(props: Props) {
           </div>
         ) : (
           <>
-            <button type="button" className="st-all-link" onClick={act(props.onHome)}>
+            <button type="button" className="st-all-link" aria-label={withWaiting("All projects")} onClick={act(props.onHome)}>
               <House aria-hidden />
               All projects
+              <WaitingCount count={props.waiting} />
             </button>
             {pinnedList}
             {!personal && (

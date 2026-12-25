@@ -125,5 +125,12 @@ export function nextLine(l: ProjectLine): string {
   return "Waiting on dependencies";
 }
 
+/** The open questions to the user in every project that is not archived. */
+export const questionsWaiting = (overview: Overview | undefined) =>
+  (overview?.workspaces ?? []).flatMap((w) => w.projects).reduce((n, p) => n + (p.archived ? 0 : p.waitingQuestions), 0);
+
+/** "2 questions waiting for you", or nothing. */
+export const waitingLine = (n: number) => (n > 0 ? `${plural(n, "question")} waiting for you` : "");
+
 /** Overview minus the personal space, which Home shows on its own. */
 export const userWorkspaces = (overview: Overview) => overview.workspaces.filter((w) => !w.personal);

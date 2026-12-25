@@ -87,7 +87,7 @@ is installed; if slate was added before it, undo that with `claude mcp remove --
   close it as a duplicate or dismiss it.
 - Threads: an agent that stops leaves a handoff on the card (done, left, watch out, branch and commit), and the next one
   to pick it up gets it without asking. Questions stay open until answered, and those for you are listed on Home, in
-  every project. The page, `slate thread`, MCP (`post_message`) and HTTP all read and write them.
+  every project, and on the project's Overview; the sidebar counts them. The page, `slate thread`, MCP (`post_message`) and HTTP all read and write them.
 - Reviews: several agents review the same commit at once, each without seeing what the others found until it has filed.
   The one that fixes gets every open finding in one call and marks each fixed, declined or a duplicate. The card shows
   whether the latest commit is reviewed, and moving it to Done with findings open says so (`slate review`,
@@ -320,8 +320,8 @@ slate wait [item] [--for <kinds>] [--after <n>] [--as <who>] [--minutes <n>]
                                    until a handoff, question, answer or review arrives; exits with 3 when none did
 slate wait allow [item] [--wakes <n>]
 slate wait off [item]              waiting is off until you allow it
-slate questions [--workspace <workspace>]
-                                   the open questions waiting for you, in every project or one workspace's
+slate questions [--workspace <workspace>] [--project <project>]
+                                   the open questions waiting for you, in every project, one workspace's or one project
 slate edit [item] [--title <t>] [--details <text> | --details-file <file>|-] [--milestone <m>|none]
            [--priority 0-3] [--tags a,b] [--expect <revision>]
                                    change only the fields given

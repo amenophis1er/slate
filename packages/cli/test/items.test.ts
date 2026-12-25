@@ -590,14 +590,18 @@ describe("an item's thread in a terminal", () => {
     const thread = await showThread(port, app, {});
     expect(thread.filter((l) => /^  \S+-M\d/.test(l))).toHaveLength(3);
     expect((await json(showThread(port, app, { json: true }))).messages).toMatchObject([{ kind: "handoff" }, { kind: "question", to: "user", open: true }, { text: "Slow" }]);
-    expect((await listQuestions(port, {})).join("\n")).toContain("1 question waiting for you");
-    expect((await listQuestions(port, { workspace: "mine" })).join("\n")).toContain("1 question waiting for you");
-    await expect(listQuestions(port, { workspace: "nope" })).rejects.toThrow("nope");
-    expect(await json(listQuestions(port, { json: true }))).toMatchObject({ count: 1, questions: [{ key: `${prefix}-M2`, item: { key }, project: "app" }] });
+    expect((await listQuestions(port, app, {})).join("\n")).toContain("1 question waiting for you");
+    expect((await listQuestions(port, app, { workspace: "mine" })).join("\n")).toContain("1 question waiting for you");
+    await expect(listQuestions(port, app, { workspace: "nope" })).rejects.toThrow("nope");
+    expect((await listQuestions(port, app, { project: "app" })).join("\n")).toContain("1 question waiting for you");
+    await api(port, "POST", "/projects", { workspaceId: (await api<{ workspaceId: string }>(port, "GET", `/projects/${prefix}`)).workspaceId, name: "quiet" });
+    expect(await listQuestions(port, app, { project: "quiet" })).toEqual(["no questions are waiting for you"]);
+    await expect(listQuestions(port, app, { project: "nope" })).rejects.toThrow("nope");
+    expect(await json(listQuestions(port, app, { json: true }))).toMatchObject({ count: 1, questions: [{ key: `${prefix}-M2`, item: { key }, project: "app" }] });
 
     expect(await resolveQuestion(port, app, { message: "m2", answer: "CSV", by: "Amen" })).toEqual([`resolved ${prefix}-M2`]);
     expect((await showThread(port, app, {})).join("\n")).toContain("answer from Amen (terminal or script): CSV");
-    expect(await listQuestions(port, {})).toEqual(["no questions are waiting for you"]);
+    expect(await listQuestions(port, app, {})).toEqual(["no questions are waiting for you"]);
     expect(await removeMessage(port, tempDir(), `${prefix}-M3`)).toEqual([`deleted ${prefix}-M3 (note) from the thread of ${key}`]);
     await expect(removeMessage(port, tempDir(), "M1")).rejects.toThrow("give the whole key, like SLT-M1");
     await expect(resolveQuestion(port, app, { message: "M1", by: "Ada" })).rejects.toThrow("is a handoff");

@@ -399,8 +399,8 @@ export const api = {
   reviews: (itemId: string) => request<ReviewList>("GET", `/items/${itemId}/reviews?all=true`),
   settleFindings: (findings: { finding: string; state: FindingState; reason?: string; of?: string }[]) => request<unknown>("POST", "/findings/settle", { findings }),
   deleteReview: (id: string) => request<{ ok: true }>("DELETE", `/reviews/${id}`),
-  /** The open questions to the user, in every project or one workspace's. */
-  questions: (workspaceId?: string) => request<{ count: number; questions: WaitingQuestion[] }>("GET", `/questions${qs({ workspaceId })}`),
+  /** The open questions to the user, in every project, one workspace's or one project. */
+  questions: (within: { workspaceId?: string; projectId?: string }) => request<{ count: number; questions: WaitingQuestion[] }>("GET", `/questions${qs(within)}`),
 
   addRef: (itemId: string, body: { type: RefType; target: string; label?: string | null }) => request<Ref>("POST", `/items/${itemId}/refs`, body),
   removeRef: (itemId: string, refId: string) => request<{ ok: true }>("DELETE", `/items/${itemId}/refs/${refId}`),

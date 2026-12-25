@@ -114,16 +114,17 @@ export function createMessageService(ctx: Ctx, projects: ProjectService) {
     });
   }
 
-  /** The open questions to the user in every project that is not archived, or in those of one workspace, the oldest first. */
+  /** The open questions to the user in every project that is not archived, or in those of one workspace, or in one project, archived or not; the oldest first. */
   function waiting(input: MessagesWaitingInput = {}): { count: number; questions: WaitingQuestion[] } {
-    const workspaceId = parse(messagesWaitingSchema, input).workspaceId ?? null;
+    const { workspaceId = null, projectId: ref } = parse(messagesWaitingSchema, input);
     if (workspaceId !== null) workspaceRow(store, workspaceId);
+    const projectId = ref === undefined ? null : projectRow(store, ref).id;
     const from = `FROM messages m JOIN projects p ON p.id = m.project_id JOIN items i ON i.id = m.item_id
-      WHERE m.kind = 'question' AND m.resolved_at IS NULL AND m.for_user = 1 AND p.archived = 0 AND (?1 IS NULL OR p.workspace_id = ?1)`;
-    const { n } = db.prepare(`SELECT count(*) AS n ${from}`).get(workspaceId) as { n: number };
+      WHERE m.kind = 'question' AND m.resolved_at IS NULL AND m.for_user = 1 AND (p.archived = 0 OR p.id = ?2) AND (?1 IS NULL OR p.workspace_id = ?1) AND (?2 IS NULL OR p.id = ?2)`;
+    const { n } = db.prepare(`SELECT count(*) AS n ${from}`).get(workspaceId, projectId) as { n: number };
     const rows = db
-      .prepare(`SELECT m.*, p.key AS project_key, p.name AS project_name, i.number AS item_number, i.title AS item_title ${from} ORDER BY m.created_at, m.rowid LIMIT ?2`)
-      .all(workspaceId, MAX_WAITING) as unknown as (MessageRow & { project_id: string; project_name: string; item_number: number | null; item_title: string })[];
+      .prepare(`SELECT m.*, p.key AS project_key, p.name AS project_name, i.number AS item_number, i.title AS item_title ${from} ORDER BY m.created_at, m.rowid LIMIT ?3`)
+      .all(workspaceId, projectId, MAX_WAITING) as unknown as (MessageRow & { project_id: string; project_name: string; item_number: number | null; item_title: string })[];
     return {
       count: n,
       questions: rows.map((r) => ({
