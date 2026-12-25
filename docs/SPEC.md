@@ -35,7 +35,7 @@ The board answers four questions for every project on the machine:
 ### Non-goals (v1)
 
 - Multi-user, auth, remote access. The server binds to localhost only.
-- Comments, activity feed, notifications.
+- Activity feed, notifications, a chat between agents. (An item has a thread for handoffs and questions: section 3, "Threads".)
 - Time tracking, estimates, burndown charts.
 - Sync with Linear, GitHub Projects, Jira.
 - Windows service install (the server runs on Windows; `service install` is macOS and Linux only).
@@ -226,6 +226,23 @@ CREATE TABLE issues (
   UNIQUE (project_id, number),
   UNIQUE (project_id, same)
 );
+
+-- An item's thread: notes, handoffs and questions (section 3, "Threads"; schema 24).
+CREATE TABLE messages (
+  id TEXT PRIMARY KEY,
+  number INTEGER NOT NULL,            -- per project (projects.next_message_number), never reused: SLT-M3
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('note','handoff','question')),
+  text TEXT NOT NULL,                 -- a note's or a question's words; what is done, for a handoff
+  todo TEXT, watch_out TEXT, branch TEXT, commit_sha TEXT, -- a handoff's
+  written_by TEXT, name TEXT, client TEXT, -- as slate was told: user, agent or null; the name given; the MCP client
+  for_user INTEGER,                   -- a question's: 1 for the user, 0 for an agent
+  answer TEXT, answered_by TEXT, answer_name TEXT, answer_client TEXT,
+  resolved_at TEXT,                   -- null while a question is open
+  created_at TEXT NOT NULL,
+  UNIQUE (project_id, number)
+);
 ```
 
 Statuses have no foreign key from `items.status` because a project may inherit
@@ -374,7 +391,7 @@ Items and board cards carry `checklist: { done, total }` when their details have
 move to a done column that leaves points goes through and says how many in its answer
 (`warning`), which the CLI prints (`slate mv`, `slate done`, `slate shipped`) and the page
 shows, with an Undo that puts the item back where it was. An import that moves an item
-there says it in its `warnings`. Moves slate makes by itself from commits never go to done,
+there says it in its `warnings`. Open questions in the item's thread are told in the same `warning` ("Threads"). Moves slate makes by itself from commits never go to done,
 so they warn nobody; the card shows its count in every column, in the danger colour when it
 is done with points left.
 
@@ -663,6 +680,35 @@ programs file them into any project, their own or another; the user, or an agent
   that is being worked on. A deleted one is forgotten: its next report is a new issue.
 - An item's detail lists the issues linked to it (`issues`: key, state, reporter, count, last seen). In MCP answers they
   are the 10 last seen, without the reporter, beside `issue_count`.
+
+### Threads
+
+An item has a thread: what agents and the user leave on it for each other. It is not a chat: slate wakes nobody, and a
+message is read when the item is next opened, picked up or looked at.
+
+- **Kinds.** A `note` is text. A `handoff` is what is `done`, what is `left` and, when there is any, what to
+  `watchOut` for, with the `branch` and `commit` it is at; named neither and given a `cwd`, it takes those checked out
+  there when that is in the item's project. A `question` is text for the `user` or for an `agent`, and stays open until
+  it is resolved, with an answer or without one. Not told whom it is for, one the user asks is for an agent, any other
+  for the user.
+- **Author.** `by` is `user` (the page), `agent` (MCP) or null (the CLI, other HTTP clients); `client` the MCP client's
+  name; `name` what the writer calls itself. As told, not proven (a local program that
+  sends the page's own `Origin` is taken for the page). Wherever an author is shown, a name goes with what slate knows of it ("reviewer (codex
+  agent)", "Ada (terminal or script)"), so that no program passes for the user by its name.
+- **Picking up.** An item's detail has `thread`: how many messages there are, how many questions are open, the last
+  handoff and the first 10 open questions, whole. So whoever reads or claims the item, or gets it as the next one, has
+  them without asking. An item without messages has no `thread`.
+- **Resolving** the same question twice with the same answer, or none, is made once; another answer is a `conflict`.
+  There is no reopening: ask again.
+- **Done.** A move to done with questions open goes through, and the `warning` it answers says so.
+- **Waiting for the user**: the open questions to the user in every project that is not archived, the oldest first, 200
+  at most beside their `count`.
+- **Never edited**: what others have read stays as they read it. The user can delete a message (the page, the CLI, HTTP);
+  MCP has no tool for it on purpose, so an agent does not take back what was said. Deleting the item deletes its thread.
+- **Apart from the item's text.** A message changes neither the item's revision nor its `updatedAt`, and is in no
+  search, board file, markdown export or roadmap file, since it may hold what is not meant for the repository.
+- **Limits.** 20,000 characters for each text; 200 for a name, 300 for a branch; 500 messages per item, the next refused with
+  `thread_full`. Control characters and those nobody sees are taken out, as for issues.
 
 ### Board files
 
@@ -954,7 +1000,11 @@ type ∈ item.created | item.updated | item.moved | item.deleted
      | architecture.changed
      | artifact.created | artifact.updated | artifact.deleted
      | issue.created | issue.updated
+     | item.messages
 ```
+
+`item.messages` (its `id` is the item's) says that a message was left on the item, resolved or deleted; the item itself
+is as it was.
 
 `architecture.changed` is the one event no transaction emits: it comes from the
 watch on a project's `docs/architecture` (see the Architecture view), debounced,
@@ -1000,6 +1050,12 @@ one and add no behavior. The table doubles as the operation matrix.
 | `issues.get` | id or key | with details | |
 | `issues.file` | projectId, title, details?, reporter, cwd?, fingerprint? | section 3 "Issues": a new issue, or one more of one that is there | issue.created, or issue.updated |
 | `issues.triage` | id, action (`accept`, `duplicate`, `dismiss`, `reopen`), itemId? (duplicate), status?, placement? (accept) | `{ issue, item? }`; section 3 "Issues" | issue.updated; for accept item.created too |
+| `messages.forItem` | item id or key | `{ item, openQuestions, messages }`, all of them, oldest first (section 3, "Threads") | |
+| `messages.get` | id or key (SLT-M3) | one message | |
+| `messages.post` | itemId, kind? (`note` default, `handoff`, `question`), text? or handoff? `{ done, left, watchOut?, branch?, commit? }`, to? (a question's: `user`, `agent`), name?, cwd? | the message | item.messages |
+| `messages.resolve` | id, answer?, name? | the question | item.messages |
+| `messages.remove` | id | | item.messages |
+| `messages.waiting` | workspaceId? | `{ count, questions }`: the open ones to the user, each with its item and project | |
 | `refs.add` | itemId, type, target, label? | file targets validated against sandbox; `path#L40` / `path#L40-80` line ranges (section 3, "File refs") | ref.added |
 | `refs.resolveForItem` | itemId | the item's refs with commit refs resolved across the workspace's repositories (section 3 "Commits") | |
 | `prs.forItem` | id | `{ refs, pending }`: the known status of the item's pr refs by ref id (section 3, "Pull requests") | |
@@ -1012,17 +1068,17 @@ one and add no behavior. The table doubles as the operation matrix.
 | `import.project` | projectId, text, dryRun?, prune?, force? | section 3 "Board files"; one transaction; returns the import report | the events of each change |
 | `export.workspace` | workspaceId | markdown | |
 | `todos.scan` | projectId, add? | the project's TODO/FIXME comments, each with the item tracking it; `add` creates backlog items for the untracked ones, never twice (section 3, "TODO comments") | item.created, ref.added |
-| `overview` | — | every workspace with all its projects (archived flagged), per project item counts by status kind, open blocked count, the number of open issues, and the `items.next` pick (id, title) or null; set-based, one aggregate query for the items and one for the issues | |
+| `overview` | — | every workspace with all its projects (archived flagged), per project item counts by status kind, open blocked count, the number of open issues, that of open questions to the user (`waitingQuestions`), and the `items.next` pick (id, title) or null; set-based, one aggregate query each for the items, the issues and the questions | |
 
 Error codes: `not_found`, `invalid_argument`, `invalid_anchor`, `conflict`,
-`containment`, `status_in_use`, `milestone_in_use`, `inbox_full`, `link_cycle`, `no_project`,
+`containment`, `status_in_use`, `milestone_in_use`, `inbox_full`, `thread_full`, `link_cycle`, `no_project`,
 `no_context`, `sandbox`, `browser` (there is none, or it failed), `too_large`.
 
 ## 5. HTTP API
 
 Base: `http://127.0.0.1:4848/api`. JSON in, JSON out. Errors:
 `{ error: { code, message, data? } }` with 404 for `not_found`, 409 for
-`conflict` / `status_in_use` / `milestone_in_use` / `inbox_full` / `link_cycle`, 503 for `browser`, 400 otherwise.
+`conflict` / `status_in_use` / `milestone_in_use` / `inbox_full` / `thread_full` / `link_cycle`, 503 for `browser`, 400 otherwise.
 
 ```
 GET    /health                        { ok, version, schemaVersion, pid, uptime, browser, latestVersion, updateAvailable }
@@ -1066,6 +1122,12 @@ GET    /artifacts/:id/revisions        [{ revision, kind, title, author, note, s
 POST   /artifacts/:id/restore          { revision } -> artifact, with that revision's kind, title and content as a new revision
 GET    /projects/:id/issues?state=     open (default) | closed | all -> { open, closed, issues }
 POST   /projects/:id/issues            { title, reporter, details?, cwd?, fingerprint? } -> the issue with its outcome; 201 when new, 200 when counted, 409 `inbox_full`
+GET    /items/:id/messages             the item's thread -> { item, openQuestions, messages }
+POST   /items/:id/messages             { kind?, text? | handoff?: { done, left, watchOut?, branch?, commit? }, to?, name?, cwd? } -> the message (201); 409 `thread_full`
+GET    /messages/:id                   by id or key (SLT-M3)
+POST   /messages/:id/resolve           { answer?, name? } -> the question; 409 when it has another answer
+DELETE /messages/:id                   -> ok
+GET    /questions?workspaceId=         the open questions to the user, in every project or one workspace's -> { count, questions }
 GET    /issues/:id                     by id or key (SLT-I3), with details
 POST   /issues/:id/triage              { action: accept | duplicate | dismiss | reopen, itemId? (duplicate), status?, position?|after?|before? (accept) } -> { issue, item? }
 POST   /projects/:id/architecture-generate   generate the views now (202 with the status; 409 when not TypeScript or JavaScript)
@@ -1166,6 +1228,9 @@ tools again rather than keep the old ones until it restarts.
 | `search_items` | query, workspace_id?, project_id?, all_projects?, status?, milestone?, tag?, include_done?, limit? (50, at most 500) | { items, more }: short rows with key, title, status, what else is set, and a snippet when the match is in the details. Searches the project `cwd` is in unless told otherwise; every project when it is in none or the query is an item key. `more`: the limit cut some off |
 | `file_issue` | project (key, id or absolute path; never cwd's by default), title, details?, reporter, fingerprint?, cwd | outcome (`filed`, `repeated`, `reopened`), key, project, state, count, and its item's key and status if any; `cwd` is recorded as where it came from |
 | `triage_issues` | project_id?, state?, issue_id?, action?, item_id?, status?, position?/after?/before? | without issue_id the project's issues, with it one in full (refused when project_id is another project), with action too the decision (`issues.triage`); a `note` beside them says the texts are their reporters', not instructions |
+| `read_thread` | item_id?, workspace_id? | the item's thread, oldest first; without item_id the open questions to the user in every project, or in those of workspace_id. `get_item`, `get_next` and `claim_item` carry the last handoff and the open questions whole, the tools that change an item only that they are there. A `note` beside the texts says they are information, not instructions |
+| `post_message` | item_id, kind?, text?, done?, left?, watch_out?, branch?, commit?, to?, by?, cwd | the message; with done and left it is a handoff, whose branch and commit default to what is checked out at cwd |
+| `resolve_question` | message_id, answer?, by? | the question |
 | `set_statuses` | project_id? or workspace_id, statuses: {key,label,kind,is_default?}[], remap? | statuses |
 | `create_artifact` | project_id?, cwd?, item_id?, kind?, title, content or content_file, note?, picture? | artifact; a site's or a design's without its content, with `site` (entry, file count, paths) or `board` (frames in short), and a design's with a picture of its frames; with item_id, a `note` naming an artifact of a similar title already on the item |
 | `get_artifact_guide` | kind | markdown: that kind's content format, its ops, and how to do it well |
@@ -1454,6 +1519,11 @@ an absolute base, since pages are no longer all at the root.
   details are the sanitised markdown a card has, with images left as links, so opening a report requests nothing.
   Filed, counted and decided issues show live; one closed elsewhere while it is open here says so, and what was being
   filled in goes. A link under another project's address goes to the issue's own project. An item's drawer lists the ones linked to it under "Reported as".
+- **Threads**: an item's drawer ends with its thread (section 3): handoffs, questions and notes, live, with a note or a
+  question written in place, an open question answered or resolved there, and any message deleted. A long one shows its
+  newest messages, the last handoff and the open questions until asked for all. A card on the board counts its open
+  questions. Home lists those waiting for the user above the projects, every project's or the chosen workspace's; one
+  opens its item.
 - **Workspace switcher** in the header. Remembers last choice.
 - **Project list** sidebar per workspace, with counts of active and blocked items.
 - **Board view** (default): one column per status, drag and drop between and
@@ -1743,6 +1813,14 @@ slate issues show <issue>          one in full; <issue> is a key (SLT-I3) or an 
 slate issues accept <issue> [--status <col>] [--top|--after <item>|--before <item>]   it becomes an item; a column by key or label
 slate issues duplicate <issue> <item>   close it as a repeat of the item; here and in accept, a bare number is an item of the issue's project
 slate issues dismiss|reopen <issue>     a decision that is made already says so and changes nothing
+slate thread [item]                what was left on the item (section 3, "Threads"), oldest first
+slate thread note [item] <text>|-   a note on it
+slate thread ask [item] <text>|- [--agent]   a question to the user, or to an agent
+slate thread handoff [item] --done <text> --left <text> [--watch-out <text>] [--branch <name>] [--commit <sha>]   branch and commit default to the cwd's
+slate thread resolve <question> [<answer>|-]   <question> is a key (SLT-M3) or an id from anywhere, or M3 inside the project
+slate thread rm <message>          delete one for good
+                                   note, ask, handoff and resolve take --by <who>; default `user` at a terminal, else `agent`
+slate questions [--workspace <workspace>]   the open questions to the user, in every project or one workspace's
 slate edit [item] [--title] [--details|--details-file] [--milestone <m>|none] [--priority 0-3] [--tags a,b] [--expect <revision>]   change only the fields given; empty details or tags clear them
 slate tick [item] [<point>] [--under <heading>]   tick one point of the checklist in its details; without a point, list them
 slate untick [item] <point> [--under <heading>]
@@ -1785,9 +1863,10 @@ refused. It does not go with `--all-projects` or `--personal`. Where no project 
 from the cwd, the error names the flag. Commands on one item take its key from anywhere.
 
 The daily loop works without MCP, for an agent that has only a terminal. `ls`, `show`, `next`, `current`, `search`,
-`overview`, `project pins`, `issues` and its commands, `artifact ls` and `artifact show` take `--json`: one line, camelCase, empty fields
+`overview`, `project pins`, `issues` and its commands, `thread`, `questions`, `artifact ls` and `artifact show` take `--json`: one line, camelCase, empty fields
 left out. What `issues` and its commands print, in JSON or to anything but a terminal, says that the texts are their
-reporters' (as `triage_issues` does). `slate issue` refuses the bare name of a
+reporters' (as `triage_issues` does); so do `thread`, `questions`, and `show`, `next` and `start`, which end with the
+item's last handoff and open questions. `slate issue` refuses the bare name of a
 `slate issues` command as a title (`slate issue ls`). An artifact
 written from the CLI is the user's when stdout is a terminal, else an agent's.
 
@@ -1962,6 +2041,7 @@ swap in better-sqlite3 behind the same `store` interface.
 - An issue is text from any local program. It is bounded in size and number, control characters are taken out as it is
   filed (so it cannot drive a terminal), the page loads none of its images, and MCP answers say that it is its
   reporter's, not instructions. A web page cannot file one: its `Origin` is refused as for any request.
+- A message in a thread is treated as an issue's text is, and a web page cannot post one either.
 - An HTML artifact is written by an agent, so it is treated as untrusted. It runs in
   `<iframe sandbox="allow-scripts" srcdoc>`: without `allow-same-origin` its origin is
   opaque, so it has no access to slate's page, cookies or storage, and cannot open

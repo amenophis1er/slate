@@ -1,5 +1,6 @@
 import path from "node:path";
-import { type ItemIssue, SlateError } from "@slate/core";
+import { type ItemIssue, type ItemThread, SlateError } from "@slate/core";
+import { briefThread } from "./brief.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 function snakeKey(key: string): string {
@@ -70,14 +71,17 @@ export function withLinks(value: unknown, base: string, depth = 0): unknown {
 const ITEM_ISSUES = 10;
 
 /**
- * The result with each item's `issues` in short: the last seen ones, and `issueCount`. Who reported them is a program's
+ * The result with each item's `thread` as briefThread gives it, and its `issues` in short: the last seen ones, and `issueCount`. Who reported them is a program's
  * own text, which has no place in an item an agent works from; triage_issues has it, marked as such.
  */
-export function briefItemIssues(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(briefItemIssues);
+export function briefItems(value: unknown, wholeThread = false): unknown {
+  if (Array.isArray(value)) return value.map((v) => briefItems(v, wholeThread));
   if (value === null || typeof value !== "object" || Object.getPrototypeOf(value) !== Object.prototype) return value;
-  const out = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, briefItemIssues(v)]));
-  if (!("blocked" in out) || !("links" in out) || !Array.isArray(out.issues)) return out;
+  const read = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, briefItems(v, wholeThread)]));
+  if (!("blocked" in read) || !("links" in read)) return read;
+  const thread = (value as { thread?: ItemThread }).thread;
+  const out: Record<string, unknown> = thread ? { ...read, thread: briefThread(thread, wholeThread) } : read;
+  if (!Array.isArray(out.issues)) return out;
   const all = out.issues as ItemIssue[];
   const latest = [...all].sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt)).slice(0, ITEM_ISSUES);
   return { ...out, issueCount: all.length, issues: latest.map(({ reporter: _, ...issue }) => issue) };

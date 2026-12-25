@@ -85,6 +85,9 @@ is installed; if slate was added before it, undo that with `claude mcp remove --
 - Issues: an inbox in front of each board. An agent or a script reports a problem to any project (`file_issue`,
   `slate issue`, or a POST); repeats add to its count, and nothing reaches the board until you accept it as a card,
   close it as a duplicate or dismiss it.
+- Threads: an agent that stops leaves a handoff on the card (done, left, watch out, branch and commit), and the next one
+  to pick it up gets it without asking. Questions stay open until answered, and those for you are listed on Home, in
+  every project. The page, `slate thread`, MCP (`post_message`) and HTTP all read and write them.
 - Artifacts: documents, sheets, drawings, design boards and small web pages an agent writes into the project (a plan,
   a comparison table, a diagram, logo ideas, a dashboard), shown on their own page and updated there as the agent rewrites them. You can edit
   them too, and every revision is kept. Artifacts that belong to no repository go in your personal space (`ME-A1`),
@@ -294,6 +297,14 @@ slate issues accept <issue> [--status <col>] [--top | --after <item> | --before 
                                    make it an item
 slate issues duplicate <issue> <item>
 slate issues dismiss|reopen <issue>
+slate thread [item]                what agents and you left on an item
+slate thread note|ask [item] <text>|- [--by <who>]
+slate thread handoff [item] --done <text> --left <text> [--watch-out <text>] [--branch <name>] [--commit <sha>]
+                                   for whoever takes it up next
+slate thread resolve <question> [<answer>]
+slate thread rm <message>
+slate questions [--workspace <workspace>]
+                                   the open questions waiting for you, in every project or one workspace's
 slate edit [item] [--title <t>] [--details <text> | --details-file <file>|-] [--milestone <m>|none]
            [--priority 0-3] [--tags a,b] [--expect <revision>]
                                    change only the fields given

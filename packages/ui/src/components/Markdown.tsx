@@ -114,3 +114,15 @@ export function Markdown({ source, components, className, breaks = false }: { so
 
 /** The class of the shared prose styles, for a renderer that builds on them. */
 export const PROSE = styles.prose;
+
+/** An image is a request to whatever address the report names, made by opening it: in what other programs wrote it stays a link. */
+export const INERT: Components = {
+  img: ({ src, alt }: { src?: unknown; alt?: string | undefined }) =>
+    typeof src === "string" && src ? (
+      <a href={src} target="_blank" rel="noreferrer">
+        {alt || "image"}
+      </a>
+    ) : (
+      <>{alt}</>
+    ),
+};

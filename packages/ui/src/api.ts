@@ -3,6 +3,9 @@ import { leaving, Unreachable } from "./inOrder";
 import type {
   DesignOp,
   SheetOp,
+  Message,
+  MessageList,
+  WaitingQuestion,
   Artifact,
   ArtifactKind,
   ArtifactRevision,
@@ -47,6 +50,10 @@ export type {
   SheetColumn,
   SheetColumnType,
   SheetOp,
+  Author,
+  Message,
+  MessageList,
+  WaitingQuestion,
   Artifact,
   ArtifactKind,
   ArtifactRevision,
@@ -375,6 +382,14 @@ export const api = {
   issues: (projectId: string) => request<IssueList>("GET", `/projects/${projectId}/issues?state=all`),
   issue: (id: string) => request<Issue>("GET", `/issues/${encodeURIComponent(id)}`),
   triageIssue: (id: string, decision: TriageInput) => request<TriagedIssue>("POST", `/issues/${id}/triage`, decision),
+
+  /** An item's thread: at most 500 messages, all of them, oldest first. */
+  messages: (itemId: string) => request<MessageList>("GET", `/items/${itemId}/messages`),
+  postMessage: (itemId: string, body: { kind: "note" | "question"; text: string }) => request<Message>("POST", `/items/${itemId}/messages`, body),
+  resolveQuestion: (id: string, answer?: string) => request<Message>("POST", `/messages/${id}/resolve`, answer === undefined ? {} : { answer }),
+  deleteMessage: (id: string) => request<{ ok: true }>("DELETE", `/messages/${id}`),
+  /** The open questions to the user, in every project or one workspace's. */
+  questions: (workspaceId?: string) => request<{ count: number; questions: WaitingQuestion[] }>("GET", `/questions${qs({ workspaceId })}`),
 
   addRef: (itemId: string, body: { type: RefType; target: string; label?: string | null }) => request<Ref>("POST", `/items/${itemId}/refs`, body),
   removeRef: (itemId: string, refId: string) => request<{ ok: true }>("DELETE", `/items/${itemId}/refs/${refId}`),

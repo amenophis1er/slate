@@ -21,6 +21,7 @@ import { NoticeBar } from "./NoticeBar";
 import { PRIORITY_NAMES } from "./PriorityGlyph";
 import { RefForm, RefList } from "./RefList";
 import { TagsField } from "./TagsField";
+import { type Drafts, NO_DRAFTS, Thread } from "./Thread";
 import { TitleField } from "./TitleField";
 
 interface Props {
@@ -190,6 +191,7 @@ function DrawerBody({ item, workspaceId, projects, blockerRequest, onOpen, onCom
   const [generation, setGeneration] = useState(0);
   const [linkingArtifact, setLinkingArtifact] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [drafts, setDrafts] = useState<Drafts>(NO_DRAFTS);
 
   const { details, tick } = useDetailTicks(item, (err) => setError(err.message));
 
@@ -325,6 +327,7 @@ function DrawerBody({ item, workspaceId, projects, blockerRequest, onOpen, onCom
           onAdd={addLink}
           onRemove={removeLink}
         />
+        <Thread itemId={item.id} projectId={item.projectId} drafts={drafts} onDrafts={setDrafts} />
       </ItemBody>
       <div className="st-item-foot">
         <small title={`Created ${stamp(item.createdAt, false)} · id ${item.id}`}>

@@ -3,7 +3,7 @@ import type { OverviewProject, OverviewWorkspace } from "../src/api";
 import { byRecent, directory, directoryLine, findsProject, inTab, nextLine, order, since } from "../src/home";
 
 const project = (name: string, counts: Partial<OverviewProject["counts"]>, extra: Partial<OverviewProject> = {}): OverviewProject =>
-  ({ id: name, name, archived: false, blocked: 0, next: null, lastActivity: "2026-01-01T00:00:00.000Z", counts: { backlog: 0, active: 0, review: 0, done: 0, ...counts }, ...extra }) as OverviewProject;
+  ({ id: name, name, archived: false, blocked: 0, waitingQuestions: 0, next: null, lastActivity: "2026-01-01T00:00:00.000Z", counts: { backlog: 0, active: 0, review: 0, done: 0, ...counts }, ...extra }) as OverviewProject;
 
 const workspace = (projects: OverviewProject[]): OverviewWorkspace => ({ id: "w", name: "work", rootPath: "/w", projects }) as OverviewWorkspace;
 
@@ -33,8 +33,8 @@ describe("home directory", () => {
   });
 
   it("sorts the tabs' projects by what waits on you, and finds them by name, key or workspace", () => {
-    const d = directory([workspace([project("calm", { active: 3 }), project("a", { review: 1 }), project("b", { review: 4 }, { blocked: 2 }), project("over", { done: 2 }, { key: "OVR" })])]);
-    expect(d.lines.filter(inTab["Needs you"]).sort(order["Most waiting"]).map((l) => l.project.name)).toEqual(["b", "a"]);
+    const d = directory([workspace([project("calm", { active: 3 }), project("a", { review: 1 }), project("b", { review: 4 }, { blocked: 2 }), project("asks", { backlog: 1 }, { waitingQuestions: 2 }), project("over", { done: 2 }, { key: "OVR" })])]);
+    expect(d.lines.filter(inTab["Needs you"]).sort(order["Most waiting"]).map((l) => l.project.name)).toEqual(["b", "asks", "a"]);
     expect(d.lines.filter(inTab["In motion"]).map((l) => l.project.name)).toEqual(["calm"]);
     expect(d.lines.filter(inTab.Completed).map((l) => l.project.name)).toEqual(["over"]);
     expect(d.lines.filter((l) => findsProject(l, "ovr")).map((l) => l.project.name)).toEqual(["over"]);

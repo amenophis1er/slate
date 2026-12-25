@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 import type { ArtifactKind, RefType } from "@slate/core";
 import type { CreateArtifactOptions, ExportArtifactOptions, UpdateArtifactOptions } from "./artifact.js";
 import type { DecideOptions } from "./issues.js";
+import type { PostOptions } from "./thread.js";
 import type { EditOptions, LinkWord, SearchOptions } from "./items.js";
 
 export class UsageError extends Error {}
@@ -49,6 +50,13 @@ export type Command =
   | { name: "issues-ls"; state: "open" | "closed" | "all"; project?: string; json?: true; port?: string }
   | { name: "issues-show"; issue: string; json?: true; port?: string }
   | ({ name: "issues-decide"; port?: string } & DecideOptions)
+  /** `slate thread [item]`: the messages left on an item; `slate questions`: the open ones for the user. */
+  | { name: "thread"; item?: string; json?: true; port?: string }
+  | { name: "questions"; workspace?: string; json?: true; port?: string }
+  /** `text` may be `-`, for stdin. */
+  | ({ name: "thread-post"; by?: string; port?: string } & Omit<PostOptions, "by">)
+  | { name: "thread-resolve"; message: string; answer?: string; by?: string; port?: string }
+  | { name: "thread-rm"; message: string; port?: string }
   /** `milestone: null` (from `--milestone none`) asks for items without a milestone. */
   | { name: "next"; milestone?: string | null; project?: string; json?: true; port?: string }
   /** `slate start <item>`: a branch for the item, checked out, and the item moved to the first active column. */
@@ -449,6 +457,12 @@ export function parseCommand(argv: string[]): Command {
     }
     case "issues":
       return parseIssues(rest);
+    case "thread":
+      return parseThread(rest);
+    case "questions": {
+      const { values } = parse(rest, { workspace: { type: "string" }, ...jsonFlag, ...port }, 0, "slate questions [--workspace <workspace>] [--json]");
+      return { name: "questions", ...strings(values, "workspace"), ...withJson(values), ...withPort(values) };
+    }
     case "export": {
       const { values, positionals } = parse(rest, { output: { type: "string", short: "o" }, ...port }, [0, 1], "slate export [project] [-o <file>] [--port <n>]");
       return {
@@ -485,6 +499,57 @@ export function parseCommand(argv: string[]): Command {
       return { name: "help" };
     default:
       throw new UsageError(`unknown command: ${command}`);
+  }
+}
+
+const THREAD_USAGE = {
+  show: "slate thread [item] [--json]",
+  note: "slate thread note [item] <text>|- [--by <who>]",
+  ask: "slate thread ask [item] <text>|- [--agent] [--by <who>]",
+  handoff: "slate thread handoff [item] --done <text> --left <text> [--watch-out <text>] [--branch <name>] [--commit <sha>] [--by <who>]",
+  resolve: "slate thread resolve <question> [<answer>|-] [--by <who>]",
+  rm: "slate thread rm <message>",
+};
+
+function parseThread(args: string[]): Command {
+  const text = { type: "string" } as const;
+  const [action, ...rest] = args;
+  switch (action) {
+    case "note":
+    case "ask": {
+      const { values, positionals } = parse(rest, { ...(action === "ask" ? { agent: { type: "boolean" } } : {}), by: text, ...port }, [1, 2], THREAD_USAGE[action]);
+      const words = positionals.at(-1)!;
+      // Alone, a key or a number is an item whose text was forgotten, not a message that says "42".
+      if (words.trim() === "" || (positionals.length === 1 && /^([a-z]{2,5}-)?\d+$/i.test(words.trim()))) throw new UsageError(`no text given; usage: ${THREAD_USAGE[action]}`);
+      return {
+        name: "thread-post",
+        kind: action === "ask" ? "question" : "note",
+        ...(positionals.length === 2 ? { item: positionals[0]! } : {}),
+        text: words,
+        ...(action === "ask" ? { to: values.agent ? ("agent" as const) : ("user" as const) } : {}),
+        ...strings(values, "by"),
+        ...withPort(values),
+      };
+    }
+    case "handoff": {
+      const { values, positionals } = parse(rest, { done: text, left: text, "watch-out": text, branch: text, commit: text, by: text, ...port }, [0, 1], THREAD_USAGE.handoff);
+      const { "watch-out": watchOut, ...given } = strings(values, "done", "left", "watch-out", "branch", "commit", "by");
+      if (!given.done || !given.left) throw new UsageError(`a handoff says what is done and what is left; usage: ${THREAD_USAGE.handoff}`);
+      return { name: "thread-post", kind: "handoff", ...(positionals[0] ? { item: positionals[0] } : {}), ...given, ...(watchOut ? { watchOut } : {}), ...withPort(values) };
+    }
+    case "resolve": {
+      const { values, positionals } = parse(rest, { by: text, ...port }, [1, 2], THREAD_USAGE.resolve);
+      if (positionals[1]?.trim() === "") throw new UsageError(`the answer cannot be empty; leave it out to resolve without one; usage: ${THREAD_USAGE.resolve}`);
+      return { name: "thread-resolve", message: positionals[0]!, ...(positionals[1] === undefined ? {} : { answer: positionals[1] }), ...strings(values, "by"), ...withPort(values) };
+    }
+    case "rm": {
+      const { values, positionals } = parse(rest, port, 1, THREAD_USAGE.rm);
+      return { name: "thread-rm", message: positionals[0]!, ...withPort(values) };
+    }
+    default: {
+      const { values, positionals } = parse(args, { ...jsonFlag, ...port }, [0, 1], Object.values(THREAD_USAGE).join("\n       "));
+      return { name: "thread", ...(positionals[0] ? { item: positionals[0] } : {}), ...withJson(values), ...withPort(values) };
+    }
   }
 }
 

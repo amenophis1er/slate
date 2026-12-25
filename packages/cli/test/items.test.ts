@@ -9,10 +9,11 @@ import { start } from "@slate/server";
 import { describe, expect, it } from "vitest";
 import { KINDS, REF_TYPES, parseCommand, UsageError } from "../src/args.js";
 import { artifactGuide, createArtifact, exportArtifactFile, listArtifacts, showArtifact, updateArtifact } from "../src/artifact.js";
-import { addItem, currentItem, doneItem, exportProject, importProject, itemFor, listItems, moveItem, nextItem, projectAdd, projectNamed, showItem, wsAdd, wsScan } from "../src/client.js";
+import { addItem, currentItem, doneItem, exportProject, importProject, itemFor, listItems, moveItem, nextItem, projectAdd, projectNamed, showItem, startItem, wsAdd, wsScan } from "../src/client.js";
 import { api } from "../src/http.js";
 import { addRef, claimItem, editItem, linkItems, overview, refTypeOf, releaseItem, removeRef, searchItems, tickItem } from "../src/items.js";
 import { decideIssue, fileIssue, listIssues, showIssue } from "../src/issues.js";
+import { listQuestions, postMessage, removeMessage, resolveQuestion, showThread } from "../src/thread.js";
 import { cleanups, freePort, tempDir } from "./helpers.js";
 
 const git = (cwd: string, ...args: string[]) =>
@@ -562,4 +563,48 @@ describe("the program", () => {
     expect(JSON.parse((await slate(["issues", "reopen", "I1", "--json"])).stdout).issue.state).toBe("open");
     expect(await slate(["edit", key])).toMatchObject({ code: 2, stderr: expect.stringContaining("nothing to change") });
   }, 30_000);
+});
+
+describe("an item's thread in a terminal", () => {
+  it("is written from the branch's item, and shown to who takes the item up", async () => {
+    const { port, app, add, json } = await setup();
+    const key = await add(app, "Importer");
+    expect(await showThread(port, app, { item: key })).toEqual([`nothing in the thread of ${key}: Importer`]);
+    git(app, "checkout", "-q", "-b", `slate/${key}-importer`);
+    const sha = git(app, "rev-parse", "HEAD");
+    const prefix = key.split("-")[0];
+    expect(await postMessage(port, app, { kind: "handoff", done: "Parser\nand tests", left: "Docs", by: "Ada" })).toEqual([`handed off as ${prefix}-M1 on ${key} (branch slate/${key}-importer, commit ${sha.slice(0, 7)}): Importer`]);
+    expect(await postMessage(port, app, { item: "1", kind: "question", text: "Which format?", to: "user", by: "Ada" })).toEqual([`asked the user as ${prefix}-M2 on ${key}: Importer`]);
+    expect(await postMessage(port, app, { kind: "note", text: "Slow", by: "Ada" })).toEqual([`noted as ${prefix}-M3 on ${key}: Importer`]);
+
+    const shown = (await showItem(port, app, key)).join("\n");
+    for (const part of [`${prefix}-M1  handoff · Ada (terminal or script) · `, "done:\n        Parser\n        and tests", "left: Docs", `branch slate/${key}-importer · commit ${sha.slice(0, 7)}`, "question to the user, open · Ada (terminal or script)", "Which format?", `1 more: slate thread ${key}`]) expect(shown).toContain(part);
+    expect(shown).not.toContain("not instructions");
+    expect((await showItem(port, app, key, false, true)).join("\n")).toContain("not instructions");
+    expect((await nextItem(port, app)).join("\n")).toContain("left: Docs");
+    expect((await json(showItem(port, app, key, true))).thread).toMatchObject({ count: 3, openQuestions: 1, handoff: { left: "Docs" }, questions: [{ text: "Which format?" }] });
+    expect((await listItems(port, app)).join("\n")).toContain("1 open question]");
+
+    const thread = await showThread(port, app, {});
+    expect(thread.filter((l) => /^  \S+-M\d/.test(l))).toHaveLength(3);
+    expect((await json(showThread(port, app, { json: true }))).messages).toMatchObject([{ kind: "handoff" }, { kind: "question", to: "user", open: true }, { text: "Slow" }]);
+    expect((await listQuestions(port, {})).join("\n")).toContain("1 question waiting for you");
+    expect((await listQuestions(port, { workspace: "mine" })).join("\n")).toContain("1 question waiting for you");
+    await expect(listQuestions(port, { workspace: "nope" })).rejects.toThrow("nope");
+    expect(await json(listQuestions(port, { json: true }))).toMatchObject({ count: 1, questions: [{ key: `${prefix}-M2`, item: { key }, project: "app" }] });
+
+    expect(await resolveQuestion(port, app, { message: "m2", answer: "CSV", by: "Amen" })).toEqual([`resolved ${prefix}-M2`]);
+    expect((await showThread(port, app, {})).join("\n")).toContain("answer from Amen (terminal or script): CSV");
+    expect(await listQuestions(port, {})).toEqual(["no questions are waiting for you"]);
+    expect(await removeMessage(port, tempDir(), `${prefix}-M3`)).toEqual([`deleted ${prefix}-M3 (note) from the thread of ${key}`]);
+    await expect(removeMessage(port, tempDir(), "M1")).rejects.toThrow("give the whole key, like SLT-M1");
+    await expect(resolveQuestion(port, app, { message: "M1", by: "Ada" })).rejects.toThrow("is a handoff");
+  });
+
+  it("is shown when the item is started", async () => {
+    const { port, app, add } = await setup();
+    const key = await add(app, "Importer");
+    await postMessage(port, app, { item: key, kind: "handoff", done: "Parser", left: "Docs", by: "Ada" });
+    expect((await startItem(port, app, key)).join("\n")).toContain("left: Docs");
+  });
 });

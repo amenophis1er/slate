@@ -14,7 +14,7 @@ Work one slate item from the board to a commit. The item is `$ARGUMENTS` (a key 
    - Uncommitted changes: it refuses. Show `git status --short` and ask whether to commit, stash or stop. Never discard changes yourself.
    - Branch already exists: check it out (`git switch <branch>`) and continue.
 
-3. **Read it.** From `get_item`: details, links (stop and tell the user if a `blocked_by` item is not done), and refs. `read_ref` each file ref (spec, plan) and open the sections it points at. Follow URL refs only when needed.
+3. **Read it.** From `get_item`: details, `thread` (the last handoff: start from what it says is left, and check it against the code; answer or resolve open questions meant for an agent; `read_thread` has the rest), links (stop and tell the user if a `blocked_by` item is not done), and refs. `read_ref` each file ref (spec, plan) and open the sections it points at. Follow URL refs only when needed.
 
 4. **Implement it.** Do what the details and refs ask, no more. Run the project's tests and typecheck before committing. If the spec is ambiguous in a way that changes the result, ask.
 
@@ -23,6 +23,7 @@ Work one slate item from the board to a commit. The item is `$ARGUMENTS` (a key 
    - Do not push or open a PR unless the user asks.
 
 6. **Hand it over.**
+   - Stopping before it is finished: `post_message` with `done`, `left` and `watch_out` (what the next one would lose time on), so whoever continues starts from there. A question for the user that need not stop you: `post_message` with `kind: "question"`.
    - Default: `move_item` with `status` set to the first column whose kind is `review` (see `get_board` for the columns). Leave `commit` out: `move_item` takes it only for a done column, and the `slate: <KEY>` trailer already links the commits. With no review column, leave it in its active column and say so.
    - When the user says it is finished (or asks to mark it done): `slate done --commit HEAD`.
    - Report the key, the branch, the commits, and where the item is now.

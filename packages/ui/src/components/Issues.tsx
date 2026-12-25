@@ -8,7 +8,7 @@ import type { UrlState } from "../url";
 import { Button, PageSurface } from "../vendor/strata";
 import styles from "./Issues.module.css";
 import { LinkPicker } from "./LinkPicker";
-import { KEY_LINK, Markdown, keyLink } from "./Markdown";
+import { INERT, KEY_LINK, Markdown, keyLink } from "./Markdown";
 import { Loading, Trouble } from "./Trouble";
 
 type Tab = "open" | "closed";
@@ -211,18 +211,6 @@ interface DetailProps {
   onDecide: (decision: TriageInput) => Promise<void>;
   onItem: (id: string) => void;
 }
-
-/** An image is a request to whatever address the report names, made by opening it: it stays a link. */
-const INERT = {
-  img: ({ src, alt }: { src?: unknown; alt?: string | undefined }) =>
-    typeof src === "string" && src ? (
-      <a href={src} target="_blank" rel="noreferrer">
-        {alt || "image"}
-      </a>
-    ) : (
-      <>{alt}</>
-    ),
-};
 
 /** The report itself, where it came from, and what to do with it. */
 function Detail({ issue, workspaceId, board, projectName, onDecide, onItem }: DetailProps) {

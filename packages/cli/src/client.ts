@@ -4,13 +4,14 @@ import { type Runner, run } from "./run.js";
 import { ApiError, api, apiText } from "./http.js";
 import { health } from "./local.js";
 import { withSnapshot } from "./readonly.js";
-import { said } from "@slate/mcp/brief";
+import { briefThread, said } from "@slate/mcp/brief";
+import { pickedUp } from "./thread.js";
 
 // Thin clients over the REST API. Only `export` reads the database directly, and only when no server answers.
 
 const q = encodeURIComponent;
 
-function byNameOrId<T extends { id: string; name: string }>(list: T[], key: string, kind: string): T {
+export function byNameOrId<T extends { id: string; name: string }>(list: T[], key: string, kind: string): T {
   const exact = list.find((x) => x.id === key);
   if (exact) return exact;
   const named = list.filter((x) => x.name.toLowerCase() === key.toLowerCase());
@@ -183,7 +184,7 @@ function refText(ref: Ref): string {
   return `${ref.type} ${target}${ref.label ? ` (${ref.label})` : ""}`;
 }
 
-export function formatNext(project: Project, next: NextResult, milestone?: string | null): string[] {
+export function formatNext(project: Project, next: NextResult, milestone?: string | null, forProgram = false): string[] {
   const passed = [next.skippedBlocked && `${next.skippedBlocked} blocked`, next.skippedClaimed && `${next.skippedClaimed} claimed by others`].filter(Boolean);
   const skipped = passed.length ? ` (skipped ${passed.join(", ")})` : "";
   const item = next.item;
@@ -195,16 +196,17 @@ export function formatNext(project: Project, next: NextResult, milestone?: strin
   if (item.details) lines.push("", ...item.details.split("\n").map((l) => `  ${l}`), "");
   for (const ref of item.refs) lines.push(`  ref      ${refText(ref)}`);
   for (const b of item.links.blockedBy) lines.push(`  blocker  ${b.key ?? b.id} ${b.title} [${b.status}]`);
+  lines.push(...pickedUp(item, forProgram));
   return lines;
 }
 
 /** `milestone` keeps to one milestone; `null` asks for items without one. An item claimed for this worktree is yours, not passed over. */
-export async function nextItem(port: number, cwd: string, milestone?: string | null, json = false, named?: string): Promise<string[]> {
+export async function nextItem(port: number, cwd: string, milestone?: string | null, json = false, named?: string, forProgram = false): Promise<string[]> {
   const project = await contextProject(port, cwd, named, PROJECT_HINT);
   const filter = milestone === undefined ? "" : `&milestone=${q(milestone ?? "")}`;
   const next = await api<NextResult>(port, "GET", `/projects/${q(project.id)}/next?claimant=${q(await claimant(port, cwd))}${filter}`);
   if (json) return [JSON.stringify({ item: next.item && itemJson(next.item, project), skippedBlocked: next.skippedBlocked, skippedClaimed: next.skippedClaimed })];
-  return formatNext(project, next, milestone);
+  return formatNext(project, next, milestone, forProgram);
 }
 
 /** One line per comment (`new`, `tracked` or `added`, then `path:line`, the kind, the text and its item), then a summary. */
@@ -320,7 +322,7 @@ export function branchName(key: string, title: string): string {
  * moves the item to the first active column. Refuses a dirty working tree (untracked files are fine)
  * and a branch that already exists.
  */
-export async function startItem(port: number, cwd: string, ref: string, git: Runner = run): Promise<string[]> {
+export async function startItem(port: number, cwd: string, ref: string, git: Runner = run, forProgram = false): Promise<string[]> {
   // Only a bare number needs a project here to be read.
   if (/^\d+$/.test(ref.trim())) await contextProject(port, cwd);
   const { item, project } = await itemFor(port, cwd, ref);
@@ -348,7 +350,7 @@ export async function startItem(port: number, cwd: string, ref: string, git: Run
   // Claimed for this worktree, so agents in other worktrees (get_next) leave it alone.
   const top = await claimant(port, cwd, git);
   await api(port, "POST", `/items/${q(item.id)}/claim`, { by: top, force: true });
-  return [`started ${item.key ?? item.id} on ${branch}${moved}: ${item.title}`];
+  return [`started ${item.key ?? item.id} on ${branch}${moved}: ${item.title}`, ...pickedUp(item, forProgram)];
 }
 
 /** The item the cwd's branch names (`slate/<key>-…`), or a line saying there is none. */
@@ -415,6 +417,7 @@ export function itemJson(item: ItemDetail, project: Project) {
       claim: item.claim,
       completedAt: item.completedAt,
       checklist: item.checklist,
+      thread: item.thread && briefThread(item.thread, true),
       details: item.details,
       refs: item.refs.map((r) => ({ id: r.id, type: r.type, target: r.artifact?.key ?? r.target, ...said({ label: r.label, title: r.artifact?.title }) })),
       blockedBy: linked(item.links.blockedBy),
@@ -443,7 +446,7 @@ export async function listItems(port: number, cwd: string, options: { all?: bool
         const items = c.items.filter(inMilestone).map((i) => ({
           key: label(i),
           title: i.title,
-          ...said({ milestone: i.milestone, priority: i.priority || null, tags: i.tags, blocked: i.blocked, claimedBy: i.claim?.by, refs: i.refCount || null, checklist: i.checklist }),
+          ...said({ milestone: i.milestone, priority: i.priority || null, tags: i.tags, blocked: i.blocked, claimedBy: i.claim?.by, refs: i.refCount || null, checklist: i.checklist, openQuestions: i.openQuestions }),
         }));
         return { ...column, count: items.length, items };
       });
@@ -459,7 +462,7 @@ export async function listItems(port: number, cwd: string, options: { all?: bool
     const items = options.milestone ? column.items.filter((i) => (i.milestone ?? "").toLowerCase() === options.milestone!.toLowerCase()) : column.items;
     lines.push(`${column.label} (${items.length})`);
     for (const i of items) {
-      const meta = [i.checklist && `${i.checklist.done}/${i.checklist.total}`, i.milestone, i.blocked && "blocked", i.priority === 3 && "high"].filter(Boolean).join(" · ");
+      const meta = [i.checklist && `${i.checklist.done}/${i.checklist.total}`, i.milestone, i.blocked && "blocked", i.openQuestions && `${i.openQuestions} open question${i.openQuestions === 1 ? "" : "s"}`, i.priority === 3 && "high"].filter(Boolean).join(" · ");
       lines.push(`  ${label(i).padEnd(9)} ${i.title}${meta ? `  [${meta}]` : ""}`);
     }
   }
@@ -467,7 +470,7 @@ export async function listItems(port: number, cwd: string, options: { all?: bool
 }
 
 /** `slate show [item]`: one item in full, its commits included. */
-export async function showItem(port: number, cwd: string, ref?: string, json = false): Promise<string[]> {
+export async function showItem(port: number, cwd: string, ref?: string, json = false, forProgram = false): Promise<string[]> {
   const { item, project } = await itemFor(port, cwd, ref);
   const status = project.statuses.find((s) => s.key === item.status);
   const commits = await api<ItemCommit[]>(port, "GET", `/items/${q(item.id)}/commits`);
@@ -484,6 +487,7 @@ export async function showItem(port: number, cwd: string, ref?: string, json = f
   section("blocks", item.links.blocks.map((b) => `${label(b)} ${b.title}`));
   section("related", item.links.relates.map((b) => `${label(b)} ${b.title}`));
   section("commits", commits.map((c) => `${c.shortSha} ${c.subject} (${c.date.slice(0, 10)}${c.projectId === item.projectId ? "" : `, ${c.projectName}`})`));
+  lines.push(...pickedUp(item, forProgram));
   return lines;
 }
 

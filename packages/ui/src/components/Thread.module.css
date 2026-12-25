@@ -1,0 +1,161 @@
+/* A card's thread, in Strata's tokens: one message under the other, an open question for the user set off. */
+/* Strata orders the blocks of an item: after its relationships, before its sources. */
+.thread {
+  order: 3;
+  display: grid;
+  gap: var(--st-gap-sm);
+  min-width: 0;
+}
+.thread h3 code {
+  font: var(--st-meta) var(--st-mono);
+  color: var(--st-muted);
+}
+.thread h3:focus,
+.message:focus {
+  outline: none;
+}
+.adds {
+  display: inline-flex;
+  gap: var(--st-gap-xs);
+}
+.empty {
+  margin: 0;
+  color: var(--st-muted);
+  font-size: var(--st-label);
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--st-line);
+}
+.message {
+  display: grid;
+  gap: var(--st-gap-xs);
+  padding: var(--st-gap-sm) 0;
+  border-bottom: 1px solid var(--st-line);
+  min-width: 0;
+}
+.message[data-open][data-for="user"] {
+  margin-inline: calc(-1 * var(--st-gap-sm));
+  padding-inline: var(--st-gap-sm);
+  background: var(--st-selection);
+  border-radius: var(--st-radius);
+  border-bottom-color: transparent;
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--st-gap-xs);
+  font-size: var(--st-label);
+}
+.head > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--st-muted);
+  flex: none;
+}
+.head strong {
+  font-weight: 600;
+}
+.state {
+  color: var(--st-accent);
+}
+.meta {
+  color: var(--st-muted);
+  font-size: var(--st-label);
+  overflow-wrap: anywhere;
+}
+.head .delete {
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  color: var(--st-muted);
+}
+.delete svg {
+  width: 14px;
+  height: 14px;
+}
+.delete:hover {
+  color: var(--st-danger);
+}
+.deleting {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--st-gap-xs);
+}
+.words {
+  min-width: 0;
+  max-width: 76ch;
+  overflow-wrap: anywhere;
+}
+.words > :first-child {
+  margin-top: 0;
+}
+.words > :last-child {
+  margin-bottom: 0;
+}
+.handoff {
+  display: grid;
+  gap: var(--st-gap-xs);
+  margin: 0;
+}
+.handoff > div {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: var(--st-gap-sm);
+}
+.handoff dt {
+  color: var(--st-muted);
+  font-size: var(--st-label);
+  line-height: 1.6;
+}
+.handoff dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.answer {
+  display: grid;
+  gap: 2px;
+  padding-left: var(--st-gap-sm);
+  border-left: 2px solid var(--st-line);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-gap-xs);
+}
+.write {
+  display: grid;
+  gap: var(--st-gap-xs);
+}
+.write textarea {
+  width: 100%;
+  min-height: 76px;
+  resize: vertical;
+  padding: var(--st-gap-sm);
+  font: inherit;
+  color: var(--st-ink);
+  background: var(--st-surface);
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-radius);
+}
+.earlier {
+  justify-self: start;
+  padding: 0;
+  color: var(--st-muted);
+  font-size: var(--st-label);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.error {
+  margin: 0;
+  color: var(--st-danger);
+  font-size: var(--st-label);
+}

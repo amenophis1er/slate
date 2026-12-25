@@ -1,6 +1,6 @@
 import type { ChecklistPoint, ChecklistProgress } from "./ticks.js";
 import type { CommitInfo } from "./git.js";
-import type { IssueState, LinkKind, RefType, StatusKind } from "./schemas.js";
+import type { IssueState, LinkKind, MessageKind, RefType, StatusKind } from "./schemas.js";
 import type { SheetCell } from "./sheet.js";
 import type { SheetView } from "./sheet-moves.js";
 
@@ -237,7 +237,9 @@ export interface ItemDetail extends Item {
   blocked: boolean;
   /** The issues accepted as this item or closed as its duplicates, and those that came back once it was done; absent when there are none. */
   issues?: ItemIssue[];
-  /** Only in the answer to a move to a done column that left points of the checklist not ticked: how many, in words. */
+  /** What was left on it for whoever comes next; absent when its thread is empty. */
+  thread?: ItemThread;
+  /** Only in the answer to a move to a done column that left points of the checklist not ticked, or questions open: how many, in words. */
   warning?: string;
 }
 
@@ -274,6 +276,8 @@ export interface ItemSummary {
   refCount: number;
   /** The checklist in the details; absent when there is none. */
   checklist?: ChecklistProgress;
+  /** Questions of its thread not settled yet; absent when there are none. */
+  openQuestions?: number;
   blocked: boolean;
   /** Open blockers (not in a done column), in link order; empty when not blocked. */
   blockedBy: { id: string; title: string }[];
@@ -319,6 +323,8 @@ export interface OverviewProject extends Project {
   blocked: number;
   /** Issues waiting in its inbox. */
   openIssues: number;
+  /** Open questions to the user in the threads of its items. */
+  waitingQuestions: number;
   /** What get_next would return for this project, or null. */
   next: { id: string; title: string } | null;
   /** The latest change to the project or any of its items (ISO time). */
@@ -481,4 +487,53 @@ export interface TriagedIssue {
   issue: Issue;
   /** accept only: the item it is now. */
   item?: ItemDetail;
+}
+
+/** Who wrote something, as slate was told: a claim, not proof. */
+export interface Author {
+  /** The user in slate's page, or an agent over MCP. Null when slate was not told, as by the CLI or another HTTP client. */
+  by: "user" | "agent" | null;
+  /** The name they gave. */
+  name: string | null;
+  /** The program an agent wrote it with, by the name that program gives itself. */
+  client: string | null;
+}
+
+/** One message of an item's thread. It is never edited. */
+export interface Message {
+  id: string;
+  /** Its readable key, `SLT-M3`, accepted in place of the id. */
+  key: string | null;
+  itemId: string;
+  kind: MessageKind;
+  /** A note's or a question's words; null for a handoff. */
+  text: string | null;
+  handoff: { done: string; left: string; watchOut: string | null; branch: string | null; commit: string | null } | null;
+  /** Questions only: who should answer, and how it was settled; open while `resolved` is null. */
+  question: { to: "user" | "agent"; resolved: { at: string; answer: string | null; author: Author } | null } | null;
+  author: Author;
+  createdAt: string;
+}
+
+/** An item's thread in short, for whoever picks the item up. */
+export interface ItemThread {
+  count: number;
+  openQuestions: number;
+  /** The last handoff. */
+  handoff: Message | null;
+  /** The questions still open, oldest first, at most MAX_THREAD_QUESTIONS of them. */
+  questions: Message[];
+}
+
+/** A whole thread, oldest first. */
+export interface MessageList {
+  item: { id: string; key: string | null; title: string };
+  openQuestions: number;
+  messages: Message[];
+}
+
+/** An open question to the user, with where it was asked. */
+export interface WaitingQuestion extends Message {
+  item: { id: string; key: string | null; title: string };
+  project: { id: string; key: string | null; name: string };
 }

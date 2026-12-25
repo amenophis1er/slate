@@ -18,6 +18,7 @@ import {
   SlateError,
   isPathRef,
   issueActionSchema,
+  messageKindSchema,
   type Services,
   detailsSchema,
   idSchema,
@@ -35,9 +36,9 @@ import {
   movedBy,
 } from "@slate/core";
 import { z } from "zod";
-import { briefItem, briefOverview, briefProject, said } from "./brief.js";
+import { LEFT, briefItem, briefMessage, briefOverview, briefProject, said } from "./brief.js";
 import { artifactFile, artifactFileName } from "./export.js";
-import { Pictured, briefItemIssues, callerPath, fail, ok, withLinks } from "./format.js";
+import { Pictured, briefItems, callerPath, fail, ok, withLinks } from "./format.js";
 import { ARTIFACT_GUIDES } from "./guide.js";
 import { MAX_SHEET_FRAMES, renderFrames, touchedFrames } from "./render.js";
 import { type ToolDefinition, listTrimmedTools } from "./schema.js";
@@ -108,6 +109,9 @@ const itemId = idSchema.describe("Key (SLT-42), id, or number (42) with cwd.");
 /** Said in full once, in the server instructions. */
 const CONVENTION = "Commits name the item: a trailing `slate: SLT-42` line.";
 
+/** The tools an agent takes an item up with: they give what was left on it in full. */
+const PICKS_UP = new Set(["get_item", "get_next", "claim_item"]);
+
 /** Rows search_items returns unless asked for more. */
 const SEARCH_LIMIT = 50;
 
@@ -133,7 +137,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
         // Whoever calls over MCP is an agent, as for the artifacts it writes; the proxy adds which program it is.
         const out = await movedBy("agent", async () => handler(withKeys(args)), extra?._meta?.[CLIENT_META]);
         const [full, image] = out instanceof Pictured ? [out.value, out.image] : [out, null];
-        const result = briefItemIssues(full);
+        const result = briefItems(full, PICKS_UP.has(name));
         return ok(baseUrl && typeof result !== "string" ? withLinks(result, baseUrl) : result, image);
       } catch (err) {
         return fail(err);
@@ -380,7 +384,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "get_item",
-    "One item with its details, refs, links (blocked_by, blocks, relates), blocked flag, and discovered_commits: commits in the workspace's repositories that name it and are not attached yet. Read-only.",
+    "One item with its details, refs, links (blocked_by, blocks, relates), blocked flag, thread (last handoff, open questions), and discovered_commits: commits in the workspace's repositories that name it and are not attached yet. Read-only.",
     { item_id: itemId },
     READ,
     async (a) => {
@@ -453,7 +457,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "move_item",
-    "Move an item to another column (status), to the bottom unless placed, or reorder it. Use it when you start work (an active column), finish it (review or done), or reprioritize. A done column completes the item and unblocks what it blocks: pass the commit that completed it, which is attached as a ref (any other column rejects commit). `warning` in the answer says when points of its checklist are not ticked.",
+    "Move an item to another column (status), to the bottom unless placed, or reorder it. Use it when you start work (an active column), finish it (review or done), or reprioritize. A done column completes the item and unblocks what it blocks: pass the commit that completed it, which is attached as a ref (any other column rejects commit). `warning` in the answer says when points of its checklist are not ticked or questions are open.",
     {
       item_id: itemId,
       status: statusKeySchema.optional(),
@@ -522,6 +526,54 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     { item_id: itemId, by: z.string().optional().describe("Default: cwd."), force: z.boolean().optional() },
     WRITE,
     (a) => services.items.release({ id: a.item_id, by: a.by ?? a.cwd, force: a.force }),
+  );
+
+  tool(
+    "read_thread",
+    "An item's thread, oldest first: the notes, handoffs and questions agents and the user left on it. Without item_id, the open questions waiting for the user, in every project or those of workspace_id. Read-only.",
+    { item_id: itemId.optional(), workspace_id: idSchema.optional() },
+    READ,
+    (a) => {
+      if (a.item_id === undefined) {
+        const { count, questions } = services.messages.waiting({ workspaceId: a.workspace_id });
+        return { ...(count > 0 ? { note: LEFT } : {}), count, questions: questions.map((m) => ({ ...briefMessage(m), item: said(m.item), project: m.project.name })) };
+      }
+      const { item, openQuestions, messages } = services.messages.forItem(a.item_id);
+      return { ...(messages.length > 0 ? { note: LEFT } : {}), item, openQuestions, messages: messages.map(briefMessage) };
+    },
+  );
+
+  tool(
+    "post_message",
+    "Leave a message on an item. A handoff, when you stop before it is finished or pass it on: who picks the item up gets the last one. A question stays open until resolved; one to the user joins the list slate shows them. A note is anything else worth knowing. Messages are not edited: write another.",
+    {
+      item_id: itemId,
+      kind: messageKindSchema.optional().describe("Default: note, or handoff with done and left."),
+      text: z.string().optional().describe("Note or question: markdown, at most 20000 characters."),
+      done: z.string().optional().describe("Handoff: what is done."),
+      left: z.string().optional().describe("Handoff: what is left."),
+      watch_out: z.string().optional().describe("Handoff: traps, what was tried and failed."),
+      branch: z.string().optional().describe("Handoff. Default, with commit: what is checked out at cwd."),
+      commit: commitShaSchema.optional(),
+      to: z.enum(["user", "agent"]).optional().describe("Question: who should answer. Default: user."),
+      by: z.string().optional().describe("Your name or role, when several agents write: \"reviewer\"."),
+    },
+    WRITE,
+    async (a) => {
+      const parts = { done: a.done, left: a.left, watchOut: a.watch_out, branch: a.branch, commit: a.commit };
+      const handoff = a.kind === "handoff" || Object.values(parts).some((v) => v !== undefined) ? { handoff: parts as { done: string; left: string } } : {};
+      // What is done and what is left are said in a handoff alone.
+      const kind = a.kind ?? (a.done !== undefined && a.left !== undefined ? "handoff" : undefined);
+      return briefMessage(await services.messages.post({ itemId: a.item_id, kind, text: a.text, ...handoff, to: a.to, name: a.by, ...(a.cwd !== undefined && path.isAbsolute(a.cwd) ? { cwd: a.cwd } : {}) }));
+    },
+  );
+
+  tool(
+    "resolve_question",
+    "Settle an open question of an item's thread, with its answer. A question to the user only with what the user told you, or when it no longer matters.",
+    { message_id: idSchema.describe("Key (SLT-M3) or id."), answer: z.string().optional(), by: z.string().optional().describe("Your name or role.") },
+    WRITE,
+    (a) => briefMessage(services.messages.resolve({ id: a.message_id, answer: a.answer, name: a.by })),
   );
 
   /** Said beside every issue text: it comes from whatever program filed it. */

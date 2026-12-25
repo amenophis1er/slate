@@ -6,6 +6,7 @@ export interface ProjectLine {
   inMotion: number;
   toTest: number;
   blocked: number;
+  questions: number;
   done: number;
   total: number;
 }
@@ -18,13 +19,14 @@ const line = (workspace: OverviewWorkspace, project: OverviewProject): ProjectLi
     inMotion: active,
     toTest: review,
     blocked: project.blocked,
+    questions: project.waitingQuestions,
     done,
     total: backlog + active + review + done,
   };
 };
 
-/** What a project asks of you: things to check and blockers count most, then work in motion. */
-const urgency = (l: ProjectLine) => l.toTest + l.blocked;
+/** What a project asks of you: things to check, questions and blockers count most, then work in motion. */
+const urgency = (l: ProjectLine) => l.toTest + l.questions + l.blocked;
 export const byBusiest = (a: ProjectLine, b: ProjectLine) =>
   urgency(b) - urgency(a) || b.inMotion - a.inMotion || b.total - b.done - (a.total - a.done) || a.project.name.localeCompare(b.project.name);
 

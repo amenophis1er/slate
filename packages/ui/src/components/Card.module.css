@@ -39,6 +39,15 @@
   align-items: center;
   gap: 2px;
 }
+.questions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--st-accent);
+}
+.questions[data-state="left"] {
+  color: var(--st-danger);
+}
 .checklist {
   display: inline-flex;
   align-items: center;

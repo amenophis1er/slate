@@ -31,6 +31,9 @@ export function movedBy<T>(by: Mover, fn: () => T, client?: unknown): T {
   return mover.run({ by, client: clientName(client) }, fn);
 }
 
+/** Who is calling, as the innermost `movedBy` said; undefined when nobody did. */
+export const caller = () => mover.getStore();
+
 /**
  * Records that an item changed column, or with `from` null that it was made in one. Call it in the transaction of the
  * write itself: only items.ts does, in the two places that write an item's status.

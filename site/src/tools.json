@@ -18,6 +18,11 @@
     "link_items": "Say that one card blocks another, or relates to it.",
     "unlink_items": "Remove such a link."
   },
+  "Hand work over": {
+    "post_message": "Leave a handoff, a question or a note on a card.",
+    "read_thread": "Read what was left on a card, or every question waiting for you.",
+    "resolve_question": "Settle an open question, with its answer."
+  },
   "Report problems": {
     "file_issue": "Report a problem to any project. It waits in that project’s inbox, and a repeat only adds to its count.",
     "triage_issues": "Read a project’s inbox. Accept a report as a card, close it as a duplicate, or dismiss it."
