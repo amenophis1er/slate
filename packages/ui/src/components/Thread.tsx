@@ -4,7 +4,7 @@ import { type Dispatch, type KeyboardEvent, type ReactNode, type SetStateAction,
 import { type Message, api } from "../api";
 import { since } from "../home";
 import { keys, useThread } from "../queries";
-import { authorOf, shownOf } from "../thread";
+import { authorOf, byWhom, shownOf } from "../thread";
 import { Button } from "../vendor/strata";
 import { INERT, Markdown } from "./Markdown";
 import styles from "./Thread.module.css";
@@ -16,12 +16,13 @@ interface Draft {
   text: string;
 }
 
-/** What is being written, a message and answers by their question: kept by who shows the thread, so that nothing drawn anew loses it. */
+/** What is being written, a message, answers by their question and reasons by the finding they decline: kept by who shows the thread, so that nothing drawn anew loses it. */
 export interface Drafts {
   message: Draft | null;
   answers: Record<string, string>;
+  reasons: Record<string, string>;
 }
-export const NO_DRAFTS: Drafts = { message: null, answers: {} };
+export const NO_DRAFTS: Drafts = { message: null, answers: {}, reasons: {} };
 
 interface Props {
   itemId: string;
@@ -174,7 +175,6 @@ interface EntryProps {
 }
 
 function Entry({ message, busy, answer, onAnswer, onResolve, onDelete }: EntryProps) {
-  const [deleting, setDeleting] = useState(false);
   const { kind, question, handoff } = message;
   const { Icon, name } = KIND[kind];
   const open = question !== null && question.resolved === null;
@@ -196,33 +196,7 @@ function Entry({ message, busy, answer, onAnswer, onResolve, onDelete }: EntryPr
         <span className={styles.meta}>
           {authorOf(message.author)} · <time dateTime={message.createdAt} title={new Date(message.createdAt).toLocaleString()}>{since(message.createdAt)}</time> · <code>{label(message)}</code>
         </span>
-        {deleting ? (
-          <span
-            className={styles.deleting}
-            role="group"
-            aria-label={`Delete ${label(message)}`}
-            onKeyDown={(e) => {
-              if (e.key !== "Escape") return;
-              // Backs out of the question, not of the card.
-              e.preventDefault();
-              e.stopPropagation();
-              setDeleting(false);
-              back("delete");
-            }}
-          >
-            Delete it?
-            <button type="button" autoFocus onClick={() => (setDeleting(false), back("delete"))}>
-              Cancel
-            </button>
-            <button type="button" className="st-danger" disabled={busy} onClick={onDelete}>
-              Delete
-            </button>
-          </span>
-        ) : (
-          <button type="button" className={styles.delete} data-act="delete" aria-label={`Delete ${label(message)}`} title="Delete this message" onClick={() => setDeleting(true)}>
-            <Trash2 aria-hidden="true" />
-          </button>
-        )}
+        <DeleteInPlace name={label(message)} title="Delete this message" busy={busy} onDelete={onDelete} />
       </div>
       {message.text !== null && <Words text={message.text} />}
       {handoff && (
@@ -248,7 +222,7 @@ function Entry({ message, busy, answer, onAnswer, onResolve, onDelete }: EntryPr
       {question?.resolved && (
         <div className={styles.answer}>
           <span className={styles.meta}>
-            {question.resolved.answer ? "Answered" : "Resolved without an answer"} by {authorOf(question.resolved.author)} · {since(question.resolved.at)}
+            {question.resolved.answer ? "Answered" : "Resolved without an answer"} by {byWhom(question.resolved.author)} · {since(question.resolved.at)}
           </span>
           {question.resolved.answer && <Words text={question.resolved.answer} />}
         </div>
@@ -281,7 +255,51 @@ function Entry({ message, busy, answer, onAnswer, onResolve, onDelete }: EntryPr
   );
 }
 
-const Words = ({ text }: { text: string }) => <Markdown className={styles.words} source={text} breaks components={INERT} />;
+interface DeleteProps {
+  /** The key of what goes. */
+  name: string;
+  title: string;
+  busy: boolean;
+  onDelete: () => void;
+}
+
+/** A bin that asks once more in its place, at the end of a row. */
+export function DeleteInPlace({ name, title, busy, onDelete }: DeleteProps) {
+  const [deleting, setDeleting] = useState(false);
+  const bin = useRef<HTMLButtonElement>(null);
+  const cancel = () => {
+    setDeleting(false);
+    setTimeout(() => bin.current?.focus());
+  };
+  return deleting ? (
+    <span
+      className={styles.deleting}
+      role="group"
+      aria-label={`Delete ${name}`}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        // Backs out of the question, not of the card.
+        e.preventDefault();
+        e.stopPropagation();
+        cancel();
+      }}
+    >
+      Delete it?
+      <button type="button" autoFocus onClick={cancel}>
+        Cancel
+      </button>
+      <button type="button" className="st-danger" disabled={busy} onClick={onDelete}>
+        Delete
+      </button>
+    </span>
+  ) : (
+    <button ref={bin} type="button" className={styles.delete} aria-label={`Delete ${name}`} title={title} onClick={() => setDeleting(true)}>
+      <Trash2 aria-hidden="true" />
+    </button>
+  );
+}
+
+export const Words = ({ text }: { text: string }) => <Markdown className={styles.words} source={text} breaks components={INERT} />;
 
 const Part = ({ name, children }: { name: string; children: ReactNode }) => (
   <div>
@@ -292,18 +310,19 @@ const Part = ({ name, children }: { name: string; children: ReactNode }) => (
 
 interface WriteProps {
   /** What it writes, to find its field by. */
-  name: "message" | "answer";
+  name: "message" | "answer" | "reason";
   label: string;
   placeholder: string;
   text: string;
   onText: (text: string) => void;
+  maxLength?: number;
   submit: string;
   busy: boolean;
   onSubmit: () => void;
   onCancel: () => void;
 }
 
-function Write({ name, label, placeholder, text, onText, submit, busy, onSubmit, onCancel }: WriteProps) {
+export function Write({ name, label, placeholder, text, onText, maxLength = 20_000, submit, busy, onSubmit, onCancel }: WriteProps) {
   const field = useRef<HTMLTextAreaElement>(null);
   // At the end of what was written already.
   useEffect(() => {
@@ -325,7 +344,7 @@ function Write({ name, label, placeholder, text, onText, submit, busy, onSubmit,
         aria-label={label}
         placeholder={placeholder}
         rows={3}
-        maxLength={20_000}
+        maxLength={maxLength}
         // What is being sent is what is shown: words typed meanwhile would go with the field.
         readOnly={busy}
         value={text}

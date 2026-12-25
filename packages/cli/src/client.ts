@@ -4,7 +4,8 @@ import { type Runner, run } from "./run.js";
 import { ApiError, api, apiText } from "./http.js";
 import { health } from "./local.js";
 import { withSnapshot } from "./readonly.js";
-import { briefThread, said } from "@slate/mcp/brief";
+import { briefReviews, briefThread, said } from "@slate/mcp/brief";
+import { reviewsLine } from "./review.js";
 import { pickedUp } from "./thread.js";
 
 // Thin clients over the REST API. Only `export` reads the database directly, and only when no server answers.
@@ -196,7 +197,7 @@ export function formatNext(project: Project, next: NextResult, milestone?: strin
   if (item.details) lines.push("", ...item.details.split("\n").map((l) => `  ${l}`), "");
   for (const ref of item.refs) lines.push(`  ref      ${refText(ref)}`);
   for (const b of item.links.blockedBy) lines.push(`  blocker  ${b.key ?? b.id} ${b.title} [${b.status}]`);
-  lines.push(...pickedUp(item, forProgram));
+  lines.push(...reviewsLine(item), ...pickedUp(item, forProgram));
   return lines;
 }
 
@@ -350,7 +351,7 @@ export async function startItem(port: number, cwd: string, ref: string, git: Run
   // Claimed for this worktree, so agents in other worktrees (get_next) leave it alone.
   const top = await claimant(port, cwd, git);
   await api(port, "POST", `/items/${q(item.id)}/claim`, { by: top, force: true });
-  return [`started ${item.key ?? item.id} on ${branch}${moved}: ${item.title}`, ...pickedUp(item, forProgram)];
+  return [`started ${item.key ?? item.id} on ${branch}${moved}: ${item.title}`, ...reviewsLine(item), ...pickedUp(item, forProgram)];
 }
 
 /** The item the cwd's branch names (`slate/<key>-…`), or a line saying there is none. */
@@ -418,6 +419,7 @@ export function itemJson(item: ItemDetail, project: Project) {
       completedAt: item.completedAt,
       checklist: item.checklist,
       thread: item.thread && briefThread(item.thread, true),
+      reviews: item.reviews && briefReviews(item.reviews),
       details: item.details,
       refs: item.refs.map((r) => ({ id: r.id, type: r.type, target: r.artifact?.key ?? r.target, ...said({ label: r.label, title: r.artifact?.title }) })),
       blockedBy: linked(item.links.blockedBy),
@@ -446,7 +448,7 @@ export async function listItems(port: number, cwd: string, options: { all?: bool
         const items = c.items.filter(inMilestone).map((i) => ({
           key: label(i),
           title: i.title,
-          ...said({ milestone: i.milestone, priority: i.priority || null, tags: i.tags, blocked: i.blocked, claimedBy: i.claim?.by, refs: i.refCount || null, checklist: i.checklist, openQuestions: i.openQuestions }),
+          ...said({ milestone: i.milestone, priority: i.priority || null, tags: i.tags, blocked: i.blocked, claimedBy: i.claim?.by, refs: i.refCount || null, checklist: i.checklist, openQuestions: i.openQuestions, openFindings: i.openFindings }),
         }));
         return { ...column, count: items.length, items };
       });
@@ -462,7 +464,7 @@ export async function listItems(port: number, cwd: string, options: { all?: bool
     const items = options.milestone ? column.items.filter((i) => (i.milestone ?? "").toLowerCase() === options.milestone!.toLowerCase()) : column.items;
     lines.push(`${column.label} (${items.length})`);
     for (const i of items) {
-      const meta = [i.checklist && `${i.checklist.done}/${i.checklist.total}`, i.milestone, i.blocked && "blocked", i.openQuestions && `${i.openQuestions} open question${i.openQuestions === 1 ? "" : "s"}`, i.priority === 3 && "high"].filter(Boolean).join(" · ");
+      const meta = [i.checklist && `${i.checklist.done}/${i.checklist.total}`, i.milestone, i.blocked && "blocked", i.openQuestions && `${i.openQuestions} open question${i.openQuestions === 1 ? "" : "s"}`, i.openFindings && `${i.openFindings} open finding${i.openFindings === 1 ? "" : "s"}`, i.priority === 3 && "high"].filter(Boolean).join(" · ");
       lines.push(`  ${label(i).padEnd(9)} ${i.title}${meta ? `  [${meta}]` : ""}`);
     }
   }
@@ -487,7 +489,7 @@ export async function showItem(port: number, cwd: string, ref?: string, json = f
   section("blocks", item.links.blocks.map((b) => `${label(b)} ${b.title}`));
   section("related", item.links.relates.map((b) => `${label(b)} ${b.title}`));
   section("commits", commits.map((c) => `${c.shortSha} ${c.subject} (${c.date.slice(0, 10)}${c.projectId === item.projectId ? "" : `, ${c.projectName}`})`));
-  lines.push(...pickedUp(item, forProgram));
+  lines.push(...reviewsLine(item), ...pickedUp(item, forProgram));
   return lines;
 }
 

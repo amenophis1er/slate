@@ -26,10 +26,11 @@ export function progressIn(details: string | null): ChecklistProgress | null {
   return count && { ...count };
 }
 
-/** What is said of an item done with points left or questions open, or null when none are. */
-export function leftOpen(checklist: ChecklistProgress | undefined, questions: number): string | null {
-  const said = [pointsLeft(checklist), questions === 0 ? null : questions === 1 ? "a question in its thread is still open" : `${questions} questions in its thread are still open`];
-  return said.filter(Boolean).join(", and ") || null;
+/** What is said of an item done with points left or questions open, or its reviews unfinished (`reviews`, in words), or null when nothing is. */
+export function leftOpen(checklist: ChecklistProgress | undefined, questions: number, reviews: string[] = []): string | null {
+  const said = [pointsLeft(checklist), questions === 0 ? null : questions === 1 ? "a question in its thread is still open" : `${questions} questions in its thread are still open`, ...reviews];
+  const parts = said.filter((s) => s !== null);
+  return parts.length > 2 ? `${parts.slice(0, -1).join(", ")}, and ${parts.at(-1)}` : parts.join(", and ") || null;
 }
 
 /** What is said of points left, or null when none are. */

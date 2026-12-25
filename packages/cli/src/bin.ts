@@ -58,6 +58,20 @@ Usage:
   slate thread resolve <question> [<answer>|-]
   slate thread rm <message>          delete a message for good
                                      note, ask, handoff and resolve take --by <who>
+  slate review [item] [--all]        the reviews of an item's work, with the findings still open; --all adds the settled
+                                     ones, and what is held back while others review the same commit
+  slate review show <review>         one with all its findings
+  slate review start [item] [--pr <number or url>] [--commit <sha>] [--branch <name>]
+                                     before you read: what reviewers of one commit find is held back from each other
+                                     until they file; commit and branch default to this directory's
+  slate review file [<review> | <item>] --clear | --changes [--summary <text>|-] [--findings <file.json>|-]
+             [--finding '<high|medium|low> [<file>[:<line>]] - <what goes wrong>']...
+  slate review fixed <finding>... [--commit <sha>]
+  slate review declined <finding>... --reason <text>
+  slate review duplicate <finding>... --of <finding>
+  slate review reopen <finding>...
+  slate review rm <review>           delete a review for good, with its findings
+                                     start, file and what settles findings take --by <who>
   slate questions [--workspace <workspace>]
                                      the open questions waiting for you, in every project or one workspace's
   slate edit [item] [--title <t>] [--details <text> | --details-file <file>|-] [--milestone <m>|none]
@@ -135,9 +149,10 @@ An <item> is a key (SLT-42), a number in this project (42) or an id; left out, t
 A <project> is a key (SLT), a name or an id. --project names it in place of this directory's, for a project without
 a repository or from anywhere; a bare item number in the same command is then that project's.
 An <issue> is a key (SLT-I3), I3 in this project, or an id. In its commands an item's bare number is one of the
-issue's project. A <question> or <message> is a key (SLT-M3), M3 in this project, or an id.
-ls, show, next, current, search, overview, project pins, issues and its commands, thread, questions, artifact ls and
-artifact show take --json: one line, empty fields left out.
+issue's project. A <question> or <message> is a key (SLT-M3), M3 in this project, or an id; a <review>
+is SLT-R12 or R12, and a <finding> SLT-R12.3 or R12.3.
+ls, show, next, current, search, overview, project pins, issues and its commands, thread, questions, review and
+review show, artifact ls and artifact show take --json: one line, empty fields left out.
 
 Every command that talks to the server takes --port <n> (default 4848, or SLATE_PORT).
 HTML frames are drawn for agents by the Chrome, Edge, Chromium or Brave installed here, or by the
@@ -371,6 +386,30 @@ async function execute(cmd: Command): Promise<number> {
     }
     case "thread-rm":
       return print(await (await import("./thread.js")).removeMessage(port, process.cwd(), cmd.message));
+    case "review":
+      return print(await (await import("./review.js")).listReviews(port, process.cwd(), { ...cmd, forProgram }));
+    case "review-show":
+      return print(await (await import("./review.js")).showReview(port, process.cwd(), { ...cmd, forProgram }));
+    case "review-start": {
+      const { name: _, port: __, by = author, commit, ...about } = cmd;
+      const sha = commit === undefined ? {} : { commit: await client.commitSha(process.cwd(), commit) };
+      return print(await (await import("./review.js")).startReview(port, process.cwd(), { ...about, ...sha, by }));
+    }
+    case "review-file": {
+      const { name: _, port: __, by = author, commit, verdict, summary, findings: said, findingsFile, ...about } = cmd;
+      const { fileReview, findingsOf } = await import("./review.js");
+      const sha = commit === undefined ? {} : { commit: await client.commitSha(process.cwd(), commit) };
+      const findings = [...said, ...(findingsFile === undefined ? [] : findingsOf(await artifacts().then((a) => a.readInput(findingsFile, process.cwd()))))];
+      const report = { verdict, findings, ...(summary === undefined ? {} : { summary: await fromStdin(summary, "so nothing was filed") }) };
+      return print(await fileReview(port, process.cwd(), { ...about, ...sha, by, named: cmd.by !== undefined, report }));
+    }
+    case "review-settle": {
+      const { name: _, port: __, by = author, commit, ...settle } = cmd;
+      const sha = commit === undefined ? {} : { commit: await client.commitSha(process.cwd(), commit) };
+      return print(await (await import("./review.js")).settleFindings(port, process.cwd(), { ...settle, ...sha, by }));
+    }
+    case "review-rm":
+      return print(await (await import("./review.js")).removeReview(port, process.cwd(), cmd.review));
     case "edit": {
       const { name: _, port: __, detailsFile: ___, ...edit } = await withDetails(cmd);
       return print(await items.editItem(port, process.cwd(), edit));

@@ -26,6 +26,7 @@ const TYPES = [
   "issue.created",
   "issue.updated",
   "item.messages",
+  "item.reviews",
 ] as const;
 
 function keysFor(e: SlateEvent): string[][] {
@@ -38,6 +39,8 @@ function keysFor(e: SlateEvent): string[][] {
   if (family === "issue") return [["issues", e.projectId ?? ""], ["issue", e.id], ["item"], ["overview"]];
   // A message was left, answered or deleted: the item's thread, the open questions its card counts, and those to the user, which Home counts. The item is as it was.
   if (e.type === "item.messages") return [["item"], ["board", e.projectId ?? ""], ["questions"], ["overview"]];
+  // A review was started, filed or deleted, or findings settled: the item's reviews, and the open findings its card counts.
+  if (e.type === "item.reviews") return [["item"], ["board", e.projectId ?? ""]];
   // An issue names the project it came from and the item it became, and whether that is done.
   const issues = [["issues"], ["issue"]];
   // Every event can change a count or the next item on Home.

@@ -16,6 +16,7 @@ const STATUS: Partial<Record<ErrorCode, ContentfulStatusCode>> = {
   milestone_in_use: 409,
   inbox_full: 409,
   thread_full: 409,
+  reviews_full: 409,
   link_cycle: 409,
   browser: 503,
 };
@@ -264,6 +265,23 @@ export function createApi(services: Services, uiDir = DEFAULT_UI_DIR): Hono {
     services.messages.remove(c.req.param("id"));
     return c.json({ ok: true });
   });
+  // Reviews of an item's work. What is held back between reviewers shows with ?all=true, which the page asks for.
+  const reader = (c: Context) => {
+    const { as, all } = c.req.query();
+    return { as, all: all === "true" ? true : undefined };
+  };
+  api.get("/items/:id/reviews", (c) => c.json(services.reviews.list({ ...reader(c), itemId: c.req.param("id") })));
+  api.post("/reviews", async (c) => {
+    const given = await body(c.req);
+    return c.json(await ("verdict" in given ? services.reviews.create(given) : services.reviews.start(given)), 201);
+  });
+  api.get("/reviews/:id", (c) => c.json(services.reviews.get({ ...reader(c), id: c.req.param("id") })));
+  api.post("/reviews/:id/file", async (c) => c.json(services.reviews.file({ ...(await body(c.req)), id: c.req.param("id") })));
+  api.delete("/reviews/:id", (c) => {
+    services.reviews.remove(c.req.param("id"));
+    return c.json({ ok: true });
+  });
+  api.post("/findings/settle", async (c) => c.json({ findings: await services.reviews.settle((await body(c.req))) }));
   api.get("/questions", (c) => c.json(services.messages.waiting(query(c.req.query()))));
 
   /** A ref is addressed under its item; one that belongs to another item is as missing as one that does not exist. */

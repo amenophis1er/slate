@@ -110,7 +110,7 @@ test("a handoff and a question arrive live, are answered in place, and a note is
   await page.keyboard.press("Enter");
   await page.keyboard.type("Import them without one.");
   await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(row(question)).toContainText("Answered by You ·");
+  await expect(row(question)).toContainText("Answered by you ·");
   await expect(row(question)).toBeFocused();
   await expect(row(question)).toContainText("Import them without one.");
   await expect(page.locator(`[data-card-id="${item.id}"]`).getByRole("img", { name: /open question/ })).toHaveCount(0);
@@ -206,7 +206,7 @@ test("in a long thread, a question answered or being answered stays in place", a
   await row(elsewhere).getByRole("button", { name: "Answer…" }).click();
   await page.keyboard.type("Sma");
   await api("POST", `/messages/${elsewhere.id}/resolve`, { answer: "Large" });
-  await expect(row(elsewhere)).toContainText("Large");
+  await expect(row(elsewhere)).toContainText("Answered by");
   await page.keyboard.type("ll");
   await expect(row(elsewhere).getByRole("textbox")).toHaveValue("Small");
   await row(elsewhere).getByRole("button", { name: "Cancel" }).click();

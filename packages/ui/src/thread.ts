@@ -10,6 +10,12 @@ export function authorOf({ by, name, client }: Author): string {
   return name ? `${name} (terminal or script)` : "A terminal or script";
 }
 
+/** The same within a sentence: "answered by you". Only what slate says is lowered, never a name. */
+export const byWhom = (author: Author) => {
+  const said = authorOf(author);
+  return author.by === "user" || !(author.name ?? author.client) ? said.charAt(0).toLowerCase() + said.slice(1) : said;
+};
+
 /** Messages a thread shows at first. */
 export const SHOWN = 6;
 

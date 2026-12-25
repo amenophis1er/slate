@@ -88,6 +88,10 @@ is installed; if slate was added before it, undo that with `claude mcp remove --
 - Threads: an agent that stops leaves a handoff on the card (done, left, watch out, branch and commit), and the next one
   to pick it up gets it without asking. Questions stay open until answered, and those for you are listed on Home, in
   every project. The page, `slate thread`, MCP (`post_message`) and HTTP all read and write them.
+- Reviews: several agents review the same commit at once, each without seeing what the others found until it has filed.
+  The one that fixes gets every open finding in one call and marks each fixed, declined or a duplicate. The card shows
+  whether the latest commit is reviewed, and moving it to Done with findings open says so (`slate review`,
+  `start_review`, HTTP).
 - Artifacts: documents, sheets, drawings, design boards and small web pages an agent writes into the project (a plan,
   a comparison table, a diagram, logo ideas, a dashboard), shown on their own page and updated there as the agent rewrites them. You can edit
   them too, and every revision is kept. Artifacts that belong to no repository go in your personal space (`ME-A1`),
@@ -303,6 +307,12 @@ slate thread handoff [item] --done <text> --left <text> [--watch-out <text>] [--
                                    for whoever takes it up next
 slate thread resolve <question> [<answer>]
 slate thread rm <message>
+slate review [item] [--all]        the reviews of an item's work, with the findings still open
+slate review start [item] [--pr <pr>] [--commit <sha>]
+slate review file [<review> | <item>] --clear | --changes [--summary <text>|-] [--findings <file.json>|-]
+             [--finding '<high|medium|low> [<file>[:<line>]] - <what goes wrong>']...
+slate review fixed|declined|duplicate|reopen <finding>... [--commit <sha>] [--reason <text>] [--of <finding>]
+slate review show|rm <review>
 slate questions [--workspace <workspace>]
                                    the open questions waiting for you, in every project or one workspace's
 slate edit [item] [--title <t>] [--details <text> | --details-file <file>|-] [--milestone <m>|none]

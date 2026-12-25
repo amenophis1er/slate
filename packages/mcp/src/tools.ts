@@ -19,6 +19,9 @@ import {
   isPathRef,
   issueActionSchema,
   messageKindSchema,
+  findingInputSchema,
+  findingStateSchema,
+  verdictSchema,
   type Services,
   detailsSchema,
   idSchema,
@@ -36,7 +39,7 @@ import {
   movedBy,
 } from "@slate/core";
 import { z } from "zod";
-import { LEFT, briefItem, briefMessage, briefOverview, briefProject, said } from "./brief.js";
+import { LEFT, REVIEWED, briefItem, briefMessage, briefReview, briefSettled, briefOverview, briefProject, said } from "./brief.js";
 import { artifactFile, artifactFileName } from "./export.js";
 import { Pictured, briefItems, callerPath, fail, ok, withLinks } from "./format.js";
 import { ARTIFACT_GUIDES } from "./guide.js";
@@ -384,7 +387,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "get_item",
-    "One item with its details, refs, links (blocked_by, blocks, relates), blocked flag, thread (last handoff, open questions), and discovered_commits: commits in the workspace's repositories that name it and are not attached yet. Read-only.",
+    "One item with its details, refs, links (blocked_by, blocks, relates), blocked flag, thread (last handoff, open questions), reviews in short, and discovered_commits: commits in the workspace's repositories that name it and are not attached yet. Read-only.",
     { item_id: itemId },
     READ,
     async (a) => {
@@ -457,7 +460,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "move_item",
-    "Move an item to another column (status), to the bottom unless placed, or reorder it. Use it when you start work (an active column), finish it (review or done), or reprioritize. A done column completes the item and unblocks what it blocks: pass the commit that completed it, which is attached as a ref (any other column rejects commit). `warning` in the answer says when points of its checklist are not ticked or questions are open.",
+    "Move an item to another column (status), to the bottom unless placed, or reorder it. Use it when you start work (an active column), finish it (review or done), or reprioritize. A done column completes the item and unblocks what it blocks: pass the commit that completed it, which is attached as a ref (any other column rejects commit). `warning` in the answer says when points of its checklist are not ticked, questions or findings of its reviews are open, or no review of its latest commit is clear.",
     {
       item_id: itemId,
       status: statusKeySchema.optional(),
@@ -574,6 +577,96 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     { message_id: idSchema.describe("Key (SLT-M3) or id."), answer: z.string().optional(), by: z.string().optional().describe("Your name or role.") },
     WRITE,
     (a) => briefMessage(services.messages.resolve({ id: a.message_id, answer: a.answer, name: a.by })),
+  );
+
+  const reviewId = idSchema.describe("Key (SLT-R12) or id.");
+  /** What a review is of, for start_review and file_review. */
+  const reviewedShape = {
+    item_id: itemId.optional().describe("Default: the item of the pr, else of the branch at cwd."),
+    pr: z.string().optional().describe("Number (with cwd) or URL of a pull request attached to the item."),
+    commit: commitShaSchema.optional().describe("The commit read. Default, with branch: what is checked out at cwd."),
+    branch: z.string().optional().describe("The work's branch: its tip is the commit reviews should cover."),
+  };
+  const reviewed = (a: { item_id?: string | undefined; pr?: string | undefined; commit?: string | undefined; branch?: string | undefined; cwd?: string | undefined }) => ({
+    itemId: a.item_id,
+    pr: a.pr,
+    commit: a.commit,
+    branch: a.branch,
+    ...(a.cwd !== undefined && path.isAbsolute(a.cwd) ? { cwd: a.cwd } : {}),
+  });
+
+  tool(
+    "start_review",
+    "Say that you review an item's work, before you read it: gives the review's key for file_review, and says who else reviews the same commit. What they find is held back from each of you until you have filed.",
+    { ...reviewedShape, reviewer: z.string().min(1).describe("Your name or role: \"Codex\", \"security\".") },
+    WRITE,
+    async (a) => briefReview(await services.reviews.start({ ...reviewed(a), reviewer: a.reviewer })),
+  );
+
+  tool(
+    "file_review",
+    "File a review's result, once: the one you started (review_id), or a whole one at once (reviewer, and what it is of). verdict clear: nothing left to fix in that commit; it is your word, not the user's approval. changes: say which in findings, one problem each.",
+    {
+      review_id: reviewId.optional(),
+      ...reviewedShape,
+      reviewer: z.string().min(1).optional().describe("Without review_id."),
+      verdict: verdictSchema,
+      summary: z.string().optional().describe("Markdown, at most 20000 characters."),
+      findings: z.array(findingInputSchema).optional().describe("At most 50. text: what goes wrong, and when. file: relative to the repository."),
+    },
+    WRITE,
+    async (a) => {
+      const report = { verdict: a.verdict, summary: a.summary, findings: a.findings };
+      const about = { ...reviewed(a), reviewer: a.reviewer };
+      if (a.review_id === undefined) {
+        if (a.reviewer === undefined) throw new SlateError("invalid_argument", "pass review_id, or reviewer and what the review is of");
+        return briefReview(await services.reviews.create({ ...about, reviewer: a.reviewer, ...report }));
+      }
+      const extra = [a.item_id, a.pr, a.commit, a.branch, a.reviewer].some((v) => v !== undefined);
+      if (extra) throw new SlateError("invalid_argument", "a review that was started has its item, commit and reviewer: pass review_id alone, with the result");
+      return briefReview(services.reviews.file({ id: a.review_id, ...report }));
+    },
+  );
+
+  tool(
+    "read_reviews",
+    "An item's reviews, oldest first, each with its open findings: everything left to fix in one call. `current`: it read the latest commit. One is `withheld` while others review its commit: its findings are counted in open_findings, and shown with `all`. With review_id, that one with all its findings. Read-only.",
+    {
+      item_id: itemId.optional(),
+      review_id: reviewId.optional(),
+      as: idSchema.optional().describe("Your own filed review: shows the others of its round."),
+      settled: z.boolean().optional().describe("Also the findings fixed, declined or duplicate."),
+      all: z.boolean().optional().describe("Also withheld ones, to fix them now. Not for a reviewer who has not filed."),
+    },
+    READ,
+    (a) => {
+      if ((a.item_id === undefined) === (a.review_id === undefined)) throw new SlateError("invalid_argument", "pass item_id or review_id");
+      const reader = { as: a.as, all: a.all };
+      if (a.review_id !== undefined) return { note: REVIEWED, ...briefReview(services.reviews.get({ id: a.review_id, ...reader })) };
+      const { item, latest, openFindings, reviews } = services.reviews.list({ itemId: a.item_id!, ...reader });
+      return { ...(reviews.length > 0 ? { note: REVIEWED } : {}), item, ...said({ latest: latest && said(latest) }), openFindings, reviews: reviews.map((r) => briefReview(r, a.settled !== true)) };
+    },
+  );
+
+  tool(
+    "settle_findings",
+    "Say what became of findings: fixed (with the commit), declined (with the reason), duplicate (of another finding of the item, which then speaks for both), or open again. All of them are recorded, or none.",
+    {
+      findings: z
+        .array(
+          z.object({
+            finding: z.string().describe("SLT-R12.3"),
+            state: findingStateSchema,
+            commit: commitShaSchema.optional(),
+            reason: z.string().optional(),
+            of: z.string().optional().describe("duplicate: the finding it repeats."),
+          }),
+        )
+        .min(1),
+      by: z.string().optional().describe("Your name or role."),
+    },
+    WRITE,
+    async (a) => ({ findings: (await services.reviews.settle({ findings: a.findings, name: a.by })).map(briefSettled) }),
   );
 
   /** Said beside every issue text: it comes from whatever program filed it. */

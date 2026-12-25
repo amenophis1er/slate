@@ -21,6 +21,7 @@ import { NoticeBar } from "./NoticeBar";
 import { PRIORITY_NAMES } from "./PriorityGlyph";
 import { RefForm, RefList } from "./RefList";
 import { TagsField } from "./TagsField";
+import { Reviews } from "./Reviews";
 import { type Drafts, NO_DRAFTS, Thread } from "./Thread";
 import { TitleField } from "./TitleField";
 
@@ -327,6 +328,7 @@ function DrawerBody({ item, workspaceId, projects, blockerRequest, onOpen, onCom
           onAdd={addLink}
           onRemove={removeLink}
         />
+        <Reviews itemId={item.id} projectId={item.projectId} drafts={drafts} onDrafts={setDrafts} />
         <Thread itemId={item.id} projectId={item.projectId} drafts={drafts} onDrafts={setDrafts} />
       </ItemBody>
       <div className="st-item-foot">

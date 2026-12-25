@@ -23,6 +23,12 @@
     "read_thread": "Read what was left on a card, or every question waiting for you.",
     "resolve_question": "Settle an open question, with its answer."
   },
+  "Review the work": {
+    "start_review": "Say that you review a card’s work. Reviewers of the same commit do not see each other’s findings until they file.",
+    "file_review": "File a review: clear, or the findings to fix.",
+    "read_reviews": "Read every open finding of a card in one call.",
+    "settle_findings": "Mark findings fixed, declined with a reason, or duplicates."
+  },
   "Report problems": {
     "file_issue": "Report a problem to any project. It waits in that project’s inbox, and a repeat only adds to its count.",
     "triage_issues": "Read a project’s inbox. Accept a report as a card, close it as a duplicate, or dismiss it."

@@ -41,6 +41,7 @@ import type { LinkService } from "./links.js";
 import { movedBy, recordMove } from "./moves.js";
 import { keyFor, toPlace, writeWithKey } from "./ordering.js";
 import type { RefService } from "./refs.js";
+import { itemReviews, openFindings, reviewsLeft } from "./review-rows.js";
 import { itemThread, openQuestions } from "./thread.js";
 import {
   ITEM_SELECT,
@@ -95,7 +96,8 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
   function detail(row: ItemRow): ItemDetail {
     const issues = itemIssues(store, row.id);
     const thread = itemThread(store, row.id);
-    return { ...toItem(row), claim: claimOf(row, ctx.now()), refs: refs.forItem(row.id), links: links.forItem(row.id), blocked: isBlocked(store, row.id), ...(issues.length > 0 ? { issues } : {}), ...(thread ? { thread } : {}) };
+    const reviews = itemReviews(store, row.id, ctx.now());
+    return { ...toItem(row), claim: claimOf(row, ctx.now()), refs: refs.forItem(row.id), links: links.forItem(row.id), blocked: isBlocked(store, row.id), ...(issues.length > 0 ? { issues } : {}), ...(thread ? { thread } : {}), ...(reviews ? { reviews } : {}) };
   }
 
   function get(id: string): ItemDetail {
@@ -281,7 +283,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     return out;
   }
 
-  function summary(row: ItemRow, blockedBy: ItemSummary["blockedBy"], questions = 0, now = ctx.now()): ItemSummary {
+  function summary(row: ItemRow, blockedBy: ItemSummary["blockedBy"], { questions = 0, findings = 0 }: { questions?: number | undefined; findings?: number | undefined } = {}, now = ctx.now()): ItemSummary {
     const refCount = (db.prepare("SELECT count(*) AS n FROM refs WHERE item_id = ?").get(row.id) as { n: number }).n;
     const checklist = progressIn(row.details);
     return {
@@ -296,6 +298,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
       refCount,
       ...(checklist && { checklist }),
       ...(questions > 0 ? { openQuestions: questions } : {}),
+      ...(findings > 0 ? { openFindings: findings } : {}),
       blocked: blockedBy.length > 0,
       blockedBy,
       revision: row.revision,
@@ -487,8 +490,8 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
         (key) => putInColumn(ctx, row, workspaceId, from, target, key, now),
       );
       const moved = get(row.id);
-      const warning = target.kind === "done" && from?.kind !== "done" ? leftOpen(moved.checklist, moved.thread?.openQuestions ?? 0) : null;
-      // The move goes through: a point or a question may no longer apply. It is said to who moved it.
+      const warning = target.kind === "done" && from?.kind !== "done" ? leftOpen(moved.checklist, moved.thread?.openQuestions ?? 0, reviewsLeft(store, row.id, now)) : null;
+      // The move goes through: a point, a question or a finding may no longer apply. It is said to who moved it.
       return warning ? { ...moved, warning } : moved;
     });
   }
@@ -579,10 +582,11 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     const project = projectRow(store, projectId);
     const blockers = openBlockers(projectId);
     const questions = openQuestions(store, project.id);
+    const findings = openFindings(store, project.id);
     const columns = effectiveStatuses(store, projectId).map((status) => {
       const rows = columnRows(projectId, status.key);
       const visible = status.kind === "done" && !includeDone ? [] : rows;
-      return { ...status, count: rows.length, items: visible.map((row) => summary(row, blockers.get(row.id) ?? [], questions.get(row.id))) };
+      return { ...status, count: rows.length, items: visible.map((row) => summary(row, blockers.get(row.id) ?? [], { questions: questions.get(row.id), findings: findings.get(row.id) })) };
     });
     return { project: toProject(project), columns };
   }

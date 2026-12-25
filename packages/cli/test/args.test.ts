@@ -153,6 +153,26 @@ describe("parseCommand", () => {
     }
   });
 
+  it("reads slate review and its commands", () => {
+    expect(parseCommand(["review"])).toEqual({ name: "review" });
+    expect(parseCommand(["review", "SLT-4", "--all", "--json"])).toEqual({ name: "review", item: "SLT-4", all: true, json: true });
+    expect(parseCommand(["review", "show", "R2", "--as", "R1"])).toEqual({ name: "review-show", review: "R2", as: "R1" });
+    expect(parseCommand(["review", "start", "4", "--by", "Codex", "--pr", "12"])).toEqual({ name: "review-start", item: "4", by: "Codex", pr: "12" });
+    expect(parseCommand(["review", "file", "r12", "--changes", "--finding", "HIGH src/a b.ts:12 - Loses - the last row", "--finding", "low - Slow", "--finding", "medium a.ts - x"])).toEqual({
+      name: "review-file",
+      review: "r12",
+      verdict: "changes",
+      findings: [{ severity: "high", file: "src/a b.ts", line: 12, text: "Loses - the last row" }, { severity: "low", text: "Slow" }, { severity: "medium", file: "a.ts", text: "x" }],
+    });
+    expect(parseCommand(["review", "file", "SLT-4", "--clear", "--by", "Codex", "--findings", "-"])).toEqual({ name: "review-file", item: "SLT-4", verdict: "clear", findings: [], findingsFile: "-", by: "Codex" });
+    expect(parseCommand(["review", "fixed", "R1.1", "R1.2", "--commit", "HEAD"])).toEqual({ name: "review-settle", findings: ["R1.1", "R1.2"], state: "fixed", commit: "HEAD" });
+    expect(parseCommand(["review", "duplicate", "R1.1", "--of", "R2.1"])).toEqual({ name: "review-settle", findings: ["R1.1"], state: "duplicate", of: "R2.1" });
+    expect(parseCommand(["review", "reopen", "R1.1"])).toEqual({ name: "review-settle", findings: ["R1.1"], state: "open" });
+    for (const wrong of [["file"], ["file", "--clear", "--changes"], ["file", "--changes", "--finding", "bad"], ["file", "R1", "--clear", "--by", "x"], ["file", "--clear", "--summary", "-", "--findings", "-"], ["fixed"], ["declined", "R1.1"], ["duplicate", "R1.1"], ["reopen", "R1.1", "--reason", "x"], ["rm"]]) {
+      expect(() => parseCommand(["review", ...wrong]), wrong.join(" ")).toThrow(UsageError);
+    }
+  });
+
   it("parses issues", () => {
     expect(parseCommand(["issues"])).toEqual({ name: "issues-ls", state: "open" });
     expect(parseCommand(["issues", "--all", "--project", "../lib", "--json"])).toEqual({ name: "issues-ls", state: "all", project: "../lib", json: true });

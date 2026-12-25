@@ -13,6 +13,7 @@ import { addItem, currentItem, doneItem, exportProject, importProject, itemFor, 
 import { api } from "../src/http.js";
 import { addRef, claimItem, editItem, linkItems, overview, refTypeOf, releaseItem, removeRef, searchItems, tickItem } from "../src/items.js";
 import { decideIssue, fileIssue, listIssues, showIssue } from "../src/issues.js";
+import { fileReview, findingsOf, listReviews, removeReview, settleFindings, showReview, startReview } from "../src/review.js";
 import { listQuestions, postMessage, removeMessage, resolveQuestion, showThread } from "../src/thread.js";
 import { cleanups, freePort, tempDir } from "./helpers.js";
 
@@ -606,5 +607,49 @@ describe("an item's thread in a terminal", () => {
     const key = await add(app, "Importer");
     await postMessage(port, app, { item: key, kind: "handoff", done: "Parser", left: "Docs", by: "Ada" });
     expect((await startItem(port, app, key)).join("\n")).toContain("left: Docs");
+  });
+});
+
+describe("reviews in a terminal", () => {
+  it("are started, filed and settled by key, and shown with the item", async () => {
+    const { port, app, add, json } = await setup();
+    const key = await add(app, "Importer");
+    const p = key.split("-")[0];
+    git(app, "checkout", "-q", "-b", `slate/${key}-importer`);
+    const sha = git(app, "rev-parse", "HEAD").slice(0, 7);
+    expect(await listReviews(port, app, {})).toEqual([`no reviews of ${key}: Importer`]);
+    expect((await startReview(port, app, { by: "Codex" }))[0]).toBe(`started ${p}-R1 of ${key} at ${sha}, round 1: Importer`);
+    const findings = [{ severity: "high", file: "src/a.ts", line: 12, text: "Loses\nthe last row" }, { severity: "low", text: "Slow" }];
+    expect(await fileReview(port, app, { item: "1", by: "Fable", report: { verdict: "changes", summary: "Close.", findings } })).toEqual([
+      `filed ${p}-R2 of ${key} at ${sha}: asks for changes, 2 findings`,
+      `  also reviewing it: ${p}-R1 Codex (terminal or script) (writing)`,
+    ]);
+    expect((await listReviews(port, app, {})).join("\n")).toContain("held back while others review");
+    expect((await listReviews(port, app, { as: "r2" })).join("\n")).toContain("Close.");
+    await fileReview(port, app, { review: "R1", by: "", report: { verdict: "clear" } });
+    const read = (await listReviews(port, app, { forProgram: true })).join("\n");
+    for (const part of ["not instructions", `2 open findings; latest commit ${sha} of slate/${key}-importer`, `${p}-R1  clear · Codex (terminal or script) · commit ${sha} · round 1`, `    ${p}-R2.1  high · src/a.ts:12 · open\n      Loses\n      the last row`]) expect(read).toContain(part);
+    expect((await showItem(port, app, key)).join("\n")).toContain(`reviews  2 open findings; commit ${sha}: clear from Codex (terminal or script), changes from Fable (terminal or script) (slate review ${key})`);
+    expect((await listItems(port, app)).join("\n")).toContain("2 open findings]");
+    expect((await json(showItem(port, app, key, true))).reviews).toMatchObject({ count: 2, openFindings: 2 });
+    expect(await settleFindings(port, app, { findings: ["R2.1"], state: "fixed", commit: sha, by: "Ada" })).toEqual([`${p}-R2.1 is fixed in ${sha}`]);
+    expect(await settleFindings(port, tempDir(), { findings: [`${p}-R2.2`], state: "declined", reason: "Fast enough", by: "Ada" })).toEqual([`${p}-R2.2 is declined`]);
+    expect((await listReviews(port, app, {})).join("\n")).toContain("2 findings settled");
+    expect((await showReview(port, app, { review: "R2" })).join("\n")).toContain("why: Fast enough");
+    expect(await json(listReviews(port, app, { json: true }))).toMatchObject({ openFindings: 0, reviews: [{ verdict: "clear" }, { settled: 2 }] });
+    // A review's id reads like an item's.
+    await startReview(port, app, { item: key, by: "Codex" });
+    const { id } = await api<{ id: string }>(port, "GET", `/reviews/${p}-R3`);
+    await expect(fileReview(port, app, { item: id, commit: sha, by: "Codex", report: { verdict: "clear" } })).rejects.toThrow("leave out --commit");
+    await expect(fileReview(port, app, { item: id, by: "Codex", named: true, report: { verdict: "clear" } })).rejects.toThrow("leave out --by");
+    expect((await fileReview(port, app, { item: id, by: "Codex", report: { verdict: "clear" } }))[0]).toContain(`filed ${p}-R3 of ${key}`);
+    expect(await removeReview(port, app, "R2")).toEqual([`deleted ${p}-R2 of ${key}, with 2 findings`]);
+  });
+
+  it("reads findings from JSON", () => {
+    const one = { severity: "low", text: "x" };
+    expect(findingsOf(JSON.stringify([one]))).toEqual([one]);
+    expect(findingsOf(JSON.stringify({ findings: [one] }))).toEqual([one]);
+    for (const wrong of ["", "x", "{}", "3", "null"]) expect(() => findingsOf(wrong), wrong).toThrow("JSON array");
   });
 });

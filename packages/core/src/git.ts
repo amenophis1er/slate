@@ -204,6 +204,29 @@ async function headOf(repo: Repo): Promise<string | null> {
   return git.resolveRef({ fs, gitdir: repo.gitdir, ref: symbolic[1]! }).catch(() => null);
 }
 
+/** The commit a local branch is at, or null: no repository, no such branch, or no branch's name. Reads two small files at most. */
+export function branchTip(repoPath: string, branch: string): string | null {
+  // As git has it, and never a path out of refs/heads.
+  if (!/^[^\s~^:?*[\\\x00-\x20\x7f]+$/.test(branch) || /(^|\/)\.|\.\.|\/\/|^\/|\/$|@\{/.test(branch)) return null;
+  const repo = locateRepo(repoPath);
+  if (!repo) return null;
+  const sha = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+  const read = (file: string) => {
+    try {
+      return fs.readFileSync(path.join(repo.gitdir, file), "utf8");
+    } catch {
+      return null;
+    }
+  };
+  const loose = read(`refs/heads/${branch}`)?.trim();
+  if (loose) return sha.test(loose) ? loose : null;
+  const line = read("packed-refs")
+    ?.split("\n")
+    .find((l) => l.endsWith(` refs/heads/${branch}`));
+  const packed = line?.slice(0, line.indexOf(" "));
+  return packed && sha.test(packed) ? packed : null;
+}
+
 /** The commit checked out at `repoPath` (a worktree reads its own HEAD), or null without a repository or a first commit. Reads files only. */
 export async function headCommit(repoPath: string): Promise<string | null> {
   const repo = locateRepo(repoPath);

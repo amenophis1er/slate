@@ -67,7 +67,7 @@
   font-size: var(--st-label);
   overflow-wrap: anywhere;
 }
-.head .delete {
+.delete {
   margin-left: auto;
   width: 28px;
   height: 28px;
