@@ -1,6 +1,6 @@
 import path from "node:path";
 import { mustRun } from "./run.js";
-import { type Platform, type PlatformOptions, type UnitSpec, serviceArgs } from "./unit.js";
+import { type InstalledUnit, type Platform, type PlatformOptions, type UnitSpec, serviceArgs } from "./unit.js";
 
 export const LAUNCHD_LABEL = "com.slate.server";
 
@@ -44,11 +44,13 @@ ${serviceArgs(spec)
 `;
 }
 
-export function parsePlist(plist: string): { bin: string; port?: number } | null {
+export function parsePlist(plist: string): InstalledUnit | null {
   const array = /<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(plist)?.[1];
   if (!array) return null;
   const args = [...array.matchAll(/<string>([\s\S]*?)<\/string>/g)].map((m) => unescapeXml(m[1]!));
-  return portAndBin(args);
+  const unit = portAndBin(args);
+  const home = /<key>SLATE_HOME<\/key>\s*<string>([\s\S]*?)<\/string>/.exec(plist)?.[1];
+  return unit && home ? { ...unit, home: unescapeXml(home) } : unit;
 }
 
 /** `[node, bin, "start", "--service", "--port", n]` back into its parts. */

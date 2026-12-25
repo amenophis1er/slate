@@ -43,12 +43,14 @@ function freePort(): Promise<number> {
 const DAY = 24 * 60 * 60 * 1000;
 
 describe("compareVersions", () => {
-  it("orders dotted numeric versions and ignores prerelease suffixes", () => {
+  it("orders versions as semver does", () => {
     expect(compareVersions("0.2.0", "0.1.9")).toBe(1);
     expect(compareVersions("0.10.0", "0.9.0")).toBe(1);
     expect(compareVersions("1.0.0", "1.0")).toBe(0);
     expect(compareVersions("v1.2.3", "1.2.4")).toBe(-1);
-    expect(compareVersions("1.2.3-beta.1", "1.2.3")).toBe(0);
+    expect(compareVersions("1.2.3+build.1", "1.2.3")).toBe(0);
+    const rising = ["1.2.2", "1.2.3-0", "1.2.3-alpha", "1.2.3-alpha.1", "1.2.3-alpha.beta", "1.2.3-beta.2", "1.2.3-beta.11", "1.2.3", "1.2.4-rc.1"];
+    rising.forEach((a, i) => rising.forEach((b, j) => expect(compareVersions(a, b), `${a} ${b}`).toBe(Math.sign(i - j))));
   });
 });
 

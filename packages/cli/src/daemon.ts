@@ -8,8 +8,8 @@ import { home, waitForHealth } from "./local.js";
 export const BIN = fileURLToPath(new URL("./bin.js", import.meta.url));
 const START_TIMEOUT_MS = 15_000;
 
-export function logFile(): string {
-  return path.join(home(), "logs", "server.log");
+export function logFile(dir = home()): string {
+  return path.join(dir, "logs", "server.log");
 }
 
 /** Spawns `<bin> start --port <port>` detached with output to the log file and waits for /health. */

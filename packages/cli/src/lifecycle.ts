@@ -1,8 +1,6 @@
 import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
-import { startDaemon } from "./commands.js";
-import { START_TIMEOUT_MS, logFile } from "./daemon.js";
-import { DEFAULT_PORT, type Health, baseUrl, dbFile, mcpUrl, health, home, liveLock, waitForHealth } from "./local.js";
+import { type Health, baseUrl, dbFile, mcpUrl, health, home, liveLock } from "./local.js";
 import { stopPid } from "./processes.js";
 import { readSchemaVersion } from "./readonly.js";
 import type { ServiceManager, ServiceState } from "./service.js";
@@ -49,22 +47,6 @@ export async function stopCommand(service: ServiceManager | null): Promise<numbe
   if (!result.wasRunning) console.log("slate is not running");
   else console.log(`slate stopped${result.viaService ? " (service)" : result.pid ? ` (pid ${result.pid})` : ""}`);
   return 0;
-}
-
-export async function restartCommand(service: ServiceManager | null, port: number): Promise<number> {
-  if (service?.installed()) {
-    await service.restart();
-    const servicePort = service.unit()?.port ?? DEFAULT_PORT;
-    const up = await waitForHealth(servicePort, START_TIMEOUT_MS);
-    if (!up) {
-      console.error(`slate: the service did not come back on ${baseUrl(servicePort)}; see ${logFile()}`);
-      return 1;
-    }
-    console.log(`slate ${up.version} restarted at ${baseUrl(servicePort)} (pid ${up.pid}, service)`);
-    return 0;
-  }
-  const stopped = await stopServer(null);
-  return startDaemon(stopped.port ?? port, null);
 }
 
 export function formatUptime(seconds: number): string {

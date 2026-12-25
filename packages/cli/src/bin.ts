@@ -183,7 +183,7 @@ async function execute(cmd: Command): Promise<number> {
     case "stop":
       return (await import("./lifecycle.js")).stopCommand(service);
     case "restart":
-      return (await import("./lifecycle.js")).restartCommand(service, port);
+      return (await import("./restart.js")).restartCommand(service, port);
     case "status":
       return (await import("./lifecycle.js")).statusCommand(service, port, VERSION);
     case "service": {

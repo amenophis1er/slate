@@ -10,13 +10,20 @@ export interface UnitSpec {
   port?: number;
 }
 
+/** What an installed unit file says it runs, and for which data folder. */
+export interface InstalledUnit {
+  bin: string;
+  port?: number;
+  home?: string;
+}
+
 /** The platform half of a service manager: the unit file and the init system commands. */
 export interface Platform {
   kind: "launchd" | "systemd";
   unitPath: string;
   render(spec: UnitSpec): string;
-  /** The bin path and port a unit file runs, or null when it cannot be read. */
-  parse(unit: string): { bin: string; port?: number } | null;
+  /** What a unit file runs, or null when it cannot be read. */
+  parse(unit: string): InstalledUnit | null;
   /** Registers the written unit so it runs now and at login. */
   load(): Promise<void>;
   /** Stops and deregisters the unit; a no-op when it is not loaded. */

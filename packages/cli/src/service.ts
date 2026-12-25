@@ -6,9 +6,9 @@ import { home } from "./local.js";
 import { launchd } from "./launchd.js";
 import { run } from "./run.js";
 import { systemd } from "./systemd.js";
-import type { Platform, PlatformOptions, UnitSpec } from "./unit.js";
+import type { InstalledUnit, Platform, PlatformOptions, UnitSpec } from "./unit.js";
 
-export type { Platform, PlatformOptions, UnitSpec } from "./unit.js";
+export type { InstalledUnit, Platform, PlatformOptions, UnitSpec } from "./unit.js";
 
 export type ServiceState = "not-installed" | "stopped" | "running";
 
@@ -23,8 +23,8 @@ export class ServiceManager {
     return existsSync(this.unitPath);
   }
 
-  /** The installed unit's bin and port. */
-  unit(): { bin: string; port?: number } | null {
+  /** What the installed unit runs. */
+  unit(): InstalledUnit | null {
     try {
       return this.platform.parse(readFileSync(this.unitPath, "utf8"));
     } catch {
@@ -84,17 +84,17 @@ export function serviceFor(
   return null;
 }
 
-/** The unit for this install: the running node binary and bin.js, the resolved home, and our PATH. */
-export function currentSpec(options: { port?: number; bin?: string } = {}): UnitSpec {
+/** The unit for this install: the running node binary and bin.js, the resolved home (or the one given), and our PATH. */
+export function currentSpec(options: { port?: number; bin?: string; home?: string } = {}): UnitSpec {
   const nodeDir = path.dirname(process.execPath);
   const pathParts = (process.env.PATH ?? "/usr/bin:/bin").split(path.delimiter).filter(Boolean);
   if (!pathParts.includes(nodeDir)) pathParts.unshift(nodeDir);
   return {
     node: process.execPath,
     bin: options.bin ?? BIN,
-    home: home(),
+    home: options.home ?? home(),
     pathEnv: pathParts.join(path.delimiter),
-    logFile: logFile(),
+    logFile: logFile(options.home),
     ...(options.port !== undefined ? { port: options.port } : {}),
   };
 }

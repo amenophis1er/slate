@@ -1027,7 +1027,7 @@ Base: `http://127.0.0.1:4848/api`. JSON in, JSON out. Errors:
 ```
 GET    /health                        { ok, version, schemaVersion, pid, uptime, browser, latestVersion, updateAvailable }
 GET    /update                        { version, installed, latestVersion, updateAvailable, run, log }   installed: the version on disk; run: the last update { id, from, to, state: running|done|failed, startedAt, finishedAt, error }, or null
-POST   /update                        installs the newer version: 202 { started: true } | 200 { started: false, steps } (by hand here); only from slate's own page
+POST   /update                        installs the newer version: 202 { started: true, run } | 200 { started: false, steps } (by hand here); only from slate's own page
                                       (an Origin header of its own), else 403; 409 when nothing is newer, it is installed already, or an update is running
 GET    /context?cwd=                  -> { workspace, project } | 404 { error: no_project | no_context }
 GET    /events?workspaceId=|projectId=   SSE stream of core events
@@ -1717,7 +1717,7 @@ or `npx slate` for a one-off foreground run.
 slate                        start server + UI in the foreground (port 4848), opens browser
 slate start [--daemon]       start in the foreground; --daemon detaches (or starts the installed service)
 slate stop                   stop the running server (service or detached)
-slate restart
+slate restart                stop and start it again; a service gets the installed version (section 8, Service management)
 slate status                 version, pid, port, uptime, db path, schema version, service state, update available
 
 slate service install [--port <n>]   register as a user service that starts at login (macOS launchd, Linux systemd --user)
@@ -1850,6 +1850,14 @@ status` queries launchctl / systemctl and `/health`. `stop`, `restart` and
 installed and delegate to it, so users need only remember `slate stop`; a
 plain foreground `start` runs in the terminal as asked. Without a service, `stop`
 sends SIGTERM to the lock file's pid and SIGKILL after 5 seconds.
+
+`slate restart` and `slate service restart` run the installed version: when the unit
+names another `bin.js` (pnpm keeps each version in its own folder, so one installed by
+hand is elsewhere), the unit is written again for the program that was called, with the
+port and the data folder it had, and the node and `PATH` of the caller, as `slate upgrade`
+does. Only a global npm or pnpm install writes it, and only when it is newer than the
+unit's or the unit's is gone. Any other program (an older one, a checkout, linked or not,
+`npx`) restarts the service as it is, and says that `slate service install` changes it.
 
 On macOS, loading is `launchctl bootstrap gui/$UID <plist>` (falling back to
 `launchctl load -w`). Because `KeepAlive` restarts a job that merely exits,

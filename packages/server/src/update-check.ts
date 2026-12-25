@@ -46,19 +46,34 @@ export function updateCheckOff(home: string, env: NodeJS.ProcessEnv = process.en
   }
 }
 
-function parts(v: string): number[] {
-  return v.replace(/^v/, "").split(/[-+]/)[0]!.split(".").map((n) => Number(n) || 0);
+function parts(v: string): { release: number[]; pre: string[] } {
+  const [, release = "", pre = ""] = /^v?([^-+]*)(?:-([^+]*))?/.exec(v) ?? [];
+  return { release: release.split(".").map((n) => Number(n) || 0), pre: pre ? pre.split(".") : [] };
 }
 
-/** Compares dotted numeric versions; prerelease and build suffixes are ignored. */
+/** Of two pre-release identifiers, as semver orders them: numbers by value and before words. */
+function compareIdentifiers(a: string, b: string): number {
+  const na = /^\d+$/.test(a);
+  const nb = /^\d+$/.test(b);
+  if (na && nb) return Math.sign(Number(a) - Number(b));
+  if (na !== nb) return na ? -1 : 1;
+  return a === b ? 0 : a < b ? -1 : 1;
+}
+
+/** Orders versions as semver does: a pre-release comes before its release, and build metadata is ignored. */
 export function compareVersions(a: string, b: string): number {
   const pa = parts(a);
   const pb = parts(b);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+  for (let i = 0; i < Math.max(pa.release.length, pb.release.length); i++) {
+    const d = (pa.release[i] ?? 0) - (pb.release[i] ?? 0);
     if (d !== 0) return Math.sign(d);
   }
-  return 0;
+  if (!pa.pre.length || !pb.pre.length) return Math.sign(pb.pre.length - pa.pre.length);
+  for (let i = 0; i < Math.min(pa.pre.length, pb.pre.length); i++) {
+    const d = compareIdentifiers(pa.pre[i]!, pb.pre[i]!);
+    if (d !== 0) return d;
+  }
+  return Math.sign(pa.pre.length - pb.pre.length);
 }
 
 export function updateStatus(current: string, latest: string | null): UpdateStatus {

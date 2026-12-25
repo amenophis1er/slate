@@ -3,6 +3,7 @@ import type { ServiceAction } from "./args.js";
 import { START_TIMEOUT_MS, logFile } from "./daemon.js";
 import { DEFAULT_PORT, baseUrl, health, liveLock, waitForHealth } from "./local.js";
 import { stopServer } from "./lifecycle.js";
+import { restartService } from "./restart.js";
 import { type ServiceManager, type UnitSpec, currentSpec } from "./service.js";
 
 export const UNSUPPORTED_EXIT = 2;
@@ -51,7 +52,7 @@ export async function serviceCommand(action: ServiceAction, service: ServiceMana
       await service.start();
       return healthy(servicePort(), "started");
     case "restart":
-      await service.restart();
+      await restartService(service);
       return healthy(servicePort(), "restarted");
     case "stop":
       await service.stop();
