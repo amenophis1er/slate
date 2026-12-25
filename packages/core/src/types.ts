@@ -1,6 +1,6 @@
 import type { ChecklistPoint, ChecklistProgress } from "./ticks.js";
 import type { CommitInfo } from "./git.js";
-import type { FindingState, IssueState, LinkKind, MessageKind, RefType, Severity, StatusKind, Verdict } from "./schemas.js";
+import type { ArrivalKind, FindingState, IssueState, LinkKind, MessageKind, RefType, Severity, StatusKind, Verdict } from "./schemas.js";
 import type { SheetCell } from "./sheet.js";
 import type { SheetView } from "./sheet-moves.js";
 
@@ -533,7 +533,19 @@ export interface ItemThread {
 export interface MessageList {
   item: { id: string; key: string | null; title: string };
   openQuestions: number;
+  /** How many more times the item may wake an agent that waits on it; null while the user has not turned that on. */
+  wakes: number | null;
   messages: Message[];
+}
+
+/** What a wait came to: nothing `arrived` when its time was up. */
+export interface Waited {
+  item: { id: string; key: string | null; title: string };
+  /** What is there to read, not what it says. */
+  arrived: { kind: ArrivalKind; key: string }[];
+  /** Where the next wait goes on. */
+  after: number;
+  wakes: number;
 }
 
 /** An open question to the user, with where it was asked. */
@@ -618,4 +630,6 @@ export interface ItemReviews {
 /** A review just started or filed, with the others of its round: that they are there, not what they say. */
 export interface ReviewWithOthers extends Review {
   others: { key: string; author: Author; state: ReviewState }[];
+  /** Where its writer can wait from, on an item that allows it. */
+  after?: number;
 }

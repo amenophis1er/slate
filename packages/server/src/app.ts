@@ -122,8 +122,11 @@ export function createApp({ services, port, version, startedAt = Date.now(), uiD
     const server = createMcpServer(services, { version, baseUrl: `http://127.0.0.1:${port}`, pdf: (artifact, { chosen }) => artifactPdf(artifact, { chosen, cdns: services.projects.get(artifact.projectId).artifactCdns }, uiDir) });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);
+    // Whoever asked is gone: closing ends what still runs for it, such as a wait that would take a wake-up.
+    const { signal } = c.req.raw;
+    const gone = new Promise<Response>((resolve) => signal.addEventListener("abort", () => (void server.close(), resolve(new Response(null, { status: 499 }))), { once: true }));
     try {
-      return await transport.handleRequest(c.req.raw);
+      return await Promise.race([transport.handleRequest(c.req.raw), gone]);
     } finally {
       await server.close();
     }

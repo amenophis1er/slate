@@ -160,8 +160,8 @@ export function briefSettled({ key, state, settled }: SettledFinding) {
 }
 
 /** A review as an agent reads it: with `open`, of its findings only those, and how many are settled. */
-export function briefReview(review: Review & { others?: ReviewWithOthers["others"] }, open = false) {
-  const { key, id, author, commit, branch, round, current, state, withheld, verdict, summary, findings, createdAt, filedAt, others } = review;
+export function briefReview(review: Review & { others?: ReviewWithOthers["others"]; after?: number }, open = false) {
+  const { key, id, author, commit, branch, round, current, state, withheld, verdict, summary, findings, createdAt, filedAt, others, after } = review;
   const shown = open ? findings.filter((f) => f.state === "open") : findings;
   return {
     ...(key === null ? { id } : { key }),
@@ -177,6 +177,7 @@ export function briefReview(review: Review & { others?: ReviewWithOthers["others
     ...said({ summary }),
     ...(verdict === null ? {} : { findings: shown.map(briefFinding), ...said({ settled: findings.length - shown.length || null }) }),
     ...(others ? { others: others.map((o) => ({ key: o.key, by: authorName(o.author), state: o.state })) } : {}),
+    ...said({ after }),
   };
 }
 

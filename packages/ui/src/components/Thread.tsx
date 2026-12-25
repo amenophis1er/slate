@@ -4,7 +4,7 @@ import { type Dispatch, type KeyboardEvent, type ReactNode, type SetStateAction,
 import { type Message, api } from "../api";
 import { since } from "../home";
 import { keys, useThread } from "../queries";
-import { authorOf, byWhom, shownOf } from "../thread";
+import { DEFAULT_WAKES, authorOf, byWhom, shownOf, wakesLine } from "../thread";
 import { Button } from "../vendor/strata";
 import { INERT, Markdown } from "./Markdown";
 import styles from "./Thread.module.css";
@@ -149,12 +149,44 @@ export function Thread({ itemId, projectId, drafts, onDrafts }: Props) {
           }}
         />
       )}
+      {thread.data && <Waiting wakes={thread.data.wakes} busy={busy} onAllow={(wakes) => run(() => api.allowWakes(itemId, wakes))} />}
       {error && (
         <p className={styles.error} role="alert">
           {error}
         </p>
       )}
     </section>
+  );
+}
+
+/** Whether an agent may wait on the card for what others leave, and how often that may still wake one. */
+function Waiting({ wakes, busy, onAllow }: { wakes: number | null; busy: boolean; onAllow: (wakes: number) => Promise<boolean> }) {
+  const row = useRef<HTMLParagraphElement>(null);
+  const asked = useRef(false);
+  const allow = (n: number) => {
+    asked.current = true;
+    void onAllow(n);
+  };
+  // Once it is done, its button is another one, or was disabled meanwhile, and the focus with it.
+  useEffect(() => {
+    if (busy || !asked.current) return;
+    asked.current = false;
+    row.current?.querySelector("button")?.focus();
+  }, [busy]);
+  return (
+    <p ref={row} className={styles.waiting} data-wakes={wakes ?? "off"}>
+      <span>{wakesLine(wakes)}</span>
+      {!wakes && (
+        <button type="button" className="st-light-btn" disabled={busy} onClick={() => allow(DEFAULT_WAKES)}>
+          {wakes === null ? "Allow" : "Allow more"}
+        </button>
+      )}
+      {wakes !== null && (
+        <button type="button" className="st-light-btn" disabled={busy} onClick={() => allow(0)}>
+          Turn off
+        </button>
+      )}
+    </p>
   );
 }
 

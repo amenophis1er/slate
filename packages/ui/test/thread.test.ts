@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Message } from "../src/api";
-import { SHOWN, authorOf, byWhom, shownOf } from "../src/thread";
+import { DEFAULT_WAKES as THEIRS } from "@slate/core";
+import { DEFAULT_WAKES, SHOWN, authorOf, byWhom, shownOf, wakesLine } from "../src/thread";
 
 const message = (n: number, kind: Message["kind"] = "note", resolved: object | null = null) => ({ id: `m${n}`, kind, question: kind === "question" ? { to: "user", resolved } : null }) as Message;
 
@@ -22,5 +23,17 @@ describe("a thread at first sight", () => {
     // Not the user, whatever they call themselves.
     expect(authorOf({ by: "agent", name: "You", client: null })).toBe("You (agent)");
     expect(authorOf({ by: null, name: "You", client: null })).toBe("You (terminal or script)");
+  });
+});
+
+describe("waiting on a card", () => {
+  it("allows as many wake-ups as the CLI and says how it stands", () => {
+    expect(DEFAULT_WAKES).toBe(THEIRS);
+    expect([null, 0, 1, 6].map(wakesLine)).toEqual([
+      "Agents may not wait on this card for each other.",
+      "Agents waited on this card for each other. No wake-ups are left.",
+      "Agents may wait on this card for each other: 1 wake-up left.",
+      "Agents may wait on this card for each other: 6 wake-ups left.",
+    ]);
   });
 });

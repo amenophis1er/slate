@@ -7,6 +7,8 @@ export type EventType =
   | "item.messages"
   /** Its reviews changed: one was started, filed or deleted, or findings were settled. Likewise. */
   | "item.reviews"
+  /** How many more times it may wake who waits on it changed. Likewise. */
+  | "item.wakes"
   | "ref.added"
   | "ref.removed"
   | "link.added"

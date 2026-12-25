@@ -10,6 +10,7 @@ export const ERROR_CODES = [
   "inbox_full",
   "thread_full",
   "reviews_full",
+  "wakes_off",
   "link_cycle",
   "no_project",
   "no_context",

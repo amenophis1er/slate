@@ -92,6 +92,7 @@ a well-made native utility: quiet, dense, precise, fast.
 - Thread: the last block of an item's main column. Each message leads with its icon and kind, then author, age and key in
   muted text; an open question to the user sits on --st-selection with Answer… and Resolve without an answer. Note and
   Question open a field in place (Cmd/Ctrl+Enter sends; Esc closes it only while empty). Delete confirms inline.
+  Its last line, muted, says whether agents may wait on the card and how many wake-ups are left, with Allow, Allow more or Turn off beside it.
 - Reviews: above the thread, only when there are some. One line says how the latest commit stands. A review leads with its
   verdict icon, who, and what they say ("says clear" is a reviewer's word, never an approval), the open count in accent,
   then commit, round, age and key in muted text; it unfolds to its summary and findings. A finding has a rule at its left,

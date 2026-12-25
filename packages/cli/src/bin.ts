@@ -72,6 +72,11 @@ Usage:
   slate review reopen <finding>...
   slate review rm <review>           delete a review for good, with its findings
                                      start, file and what settles findings take --by <who>
+  slate wait [item] [--for <handoff,question,answer,review>] [--after <n>] [--as <who>] [--minutes <n>]
+                                     until another agent or you leave one of these on the item (60 minutes); it says
+                                     which, and where the next wait goes on; exits with 3 when nothing arrived
+  slate wait allow [item] [--wakes <n>]
+  slate wait off [item]              waiting is off until you allow it, for that many wake-ups (6), then off again
   slate questions [--workspace <workspace>]
                                      the open questions waiting for you, in every project or one workspace's
   slate edit [item] [--title <t>] [--details <text> | --details-file <file>|-] [--milestone <m>|none]
@@ -372,6 +377,13 @@ async function execute(cmd: Command): Promise<number> {
       return print(await (await import("./issues.js")).decideIssue(port, process.cwd(), { ...cmd, forProgram }));
     case "thread":
       return print(await (await import("./thread.js")).showThread(port, process.cwd(), { ...cmd, forProgram }));
+    case "wait": {
+      const { lines, code } = await (await import("./wait.js")).waitFor(port, process.cwd(), cmd);
+      print(lines);
+      return code;
+    }
+    case "wait-allow":
+      return print(await (await import("./wait.js")).allowWakes(port, process.cwd(), cmd));
     case "questions":
       return print(await (await import("./thread.js")).listQuestions(port, { ...cmd, forProgram }));
     case "thread-post": {

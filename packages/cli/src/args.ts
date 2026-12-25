@@ -5,6 +5,7 @@ import type { DecideOptions } from "./issues.js";
 import type { FindingState } from "@slate/core";
 import type { About } from "./review.js";
 import type { PostOptions } from "./thread.js";
+import type { WaitOptions } from "./wait.js";
 import type { EditOptions, LinkWord, SearchOptions } from "./items.js";
 
 export class UsageError extends Error {}
@@ -61,6 +62,8 @@ export type Command =
   | ({ name: "issues-decide"; port?: string } & DecideOptions)
   /** `slate thread [item]`: the messages left on an item; `slate questions`: the open ones for the user. */
   | { name: "thread"; item?: string; json?: true; port?: string }
+  | ({ name: "wait"; json?: true; port?: string } & WaitOptions)
+  | { name: "wait-allow"; item?: string; wakes: number; port?: string }
   | { name: "questions"; workspace?: string; json?: true; port?: string }
   /** `text` may be `-`, for stdin. */
   | ({ name: "thread-post"; by?: string; port?: string } & Omit<PostOptions, "by">)
@@ -478,6 +481,8 @@ export function parseCommand(argv: string[]): Command {
       return parseThread(rest);
     case "review":
       return parseReview(rest);
+    case "wait":
+      return parseWait(rest);
     case "questions": {
       const { values } = parse(rest, { workspace: { type: "string" }, ...jsonFlag, ...port }, 0, "slate questions [--workspace <workspace>] [--json]");
       return { name: "questions", ...strings(values, "workspace"), ...withJson(values), ...withPort(values) };
@@ -570,6 +575,44 @@ function parseThread(args: string[]): Command {
       return { name: "thread", ...(positionals[0] ? { item: positionals[0] } : {}), ...withJson(values), ...withPort(values) };
     }
   }
+}
+
+const WAIT_USAGE = {
+  wait: "slate wait [item] [--for <handoff,question,answer,review>] [--after <n>] [--as <who>] [--minutes <n>] [--json]",
+  allow: "slate wait allow [item] [--wakes <n>]",
+  off: "slate wait off [item]",
+};
+const ARRIVES = ["handoff", "question", "answer", "review"] as const;
+
+function parseWait(args: string[]): Command {
+  const text = { type: "string" } as const;
+  const [action, ...rest] = args;
+  const whole = (value: string | undefined, name: string, min: number, max: number) => {
+    if (value === undefined) return undefined;
+    if (!/^\d{1,15}$/.test(value.trim()) || Number(value) < min || Number(value) > max) throw new UsageError(`--${name} is a whole number from ${min}${max < Number.MAX_SAFE_INTEGER ? ` to ${max}` : ""}, not '${value}'`);
+    return Number(value);
+  };
+  if (action === "allow" || action === "off") {
+    const { values, positionals } = parse(rest, { ...(action === "allow" ? { wakes: text } : {}), ...port }, [0, 1], WAIT_USAGE[action]);
+    return { name: "wait-allow", ...(positionals[0] ? { item: positionals[0] } : {}), wakes: action === "off" ? 0 : (whole(str(values.wakes), "wakes", 1, 50) ?? 6), ...withPort(values) };
+  }
+  const { values, positionals } = parse(args, { for: text, after: text, as: text, minutes: text, ...jsonFlag, ...port }, [0, 1], Object.values(WAIT_USAGE).join("\n       "));
+  const { for: named, after, minutes, as } = strings(values, "for", "after", "as", "minutes");
+  const kinds = named?.split(",").map((k) => k.trim().toLowerCase());
+  const odd = kinds?.find((k) => !(ARRIVES as readonly string[]).includes(k));
+  if (odd !== undefined) throw new UsageError(`cannot wait for '${odd}'; --for takes ${ARRIVES.join(", ")}`);
+  const from = whole(after, "after", 0, Number.MAX_SAFE_INTEGER);
+  const time = whole(minutes, "minutes", 1, 1440);
+  return {
+    name: "wait",
+    ...(positionals[0] ? { item: positionals[0] } : {}),
+    ...(kinds ? { kinds: [...new Set(kinds)] as WaitOptions["kinds"] & {} } : {}),
+    ...(from === undefined ? {} : { after: from }),
+    ...(as ? { as } : {}),
+    ...(time === undefined ? {} : { minutes: time }),
+    ...withJson(values),
+    ...withPort(values),
+  };
 }
 
 const REVIEW_USAGE = {

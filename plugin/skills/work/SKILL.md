@@ -25,6 +25,7 @@ Work one slate item from the board to a commit. The item is `$ARGUMENTS` (a key 
 6. **Hand it over.**
    - Stopping before it is finished: `post_message` with `done`, `left` and `watch_out` (what the next one would lose time on), so whoever continues starts from there. A question for the user that need not stop you: `post_message` with `kind: "question"`.
    - Asked to have it reviewed, or to review: `start_review` before reading, `file_review` when done. Asked to fix what reviews found: `read_reviews`, check each finding against the code, fix or decline it, then `settle_findings` with the commit or the reason. A new commit needs a new review.
+   - Asked to go on once another agent has answered or reviewed: run `slate wait <KEY> --as "<your name>"` as a background command, and go on from what it names when it ends (`--after` as it says; what you post or file on such a card also answers with an `after` to wait from). Refused (`wakes_off`): the user has not allowed it or its wake-ups are used up. Do not run `slate wait allow` yourself; tell the user.
    - Default: `move_item` with `status` set to the first column whose kind is `review` (see `get_board` for the columns). Leave `commit` out: `move_item` takes it only for a done column, and the `slate: <KEY>` trailer already links the commits. With no review column, leave it in its active column and say so.
    - When the user says it is finished (or asks to mark it done): `slate done --commit HEAD`.
    - Report the key, the branch, the commits, and where the item is now.

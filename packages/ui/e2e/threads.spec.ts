@@ -213,6 +213,30 @@ test("in a long thread, a question answered or being answered stays in place", a
   await expect(row(elsewhere)).toBeFocused();
 });
 
+test("the user lets agents wait on a card, sees what is left of it, and turns it off", async ({ page }) => {
+  const item = await add(storefront, "Export the orders");
+  const wait = (body: Record<string, unknown>) => api<{ arrived: unknown[]; after: number }>("POST", `/items/${item.id}/wait`, body);
+  await page.goto(`${base}/p/${storefront.key}?item=${item.key}`);
+  const line = page.getByRole("region", { name: "Thread" }).locator("[data-wakes]");
+  await expect(line).toContainText("may not wait");
+  await line.getByRole("button", { name: "Allow" }).press("Enter");
+  await expect(line).toContainText("6 wake-ups left");
+  await expect(line.getByRole("button", { name: "Turn off" })).toBeFocused();
+  const waits = wait({ seconds: 20, after: 0 });
+  await leave(item, { kind: "handoff", handoff: { done: "a", left: "b" }, name: "exporter" });
+  expect((await waits).arrived).toHaveLength(1);
+  await expect(line).toContainText("5 wake-ups left");
+  await line.scrollIntoViewIfNeeded();
+  await shots(page, "waiting");
+  for (let i = 0; i < 5; i++) await wait({ seconds: 0, after: 0 });
+  await expect(line).toContainText("No wake-ups are left");
+  await line.getByRole("button", { name: "Allow more" }).click();
+  await expect(line).toContainText("6 wake-ups left");
+  await line.getByRole("button", { name: "Turn off" }).click();
+  await expect(line).toContainText("may not wait");
+  await expect(line.getByRole("button", { name: "Allow" })).toBeFocused();
+});
+
 test("the questions for the user wait on Home, across projects, until they are answered", async ({ page }) => {
   const first = await add(storefront, "Gift cards");
   const second = await add(till, "Print the receipt");

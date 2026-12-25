@@ -393,6 +393,32 @@ export type MessagePostInput = z.input<typeof messagePostSchema>;
 export type MessagesWaitingInput = z.input<typeof messagesWaitingSchema>;
 export type MessageResolveInput = z.input<typeof messageResolveSchema>;
 
+/** What an agent can wait for on an item: a handoff, a question to an agent, the answer to a question, a review that can be read. */
+export const ARRIVAL_KINDS = ["handoff", "question", "answer", "review"] as const;
+export const arrivalKindSchema = z.enum(ARRIVAL_KINDS);
+/** The longest one call waits: what is in between (an agent, a proxy) may give up after a minute. */
+export const MAX_WAIT_SECONDS = 50;
+/** The most times an item wakes who waits on it before the user is asked again, and how many when they do not say. */
+export const MAX_WAKES = 50;
+export const DEFAULT_WAKES = 6;
+export const waitSchema = z
+  .object({
+    itemId: idSchema,
+    /** Go on from what an earlier wait answered; 0 for all there ever was. Default: from now. */
+    after: z.int().min(0).optional(),
+    /** Default: all of them. */
+    kinds: z.array(arrivalKindSchema).min(1).max(ARRIVAL_KINDS.length).optional(),
+    /** The name the waiting one writes under: what it wrote itself is left out. */
+    as: issueLine(200).optional(),
+    seconds: z.number().min(0).max(MAX_WAIT_SECONDS).optional(),
+  })
+  .strict();
+/** How many more times the item may wake who waits on it; 0 turns it off. */
+export const wakesSchema = z.object({ itemId: idSchema, wakes: z.int().min(0).max(MAX_WAKES) }).strict();
+export type ArrivalKind = z.infer<typeof arrivalKindSchema>;
+export type WaitInput = z.input<typeof waitSchema>;
+export type WakesInput = z.input<typeof wakesSchema>;
+
 /** Limits of a review: the longest text of a summary and of a finding, and how many findings it takes. */
 export const MAX_REVIEW_SUMMARY = 20_000;
 export const MAX_FINDING_TEXT = 5_000;

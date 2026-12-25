@@ -980,3 +980,21 @@ describe("reviews", () => {
     expect((await api.call("GET", `/api/reviews/${whole.data.key}`)).status).toBe(404);
   });
 });
+
+describe("waiting on an item", () => {
+  it("answers when something arrives, for as many wake-ups as the user allows", async () => {
+    const api = setup();
+    const ws = await api.call("POST", "/api/workspaces", { name: "waits", rootPath: tempDir() });
+    const project = await api.call("POST", "/api/projects", { workspaceId: ws.data.id, name: "app", noRepository: true });
+    const item = await api.call("POST", "/api/items", { projectId: project.data.id, title: "Importer" });
+    const url = `/api/items/${item.data.key}`;
+    expect(await api.call("POST", `${url}/wait`, { seconds: 0 })).toMatchObject({ status: 409, data: { error: { code: "wakes_off" } } });
+    expect((await api.call("PUT", `${url}/wakes`, {})).status).toBe(400);
+    expect((await api.call("PUT", `${url}/wakes`, { wakes: 1 })).data.wakes).toBe(1);
+    const waits = api.call("POST", `${url}/wait`, { seconds: 20 });
+    await new Promise((r) => setTimeout(r, 50));
+    await api.call("POST", `${url}/messages`, { kind: "handoff", handoff: { done: "a", left: "b" } });
+    expect((await waits).data).toMatchObject({ arrived: [{ kind: "handoff" }], wakes: 0 });
+    expect((await api.call("GET", `${url}/messages`)).data.wakes).toBe(0);
+  });
+});

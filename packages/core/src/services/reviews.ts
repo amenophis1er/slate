@@ -5,6 +5,7 @@ import { itemKey, resolveFinding, resolveReviewId, takeReviewNumber } from "../k
 import { findingsSettleSchema, reviewCreateSchema, reviewFileSchema, reviewGetSchema, reviewListSchema, reviewStartSchema } from "../schemas.js";
 import type { FindingsSettleInput, ReviewCreateInput, ReviewFileInput, ReviewGetInput, ReviewListInput, ReviewStartInput } from "../schemas.js";
 import type { Author, Finding, Review, ReviewList, ReviewWithOthers, SettledFinding } from "../types.js";
+import { reviewsArrive, waitFrom } from "./arrivals.js";
 import { absolute, checkedOut } from "./checkout.js";
 import { type Ctx, parse } from "./context.js";
 import { caller } from "./moves.js";
@@ -28,6 +29,7 @@ export function createReviewService(ctx: Ctx, projects: ProjectService, refs: Re
   const one = (id: string) => db.prepare(`${REVIEW_SELECT} WHERE r.id = ?`).get(id) as unknown as ReviewRow;
 
   function changed(item: ItemRow): void {
+    reviewsArrive(store, item.id, ctx.now());
     ctx.emit("item.reviews", { workspaceId: projectRow(store, item.project_id).workspace_id, projectId: item.project_id, id: item.id });
   }
 
@@ -87,6 +89,7 @@ export function createReviewService(ctx: Ctx, projects: ProjectService, refs: Re
     return {
       ...toReview(row, findingsOf(rows).get(id)!, latestCommit(store, rows), now, false),
       others: others.map((r) => ({ key: nameOf(r), author: { by: r.written_by, name: r.name, client: r.client }, state: stateOf(r, now) })),
+      ...waitFrom(store, row.item_id),
     };
   }
 

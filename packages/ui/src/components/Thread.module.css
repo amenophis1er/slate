@@ -159,3 +159,12 @@
   color: var(--st-danger);
   font-size: var(--st-label);
 }
+.waiting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--st-gap-xs);
+  margin: 0;
+  color: var(--st-muted);
+  font-size: var(--st-label);
+}

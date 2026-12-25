@@ -20,6 +20,8 @@ import {
   issueActionSchema,
   messageKindSchema,
   findingInputSchema,
+  MAX_WAIT_SECONDS,
+  arrivalKindSchema,
   findingStateSchema,
   verdictSchema,
   type Services,
@@ -132,13 +134,13 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     description: string,
     shape: S,
     annotations: ToolAnnotations,
-    handler: (args: z.output<z.ZodObject<S & { cwd: typeof cwd }>>) => unknown,
+    handler: (args: z.output<z.ZodObject<S & { cwd: typeof cwd }>>, signal?: AbortSignal) => unknown,
   ): void {
     definitions.push({ name, description, shape: { ...shape, cwd }, annotations });
-    server.registerTool(name, { description, inputSchema: { ...shape, cwd }, annotations }, (async (args: never, extra?: { _meta?: Record<string, unknown> }) => {
+    server.registerTool(name, { description, inputSchema: { ...shape, cwd }, annotations }, (async (args: never, extra?: { _meta?: Record<string, unknown>; signal?: AbortSignal }) => {
       try {
         // Whoever calls over MCP is an agent, as for the artifacts it writes; the proxy adds which program it is.
-        const out = await movedBy("agent", async () => handler(withKeys(args)), extra?._meta?.[CLIENT_META]);
+        const out = await movedBy("agent", async () => handler(withKeys(args), extra?.signal), extra?._meta?.[CLIENT_META]);
         const [full, image] = out instanceof Pictured ? [out.value, out.image] : [out, null];
         const result = briefItems(full, PICKS_UP.has(name));
         return ok(baseUrl && typeof result !== "string" ? withLinks(result, baseUrl) : result, image);
@@ -541,8 +543,8 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
         const { count, questions } = services.messages.waiting({ workspaceId: a.workspace_id });
         return { ...(count > 0 ? { note: LEFT } : {}), count, questions: questions.map((m) => ({ ...briefMessage(m), item: said(m.item), project: m.project.name })) };
       }
-      const { item, openQuestions, messages } = services.messages.forItem(a.item_id);
-      return { ...(messages.length > 0 ? { note: LEFT } : {}), item, openQuestions, messages: messages.map(briefMessage) };
+      const { item, openQuestions, wakes, messages } = services.messages.forItem(a.item_id);
+      return { ...(messages.length > 0 ? { note: LEFT } : {}), item, openQuestions, ...(wakes === null ? {} : { wakes }), messages: messages.map(briefMessage) };
     },
   );
 
@@ -567,8 +569,23 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
       const handoff = a.kind === "handoff" || Object.values(parts).some((v) => v !== undefined) ? { handoff: parts as { done: string; left: string } } : {};
       // What is done and what is left are said in a handoff alone.
       const kind = a.kind ?? (a.done !== undefined && a.left !== undefined ? "handoff" : undefined);
-      return briefMessage(await services.messages.post({ itemId: a.item_id, kind, text: a.text, ...handoff, to: a.to, name: a.by, ...(a.cwd !== undefined && path.isAbsolute(a.cwd) ? { cwd: a.cwd } : {}) }));
+      const { after, ...message } = await services.messages.post({ itemId: a.item_id, kind, text: a.text, ...handoff, to: a.to, name: a.by, ...(a.cwd !== undefined && path.isAbsolute(a.cwd) ? { cwd: a.cwd } : {}) });
+      return { ...briefMessage(message), ...(after === undefined ? {} : { after }) };
     },
+  );
+
+  tool(
+    "wait_for_item",
+    "Wait until another agent or the user leaves something on an item: a handoff, a question to an agent, an answer, a review. Says what arrived by key, not its words: read it with read_thread or read_reviews. Nothing within `seconds`: `arrived` is empty; call again with `after`. Only where the user has turned waiting on, for a number of wake-ups; when it is refused, stop and tell them.",
+    {
+      item_id: itemId,
+      after: z.int().min(0).optional().describe("From your last wait, or from what you just posted or filed, so nothing in between is missed; 0: all there is. Default: from now."),
+      kinds: z.array(arrivalKindSchema).optional(),
+      as: z.string().optional().describe("The name you write under, to leave out your own."),
+      seconds: z.number().min(0).max(MAX_WAIT_SECONDS).optional().describe("Default 25."),
+    },
+    WRITE,
+    (a, signal) => services.waits.wait({ itemId: a.item_id, after: a.after, kinds: a.kinds, as: a.as, seconds: a.seconds }, signal),
   );
 
   tool(
