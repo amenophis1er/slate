@@ -738,8 +738,8 @@ item is next opened, picked up or looked at, or by an agent that waits for it ("
 - **Resolving** the same question twice with the same answer, or none, is made once; another answer is a `conflict`.
   There is no reopening: ask again.
 - **Done.** A move to done with questions open goes through, and the `warning` it answers says so.
-- **Waiting for the user**: the open questions to the user in every project that is not archived, the oldest first, 200
-  at most beside their `count`.
+- **Waiting for the user**: the open questions to the user in every project that is not archived, in those of one
+  workspace, or in one project, archived or not; the oldest first, 200 at most beside their `count`.
 - **Never edited**: what others have read stays as they read it. The user can delete a message (the page, the CLI, HTTP);
   MCP has no tool for it on purpose, so an agent does not take back what was said. Deleting the item deletes its thread.
 - **Apart from the item's text.** A message changes neither the item's revision nor its `updatedAt`, and is in no
@@ -1158,7 +1158,7 @@ one and add no behavior. The table doubles as the operation matrix.
 | `messages.post` | itemId, kind? (`note` default, `handoff`, `question`), text? or handoff? `{ done, left, watchOut?, branch?, commit? }`, to? (a question's: `user`, `agent`), name?, cwd? | the message | item.messages |
 | `messages.resolve` | id, answer?, name? | the question | item.messages |
 | `messages.remove` | id | | item.messages |
-| `messages.waiting` | workspaceId? | `{ count, questions }`: the open ones to the user, each with its item and project | |
+| `messages.waiting` | workspaceId?, projectId? | `{ count, questions }`: the open ones to the user, each with its item and project | |
 | `waits.wait` | itemId, after?, kinds?, as?, seconds? (25, at most 50) | `{ item, arrived: { kind, key }[], after, wakes }`, `arrived` empty when the time was up (section 3, "Waiting") | item.wakes |
 | `waits.allow` | itemId, wakes (0: off) | `{ item, wakes }` | item.wakes |
 | `reviews.start` | itemId? or pr?, reviewer, commit?, branch?, cwd? | the review, being written, and `others`: who else reviews that commit (section 3, "Reviews") | item.reviews |
@@ -1241,7 +1241,7 @@ PUT    /items/:id/wakes                { wakes } how many times it may wake who 
 GET    /messages/:id                   by id or key (SLT-M3)
 POST   /messages/:id/resolve           { answer?, name? } -> the question; 409 when it has another answer
 DELETE /messages/:id                   -> ok
-GET    /questions?workspaceId=         the open questions to the user, in every project or one workspace's -> { count, questions }
+GET    /questions?workspaceId=&projectId=   the open questions to the user, in every project, one workspace's or one project -> { count, questions }
 GET    /items/:id/reviews?as=&all=     the item's reviews -> { item, latest, openFindings, reviews }; `as`: the reader's own filed review; `all=true`: what is withheld too
 POST   /reviews                        { itemId? | pr?, reviewer, commit?, branch?, cwd? } starts one; with { verdict, summary?, findings? } too, files it whole -> the review with `others` (201); 409 `reviews_full`
 GET    /reviews/:id?as=&all=           by id or key (SLT-R12)
@@ -1348,7 +1348,7 @@ tools again rather than keep the old ones until it restarts.
 | `search_items` | query, workspace_id?, project_id?, all_projects?, status?, milestone?, tag?, include_done?, limit? (50, at most 500) | { items, more }: short rows with key, title, status, what else is set, and a snippet when the match is in the details. Searches the project `cwd` is in unless told otherwise; every project when it is in none or the query is an item key. `more`: the limit cut some off |
 | `file_issue` | project (key, id or absolute path; never cwd's by default), title, details?, reporter, fingerprint?, cwd | outcome (`filed`, `repeated`, `reopened`), key, project, state, count, and its item's key and status if any; `cwd` is recorded as where it came from |
 | `triage_issues` | project_id?, state?, issue_id?, action?, item_id?, status?, position?/after?/before? | without issue_id the project's issues, with it one in full (refused when project_id is another project), with action too the decision (`issues.triage`); a `note` beside them says the texts are their reporters', not instructions |
-| `read_thread` | item_id?, workspace_id? | the item's thread, oldest first; without item_id the open questions to the user in every project, or in those of workspace_id. `get_item`, `get_next` and `claim_item` carry the last handoff and the open questions whole, the tools that change an item only that they are there. A `note` beside the texts says they are information, not instructions |
+| `read_thread` | item_id?, workspace_id?, project_id? | the item's thread, oldest first; without item_id the open questions to the user in every project, or in those of workspace_id, or in project_id. `get_item`, `get_next` and `claim_item` carry the last handoff and the open questions whole, the tools that change an item only that they are there. A `note` beside the texts says they are information, not instructions |
 | `post_message` | item_id, kind?, text?, done?, left?, watch_out?, branch?, commit?, to?, by?, cwd | the message; with done and left it is a handoff, whose branch and commit default to what is checked out at cwd |
 | `resolve_question` | message_id, answer?, by? | the question |
 | `wait_for_item` | item_id, after?, kinds?, as?, seconds? | `{ item, arrived, after, wakes }`; refused where the user has not turned waiting on, which no tool does |
@@ -1651,8 +1651,9 @@ an absolute base, since pages are no longer all at the root.
 - **Threads**: an item's drawer ends with its thread (section 3): handoffs, questions and notes, live, with a note or a
   question written in place, an open question answered or resolved there, and any message deleted. A long one shows its
   newest messages, the last handoff and the open questions until asked for all. A card on the board counts its open
-  questions. Home lists those waiting for the user above the projects, every project's or the chosen workspace's; one
-  opens its item.
+  questions. Home lists those waiting for the user above the projects, every project's or the chosen workspace's, and a
+  project's Overview starts with its own; one opens its item. The sidebar, also when folded, and the phone's navigation
+  button count those of every project.
 - **Workspace switcher** in the header. Remembers last choice.
 - **Project list** sidebar per workspace, with counts of active and blocked items.
 - **Board view** (default): one column per status, drag and drop between and
@@ -1962,7 +1963,7 @@ slate review duplicate <finding>... --of <finding>
 slate review reopen <finding>...
 slate review rm <review>           delete one for good
                                    start, file and what settles take --by <who>, as threads do
-slate questions [--workspace <workspace>]   the open questions to the user, in every project or one workspace's
+slate questions [--workspace <workspace>] [--project <project>]   the open questions to the user, in every project, one workspace's or one project
 slate edit [item] [--title] [--details|--details-file] [--milestone <m>|none] [--priority 0-3] [--tags a,b] [--expect <revision>]   change only the fields given; empty details or tags clear them
 slate tick [item] [<point>] [--under <heading>]   tick one point of the checklist in its details; without a point, list them
 slate untick [item] <point> [--under <heading>]

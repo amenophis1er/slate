@@ -385,7 +385,7 @@ export const messagePostSchema = z
   .refine((m) => (m.kind === "handoff") === (m.handoff !== undefined), { message: "a handoff needs what is done and what is left, and no other kind takes them" })
   .refine((m) => (m.kind === "handoff") === (m.text === undefined), { message: "a note or a question needs text, and a handoff takes none: it has done, left and watch out for" })
   .refine((m) => m.to === undefined || m.kind === "question", { message: "only a question is for someone" });
-export const messagesWaitingSchema = z.object({ workspaceId: idSchema.optional() }).strict();
+export const messagesWaitingSchema = z.object({ workspaceId: idSchema.optional(), projectId: idSchema.optional() }).strict();
 export const messageResolveSchema = z.object({ id: idSchema, answer: messageText.optional(), name: issueLine(200).optional() }).strict();
 
 export type MessageKind = z.infer<typeof messageKindSchema>;

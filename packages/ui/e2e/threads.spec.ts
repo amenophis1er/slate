@@ -262,3 +262,51 @@ test("the questions for the user wait on Home, across projects, until they are a
   await page.getByRole("button", { name: "Mark done" }).click();
   await expect(page.getByText("a question in its thread is still open")).toBeVisible();
 });
+
+test("inside a project, its own questions come first on Overview, and the sidebar counts every project's", async ({ page }) => {
+  const { questions } = await api<{ questions: Made[] }>("GET", "/questions");
+  for (const q of questions) await api("POST", `/messages/${q.id}/resolve`, {});
+  const mine = await add(storefront, "Sell in two currencies");
+  const other = await add(till, "Open the drawer");
+  await page.goto(`${base}/${storefront.key}`);
+  const waiting = page.getByRole("region", { name: /Waiting for you/ });
+  await expect(page.getByRole("heading", { name: /Ready to check/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "All projects", exact: true })).toBeVisible();
+  await expect(waiting).toHaveCount(0);
+
+  const asked = await leave(mine, { kind: "question", name: "shop agent", text: "Round the converted price up to the next 0.05, or show it to the cent?" });
+  await leave(other, { kind: "question", name: "till agent", text: "Does the drawer open for a card payment too?" });
+  const all = page.getByRole("button", { name: "All projects, 2 questions waiting for you" });
+  await expect(all).toBeVisible();
+  await expect(waiting.getByRole("listitem")).toHaveCount(1);
+  await expect(waiting).toContainText("Sell in two currencies · shop agent");
+  expect((await waiting.boundingBox())!.y).toBeLessThan((await page.getByRole("heading", { name: /Ready to check/ }).boundingBox())!.y);
+  await shots(page, "overview");
+
+  // Folded, and on a phone, it is still there.
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  const folded = page.getByRole("button", { name: "2 questions waiting for you", exact: true });
+  await expect(folded).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "folded.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const open = page.getByRole("button", { name: /^Open navigation · .*, 2 questions waiting for you$/ });
+  await expect(open.locator("[data-waiting]")).toBeVisible();
+  await open.click();
+  await expect(all).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "phone-menu.png") });
+  await page.getByRole("button", { name: "Close menu" }).click();
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // Answered where a click leads, over Overview: the section goes, and the other project's is still counted.
+  await waiting.getByRole("button").click();
+  const message = page.locator(`[data-message="${asked.key}"]`);
+  await message.getByRole("button", { name: "Answer…" }).click();
+  await page.keyboard.type("To the cent");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(message).toContainText("To the cent");
+  await expect(waiting).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "1 question waiting for you", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "1 question waiting for you", exact: true }).click();
+  await expect(waiting).toContainText("Does the drawer open");
+});

@@ -64,7 +64,7 @@ export type Command =
   | { name: "thread"; item?: string; json?: true; port?: string }
   | ({ name: "wait"; json?: true; port?: string } & WaitOptions)
   | { name: "wait-allow"; item?: string; wakes: number; port?: string }
-  | { name: "questions"; workspace?: string; json?: true; port?: string }
+  | { name: "questions"; workspace?: string; project?: string; json?: true; port?: string }
   /** `text` may be `-`, for stdin. */
   | ({ name: "thread-post"; by?: string; port?: string } & Omit<PostOptions, "by">)
   | { name: "thread-resolve"; message: string; answer?: string; by?: string; port?: string }
@@ -484,8 +484,8 @@ export function parseCommand(argv: string[]): Command {
     case "wait":
       return parseWait(rest);
     case "questions": {
-      const { values } = parse(rest, { workspace: { type: "string" }, ...jsonFlag, ...port }, 0, "slate questions [--workspace <workspace>] [--json]");
-      return { name: "questions", ...strings(values, "workspace"), ...withJson(values), ...withPort(values) };
+      const { values } = parse(rest, { workspace: { type: "string" }, ...projectFlag, ...jsonFlag, ...port }, 0, "slate questions [--workspace <workspace>] [--project <project>] [--json]");
+      return { name: "questions", ...strings(values, "workspace", "project"), ...withJson(values), ...withPort(values) };
     }
     case "export": {
       const { values, positionals } = parse(rest, { output: { type: "string", short: "o" }, ...port }, [0, 1], "slate export [project] [-o <file>] [--port <n>]");

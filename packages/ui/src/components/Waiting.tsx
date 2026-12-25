@@ -1,26 +1,28 @@
 import { MessageCircleQuestion } from "lucide-react";
-import { since } from "../home";
+import { since, waitingLine } from "../home";
 import { useQuestions } from "../queries";
 import { authorOf } from "../thread";
 import styles from "./Waiting.module.css";
 
 interface Props {
-  /** The workspace on show; null for every one. */
-  workspaceId: string | null;
+  /** Those of one workspace, or of one project, whose page this is on; without either, every one. */
+  workspaceId?: string | undefined;
+  projectId?: string;
   onItem: (projectId: string, itemId: string) => void;
 }
 
 /** The open questions agents asked the user, the oldest first; nothing at all when there are none. */
-export function Waiting({ workspaceId, onItem }: Props) {
-  const { data } = useQuestions(workspaceId);
+export function Waiting({ workspaceId, projectId, onItem }: Props) {
+  const { data } = useQuestions({ ...(workspaceId && { workspaceId }), ...(projectId && { projectId }) });
   if (!data || data.count === 0) return null;
   const { count, questions } = data;
   const more = count - questions.length;
+  const Heading = projectId ? "h3" : "h2";
   return (
-    <section className={styles.waiting} aria-labelledby="waiting-h">
-      <h2 id="waiting-h">
+    <section className={`${styles.waiting} ${projectId ? `st-queue ${styles.queue}` : styles.top}`} aria-labelledby="waiting-h">
+      <Heading id="waiting-h">
         Waiting for you <code>{count}</code>
-      </h2>
+      </Heading>
       <ul>
         {questions.map((m) => (
           <li key={m.id}>
@@ -29,7 +31,7 @@ export function Waiting({ workspaceId, onItem }: Props) {
               <span className={styles.main}>
                 <span className={styles.text}>{m.text}</span>
                 <small>
-                  {m.item.key && <code>{m.item.key}</code>} {m.item.title} · {m.project.name} · {authorOf(m.author)} · {since(m.createdAt)}
+                  {m.item.key && <code>{m.item.key}</code>} {m.item.title} · {!projectId && `${m.project.name} · `}{authorOf(m.author)} · {since(m.createdAt)}
                 </small>
               </span>
             </button>
@@ -38,5 +40,26 @@ export function Waiting({ workspaceId, onItem }: Props) {
       </ul>
       {more > 0 && <p>and {more} more</p>}
     </section>
+  );
+}
+
+/** How many questions wait for the user, on a button whose label says it in words; nothing at zero. */
+export function WaitingCount({ count }: { count: number }) {
+  if (count === 0) return null;
+  return (
+    <code className={styles.count} data-waiting={count} aria-hidden="true">
+      <MessageCircleQuestion />
+      {count}
+    </code>
+  );
+}
+
+/** Beside the folded sidebar: how many questions wait, and the way Home, where they are. */
+export function FoldedWaiting({ count, onOpen }: { count: number; onOpen: () => void }) {
+  if (count === 0) return null;
+  return (
+    <button type="button" className={styles.folded} aria-label={waitingLine(count)} title={waitingLine(count)} onClick={onOpen}>
+      <WaitingCount count={count} />
+    </button>
   );
 }

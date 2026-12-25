@@ -1155,7 +1155,10 @@ describe("an item's thread over mcp", () => {
     const thread = await call("read_thread", { item_id: key });
     expect(thread).toMatchObject({ open_questions: 1, messages: [{ kind: "handoff" }, { kind: "question" }, { kind: "note", text: "Just a note" }] });
     expect(await call("read_thread")).toMatchObject({ count: 1, questions: [{ key: asked.key, item: { key }, project: "app" }] });
-    expect(await call("read_thread", { workspace_id: (await call("create_workspace", { name: "empty", root_path: tempDir() })).id })).toMatchObject({ count: 0 });
+    const elsewhere = (await call("create_workspace", { name: "empty", root_path: tempDir() })).id;
+    expect(await call("read_thread", { workspace_id: elsewhere })).toMatchObject({ count: 0 });
+    expect(await call("read_thread", { project_id: key.split("-")[0] })).toMatchObject({ count: 1, questions: [{ key: asked.key }] });
+    expect(await call("read_thread", { project_id: (await call("create_project", { name: "Trip", workspace_id: elsewhere })).id })).toMatchObject({ count: 0 });
     expect((await call("move_item", { item_id: key, status: "done" })).warning).toBe("a question in its thread is still open");
 
     expect(await call("resolve_question", { message_id: asked.key, answer: "Yes" })).toMatchObject({ open: false, answer: "Yes", answered_by: "an agent" });

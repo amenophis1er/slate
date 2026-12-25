@@ -8,6 +8,7 @@ import { Button, PageSurface } from "../vendor/strata";
 import styles from "./Overview.module.css";
 import { PlanContext, PlanHead } from "./Progress";
 import { WorkRow } from "./RoadmapRow";
+import { Waiting } from "./Waiting";
 
 interface Props {
   board: Board;
@@ -72,6 +73,7 @@ export function Overview({ board, onOpen, onMilestone, onBlocked }: Props) {
       />
       <div className="st-plan-grid">
         <div className="st-planning-work">
+          <Waiting projectId={projectId} onItem={(_, id) => onOpen(id)} />
           {s.total === 0 ? (
             <p className={styles.empty}>No items yet. Press n on the board to add one.</p>
           ) : (

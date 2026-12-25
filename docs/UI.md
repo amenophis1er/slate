@@ -99,6 +99,9 @@ a well-made native utility: quiet, dense, precise, fast.
   accent while open, and its severity, High in danger colour. Settled ones go muted and stay where they are.
 - Waiting for you: on Home, above the projects, the open questions to the user, two lines of text each, then item,
   project, author and age; nothing at all while there are none. A click opens the item.
+  A project's Overview starts with its own ones, as a queue, without the project's name. How many there are in every project
+  is beside All projects in the sidebar (an icon and a number in accent), beside the folded sidebar, where a click goes
+  Home, and on the phone's navigation button; nowhere at zero.
 - Workspace view: the workspace's items in motion and to test, across projects.
 - Settings: sections Project, Workspace, Appearance, Agents & MCP, Shortcuts and About (the service, and the
   browser that draws HTML frames and makes PDFs, or how to get one). Statuses editor (drag to

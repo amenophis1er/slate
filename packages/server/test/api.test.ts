@@ -946,6 +946,8 @@ describe("threads", () => {
     expect(await fromPage.json()).toMatchObject({ kind: "note", author: { by: "user" } });
     expect((await api.call("GET", `/api/items/${item.key}/messages`)).data).toMatchObject({ openQuestions: 1, messages: [{ kind: "handoff" }, { kind: "question" }, { kind: "note" }] });
     expect((await api.call("GET", "/api/questions")).data).toMatchObject({ count: 1, questions: [{ id: asked.id, project: { key: project.key } }] });
+    expect((await api.call("GET", `/api/questions?projectId=${project.key}`)).data).toMatchObject({ count: 1 });
+    expect((await api.call("GET", "/api/questions?projectId=nope")).status).toBe(404);
     expect((await api.call("POST", `/api/messages/${asked.key}/resolve`, { answer: "CSV" })).data.question.resolved).toMatchObject({ answer: "CSV" });
     expect((await api.call("POST", `/api/messages/${asked.key}/resolve`, { answer: "JSON" })).status).toBe(409);
     expect((await api.call("DELETE", `/api/messages/${asked.key}`)).status).toBe(200);

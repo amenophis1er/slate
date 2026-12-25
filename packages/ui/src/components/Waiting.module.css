@@ -1,14 +1,14 @@
-/* Questions to the user, on Home above the projects. */
-.waiting {
+/* Questions to the user: on Home above the projects, and first among a project's queues on its Overview. */
+.top {
   margin-top: var(--st-gap-xl);
   margin-bottom: var(--st-gap-xl);
 }
-.waiting h2 {
+.top h2 {
   margin: 0 0 var(--st-gap-xs);
   font-size: 16px;
   font-weight: 640;
 }
-.waiting h2 code {
+.top h2 code {
   font: var(--st-meta) var(--st-mono);
   color: var(--st-muted);
 }
@@ -63,4 +63,34 @@
   margin: var(--st-gap-xs) 0 0;
   color: var(--st-muted);
   font-size: var(--st-label);
+}
+.queue ul {
+  border-top: 0;
+}
+
+/* The number on All projects, on the phone's navigation button and beside the folded sidebar. */
+.count.count.count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  color: var(--st-accent);
+  font: 600 var(--st-meta) var(--st-mono);
+}
+.count.count + code {
+  margin-left: 0;
+}
+.count svg {
+  width: 13px;
+  height: 13px;
+}
+.folded.folded.folded {
+  flex: none;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0;
+}
+.folded .count.count.count {
+  margin: 0;
 }

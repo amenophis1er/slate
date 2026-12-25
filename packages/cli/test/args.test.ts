@@ -147,6 +147,7 @@ describe("parseCommand", () => {
     expect(parseCommand(["thread", "rm", "SLT-M3"])).toEqual({ name: "thread-rm", message: "SLT-M3" });
     expect(parseCommand(["questions", "--json"])).toEqual({ name: "questions", json: true });
     expect(parseCommand(["questions", "--workspace", "acme"])).toEqual({ name: "questions", workspace: "acme" });
+    expect(parseCommand(["questions", "--project", "SLT"])).toEqual({ name: "questions", project: "SLT" });
     // An item alone is a text that was forgotten.
     for (const wrong of [["note"], ["note", "SLT-4"], ["ask", "4"], ["note", "4", " "], ["note", "a", "--agent"], ["handoff", "--done", "a"], ["resolve"], ["resolve", "M3", ""], ["rm"], ["a", "b"]]) {
       expect(() => parseCommand(["thread", ...wrong]), wrong.join(" ")).toThrow(UsageError);
