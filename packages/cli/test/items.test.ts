@@ -15,6 +15,7 @@ import { addRef, claimItem, editItem, linkItems, overview, refTypeOf, releaseIte
 import { decideIssue, fileIssue, listIssues, showIssue } from "../src/issues.js";
 import { fileReview, findingsOf, listReviews, removeReview, settleFindings, showReview, startReview } from "../src/review.js";
 import { listQuestions, postMessage, removeMessage, resolveQuestion, showThread } from "../src/thread.js";
+import { NOTHING_ARRIVED, allowWakes, waitFor } from "../src/wait.js";
 import { cleanups, freePort, tempDir } from "./helpers.js";
 
 const git = (cwd: string, ...args: string[]) =>
@@ -651,5 +652,38 @@ describe("reviews in a terminal", () => {
     expect(findingsOf(JSON.stringify([one]))).toEqual([one]);
     expect(findingsOf(JSON.stringify({ findings: [one] }))).toEqual([one]);
     for (const wrong of ["", "x", "{}", "3", "null"]) expect(() => findingsOf(wrong), wrong).toThrow("JSON array");
+  });
+});
+
+describe("slate wait", () => {
+  it("ends with what arrived and where to go on, or with nothing when its time is up", async () => {
+    const { port, app, add, json } = await setup();
+    const key = await add(app, "Importer");
+    const p = key.split("-")[0];
+    await expect(waitFor(port, app, { item: key }, 50)).rejects.toThrow(/not turned on for .*slate wait allow/);
+    expect(await allowWakes(port, app, { item: "1", wakes: 2 })).toEqual([`agents may wait on ${key}: 2 wake-ups, then you are asked again`]);
+    expect(await showThread(port, app, { item: key })).toEqual([expect.stringContaining("nothing in the thread"), "agents may wait here: 2 wake-ups left"]);
+    const none = await waitFor(port, app, { item: key, as: "builder" }, 50);
+    expect(none).toEqual({ code: NOTHING_ARRIVED, lines: [`nothing arrived on ${key}`, `to go on: slate wait ${key} --as "builder" --after 0  (2 wake-ups left)`] });
+    const waits = waitFor(port, app, { item: key, as: "builder", after: 0 }, 20_000);
+    await postMessage(port, app, { item: key, kind: "handoff", done: "its words", left: "b", by: "builder" });
+    await postMessage(port, app, { item: key, kind: "question", to: "agent", text: "its words", by: "reviewer" });
+    expect(await waits).toEqual({ code: 0, lines: [`arrived on ${key}: question ${p}-M2`, `read it: slate thread ${key}`, `to go on: slate wait ${key} --as "builder" --after 2  (1 wake-up left)`] });
+    expect((await postMessage(port, app, { item: key, kind: "note", text: "n", by: "x" }))[1]).toContain(`slate wait ${key} --after 2`);
+    await fileReview(port, app, { item: key, by: "Codex", commit: "aaaa1111", report: { verdict: "clear" } });
+    const last = await json(waitFor(port, app, { item: key, after: 2, kinds: ["review"], json: true }, 50).then((r) => r.lines));
+    expect(last).toEqual({ item: key, arrived: [{ kind: "review", key: `${p}-R1` }], after: 3, wakes: 0 });
+    await expect(waitFor(port, app, { item: key, after: 0 }, 50)).rejects.toThrow("no wake-ups left");
+    expect((await showThread(port, app, { item: key })).at(-1)).toContain("no wake-ups are left");
+    expect(await allowWakes(port, app, { item: key, wakes: 0 })).toEqual([`agents may not wait on ${key}`]);
+  });
+
+  it("reads its options", () => {
+    expect(parseCommand(["wait", "SLT-1", "--for", "review, answer", "--after", "12", "--as", "Codex", "--minutes", "5", "--json"])).toEqual({ name: "wait", item: "SLT-1", kinds: ["review", "answer"], after: 12, as: "Codex", minutes: 5, json: true });
+    expect(parseCommand(["wait"])).toEqual({ name: "wait" });
+    expect(parseCommand(["wait", "allow", "SLT-1"])).toEqual({ name: "wait-allow", item: "SLT-1", wakes: 6 });
+    expect(parseCommand(["wait", "allow", "--wakes", "3"])).toEqual({ name: "wait-allow", wakes: 3 });
+    expect(parseCommand(["wait", "off", "2"])).toEqual({ name: "wait-allow", item: "2", wakes: 0 });
+    for (const bad of [["--for", "note"], ["--after", "-1"], ["--minutes", "0"], ["allow", "--wakes", "51"], ["off", "--wakes", "2"]]) expect(() => parseCommand(["wait", ...bad])).toThrow(UsageError);
   });
 });

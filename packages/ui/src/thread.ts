@@ -25,3 +25,13 @@ export function shownOf(messages: Message[], keep: ReadonlySet<string> = new Set
   const handoff = messages.findLast((m) => m.kind === "handoff");
   return messages.filter((m, i) => i >= from || m === handoff || keep.has(m.id) || (m.question !== null && m.question.resolved === null));
 }
+
+/** How many wake-ups the page allows at a time, as `slate wait allow` does. */
+export const DEFAULT_WAKES = 6;
+
+/** How a card stands with agents that wait on it. */
+export function wakesLine(wakes: number | null): string {
+  if (wakes === null) return "Agents may not wait on this card for each other.";
+  if (wakes === 0) return "Agents waited on this card for each other. No wake-ups are left.";
+  return `Agents may wait on this card for each other: ${wakes} wake-up${wakes === 1 ? "" : "s"} left.`;
+}

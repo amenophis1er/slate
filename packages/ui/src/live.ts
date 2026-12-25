@@ -27,6 +27,7 @@ const TYPES = [
   "issue.updated",
   "item.messages",
   "item.reviews",
+  "item.wakes",
 ] as const;
 
 function keysFor(e: SlateEvent): string[][] {
@@ -41,6 +42,8 @@ function keysFor(e: SlateEvent): string[][] {
   if (e.type === "item.messages") return [["item"], ["board", e.projectId ?? ""], ["questions"], ["overview"]];
   // A review was started, filed or deleted, or findings settled: the item's reviews, and the open findings its card counts.
   if (e.type === "item.reviews") return [["item"], ["board", e.projectId ?? ""]];
+  // It may wake agents more or less often: its thread says so.
+  if (e.type === "item.wakes") return [["item"]];
   // An issue names the project it came from and the item it became, and whether that is done.
   const issues = [["issues"], ["issue"]];
   // Every event can change a count or the next item on Home.

@@ -17,6 +17,7 @@ const STATUS: Partial<Record<ErrorCode, ContentfulStatusCode>> = {
   inbox_full: 409,
   thread_full: 409,
   reviews_full: 409,
+  wakes_off: 409,
   link_cycle: 409,
   browser: 503,
 };
@@ -259,6 +260,9 @@ export function createApi(services: Services, uiDir = DEFAULT_UI_DIR): Hono {
   // An item's thread: notes, handoffs and questions; `/questions` lists the open ones for the user, in every project.
   api.get("/items/:id/messages", (c) => c.json(services.messages.forItem(c.req.param("id"))));
   api.post("/items/:id/messages", async (c) => c.json(await services.messages.post({ ...(await body(c.req)), itemId: c.req.param("id") }), 201));
+  // Held open until something arrives or its seconds are up. A POST: what it finds takes a wake-up.
+  api.post("/items/:id/wait", async (c) => c.json(await services.waits.wait({ ...(await body(c.req)), itemId: c.req.param("id") }, c.req.raw.signal)));
+  api.put("/items/:id/wakes", async (c) => c.json(services.waits.allow({ wakes: Number.NaN, ...(await body(c.req)), itemId: c.req.param("id") })));
   api.get("/messages/:id", (c) => c.json(services.messages.get(c.req.param("id"))));
   api.post("/messages/:id/resolve", async (c) => c.json(services.messages.resolve({ ...(await body(c.req)), id: c.req.param("id") })));
   api.delete("/messages/:id", (c) => {

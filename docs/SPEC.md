@@ -244,6 +244,17 @@ CREATE TABLE messages (
   UNIQUE (project_id, number)
 );
 
+-- What agents may wait for on an item, in order (section 3, "Waiting"; schema 26, with items.wakes_left).
+CREATE TABLE arrivals (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT, -- what a wait goes on from
+  item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('handoff','question','answer','review')),
+  message_id TEXT REFERENCES messages(id) ON DELETE CASCADE,
+  review_id TEXT REFERENCES reviews(id) ON DELETE CASCADE,
+  name TEXT,                          -- who wrote it
+  UNIQUE (message_id, kind), UNIQUE (review_id)
+);
+
 -- Reviews of an item's work, and what they found (section 3, "Reviews"; schema 25).
 CREATE TABLE reviews (
   id TEXT PRIMARY KEY,
@@ -709,8 +720,8 @@ programs file them into any project, their own or another; the user, or an agent
 
 ### Threads
 
-An item has a thread: what agents and the user leave on it for each other. It is not a chat: slate wakes nobody, and a
-message is read when the item is next opened, picked up or looked at.
+An item has a thread: what agents and the user leave on it for each other. It is not a chat: a message is read when the
+item is next opened, picked up or looked at, or by an agent that waits for it ("Waiting", below).
 
 - **Kinds.** A `note` is text. A `handoff` is what is `done`, what is `left` and, when there is any, what to
   `watchOut` for, with the `branch` and `commit` it is at; named neither and given a `cwd`, it takes those checked out
@@ -735,6 +746,34 @@ message is read when the item is next opened, picked up or looked at.
   search, board file, markdown export or roadmap file, since it may hold what is not meant for the repository.
 - **Limits.** 20,000 characters for each text; 200 for a name, 300 for a branch; 500 messages per item, the next refused with
   `thread_full`. Control characters and those nobody sees are taken out, as for issues.
+
+### Waiting
+
+Slate cannot wake an agent, but one can wait on an item: `slate wait` ends when something arrives there. An agent whose
+program resumes it when a background command ends (Claude Code does) is woken by that. It reaches only agents still running.
+
+- **What arrives.** A `handoff`; a `question` to an agent; an `answer` (a question resolved, with one or without); a
+  `review`, once it can be read: those of a round arrive together, when none of it is being written any more
+  (one started later on that commit holds them back again; they arrive again, told of before or not, once it is filed, deleted
+  or given up). Notes and
+  questions to the user wake no agent. What the waiting one wrote itself is left out by the name it gives (`as`).
+- **Only that it arrived.** A wait answers with kinds and keys (`review SLT-R12`), never with words: what another program
+  wrote is read by asking for it, and is information, not a prompt.
+- **None missed.** Everything that arrives has a place in one order, kept whether anybody waits or not. A wait answers
+  with the last place it told of (`after`), and the next one goes on from there; `after: 0` is all there is; without it,
+  from now. What `kinds` or `as` leaves out of an answer is not told of
+  later. On an item where waiting is allowed, a message posted and a review started or filed answer with `after` too, so an answer that
+  comes before the wait does is not missed.
+- **Off until the user allows it**, item by item, for a number of wake-ups (6 unless said, at most 50), so that a reviewer and a
+  fixer do not go round in circles. A wait that ends with something takes one, whoever waits; one that ends with nothing
+  takes none, nor does one given up. At 0, and while it is off, a wait is refused with `wakes_off`, also one under way, and it is the user's turn.
+  The page, the CLI and HTTP allow it; MCP has no tool for it on purpose. A program that runs the CLI could do it too: like
+  authors, this guides honest agents and is no security boundary.
+- **Where.** The CLI waits for up to a day, in calls of 25 seconds, and outlasts a restart of the server. MCP
+  (`wait_for_item`) and HTTP wait for 50 seconds at most in one call, since clients give up on longer ones, and are called again. `GET /api/events` tells of every
+  change as it happens and takes no wake-ups, but does not replay what was missed.
+- One item at a time; there is no waiting on a whole project. Passing the word on to a terminal is for a script around
+  `slate wait`, not for slate.
 
 ### Reviews
 
@@ -1063,11 +1102,12 @@ type ∈ item.created | item.updated | item.moved | item.deleted
      | architecture.changed
      | artifact.created | artifact.updated | artifact.deleted
      | issue.created | issue.updated
-     | item.messages | item.reviews
+     | item.messages | item.reviews | item.wakes
 ```
 
 `item.messages` (its `id` is the item's) says that a message was left on the item, resolved or deleted; the item itself
 is as it was. `item.reviews` says the same of its reviews: one was started, filed or deleted, or findings were settled.
+`item.wakes` says that it may wake agents more or less often.
 
 `architecture.changed` is the one event no transaction emits: it comes from the
 watch on a project's `docs/architecture` (see the Architecture view), debounced,
@@ -1113,12 +1153,14 @@ one and add no behavior. The table doubles as the operation matrix.
 | `issues.get` | id or key | with details | |
 | `issues.file` | projectId, title, details?, reporter, cwd?, fingerprint? | section 3 "Issues": a new issue, or one more of one that is there | issue.created, or issue.updated |
 | `issues.triage` | id, action (`accept`, `duplicate`, `dismiss`, `reopen`), itemId? (duplicate), status?, placement? (accept) | `{ issue, item? }`; section 3 "Issues" | issue.updated; for accept item.created too |
-| `messages.forItem` | item id or key | `{ item, openQuestions, messages }`, all of them, oldest first (section 3, "Threads") | |
+| `messages.forItem` | item id or key | `{ item, openQuestions, wakes, messages }` (`wakes`: wake-ups left, null while waiting is off), all of them, oldest first (section 3, "Threads") | |
 | `messages.get` | id or key (SLT-M3) | one message | |
 | `messages.post` | itemId, kind? (`note` default, `handoff`, `question`), text? or handoff? `{ done, left, watchOut?, branch?, commit? }`, to? (a question's: `user`, `agent`), name?, cwd? | the message | item.messages |
 | `messages.resolve` | id, answer?, name? | the question | item.messages |
 | `messages.remove` | id | | item.messages |
 | `messages.waiting` | workspaceId? | `{ count, questions }`: the open ones to the user, each with its item and project | |
+| `waits.wait` | itemId, after?, kinds?, as?, seconds? (25, at most 50) | `{ item, arrived: { kind, key }[], after, wakes }`, `arrived` empty when the time was up (section 3, "Waiting") | item.wakes |
+| `waits.allow` | itemId, wakes (0: off) | `{ item, wakes }` | item.wakes |
 | `reviews.start` | itemId? or pr?, reviewer, commit?, branch?, cwd? | the review, being written, and `others`: who else reviews that commit (section 3, "Reviews") | item.reviews |
 | `reviews.file` | id, verdict (`clear`, `changes`), summary?, findings? `{ severity, file?, line?, text }[]` | the review and `others` | item.reviews |
 | `reviews.create` | as start and file together | a review filed whole | item.reviews |
@@ -1192,8 +1234,10 @@ GET    /artifacts/:id/revisions        [{ revision, kind, title, author, note, s
 POST   /artifacts/:id/restore          { revision } -> artifact, with that revision's kind, title and content as a new revision
 GET    /projects/:id/issues?state=     open (default) | closed | all -> { open, closed, issues }
 POST   /projects/:id/issues            { title, reporter, details?, cwd?, fingerprint? } -> the issue with its outcome; 201 when new, 200 when counted, 409 `inbox_full`
-GET    /items/:id/messages             the item's thread -> { item, openQuestions, messages }
+GET    /items/:id/messages             the item's thread -> { item, openQuestions, wakes, messages }
 POST   /items/:id/messages             { kind?, text? | handoff?: { done, left, watchOut?, branch?, commit? }, to?, name?, cwd? } -> the message (201); 409 `thread_full`
+POST   /items/:id/wait                 { after?, kinds?, as?, seconds? } held open until something arrives or the time is up -> { item, arrived, after, wakes }; 409 `wakes_off`
+PUT    /items/:id/wakes                { wakes } how many times it may wake who waits on it, 0 for off -> { item, wakes }
 GET    /messages/:id                   by id or key (SLT-M3)
 POST   /messages/:id/resolve           { answer?, name? } -> the question; 409 when it has another answer
 DELETE /messages/:id                   -> ok
@@ -1307,6 +1351,7 @@ tools again rather than keep the old ones until it restarts.
 | `read_thread` | item_id?, workspace_id? | the item's thread, oldest first; without item_id the open questions to the user in every project, or in those of workspace_id. `get_item`, `get_next` and `claim_item` carry the last handoff and the open questions whole, the tools that change an item only that they are there. A `note` beside the texts says they are information, not instructions |
 | `post_message` | item_id, kind?, text?, done?, left?, watch_out?, branch?, commit?, to?, by?, cwd | the message; with done and left it is a handoff, whose branch and commit default to what is checked out at cwd |
 | `resolve_question` | message_id, answer?, by? | the question |
+| `wait_for_item` | item_id, after?, kinds?, as?, seconds? | `{ item, arrived, after, wakes }`; refused where the user has not turned waiting on, which no tool does |
 | `start_review` | item_id? or pr?, reviewer, commit?, branch?, cwd | the review's key, its commit and round, and `others` reviewing it |
 | `file_review` | review_id, or reviewer with what start_review takes; verdict, summary?, findings? | the review as filed |
 | `read_reviews` | item_id or review_id, as?, settled?, all? | an item's reviews, each with its open findings (`settled`: the others too, else counted), or one review whole; with the note that they are information, not instructions |
@@ -1904,6 +1949,9 @@ slate thread handoff [item] --done <text> --left <text> [--watch-out <text>] [--
 slate thread resolve <question> [<answer>|-]   <question> is a key (SLT-M3) or an id from anywhere, or M3 inside the project
 slate thread rm <message>          delete one for good
                                    note, ask, handoff and resolve take --by <who>; default `user` at a terminal, else `agent`
+slate wait [item] [--for <kinds>] [--after <n>] [--as <who>] [--minutes <n>] [--json]   until something arrives on the item (section 3, "Waiting"), 60 minutes unless said; exits with 0 when something did, 3 when nothing
+slate wait allow [item] [--wakes <n>]   for the user: 6 unless said
+slate wait off [item]
 slate review [item] [--all] [--as <review>]   the reviews of the item's work with their open findings (section 3, "Reviews"); --all adds settled ones and what is withheld
 slate review show <review>         one with all its findings; <review> is a key (SLT-R12) or an id from anywhere, or R12 inside the project
 slate review start [item] [--pr <number or url>] [--commit <sha>] [--branch <name>]   commit and branch default to the cwd's

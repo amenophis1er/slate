@@ -3,6 +3,7 @@ import { itemKey, resolveMessageId, takeMessageNumber } from "../keys.js";
 import { idSchema, messagePostSchema, messageResolveSchema, messagesWaitingSchema } from "../schemas.js";
 import type { MessagePostInput, MessageResolveInput, MessagesWaitingInput } from "../schemas.js";
 import type { Author, Message, MessageList, WaitingQuestion } from "../types.js";
+import { arrive, waitFrom } from "./arrivals.js";
 import { absolute, checkedOut } from "./checkout.js";
 import { type Ctx, parse } from "./context.js";
 import { caller } from "./moves.js";
@@ -40,11 +41,12 @@ export function createMessageService(ctx: Ctx, projects: ProjectService) {
     return {
       item: { id: item.id, key: itemKey(item.project_key ?? null, item.number), title: item.title },
       openQuestions: messages.filter((m) => m.question && !m.question.resolved).length,
+      wakes: (db.prepare("SELECT wakes_left AS n FROM items WHERE id = ?").get(item.id) as { n: number | null }).n,
       messages,
     };
   }
 
-  async function post(input: MessagePostInput): Promise<Message> {
+  async function post(input: MessagePostInput): Promise<Message & { after?: number }> {
     const { itemId, kind = "note", text, handoff: given, to, name, cwd } = parse(messagePostSchema, input);
     absolute(cwd);
     // Where the work is: named in part, the rest is not guessed, since it may be of another branch.
@@ -77,8 +79,10 @@ export function createMessageService(ctx: Ctx, projects: ProjectService) {
         kind === "question" ? Number((to ?? (who.by === "user" ? "agent" : "user")) === "user") : null,
         ctx.now(),
       );
+      const message = get(id);
+      if (kind === "handoff" || message.question?.to === "agent") arrive(store, item.id, kind === "handoff" ? "handoff" : "question", { messageId: id }, who.name);
       changed(item);
-      return get(id);
+      return { ...message, ...waitFrom(store, item.id) };
     });
   }
 
@@ -96,6 +100,7 @@ export function createMessageService(ctx: Ctx, projects: ProjectService) {
       }
       const who = author(name);
       db.prepare("UPDATE messages SET resolved_at = ?, answer = ?, answered_by = ?, answer_name = ?, answer_client = ? WHERE id = ?").run(ctx.now(), answer ?? null, who.by, who.name, who.client, message.id);
+      arrive(store, message.itemId, "answer", { messageId: message.id }, who.name);
       changed(itemRow(store, message.itemId));
       return get(message.id);
     });

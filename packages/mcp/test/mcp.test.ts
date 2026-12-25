@@ -86,7 +86,7 @@ describe("mcp surface", () => {
         "get_board", "export_board", "import_board", "scan_todos", "add_item", "add_items", "get_item", "get_item_commits", "get_touched_components", "update_item", "tick_item", "move_item", "delete_item",
         "get_next", "claim_item", "release_item", "get_overview", "attach_ref", "remove_ref", "read_ref", "link_items", "unlink_items", "search_items", "set_statuses",
         "create_artifact", "get_artifact_guide", "update_artifact", "read_artifact", "export_artifact", "list_artifacts", "move_artifact", "delete_artifact", "get_focus",
-        "file_issue", "triage_issues", "read_thread", "post_message", "resolve_question",
+        "file_issue", "triage_issues", "read_thread", "post_message", "resolve_question", "wait_for_item",
         "start_review", "file_review", "read_reviews", "settle_findings",
       ].sort(),
     );
@@ -513,7 +513,7 @@ describe("mcp tools", () => {
     // A client may load every definition up front. Raise this only when a tool is worth it.
     const { tools } = await client.listTools();
     const definitions = tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
-    expect(JSON.stringify(definitions).length).toBeLessThan(48_000);
+    expect(JSON.stringify(definitions).length).toBeLessThan(49_000);
     await linked.close();
   });
 
@@ -1117,6 +1117,21 @@ describe("issues", () => {
 });
 
 describe("an item's thread over mcp", () => {
+  it("waits on an item where the user lets it, and says what arrived, not its words", async () => {
+    const { project, repo } = await seed();
+    const { key } = await call("add_item", { cwd: repo, title: "Importer" });
+    expect(await callError("wait_for_item", { item_id: key, seconds: 0 })).toMatchObject({ code: "wakes_off", message: expect.stringContaining("Only the user allows it") });
+    services.waits.allow({ itemId: key, wakes: 1 });
+    const { after } = await call("wait_for_item", { cwd: repo, item_id: "1", seconds: 0 });
+    const waits = call("wait_for_item", { item_id: key, after, as: "builder", seconds: 20 });
+    await call("post_message", { item_id: key, done: "Its words", left: "b", by: "builder" });
+    await call("post_message", { item_id: key, done: "Its words", left: "b", by: "reviewer" });
+    const found = await waits;
+    expect(found).toMatchObject({ arrived: [{ kind: "handoff", key: `${project.key}-M2` }], wakes: 0 });
+    expect(JSON.stringify(found)).not.toContain("words");
+    expect((await call("read_thread", { item_id: key })).wakes).toBe(0);
+  });
+
   it("hands work over: who picks the item up reads the last handoff and the open questions, others that they are there", async () => {
     const { project, repo } = await seed();
     const { key } = await call("add_item", { cwd: repo, title: "Importer" });

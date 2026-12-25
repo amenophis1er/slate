@@ -92,6 +92,9 @@ is installed; if slate was added before it, undo that with `claude mcp remove --
   The one that fixes gets every open finding in one call and marks each fixed, declined or a duplicate. The card shows
   whether the latest commit is reviewed, and moving it to Done with findings open says so (`slate review`,
   `start_review`, HTTP).
+- Waiting: an agent can wait on a card until another one hands off, answers or files its review (`slate wait`, `wait_for_item`,
+  HTTP). It is off until you allow it on that card, for a set number of wake-ups, so two agents cannot go round in circles.
+  In Claude Code, run as a background command, it resumes the session when it ends.
 - Artifacts: documents, sheets, drawings, design boards and small web pages an agent writes into the project (a plan,
   a comparison table, a diagram, logo ideas, a dashboard), shown on their own page and updated there as the agent rewrites them. You can edit
   them too, and every revision is kept. Artifacts that belong to no repository go in your personal space (`ME-A1`),
@@ -313,6 +316,10 @@ slate review file [<review> | <item>] --clear | --changes [--summary <text>|-] [
              [--finding '<high|medium|low> [<file>[:<line>]] - <what goes wrong>']...
 slate review fixed|declined|duplicate|reopen <finding>... [--commit <sha>] [--reason <text>] [--of <finding>]
 slate review show|rm <review>
+slate wait [item] [--for <kinds>] [--after <n>] [--as <who>] [--minutes <n>]
+                                   until a handoff, question, answer or review arrives; exits with 3 when none did
+slate wait allow [item] [--wakes <n>]
+slate wait off [item]              waiting is off until you allow it
 slate questions [--workspace <workspace>]
                                    the open questions waiting for you, in every project or one workspace's
 slate edit [item] [--title <t>] [--details <text> | --details-file <file>|-] [--milestone <m>|none]

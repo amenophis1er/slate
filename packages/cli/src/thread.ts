@@ -49,10 +49,11 @@ export interface ReadOptions {
 /** `slate thread [item]`: all of it, oldest first. */
 export async function showThread(port: number, cwd: string, { item: ref, json, forProgram }: ReadOptions): Promise<string[]> {
   const { item } = await itemFor(port, cwd, ref);
-  const { messages, openQuestions } = await api<MessageList>(port, "GET", `/items/${q(item.id)}/messages`);
-  if (json) return [JSON.stringify({ item: { key: item.key, title: item.title }, openQuestions, ...(messages.length ? { note: LEFT } : {}), messages: messages.map(briefMessage) })];
-  if (messages.length === 0) return [`nothing in the thread of ${label(item)}: ${item.title}`];
-  return [...(forProgram ? [LEFT] : []), `${label(item)}  ${item.title}`, ...messages.flatMap((m) => ["", ...messageLines(m)])];
+  const { messages, openQuestions, wakes } = await api<MessageList>(port, "GET", `/items/${q(item.id)}/messages`);
+  if (json) return [JSON.stringify({ item: { key: item.key, title: item.title }, openQuestions, ...(wakes === null ? {} : { wakes }), ...(messages.length ? { note: LEFT } : {}), messages: messages.map(briefMessage) })];
+  const waiting = wakes === null ? [] : [wakes === 0 ? "no wake-ups are left: agents may not wait here until you allow more" : `agents may wait here: ${wakes} wake-up${wakes === 1 ? "" : "s"} left`];
+  if (messages.length === 0) return [`nothing in the thread of ${label(item)}: ${item.title}`, ...waiting];
+  return [...(forProgram ? [LEFT] : []), `${label(item)}  ${item.title}`, ...messages.flatMap((m) => ["", ...messageLines(m)]), ...(waiting.length ? ["", ...waiting] : [])];
 }
 
 /** `slate questions`: the open ones for the user, in every project. */
@@ -85,12 +86,15 @@ export interface PostOptions {
 /** `slate thread note|ask|handoff`: a message on the item, else on the branch's. */
 export async function postMessage(port: number, cwd: string, { item: ref, kind, text, to, by, ...handoff }: PostOptions): Promise<string[]> {
   const { item } = await itemFor(port, cwd, ref);
-  const message = await api<Message>(port, "POST", `/items/${q(item.id)}/messages`, { kind, name: by, cwd, ...(text === undefined ? {} : { text }), ...(to ? { to } : {}), ...(kind === "handoff" ? { handoff } : {}) });
+  const message = await api<Message & { after?: number }>(port, "POST", `/items/${q(item.id)}/messages`, { kind, name: by, cwd, ...(text === undefined ? {} : { text }), ...(to ? { to } : {}), ...(kind === "handoff" ? { handoff } : {}) });
   const { branch, commit } = message.handoff ?? {};
   const at = [branch && `branch ${branch}`, commit && `commit ${commit.slice(0, 7)}`].filter(Boolean).join(", ");
   const what = kind === "question" ? `asked ${message.question!.to === "user" ? "the user" : "an agent"}` : kind === "handoff" ? "handed off" : "noted";
-  return [`${what} as ${label(message)} on ${label(item)}${at ? ` (${at})` : ""}: ${item.title}`];
+  return [`${what} as ${label(message)} on ${label(item)}${at ? ` (${at})` : ""}: ${item.title}`, ...toWait(item, message)];
 }
+
+/** On an item where agents may wait: from where, so that what comes meanwhile is not missed. */
+export const toWait = (item: { key: string | null; id: string }, { after }: { after?: number }): string[] => (after === undefined ? [] : [`  to wait for the next word on it: slate wait ${label(item)} --after ${after}`]);
 
 /** The message `ref` names: a key or an id from anywhere, `M3` in the cwd's project. */
 async function messageKey(port: number, cwd: string, ref: string): Promise<string> {

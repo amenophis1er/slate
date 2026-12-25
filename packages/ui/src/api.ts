@@ -392,6 +392,7 @@ export const api = {
   /** An item's thread: at most 500 messages, all of them, oldest first. */
   messages: (itemId: string) => request<MessageList>("GET", `/items/${itemId}/messages`),
   postMessage: (itemId: string, body: { kind: "note" | "question"; text: string }) => request<Message>("POST", `/items/${itemId}/messages`, body),
+  allowWakes: (itemId: string, wakes: number) => request<{ wakes: number | null }>("PUT", `/items/${itemId}/wakes`, { wakes }),
   resolveQuestion: (id: string, answer?: string) => request<Message>("POST", `/messages/${id}/resolve`, answer === undefined ? {} : { answer }),
   deleteMessage: (id: string) => request<{ ok: true }>("DELETE", `/messages/${id}`),
   /** An item's reviews, oldest first, and of what is held back between reviewers nothing: the user sees it all. */

@@ -21,7 +21,8 @@
   "Hand work over": {
     "post_message": "Leave a handoff, a question or a note on a card.",
     "read_thread": "Read what was left on a card, or every question waiting for you.",
-    "resolve_question": "Settle an open question, with its answer."
+    "resolve_question": "Settle an open question, with its answer.",
+    "wait_for_item": "Wait until another agent, or you, leaves something on a card. Off until you allow it."
   },
   "Review the work": {
     "start_review": "Say that you review a card’s work. Reviewers of the same commit do not see each other’s findings until they file.",

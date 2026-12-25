@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -13,9 +14,18 @@ import {
 import { CLIENT_META, clientName } from "@slate/core/client-name"; // not @slate/core: scripts/build.mjs checks
 import { baseUrl } from "./local.js";
 
+/** The signal of the agent's call that a request upstream is made for. */
+const given = new AsyncLocalStorage<AbortSignal>();
+
 export async function connectUpstream(port: number, version: string): Promise<Client> {
   const client = new Client({ name: "slate-stdio", version });
-  await client.connect(new StreamableHTTPClientTransport(new URL(`${baseUrl(port)}/mcp`)));
+  // A call the agent gives up hangs up on the daemon, which serves each request on its own and could not tell from a
+  // notice what is given up.
+  const hangUp: typeof fetch = (url, init) => {
+    const signals = [init?.signal, given.getStore()].filter((s) => !!s);
+    return fetch(url, signals.length > 0 ? { ...init, signal: AbortSignal.any(signals) } : init);
+  };
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${baseUrl(port)}/mcp`), { fetch: hangUp }));
   return client;
 }
 
@@ -35,13 +45,13 @@ export function createProxyServer(upstream: Client, options: { cwd: string; vers
     { capabilities: { ...capabilities, tools: { ...capabilities.tools, listChanged: true } }, ...(instructions ? { instructions } : {}) },
   );
   server.setRequestHandler(ListToolsRequestSchema, (req) => upstream.listTools(req.params));
-  server.setRequestHandler(CallToolRequestSchema, (req) => {
+  server.setRequestHandler(CallToolRequestSchema, (req, extra) => {
     const args = { ...req.params.arguments };
     if (args.cwd === undefined) args.cwd = options.cwd;
     const client = clientName(server.getClientVersion()?.name);
     // In _meta, which a daemon that does not know the field ignores.
     const meta = client ? { _meta: { ...req.params._meta, [CLIENT_META]: client } } : {};
-    return upstream.callTool({ ...req.params, arguments: args, ...meta });
+    return given.run(extra.signal, () => upstream.callTool({ ...req.params, arguments: args, ...meta }));
   });
   server.setRequestHandler(ListResourcesRequestSchema, (req) => upstream.listResources(req.params));
   server.setRequestHandler(ListResourceTemplatesRequestSchema, (req) => upstream.listResourceTemplates(req.params));

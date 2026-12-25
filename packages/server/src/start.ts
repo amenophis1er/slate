@@ -130,8 +130,8 @@ export async function start(options: StartOptions = {}): Promise<RunningServer |
       pendingRoadmaps.set(projectId, timer);
     };
     const unsubscribe = services.events.subscribe((event) => {
-      // An issue is not on the board, and the file leaves an item's thread and reviews out: it does not change with either.
-      if (event.type.startsWith("issue.") || event.type === "item.messages" || event.type === "item.reviews") return;
+      // An issue is not on the board, and the file leaves an item's thread, reviews and wake-ups out: it does not change with them.
+      if (event.type.startsWith("issue.") || event.type === "item.messages" || event.type === "item.reviews" || event.type === "item.wakes") return;
       if (event.projectId && services.roadmapFile.enabled().includes(event.projectId)) writeRoadmap(event.projectId);
     });
     for (const id of services.roadmapFile.enabled()) writeRoadmap(id);

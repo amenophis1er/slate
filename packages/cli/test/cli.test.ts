@@ -60,7 +60,7 @@ describe("stdio proxy", () => {
     cleanups.push(() => client.close());
 
     expect(client.getInstructions()).toContain("slate");
-    expect((await client.listTools()).tools).toHaveLength(52);
+    expect((await client.listTools()).tools).toHaveLength(53);
 
     await client.callTool({ name: "create_workspace", arguments: { name: "w", root_path: root } });
     const project = text(await client.callTool({ name: "create_project", arguments: { name: "app", path: "." } }));
@@ -87,6 +87,24 @@ describe("stdio proxy", () => {
     expect((await client.listPrompts()).prompts.map((p) => p.name).sort()).toEqual(["plan_phase", "status_report"]);
     const prompt = await client.getPrompt({ name: "plan_phase", arguments: { project_id: project.id, milestone: "v1" } });
     expect(JSON.stringify(prompt.messages)).toContain("From the agent");
+
+    // A wait the agent gives up is given up there too, and takes no wake-up from the item.
+    const url = `http://127.0.0.1:${port}/api/items/${item.id}`;
+    const send = (method: string, route: string, body: unknown) => fetch(`${url}${route}`, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    await send("PUT", "/wakes", { wakes: 2 });
+    const cut = new AbortController();
+    const waits = client.callTool({ name: "wait_for_item", arguments: { item_id: item.id, seconds: 30 } }, undefined, { signal: cut.signal });
+    await new Promise((r) => setTimeout(r, 200));
+    cut.abort();
+    await expect(waits).rejects.toThrow();
+    await new Promise((r) => setTimeout(r, 200));
+    const handoff = { kind: "handoff", handoff: { done: "a", left: "b" } };
+    await send("POST", "/messages", handoff);
+    expect(((await (await fetch(`${url}/messages`)).json()) as { wakes: number }).wakes).toBe(2);
+    const heard = client.callTool({ name: "wait_for_item", arguments: { item_id: item.id, seconds: 30 } });
+    await new Promise((r) => setTimeout(r, 200));
+    await send("POST", "/messages", handoff);
+    expect(text(await heard)).toMatchObject({ arrived: [{ kind: "handoff" }], wakes: 1 });
   });
 });
 

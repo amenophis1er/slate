@@ -2,6 +2,7 @@ import type { Finding, FindingState, SettledFinding, Item, ItemDetail, Review, R
 import { REVIEWED, authorName, briefReview, said } from "@slate/mcp/brief";
 import { contextProject, itemFor, label } from "./client.js";
 import { ApiError, api } from "./http.js";
+import { toWait } from "./thread.js";
 
 const q = encodeURIComponent;
 const time = (at: string) => new Date(at).toLocaleString("sv-SE").slice(0, 16);
@@ -134,7 +135,7 @@ export async function fileReview(port: number, cwd: string, { review: ref, by, n
       ? await api<ReviewWithOthers>(port, "POST", "/reviews", { ...(await about(port, cwd, what)), reviewer: by, ...report })
       : await api<ReviewWithOthers>(port, "POST", `/reviews/${q(await reviewKey(port, cwd, started))}/file`, report);
   const item = await itemOf(port, review);
-  return [`filed ${label(review)} of ${label(item)} at ${review.commit.slice(0, 7)}: ${VERDICT[review.verdict!]}, ${plural(review.findings.length, "finding")}`, ...others(review)];
+  return [`filed ${label(review)} of ${label(item)} at ${review.commit.slice(0, 7)}: ${VERDICT[review.verdict!]}, ${plural(review.findings.length, "finding")}`, ...others(review), ...toWait(item, review)];
 }
 
 /** `slate review fixed|declined|duplicate|reopen <finding>…`. */
