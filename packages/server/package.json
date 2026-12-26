@@ -29,5 +29,8 @@
     "@slate/core": "workspace:*",
     "@slate/mcp": "workspace:*",
     "hono": "^4.13.11"
+  },
+  "devDependencies": {
+    "zod": "^4.6.5"
   }
 }

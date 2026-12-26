@@ -58,6 +58,7 @@ import {
   toItem,
   toProject,
   toRef,
+  workspaceRow,
 } from "./rows.js";
 
 export interface Restored {
@@ -539,13 +540,12 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     const where: string[] = [];
     const params: (string | number)[] = [];
     if (f.projectId) {
-      projectRow(store, f.projectId);
       where.push("i.project_id = ?");
-      params.push(f.projectId);
+      params.push(projectRow(store, f.projectId).id);
     }
     if (f.workspaceId) {
       where.push("p.workspace_id = ?");
-      params.push(f.workspaceId);
+      params.push(workspaceRow(store, f.workspaceId).id);
     }
     if (f.status) {
       where.push("i.status = ?");

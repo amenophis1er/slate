@@ -120,4 +120,4 @@ Routes are under `/api`, but for `/mcp`, `/sites` and `/pages`, which are at the
 | serve MCP | — | `slate mcp` | `POST /mcp` `GET /mcp` `DELETE /mcp` | This is the MCP server. |
 | start it, stop it, look after it | — | `slate start` `slate stop` `slate restart` `slate service` `slate doctor` | — | A server that is not running cannot be asked, and one that is should not be stopped by what it serves. |
 | have commits name their item | — | `slate hooks` | — | It changes the git configuration of a checkout. |
-| get help | — | `slate help` | — | MCP has its own instructions, and the API its reference. |
+| get help | — | `slate help` | — | MCP has its own instructions, and the API [its reference](API.md). |

@@ -393,6 +393,7 @@ without MCP. `slate help` prints the full usage.
 ## Documentation
 
 - [docs/SPEC.md](docs/SPEC.md): the specification (data model, HTTP API, MCP tools, CLI).
+- [docs/API.md](docs/API.md): the HTTP API, with an example for every route.
 - [docs/PARITY.md](docs/PARITY.md): what MCP, the CLI and the HTTP API each can do.
 - [docs/UI.md](docs/UI.md) and [docs/design/](docs/design/): the interface.
 - [plugin/README.md](plugin/README.md): the Claude Code plugin and the architecture map.

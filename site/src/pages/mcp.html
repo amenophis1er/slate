@@ -39,6 +39,9 @@ slate artifact create "Plan" plan.md --item 42
 slate done 42 --commit HEAD</code></pre>
 <p>There are also <code>claim</code> and <code>release</code>, <code>overview</code>, and commands to list, read and update artifacts. The read commands take <code>--json</code>. <code>slate help</code> lists them all.</p>
 
+<h2>A script</h2>
+<p>Everything is also there over plain HTTP, on your machine only. The <a href="https://github.com/{{REPO}}/blob/main/docs/API.md">HTTP API reference</a> has an example for every route.</p>
+
 <h2>All {{TOOL_COUNT}} tools</h2>
 {{TOOLS}}
 <p>Tools that delete things need an explicit confirmation argument, and tell the agent to use them only when you ask.</p>
