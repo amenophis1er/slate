@@ -1191,6 +1191,10 @@ Error codes: `not_found`, `invalid_argument`, `invalid_anchor`, `conflict`,
 
 ## 5. HTTP API
 
+For whoever calls it there is [API.md](API.md): every route with its fields, their limits and an example. It is made by
+`packages/server/test/reference` from the schemas and from running the examples, and that test fails when the file no longer
+says what the server does, or lacks a route. What follows is the overview.
+
 Base: `http://127.0.0.1:4848/api`. JSON in, JSON out. Errors:
 `{ error: { code, message, data? } }` with 404 for `not_found`, 409 for
 `conflict` / `status_in_use` / `milestone_in_use` / `inbox_full` / `thread_full` / `reviews_full` / `link_cycle`, 503 for `browser`, 400 otherwise.

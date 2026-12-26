@@ -229,6 +229,8 @@ describe("deleting", () => {
     expect(list("closed").closed).toBe(MAX_CLOSED_ISSUES + 2);
     expect(file("in work")).toMatchObject({ id: issue.id, outcome: "repeated", state: "accepted" });
     expect(items.list({ projectId: project.id })).toHaveLength(1);
+    expect(items.list({ projectId: project.key! })).toEqual(items.list({ projectId: project.id }));
+    expect(codeOf(() => items.list({ workspaceId: "nope" }))).toBe("not_found");
     done(item!.id);
     issues.triage({ id: file("one more").id, action: "dismiss" });
     expect(list("closed").closed).toBe(MAX_CLOSED_ISSUES);
