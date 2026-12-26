@@ -1798,7 +1798,8 @@ an absolute base, since pages are no longer all at the root.
   or removes it (Delete). A change is made on the source, never the running page, and
   saved in the shape it came (a fragment stays one) as the frame's next iteration; words
   and styles show at once without reloading the page, anything else reloads it, and a
-  message from a page about to be replaced is ignored. An HTML frame opens in Preview: the page
+  message from a page about to be replaced is ignored, except an undo or a redo. While it
+  reloads in Edit, slate holds the keyboard focus the page had, so no undo is lost, and gives it back. An HTML frame opens in Preview: the page
   full width and working, its links, menus and forms answering clicks, with no panel; Edit
   (over the page) shows Properties and makes clicks pick elements; there is no layers
   list for a page, which is picked on itself. Text a page's script builds is not in its

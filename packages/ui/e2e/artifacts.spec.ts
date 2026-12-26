@@ -1751,6 +1751,79 @@ test("a redo pressed while the undo's page is loading is not lost", async ({ pag
   await expect(frame.locator("h1")).toHaveText("Hello again");
 });
 
+test("every undo and redo of a quick run counts in a web page, which has the keyboard again after", async ({ page, context }) => {
+  const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "html", title: "Quick run", content: "<h1>0</h1><p>Body</p>" });
+  const content = async () => (await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content;
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+  const frame = page.frameLocator('[data-testid="html-page"]');
+  await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
+  const STEPS = 12;
+  for (let i = 1; i <= STEPS; i++) {
+    await frame.locator("h1").dblclick();
+    await page.keyboard.type(String(i));
+    await page.keyboard.press("Enter");
+    await expect(frame.locator("h1")).toHaveText(String(i));
+  }
+  await expect.poll(content).toBe(`<h1>${STEPS}</h1><p>Body</p>`);
+  // Slow, so that keys land between a page and the one that takes its place.
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+  const run = async (keys: string, times: number) => {
+    for (let i = 0; i < times; i++) {
+      await page.keyboard.press(keys);
+      await page.waitForTimeout(i * 2);
+    }
+  };
+  // Never as many as there are, so that a key that counted twice would show.
+  await run("ControlOrMeta+z", 11);
+  await expect.poll(content).toBe("<h1>1</h1><p>Body</p>");
+  await expect(frame.locator("h1")).toHaveText("1");
+  await run("ControlOrMeta+Shift+z", 9);
+  await expect.poll(content).toBe("<h1>10</h1><p>Body</p>");
+  await expect(frame.locator("h1")).toHaveText("10");
+
+  // The focus is in the page again, unless the user took it elsewhere while the page loaded.
+  const focused = () => page.evaluate(() => document.activeElement?.tagName);
+  await expect.poll(focused).toBe("IFRAME");
+  await expect.poll(() => frame.locator("h1").evaluate(() => document.hasFocus())).toBe(true);
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.getByRole("button", { name: "Phone" }).focus();
+  await expect(frame.locator("h1")).toHaveText("9");
+  await page.waitForTimeout(300);
+  await expect(page.getByRole("button", { name: "Phone" })).toBeFocused();
+});
+
+test("the palette opened while a web page reloads gives the page the keyboard back", async ({ page }) => {
+  let hold: Promise<void> | null = null;
+  await page.route("https://cdn.jsdelivr.net/**", async (route) => {
+    await hold;
+    await route.fulfill({ contentType: "text/javascript", headers: { "cache-control": "no-store" }, body: "" });
+  });
+  await mcp("update_project", { project_id: projectId, artifact_cdns: true });
+  const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "html", title: "Slow page", content: '<h1>Before</h1><script src="https://cdn.jsdelivr.net/npm/slow@1/slow.js"></script>' });
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+  const frame = page.frameLocator('[data-testid="html-page"]');
+  await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
+  await frame.locator("h1").dblclick();
+  await page.keyboard.type("After");
+  await page.keyboard.press("Enter");
+  await expect(frame.locator("h1")).toHaveText("After");
+  const focused = () => page.evaluate(() => document.activeElement?.tagName);
+  let release!: () => void;
+  hold = new Promise((r) => (release = r));
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(focused).toBe("DIV");
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  release();
+  await expect(frame.locator("h1")).toHaveText("Before");
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect.poll(focused).toBe("IFRAME");
+  await mcp("update_project", { project_id: projectId, artifact_cdns: false });
+});
+
 test("strokes drawn while a canvas is being saved are kept, and only the newest waiting save is sent", async ({ page }) => {
   const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "canvas", title: "Slow canvas", content: JSON.stringify({ elements: [] }) });
   const stored = async () => (JSON.parse((await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content) as { elements: unknown[] }).elements.length;
