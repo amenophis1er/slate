@@ -1,10 +1,10 @@
 import { type ErrorCode, type LinkKind, SlateError, type Services, isSlateError, movedBy } from "@slate/core";
-import { artifactFile, artifactFileName, zip } from "@slate/mcp";
+import { ARTIFACT_GUIDES, artifactFile, artifactFileName } from "@slate/mcp";
 import { type Context, type ErrorHandler, Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { eventStream } from "./events.js";
 import { inlineFonts } from "./fonts.js";
-import { designKit } from "./kit.js";
+import { designKitZip } from "./kit.js";
 import { artifactPdf, missingNote, printData } from "./print.js";
 import { DEFAULT_UI_DIR } from "./static.js";
 
@@ -353,6 +353,12 @@ export function createApi(services: Services, uiDir = DEFAULT_UI_DIR): Hono {
     services.artifacts.setFocus(c.req.param("id"), typeof b.frame === "string" ? b.frame : null, selection);
     return c.json({ focus: services.artifacts.focused() });
   });
+  // How to write an artifact of a kind: what get_artifact_guide and `slate artifact guide` say.
+  api.get("/artifact-guides/:kind", (c) => {
+    const kind = c.req.param("kind");
+    if (!Object.hasOwn(ARTIFACT_GUIDES, kind)) throw new SlateError("not_found", `no artifact kind '${kind}'; there are ${Object.keys(ARTIFACT_GUIDES).join(", ")}`);
+    return markdown(ARTIFACT_GUIDES[kind as keyof typeof ARTIFACT_GUIDES]);
+  });
   api.get("/focus", (c) => c.json({ focus: services.artifacts.focused() }));
   // An SVG of this design with its Google Fonts inlined, for a PNG drawn in the page; as it was when the project loads nothing from CDNs.
   api.post("/artifacts/:id/fonts", async (c) => {
@@ -402,8 +408,8 @@ export function createApi(services: Services, uiDir = DEFAULT_UI_DIR): Hono {
     const artifact = services.artifacts.get(c.req.param("id"), revision ? Number(revision) : undefined);
     if (artifact.kind !== "design") throw new SlateError("invalid_argument", `${artifact.key ?? artifact.id} is a ${artifact.kind}; only a design downloads as a kit`);
     const cdns = services.projects.get(artifact.projectId).artifactCdns;
-    const files = await designKit(artifact, { cdns, chosen: c.req.query("frames") === "chosen" || c.req.query("chosen") === "1" });
-    return new Response(zip(files, new Date(artifact.updatedAt)), {
+    const kit = await designKitZip(artifact, { cdns, chosen: c.req.query("frames") === "chosen" || c.req.query("chosen") === "1" });
+    return new Response(new Uint8Array(kit), {
       headers: { "Content-Type": "application/zip", "Content-Disposition": attachment(`${artifactFileName(artifact)}-kit`, "zip"), "Cache-Control": "no-store" },
     });
   });

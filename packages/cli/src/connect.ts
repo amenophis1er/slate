@@ -1,7 +1,7 @@
 import { existsSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { createInterface } from "node:readline/promises";
 import { AGENTS, type Agent, type Found, type Machine, ask, mcpServersLines, needsHand, program, quote, said, which } from "./agents.js";
+import { askYes, atTerminal } from "./confirm.js";
 import { BIN } from "./daemon.js";
 import { backUp, checkWritable, readText, replaceFile } from "./json-edit.js";
 import { health } from "./local.js";
@@ -36,21 +36,9 @@ export function realConnectDeps(usualPort: number, servicePort?: number, running
     isSlate: async (port) => typeof (await health(port, 500))?.schemaVersion === "number",
     platform: process.platform,
     bin: BIN,
-    confirm: process.stdin.isTTY && process.stdout.isTTY ? confirm : null,
+    confirm: atTerminal() ? askYes : null,
     out: (line) => console.log(line),
   };
-}
-
-async function confirm(question: string): Promise<boolean> {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    // Ctrl-C and Ctrl-D close the prompt without an answer, which is a no, and leave the cursor behind the question.
-    const answer = await Promise.race([rl.question(question), new Promise<null>((resolve) => rl.once("close", () => resolve(null)))]);
-    if (answer === null) process.stdout.write("\n");
-    return answer !== null && /^y(es)?$/i.test(answer.trim());
-  } finally {
-    rl.close();
-  }
 }
 
 /** Where npx, pnpm dlx and bunx unpack a package: gone when their cache is cleaned. */

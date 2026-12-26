@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { Board, Context, ImportResult, ItemCommit, ItemDetail, NextResult, Overview, Project, ProjectDetail, Ref, ScanCandidate, Status, TodoComment, TodoScan, Workspace, WorkspaceWithCounts } from "@slate/core";
+import type { Board, Context, ImportResult, ItemCommit, ItemDetail, ItemPrs, NextResult, Overview, PrStatus, Project, ProjectDetail, Ref, ScanCandidate, Status, TodoComment, TodoScan, Workspace, WorkspaceWithCounts } from "@slate/core";
 import { type Runner, run } from "./run.js";
 import { ApiError, api, apiText } from "./http.js";
 import { health } from "./local.js";
@@ -159,10 +159,19 @@ export async function wsScan(port: number, key: string, register: boolean): Prom
   return lines;
 }
 
+/** Where in its column: first, or beside another item of it. */
+export interface Place {
+  top?: boolean;
+  after?: string;
+  before?: string;
+}
+const placeOf = ({ top, after, before }: Place, key: string | null) =>
+  top ? { position: "top" } : after ? { after: fullItemKey(after, key) } : before ? { before: fullItemKey(before, key) } : {};
+
 export async function addItem(
   port: number,
   cwd: string,
-  input: { title: string; status?: string; milestone?: string; blockedBy: string[]; details?: string; priority?: number; tags?: string[]; project?: string },
+  input: { title: string; status?: string; milestone?: string; blockedBy: string[]; details?: string; priority?: number; tags?: string[]; project?: string } & Place,
 ): Promise<string[]> {
   const project = await contextProject(port, cwd, input.project, PROJECT_HINT);
   const item = await api<ItemDetail>(port, "POST", "/items", {
@@ -174,15 +183,16 @@ export async function addItem(
     ...(input.details ? { details: input.details } : {}),
     ...(input.priority === undefined ? {} : { priority: input.priority }),
     ...(input.tags?.length ? { tags: input.tags } : {}),
+    ...placeOf(input, project.key),
   });
   const blocked = item.links?.blockedBy?.length ? `, blocked by ${item.links.blockedBy.map((b) => b.key ?? b.id).join(", ")}` : "";
   return [`added ${item.key ?? item.id} to ${project.name} in ${item.status}${item.milestone ? ` (${item.milestone})` : ""}${blocked}: ${item.title}`];
 }
 
 /** A ref in one line of text; an artifact by its key and title, or its id and that it is not here. */
-function refText(ref: Ref): string {
+function refText(ref: Ref, pr?: PrStatus): string {
   const target = ref.artifact ? `${ref.artifact.key ?? ref.artifact.id} ${ref.artifact.title}` : `${ref.target}${ref.type === "artifact" ? ", not on this machine" : ""}`;
-  return `${ref.type} ${target}${ref.label ? ` (${ref.label})` : ""}`;
+  return `${ref.type} ${target}${ref.label ? ` (${ref.label})` : ""}${pr ? `  [${pr.state}${pr.checks ? `, checks ${pr.checks}` : ""}]` : ""}`;
 }
 
 export function formatNext(project: Project, next: NextResult, milestone?: string | null, forProgram = false): string[] {
@@ -229,9 +239,9 @@ export function formatTodos(project: Project, scan: TodoScan, add: boolean): str
   return lines;
 }
 
-/** Lists the TODO and FIXME comments of the project containing `cwd`; `add` creates items for the new ones. */
-export async function scanTodos(port: number, cwd: string, add: boolean): Promise<string[]> {
-  const project = await contextProject(port, cwd);
+/** Lists the TODO and FIXME comments of the project named, or the one containing `cwd`; `add` creates items for the new ones. */
+export async function scanTodos(port: number, cwd: string, add: boolean, named?: string): Promise<string[]> {
+  const project = await contextProject(port, cwd, named, PROJECT_HINT);
   return formatTodos(project, await api<TodoScan>(port, "POST", `/projects/${q(project.id)}/scan-todos`, { add }), add);
 }
 
@@ -475,16 +485,20 @@ export async function listItems(port: number, cwd: string, options: { all?: bool
 export async function showItem(port: number, cwd: string, ref?: string, json = false, forProgram = false): Promise<string[]> {
   const { item, project } = await itemFor(port, cwd, ref);
   const status = project.statuses.find((s) => s.key === item.status);
-  const commits = await api<ItemCommit[]>(port, "GET", `/items/${q(item.id)}/commits`);
+  const [commits, prs] = await Promise.all([
+    api<ItemCommit[]>(port, "GET", `/items/${q(item.id)}/commits`),
+    // What is known of its pull requests now: GitHub is asked behind the answer.
+    item.refs.some((r) => r.type === "pr") ? api<ItemPrs>(port, "GET", `/items/${q(item.id)}/prs`) : { refs: {}, pending: false } as ItemPrs,
+  ]);
   if (json) {
     const rows = commits.map((c) => ({ sha: c.sha, subject: c.subject, date: c.date, source: c.source, ...(c.projectId === item.projectId ? {} : { project: c.projectName }) }));
-    return [JSON.stringify({ ...itemJson(item, project), ...said({ commits: rows }) })];
+    return [JSON.stringify({ ...itemJson(item, project), ...said({ commits: rows, prs: item.refs.flatMap((r) => (prs.refs[r.id] ? [{ ref: r.target, ...prs.refs[r.id] }] : [])), prsPending: prs.pending }) })];
   }
   const meta = [item.milestone && `milestone ${item.milestone}`, item.priority && `priority ${item.priority}`, item.tags.length && `tags ${item.tags.join(", ")}`, item.claim && `claimed by ${item.claim.by}`, item.checklist && `checklist ${item.checklist.done}/${item.checklist.total}`].filter(Boolean);
   const lines = [`${label(item)}  ${item.title}`, `  ${status?.label ?? item.status} · ${project.name}${meta.length ? ` · ${meta.join(" · ")}` : ""}`];
   if (item.details) lines.push("", ...item.details.split("\n").map((l) => `  ${l}`));
   const section = (name: string, rows: string[]) => rows.length && lines.push("", `  ${name}`, ...rows.map((r) => `    ${r}`));
-  section("refs", item.refs.filter((r) => r.type !== "commit").map(refText));
+  section("refs", item.refs.filter((r) => r.type !== "commit").map((r) => refText(r, prs.refs[r.id])));
   section("blocked by", item.links.blockedBy.map((b) => `${label(b)} ${b.title}${b.done ? " (done)" : ""}`));
   section("blocks", item.links.blocks.map((b) => `${label(b)} ${b.title}`));
   section("related", item.links.relates.map((b) => `${label(b)} ${b.title}`));
@@ -493,11 +507,11 @@ export async function showItem(port: number, cwd: string, ref?: string, json = f
   return lines;
 }
 
-/** `slate mv <item> <column>`: a column by key or label; `top` puts it first there. */
-export async function moveItem(port: number, cwd: string, ref: string, column: string, top = false): Promise<string[]> {
+/** `slate mv <item> <column>`: a column by key or label, at its bottom unless placed. */
+export async function moveItem(port: number, cwd: string, ref: string, column: string, place: Place = {}): Promise<string[]> {
   const { item, project } = await itemFor(port, cwd, ref);
   const to = statusNamed(project.statuses, column);
-  const { warning } = await api<ItemDetail>(port, "POST", `/items/${q(item.id)}/move`, { status: to.key, ...(top ? { position: "top" } : {}), expectedRevision: item.revision });
+  const { warning } = await api<ItemDetail>(port, "POST", `/items/${q(item.id)}/move`, { status: to.key, ...placeOf(place, project.key), expectedRevision: item.revision });
   return [`moved ${label(item)} to ${to.label}: ${item.title}`, ...(warning ? [`  ${warning}`] : [])];
 }
 

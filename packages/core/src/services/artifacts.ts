@@ -400,7 +400,7 @@ export function createArtifactService(ctx: Ctx) {
     const parsed = parse(artifactRestoreSchema, input);
     return store.tx(() => {
       const old = get(parsed.id, parsed.revision);
-      return update({ id: parsed.id, kind: old.kind, title: old.title, content: old.content, author: parsed.author ?? "user", note: `Restored revision ${parsed.revision}` });
+      return update({ id: parsed.id, kind: old.kind, title: old.title, content: old.content, expectedRevision: parsed.expectedRevision, author: parsed.author ?? "user", note: `Restored revision ${parsed.revision}` });
     });
   }
 

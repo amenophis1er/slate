@@ -695,6 +695,16 @@ describe("downloads", () => {
   });
 });
 
+describe("artifact guides", () => {
+  it("say how to write each kind, as text", async () => {
+    const api = setup();
+    const res = await api.app.request("/api/artifact-guides/sheet", { headers: { host: HOST } });
+    expect([res.status, res.headers.get("content-type")]).toEqual([200, "text/markdown; charset=utf-8"]);
+    expect(await res.text()).toContain("remove_rows");
+    expect((await api.call("GET", "/api/artifact-guides/toString")).data.error).toMatchObject({ code: "not_found", message: expect.stringContaining("there are markdown, ") });
+  });
+});
+
 describe("design kits", () => {
   it("zip each frame as SVG and PNG at 1x and 2x, an HTML frame as its page, in a folder per section", async () => {
     const api = setup();

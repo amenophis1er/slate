@@ -1,10 +1,12 @@
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { type Artifact, type ArtifactAuthor, type ArtifactKind, type ArtifactSummary, MAX_SITE_BYTES, PDF_LIMIT_MS, type Project, expandHome, siteFileContent } from "@slate/core";
+import { type Artifact, type ArtifactAuthor, type ArtifactKind, type ArtifactRevision, type ArtifactSummary, MAX_SITE_BYTES, PDF_LIMIT_MS, type Project, type Services, expandHome, siteFileContent } from "@slate/core";
 import { ARTIFACT_GUIDES } from "@slate/mcp/guide";
 import { said } from "@slate/mcp/brief";
 import { api, apiFile } from "./http.js";
 import { contextOrNone, contextProject, fullArtifactKey, fullItemKey, itemFor, label } from "./client.js";
+import { type Sure, sure } from "./confirm.js";
+import { time } from "./thread.js";
 
 const q = encodeURIComponent;
 
@@ -80,7 +82,9 @@ export interface ExportArtifactOptions {
   /** The file, or a folder to put it in (default: here), under its title. One ending in .pdf asks for a PDF. */
   output?: string;
   pdf: boolean;
-  /** A design's chosen frames only, in its PDF. */
+  /** A design's frames as files, SVG and PNG, in a zip. */
+  kit?: boolean;
+  /** A design's chosen frames only, in its PDF or kit. */
   chosen: boolean;
   revision?: number;
   force: boolean;
@@ -92,12 +96,13 @@ export async function exportArtifactFile(port: number, cwd: string, options: Exp
   const pdf = options.pdf || /\.pdf$/i.test(asked);
   const folder = /[\\/]$/.test(options.output ?? "") || statSync(asked, { throwIfNoEntry: false })?.isDirectory();
   if (pdf && !folder && !["", ".pdf"].includes(path.extname(asked).toLowerCase())) throw new Error(`${asked} is not a PDF's name; end it in .pdf, or leave its extension out`);
+  if (options.kit && !folder && !["", ".zip"].includes(path.extname(asked).toLowerCase())) throw new Error(`${asked} is not a zip's name; end it in .zip, or leave its extension out`);
   const exists = (target: string) => new Error(`${target} exists; pass --force to replace it`);
   // Before the PDF is made, which takes a while; in a folder its name is not known yet.
   const named = path.extname(asked) ? asked : `${asked}.pdf`;
   if (pdf && !folder && !options.force && statSync(named, { throwIfNoEntry: false })) throw exists(named);
-  const query = new URLSearchParams({ ...(options.revision ? { revision: String(options.revision) } : {}), ...(pdf && options.chosen ? { frames: "chosen" } : {}) });
-  const file = await apiFile(port, `/artifacts/${q(await artifactRef(port, cwd, options.artifact))}/${pdf ? "pdf" : "download"}?${query}`, pdf ? PDF_LIMIT_MS + 15_000 : undefined);
+  const query = new URLSearchParams({ ...(options.revision ? { revision: String(options.revision) } : {}), ...((pdf || options.kit) && options.chosen ? { frames: "chosen" } : {}) });
+  const file = await apiFile(port, `/artifacts/${q(await artifactRef(port, cwd, options.artifact))}/${pdf ? "pdf" : options.kit ? "kit" : "download"}?${query}`, pdf || options.kit ? PDF_LIMIT_MS + 15_000 : undefined);
   const target = folder ? path.join(asked, file.name) : path.extname(asked) ? asked : asked + path.extname(file.name);
   mkdirSync(path.dirname(target), { recursive: true });
   try {
@@ -196,6 +201,54 @@ export async function updateArtifact(port: number, cwd: string, author: Artifact
     expectedRevision: options.expect,
   });
   return [`updated ${keyOf(updated)}, revision ${updated.revision}: ${updated.title}`, where(port, updated)].filter(Boolean);
+}
+
+/** `slate artifact revisions <artifact>`: the ones kept, newest first. */
+export async function listRevisions(port: number, cwd: string, options: { artifact: string; json?: boolean }): Promise<string[]> {
+  const list = await api<ArtifactRevision[]>(port, "GET", `/artifacts/${q(await artifactRef(port, cwd, options.artifact))}/revisions`);
+  if (options.json) return [JSON.stringify(list.map(said))];
+  return list.map((r) => `${String(r.revision).padStart(4)}  ${time(r.createdAt)}  ${r.author === "user" ? "you" : "an agent"}  ${r.title}  [${r.kind}]${r.note ? `  ${r.note}` : ""}`);
+}
+
+/** `slate artifact restore <artifact> <revision>`: what it was then, as a new revision. */
+export async function restoreRevision(port: number, cwd: string, author: ArtifactAuthor, options: { artifact: string; revision: number }): Promise<string[]> {
+  const now = await api<Artifact>(port, "POST", `/artifacts/${q(await artifactRef(port, cwd, options.artifact))}/restore`, { revision: options.revision, author });
+  return [`${keyOf(now)} is as it was at revision ${options.revision}, now revision ${now.revision}: ${now.title}`, where(port, now)].filter(Boolean);
+}
+
+/** `slate artifact mv <artifact> <project>`, or into the personal space: it gets a new key there, and the old one still opens it. */
+export async function moveArtifact(port: number, cwd: string, options: { artifact: string; project?: string; personal: boolean; item?: string }): Promise<string[]> {
+  const ref = await artifactRef(port, cwd, options.artifact);
+  const before = await api<Artifact>(port, "GET", `/artifacts/${q(ref)}`);
+  const to = options.personal ? (await api<{ project: Project }>(port, "POST", "/personal")).project : await projectFor(port, cwd, options.project);
+  const on = options.item === undefined ? null : await itemIn(port, cwd, options.item, to.id);
+  if (before.projectId === to.id && !on) return [`${keyOf(before)} is in ${to.name} already: ${before.title}`];
+  const moved = await api<Artifact>(port, "POST", `/artifacts/${q(before.id)}/move`, { projectId: to.id, ...(on ? { itemId: on.item.id } : {}) });
+  return [`${keyOf(before)} is now ${keyOf(moved)} in ${to.name}${on ? ` on ${label(on.item)}` : ""}: ${moved.title}`, where(port, moved)].filter(Boolean);
+}
+
+/** `slate artifact rm <artifact>`, with its revisions. */
+export async function removeArtifact(port: number, cwd: string, ref: string, asked: Sure): Promise<string[]> {
+  const artifact = await api<Artifact>(port, "GET", `/artifacts/${q(await artifactRef(port, cwd, ref))}`);
+  await sure(asked, `${keyOf(artifact)} "${artifact.title}" with its revisions`);
+  await api(port, "DELETE", `/artifacts/${q(artifact.id)}`);
+  return [`deleted ${keyOf(artifact)}: ${artifact.title}`];
+}
+
+/** `slate artifact focus`: the design frame open in the page, as get_focus gives it. */
+export async function showFocus(port: number, json = false): Promise<string[]> {
+  const { focus } = await api<{ focus: ReturnType<Services["artifacts"]["focused"]> }>(port, "GET", "/focus");
+  if (json) {
+    const { last_selection: last, ...now } = focus ?? {};
+    return [JSON.stringify(focus ? said({ ...now, lastSelection: last }) : null)];
+  }
+  if (!focus) return ["no design frame is open in slate"];
+  const shape = focus.selection ?? focus.last_selection;
+  return [
+    `${keyOf(focus.artifact)}  ${focus.artifact.title}`,
+    `  frame ${focus.frame.id}  ${focus.frame.name}  [${focus.frame.kind} · ${focus.frame.width}×${focus.frame.height}]`,
+    ...(shape ? [`  ${focus.selection ? "selected" : "selected last"}: ${shape.name || "a shape"} at ${shape.path}`] : []),
+  ];
 }
 
 /** `slate artifact guide <kind>`: what get_artifact_guide says, and how its tools are called here. */

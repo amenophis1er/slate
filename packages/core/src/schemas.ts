@@ -288,7 +288,7 @@ export const artifactUpdateSchema = z
   .refine((u) => u.view === undefined || u.madeTo !== undefined, { message: "view goes with madeTo" })
   .refine((u) => u.opIds === undefined || (u.madeTo !== undefined && u.opIds.length === u.ops?.length), { message: "opIds goes with madeTo, an id for each op" });
 export const artifactListSchema = z.object({ projectId: idSchema, itemId: idSchema.optional() });
-export const artifactRestoreSchema = z.object({ id: idSchema, revision: z.int().min(1), author: artifactAuthorSchema.optional() });
+export const artifactRestoreSchema = z.object({ id: idSchema, revision: z.int().min(1), expectedRevision: z.int().min(1).optional(), author: artifactAuthorSchema.optional() });
 /** To another project, keeping its revisions; it takes that project's next key. itemId attaches it to an item there. */
 export const artifactMoveSchema = z.object({ id: idSchema, projectId: idSchema, itemId: idSchema.nullable().optional() });
 

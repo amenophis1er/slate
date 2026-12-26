@@ -1,10 +1,10 @@
 import { statSync } from "node:fs";
 import path from "node:path";
-import type { Checklist, Item, ItemDetail, LinkKind, Overview, Ref, RefType, StatusKind } from "@slate/core";
+import type { Checklist, Item, ItemDetail, LinkKind, Overview, Ref, RefType, StatusKind, WorkspaceWithCounts } from "@slate/core";
 import { type BriefItem, briefItem, briefOverview } from "@slate/mcp/brief";
 import { ApiError, api } from "./http.js";
 import { type Runner, run } from "./run.js";
-import { claimant, commitSha, contextOrNone, contextProject, fullArtifactKey, itemFor, label, statusNamed } from "./client.js";
+import { byNameOrId, claimant, commitSha, contextOrNone, contextProject, fullArtifactKey, itemFor, label, statusNamed } from "./client.js";
 
 // The daily work on items beyond what `slate start`, `mv` and `done` cover: find, edit, claim, link, refs.
 
@@ -18,6 +18,8 @@ export interface SearchOptions {
   allProjects: boolean;
   /** Only this one (key, name or id), wherever the cwd is. */
   project?: string;
+  /** Every project of this workspace (name or id). */
+  workspace?: string;
   /** Done items too. */
   all: boolean;
   status?: string;
@@ -47,13 +49,15 @@ function isItem(port: number, text: string): Promise<boolean> {
 export async function searchItems(port: number, cwd: string, options: SearchOptions): Promise<string[]> {
   const text = options.query.trim();
   const limit = options.limit ?? SEARCH_LIMIT;
-  const here = options.project !== undefined ? await contextProject(port, cwd, options.project) : options.allProjects || (await isItemKey(port, text)) ? null : ((await contextOrNone(port, cwd))?.project ?? null);
+  const here = options.project !== undefined ? await contextProject(port, cwd, options.project) : options.allProjects || options.workspace !== undefined || (await isItemKey(port, text)) ? null : ((await contextOrNone(port, cwd))?.project ?? null);
   let status = options.status;
   if (status && here) status = statusNamed((await api<{ statuses: Parameters<typeof statusNamed>[0] }>(port, "GET", `/projects/${q(here.id)}`)).statuses, status).key;
   // Each project has its own columns, so across them only a key means something.
   else if (status && !/^[a-z][a-z0-9_-]*$/.test(status)) throw new Error(`--status takes a column's key (from slate ls --json), not its label, when the search is not of one project`);
   const params = new URLSearchParams({ q: text, limit: String(limit + 1) });
   if (here) params.set("projectId", here.id);
+  const space = options.workspace === undefined ? null : byNameOrId(await api<WorkspaceWithCounts[]>(port, "GET", "/workspaces"), options.workspace, "workspace");
+  if (space) params.set("workspaceId", space.id);
   if (status) params.set("status", status);
   if (options.milestone) params.set("milestone", options.milestone);
   if (options.tag) params.set("tag", options.tag);
@@ -62,7 +66,7 @@ export async function searchItems(port: number, cwd: string, options: SearchOpti
   const items = hits.slice(0, limit).map((item) => briefItem(item, text));
   const more = hits.length > limit;
   if (options.json) return [JSON.stringify({ items, more })];
-  const where = here ? here.name : "every project";
+  const where = here?.name ?? (space ? `workspace ${space.name}` : "every project");
   if (items.length === 0) return [`no items match '${text}' in ${where}${options.all || status ? "" : " (done items left out; --all includes them)"}`];
   const lines = items.flatMap(formatHit);
   if (more) lines.push(`the first ${limit} in ${where}; --limit <n> shows more`);
@@ -216,8 +220,8 @@ export async function addRef(port: number, cwd: string, options: { item?: string
 
 const refName = (ref: Ref) => (ref.artifact ? `${ref.artifact.key ?? ref.artifact.id}` : ref.target);
 
-/** `slate ref rm [item] <ref>`: by its id or its target as shown, else as `ref add` takes it (a file from the cwd, `A3`, `#12`, a commit's first characters). */
-export async function removeRef(port: number, cwd: string, options: { item?: string; ref: string }, git: Runner = run): Promise<string[]> {
+/** The ref `ref rm` and `ref show` name: by its id or its target as shown, else as `ref add` takes it (a file from the cwd, `A3`, `#12`, a commit's first characters). */
+export async function findRef(port: number, cwd: string, options: { item?: string; ref: string }, git: Runner = run): Promise<{ item: ItemDetail; ref: Ref }> {
   const { item, project } = await itemFor(port, cwd, options.item);
   const wanted = options.ref.toLowerCase();
   const key = fullArtifactKey(options.ref, await artifactHome(port, cwd, project)).toUpperCase();
@@ -238,8 +242,14 @@ export async function removeRef(port: number, cwd: string, options: { item?: str
     throw new Error(`no ref '${options.ref}' on ${label(item)}; ${has}`);
   }
   if (found.length > 1) throw new Error(`${found.length} refs of ${label(item)} are '${options.ref}'; name one by id: ${found.map((r) => `${r.id} (${r.type} ${refName(r)}${r.label ? `, ${r.label}` : ""})`).join(", ")}`);
-  await api(port, "DELETE", `/items/${q(item.id)}/refs/${q(found[0]!.id)}`);
-  return [`removed ${found[0]!.type} ${refName(found[0]!)} from ${label(item)}: ${item.title}`];
+  return { item, ref: found[0]! };
+}
+
+/** `slate ref rm [item] <ref>`. */
+export async function removeRef(port: number, cwd: string, options: { item?: string; ref: string }, git: Runner = run): Promise<string[]> {
+  const { item, ref } = await findRef(port, cwd, options, git);
+  await api(port, "DELETE", `/items/${q(item.id)}/refs/${q(ref.id)}`);
+  return [`removed ${ref.type} ${refName(ref)} from ${label(item)}: ${item.title}`];
 }
 
 /** `slate overview`: every project's counts and next item, archived projects left out. */
