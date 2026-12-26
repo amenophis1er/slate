@@ -961,7 +961,10 @@ it is an export slate was not told of (`slate export`, with `-o` or `>`, tells a
 what the file listed is not known (one there before, or edited since before schema 19; an import
 records what it lists from then on). The other way round, a link the file on disk still lists and the board has
 removed since slate last wrote it is not added back, and a warning names it, unless it went with
-an item the file restores or the file is such a later export.
+an item the file restores or the file is such a later export. A link between items that were
+there before the import is named in a warning when a later export adds it, or a file whose former links
+are not known, or when an earlier import left it for a conflict and could not tell: it may have been
+typed there, or removed on the board.
 
 `GET /projects/:id/roadmap-file`
 reports `off | current | stale | edited | missing`; `slate doctor` warns on `edited`

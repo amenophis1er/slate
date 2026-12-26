@@ -548,7 +548,7 @@ describe("links made on the board since slate wrote the roadmap file", () => {
     const dry = k.load({ ...options, dryRun: true });
     expect(k.read()).toBe(before);
     const real = k.load(options);
-    expect({ ...dry, dryRun: false, warnings: dry.warnings.map((w) => w.replace(/^would be removed/, "removed")) }).toEqual(real);
+    expect({ ...dry, dryRun: false, warnings: dry.warnings.map((w) => w.replace(/^would be (removed|linked)/, "$1")) }).toEqual(real);
     return real;
   };
 
@@ -844,6 +844,8 @@ describe("links made on the board since slate wrote the roadmap file", () => {
       const second = loadBoth(k, { force: true });
       for (const { warnings } of [first, second]) expect(warnings.find((w) => NOT_AGAIN.test(w))).toMatch(/'first' relates to 'third'.*'fourth' blocks 'third'|'fourth' blocks 'third'.*'first' relates to 'third'/);
       expect(second.linksAdded).toBe(1);
+      // The one that is back with its item was not removed by anybody: nothing to name.
+      expect(second.warnings.filter((w) => w.startsWith("linked on the board"))).toEqual([]);
       expect(has(k, lost, "blocks")).toBe(true);
       expect(has(k, relation, "relates")).toBe(false);
       expect(has(k, blocker, "blocks")).toBe(false);
@@ -982,6 +984,74 @@ describe("links made on the board since slate wrote the roadmap file", () => {
     k.services.items.update({ id: k.third.id, tags: ["x"] });
     k.services.items.update({ id: k.third.id, tags: [] });
     for (let i = 0; i < 2; i++) expect(loadBoth(k)).toMatchObject({ linksAdded: 0, conflicts: [{ title: "third" }] });
+  });
+
+  for (const kind of kinds) {
+    for (const conflict of [false, true]) {
+      const NAMED = /^linked on the board, as the file lists it: 'first' (blocks|relates to) 'third'$/;
+      // Another tag and back: newer than the file, and the same but for the link.
+      const touch = (k: Kept & { third: { id: string } }) => {
+        for (const tags of [["x"], []]) k.services.items.update({ id: k.third.id, tags });
+      };
+      /** What the import that adds the link says, after one that left it for the conflict. */
+      const added = (k: Kept) => {
+        if (conflict) expect(loadBoth(k)).toMatchObject({ linksAdded: 0, conflicts: [{ title: "third" }] });
+        return loadBoth(k, { force: conflict });
+      };
+
+      it(`${kind}: one the board removed is named when slate has no record of what the file listed${conflict ? ", also when a conflict left it for later" : ""}`, () => {
+        const k = board();
+        k.services.links.add({ ...k.link, kind });
+        k.sync();
+        rename(k);
+        k.store.db.exec("UPDATE projects SET roadmap_links = NULL");
+        k.services.links.remove({ ...k.link, kind });
+        if (conflict) touch(k);
+        expect(added(k)).toMatchObject({ linksAdded: 1, warnings: [expect.stringMatching(NAMED)] });
+        expect(has(k, k.link, kind)).toBe(true);
+        expect(k.state()).toBe("current");
+      });
+
+      it(`${kind}: one the board removed is named when the file is a later export${conflict ? ", also when a conflict left it for later" : ""}`, () => {
+        const k = board();
+        rename(k);
+        // Both made since slate wrote the file, and in an export it was not told of.
+        k.services.links.add({ ...k.link, kind });
+        k.services.links.add({ fromId: k.first.id, toId: k.second.id, kind: "relates" });
+        writeFileSync(k.file, k.services.export.project(k.project.id).replace("second <!--", "second, by hand <!--"));
+        k.services.links.remove({ ...k.link, kind });
+        if (conflict) touch(k);
+        expect(added(k)).toMatchObject({ linksAdded: 1, warnings: [expect.stringMatching(NAMED)] });
+        expect(has(k, k.link, kind)).toBe(true);
+      });
+    }
+  }
+
+  it("a relation typed at one end, left for a conflict once, is not taken for one that was listed at both", () => {
+    const k = board();
+    k.sync();
+    k.edit(/(third <!--.*)/, `$1\n  - relates \`${k.first.id}\`\n\nSome prose.`);
+    k.store.db.exec("UPDATE projects SET roadmap_links = NULL");
+    for (const tags of [["x"], []]) k.services.items.update({ id: k.third.id, tags });
+    expect(loadBoth(k)).toMatchObject({ linksAdded: 0, conflicts: [{ title: "third" }] });
+    expect(loadBoth(k, { force: true })).toMatchObject({ linksAdded: 1 });
+    // The prose still keeps the file from being settled, so what it lists is compared again.
+    const { warnings } = loadBoth(k);
+    expect(warnings).toEqual([expect.stringContaining("no place for the text")]);
+    expect(warnings[0]).not.toContain("one end only");
+  });
+
+  it("nor is one in a later export, however often a conflict leaves it", () => {
+    const k = board();
+    k.sync();
+    k.add("newer");
+    writeFileSync(k.file, k.services.export.project(k.project.id).replace(/(third <!--.*)/, `$1\n  - relates \`${k.first.id}\`\n\nSome prose.`));
+    for (const tags of [["x"], []]) k.services.items.update({ id: k.third.id, tags });
+    for (let i = 0; i < 2; i++) expect(loadBoth(k)).toMatchObject({ linksAdded: 0, conflicts: [{ title: "third" }] });
+    expect(loadBoth(k, { force: true })).toMatchObject({ linksAdded: 1 });
+    k.edit("\nSome prose.", "");
+    expect(loadBoth(k).warnings).toEqual([]);
+    expect(k.state()).toBe("current");
   });
 
   it("a link typed in a file is not named in a project that keeps no roadmap file", () => {

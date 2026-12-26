@@ -360,10 +360,10 @@ export function createImportService(
       if (onDisk) untaken.push(says);
       else result.warnings.push(says);
     }
-    if (!onDisk && listed !== undefined) {
+    if (listed !== undefined) {
       // One may have been removed on the board since that text was exported. Those of an item the import made come with it.
       const made = new Set(result.created.map((c) => c.id));
-      const added = named(projectId, synced.added.filter((l) => !made.has(l.from_id) && !made.has(l.to_id)));
+      const added = named(projectId, synced.added.filter((l) => !made.has(l.from_id) && !made.has(l.to_id) && (!onDisk || judged.maybeRemoved(l))));
       if (added.length > 0) result.warnings.push(`${options.dryRun ? "would be linked" : "linked"} on the board, as the file lists ${added.length === 1 ? "it" : "them"}: ${added.join(", ")}`);
     }
     if (synced.removed.length > 0) result.warnings.push(`${options.dryRun ? "would be removed" : "removed"} from the board, as the file does not list ${synced.removed.length === 1 ? "it" : "them"}: ${synced.removed.join(", ")}`);
@@ -419,6 +419,14 @@ export function createImportService(
     /** Such a link is not added back by the file, unless that is a later export, where it may have been typed. */
     const heldBack = (l: LinkEnds) => isFile && !later && unlinked(l);
 
+    /**
+     * A link the edited file adds may be one the board had removed, and not one typed in: what the file listed is not
+     * known, or it is a later export. If an earlier import left such a link for a conflict, it is on record as "" since;
+     * so is one that went with an item an import brought back, but nobody removed that.
+     */
+    const maybeRemoved = (l: LinkEnds) =>
+      listed === null || later || (held(l).includes("") && !listed?.has(restoredItem(l.from_id)) && !listed?.has(restoredItem(l.to_id)));
+
     /** Whether the import adds or removes a link of the item. */
     function changes(entry: BoardFileItem, id: string): boolean {
       if (rows.some((l) => (l.to_id === id || (l.kind === "relates" && l.from_id === id)) && fate(l) === "remove")) return true;
@@ -426,7 +434,7 @@ export function createImportService(
       return entry.blockedBy.some((other) => adds({ kind: "blocks", from_id: other, to_id: id })) || entry.relates.some((other) => adds({ kind: "relates", from_id: other, to_id: id }));
     }
 
-    return { rows, later, newerItem, fate, held: (way: string) => listed?.has(way) === true, unlinked, heldBack, changes };
+    return { rows, later, newerItem, fate, held: (way: string) => listed?.has(way) === true, unlinked, heldBack, maybeRemoved, changes };
   }
 
   /** Links by the titles of their items, for a person to read; without those of an item that is gone. */

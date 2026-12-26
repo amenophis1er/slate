@@ -153,9 +153,9 @@ export function createRoadmapFileService(ctx: Ctx, exporter: ExportService) {
     const leftOut = new Set(unlinked);
     for (const key of now) {
       if (made.has(key)) links.set(key, made.get(key)!);
-      // Not linked again for a conflict. In a later export, or of an item that is back, it is not known as unlinked on
-      // the board, and the next import is to say the same.
-      else if (links.has(key) && !leftOut.has(key) && (later || key.split(" ").some((id) => fromFile.has(id)))) for (const way of [key, turned(key)]) links.set(way, "");
+      // Not linked again for a conflict. In a later export, or one not known, or of an item that is back, it is not known
+      // as unlinked on the board, and the next import is to say the same, of the same ends the file has listed.
+      else if (!leftOut.has(key) && (before === null || later || (links.has(key) && key.split(" ").some((id) => fromFile.has(id))))) for (const way of links.has(key) && links.has(turned(key)) ? [key, turned(key)] : [key]) links.set(way, "");
     }
     for (const id of created) links.set(restoredItem(id), "");
     if (before === null || later) {
