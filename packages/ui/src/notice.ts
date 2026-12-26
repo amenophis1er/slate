@@ -25,3 +25,22 @@ export const useNotice = () =>
     },
     () => current,
   );
+
+/** Something a notice tells, and how often it happened while it was on show. */
+export interface Told {
+  text: string;
+  times: number;
+  /** The error it was last told for. */
+  cause: unknown;
+}
+
+/**
+ * `text` told while the notice still says `said`. The same words again would change nothing on the page, and be read out
+ * to nobody: they count the times. One error that several saves sent as one share is told once.
+ */
+export function toldAgain(said: Told | null | undefined, text: string, cause: unknown): Told {
+  if (said?.text !== text) return { text, times: 1, cause };
+  return said.cause === cause ? said : { text, times: said.times + 1, cause };
+}
+
+export const wordsOf = ({ text, times }: Told) => (times === 1 || !text ? text : `${text.replace(/[.\s]*$/, "")}. This happened ${times} times.`);

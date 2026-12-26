@@ -1746,7 +1746,8 @@ an absolute base, since pages are no longer all at the root.
   adding rows as needed. The bar above adds a row or a column, sets the active column's
   type, and deletes the active row or column; a double click on a header renames it.
   Each edit is shown at once and sent as ops, one after the other in the order made; if
-  one is refused, those made right after it are dropped with it, and the page says so. An
+  one is refused, those made right after it are dropped with it, and the page says so, with
+  the number of times when that notice is still up. An
   edit goes to the row it was made to when an agent adds, removes or reorders rows
   meanwhile (`madeTo`); when that is not certain it is refused, the page says so and shows
   the sheet as it is now, with the user's version to copy. An edit of a cell an agent (or
@@ -1877,7 +1878,7 @@ an absolute base, since pages are no longer all at the root.
   with the server up, it stays in the history (a frame's as an iteration), and the page
   says which revision that was. A tick goes to its task where that is by then: the only
   one with its words, or the one under the same headings and list items. When the task is
-  gone, or several could be it, the page says so instead. Edits of a sheet go where
+  gone, or several could be it, the page says so instead, until that is dismissed. Edits of a sheet go where
   their rows are by then, and those refused leave the user's version to copy; so does what
   waited for an artifact deleted meanwhile, which is told on whatever page the user is. Closing or
   leaving slate meanwhile asks first. Cancel in the text editor calls off a Save that

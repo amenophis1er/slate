@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { type Artifact, api, ApiError, type Sheet, type SheetOp } from "./api";
 import { SaveQueue } from "./inOrder";
+import { type Told, toldAgain, wordsOf } from "./notice";
 import { readSheet, withOps } from "./sheet";
 
 /** What an artifact's page shows of its saves. */
@@ -24,6 +25,8 @@ interface Shown {
   error: string | null;
   /** With an error: the user's version of what was not saved, when nothing else holds it. */
   lost: string | null;
+  /** The ticks that were not made, as their task is gone, until that is dismissed. */
+  ticksGone: Told[];
   /** What someone else wrote, while the server was away or just before the user's save, which the user's version was then saved over. */
   over: (Pick<Artifact, "revision" | "author"> & { away: boolean }) | null;
   /** The cells of a sheet the user's edits went over someone else's value in, until that is dismissed. */
@@ -153,8 +156,10 @@ class ArtifactSaves {
   refusals = 0;
   /** The error on show is of a save that a later one can make good. */
   saveFailed = false;
+  /** What the error on show tells, when that can happen again. */
+  private told: Told | null = null;
 
-  shown: Shown = { sheet: null, text: null, frames: {}, chosen: {}, error: null, lost: null, over: null, overCells: [], away: false };
+  shown: Shown = { sheet: null, text: null, frames: {}, chosen: {}, error: null, lost: null, ticksGone: [], over: null, overCells: [], away: false };
   private listeners = new Set<() => void>();
   constructor(private readonly id: string) {}
   readonly subscribe = (listener: () => void) => {
@@ -163,7 +168,7 @@ class ArtifactSaves {
   };
   readonly current = () => this.shown;
   set(change: Partial<Shown>): void {
-    if ("error" in change) this.saveFailed = false;
+    if ("error" in change) Object.assign(this, { saveFailed: false, told: null });
     this.shown = { ...this.shown, ...("error" in change ? { lost: null } : {}), ...change };
     for (const listener of this.listeners) listener();
     this.prune();
@@ -172,6 +177,26 @@ class ArtifactSaves {
   /** The user's version went over what someone else wrote. */
   wroteOver({ revision, author }: Artifact): void {
     this.set({ over: { revision, author, away: this.queue.away } });
+  }
+  /** Says what went wrong, and how many times while it is on show. */
+  tell(text: string, cause: unknown): void {
+    const told = toldAgain(this.told, text, cause);
+    if (told === this.told) return;
+    this.set({ error: wordsOf(told) });
+    this.told = told;
+  }
+  /** Says more of the error on show. */
+  tellMore(text: string): void {
+    const { told } = this;
+    this.set({ error: `${this.shown.error?.replace(/[.\s]*$/, "")}. ${text}`, lost: this.shown.lost });
+    this.told = told;
+  }
+  /** A tick was not made, as its task is gone: told beside the others, until that is dismissed. */
+  tickGone(text: string, cause: unknown): void {
+    const { ticksGone } = this.shown;
+    const said = ticksGone.find((t) => t.text === text);
+    const told = toldAgain(said, text, cause);
+    this.set({ ticksGone: said ? ticksGone.map((t) => (t === said ? told : t)) : [...ticksGone, told] });
   }
   /** What is said of a save goes, unless it has the user's version of what was not saved: that stays until it is dismissed. */
   quiet(): void {
@@ -321,7 +346,7 @@ class ArtifactSaves {
   deleted(title: string, version: string | null): void {
     this.gone = true;
     this.refusals++;
-    this.set({ error: null });
+    this.set({ error: null, ticksGone: [] });
     setGone([...gone.filter((g) => g.id !== this.id), { id: this.id, title, version }]);
   }
 
@@ -381,7 +406,7 @@ class ArtifactSaves {
 
   /** Forgotten once no page shows it and nothing is left to do or tell. */
   private prune(): void {
-    if (this.listeners.size === 0 && !this.open && this.shown.error === null && this.shown.over === null && this.shown.overCells.length === 0 && byArtifact.get(this.id) === this) byArtifact.delete(this.id);
+    if (this.listeners.size === 0 && !this.open && this.shown.error === null && this.shown.ticksGone.length === 0 && this.shown.over === null && this.shown.overCells.length === 0 && byArtifact.get(this.id) === this) byArtifact.delete(this.id);
   }
 }
 
@@ -404,7 +429,7 @@ export function useSaves(id: string): ArtifactSaves {
     byArtifact.set(id, saves);
     return () => {
       // An error the user has seen goes with the page; that of a change still to be saved is there when they are back.
-      if (!saves.open) saves.set({ error: null, over: null, overCells: [] });
+      if (!saves.open) saves.set({ error: null, ticksGone: [], over: null, overCells: [] });
     };
   }, [id, saves]);
   return saves;
