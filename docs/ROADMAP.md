@@ -61,141 +61,6 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
   </details>
 
-- [ ] `Wy1IZ_B5yN` Statistics: how a project is going, what is stuck, and how long cards take <!-- slate id:Wy1IZ_B5yN rev:1 -->
-  - low · blocked by `I9sRbfQZ6U`
-  <details><summary>Details</summary>
-
-  A page that says how a project is going: what is finished, what waits, and what is stuck. Asked by the user on 2026-12-23, after seeing Backlog.md's Statistics view (terminal and web): project health, activity over time, open tasks by age, stale and blocked tasks, and which task unblocks the most others.
-
-  **What Slate can show with the data it has**
-  - Cards created and finished per week, and how the number of open ones changes
-  - Time from created to done (median, and the slow end), age of the open cards
-  - Open cards by column, priority, tag and milestone
-  - Blocked cards, and the card that would unblock the most
-  - Cards nobody has touched for a while
-
-  **What it cannot show yet**
-
-  Slate keeps when a card was created and when it was finished, not its moves in between. Time in each column, and time from start to done, need every move recorded, and only count from the day that starts. So record the moves first, even if the page comes later.
-
-  **Shape (proposal)**
-  1. Record each status change: card, from, to, when, and who (user or which agent), if known.
-  2. A Statistics tab per project, and the same for all projects in the overview.
-  3. `slate stats [--json]` for the terminal. No new MCP tool: the tool definitions are at their size limit, and agents rarely need this.
-
-  **Keep it useful**
-  - Each figure leads somewhere: a click opens the cards behind it.
-  - A few answers first ("3 cards stuck, 2 waiting for your test"), charts after.
-  - No ranking of people or agents.
-
-  **Open**
-  - Show which agent finished what, as plain facts, or leave it out?
-  - What counts as stale: a fixed number of days, or a setting?
-
-  **Done when**
-  - [ ] Moves are recorded, and the drawer or the page says how long a card was in each column
-  - [ ] The Statistics tab shows the figures above for one project: light, dark and narrow
-  - [ ] The overview shows them across projects
-  - [ ] `slate stats` prints the same numbers
-  - [ ] A new project, and cards from before moves were recorded, show no wrong or made-up numbers
-
-
-  </details>
-
-- [ ] `AhaY6LsDi0` An import adds back a removed link with only a count when slate has no record of it <!-- slate id:AhaY6LsDi0 rev:1 -->
-  <details><summary>Details</summary>
-
-  Left over from SLT-112. When the edited roadmap file is imported for the first time after an upgrade, or looks like a later export, a link removed on the board that the file still lists comes back, and only '1 link change' says so.
-
-  **Done when**
-  - [ ] The line 'linked on the board, as the file lists it' names it in that case too
-
-  </details>
-
-- [ ] `AyjncFRiyg` Issues inbox: dismiss many at once <!-- slate id:AyjncFRiyg rev:1 -->
-  <details><summary>Details</summary>
-
-  Left over from SLT-97. A full inbox of 200 reports takes 400 clicks to empty.
-
-  **Done when**
-  - [ ] Several issues can be selected and dismissed together, or all from one reporter
-  - [ ] It can be undone
-
-  </details>
-
-- [ ] `WJz1gs-oY0` A second refused edit gives no new sign while the first notice is still up <!-- slate id:WJz1gs-oY0 rev:1 -->
-  <details><summary>Details</summary>
-
-  Left over from SLT-111 and SLT-109. When an edit to a sheet is refused, a notice says so and stays until dismissed. A later refusal has the same text, so nothing changes on the page except that the cell goes back.
-
-  **Done when**
-  - [ ] The notice shows that it happened again (a count, or it is announced again), for sheets and ticks
-  - [ ] A tick's 'not saved' notice stays long enough to be read when the next tick comes at once
-
-  </details>
-
-- [ ] `FrTZ9ufE1G` MCP, CLI and HTTP at parity <!-- slate id:FrTZ9ufE1G rev:2 -->
-  <details><summary>Details</summary>
-
-  What one surface can do, the others should too. New features ship on all three; this card closes the gaps there are.
-
-  **Known gaps in the CLI** (from comparing the MCP tools with the commands in 0.4.4)
-  - Workspaces: list on its own, rename, delete, export.
-  - Projects: change settings (name, description, milestones, archive, roadmap file), delete.
-  - Columns: read and set a workspace's or project's statuses.
-  - Items: add many at once, delete, read a ref's content, the components an item touches.
-  - Artifacts: delete, move to another project, focus.
-
-  **Known gaps in MCP**
-  - Restoring an artifact's earlier revision (reading them works), the record of an item's or project's moves, pull requests: HTTP only.
-
-  **Do**
-  - Start with a table: each capability, its MCP tool, command and route, or the reason it has none (deleting may be left out of one on purpose).
-  - A test that fails when a tool, command or route is added without a row, so the gap cannot grow again unseen.
-  - Then close the gaps in batches, each its own card.
-
-  **Done when**
-  - Every row is filled or has a reason.
-
-  </details>
-
-- [ ] `7KGvcurA5v` A proper HTTP API reference <!-- slate id:7KGvcurA5v rev:1 -->
-  <details><summary>Details</summary>
-
-  The HTTP API is only described in section 5 of docs/SPEC.md, written for people working on slate, in one line per route. Someone who wants to script against it has no guide.
-
-  **Write**
-  - docs/API.md, linked from the README and the site: the address, that it answers on this machine only, how errors look, ids and keys, revisions and conflicts, the live event stream.
-  - Every route: what it does, its fields with types and limits, an example request with curl and its answer.
-  - Short recipes first: add a card, file an issue from a script, move a card, follow changes live.
-
-  **Keep it true**
-  - A test that compares the documented routes with the ones the server registers, and one that runs the examples.
-
-  **Decide first**
-  - Written by hand, or generated from the zod schemas (an OpenAPI file the page is made from). Generated stays right by itself; check it can say enough.
-
-  **Done when**
-  - Every public route is documented with a working example, and an undocumented new one fails the tests.
-
-  </details>
-
-- [ ] `CyvxBgznyI` Web pages: an Undo pressed as the page reloads can be lost <!-- slate id:CyvxBgznyI rev:1 -->
-  <details><summary>Details</summary>
-
-  Seen once, in the release run of 0.4.4 (GitHub run 51475493618): `e2e/server-away.spec.ts`, "edits to a web page made while the server is stopped…", pressed Undo twice 10 ms apart and the second did nothing.
-
-  After an undo the page's frame is loaded again. `HtmlEditor.tsx` and the head script in `htmledit.ts` already take a key pressed in the old page or early in the new one, but between the two documents there is a moment when nobody hears it. Pressing Undo again works, and no edit is lost.
-
-  **Do**
-  - Close the gap if it can be done simply, for example by keeping the keyboard focus outside the frame while it reloads, or by not reloading for an undo the page can show in place.
-  - Else let the test wait until the page shows the first undo before it presses again, so that it stops failing releases.
-
-  **Done when**
-  - The test passes 50 times in a row on a slowed-down machine.
-
-  </details>
-
 - [ ] `PaDjplCGgp` Updates: install by themselves, for those who turn it on <!-- slate id:PaDjplCGgp rev:1 -->
   - #updates · blocked by `wbsQvoOYIN`
   <details><summary>Details</summary>
@@ -220,17 +85,17 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
   </details>
 
-- [ ] `1moraof6Ia` Cards: keep an edit made while the server is away <!-- slate id:1moraof6Ia rev:1 -->
-  - #web
+- [ ] `NwqwgH7RIr` A relation typed at one end is not warned about by a later import <!-- slate id:NwqwgH7RIr rev:1 -->
+  - low
   <details><summary>Details</summary>
 
-  Artifact edits wait and are sent again when Slate is back (SaveQueue). An edit to a card (title, details, tags…) is not: it fails, and what was typed is put back to what it was. The Update button (SLT-128) makes that moment more common, and so far only warns about it.
+  Found in the review of SLT-117; it was there before it. Two rare cases in `packages/core/src/services/roadmap-file.ts`, `relist`:
 
-  Found by the review of SLT-128; older than it.
+  - A later export slate was not told of, a relation typed at one end only, and prose that keeps the file from settling. Import 1 adds the relation, import 2 records the other end as "" too, and import 3 says "listed at one end only". The file then cannot settle until the relation is listed at both ends. The loop at the end of `relist` should leave out the other end of a relation on record at one.
+  - A relation on record at one item's line, removed on the board, and listed at the other item's line in a later export while that item is in conflict. The dry run says "would be linked"; after the conflict import, the forced one says "not linked again".
 
-  **Done when**
-  - [ ] A card edited while the server is stopped keeps the text, and is saved when it is back
-  - [ ] An edit someone else made meanwhile is not overwritten without a word
+  - [ ] The first case stays quiet over any number of imports, with a test
+  - [ ] The second is decided the same way each time, with a test
 
 
   </details>
@@ -2088,6 +1953,193 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
   - [x] An agent can wait for a handoff, question or review, and misses none that arrives between two waits
   - [x] Waking is off unless turned on for the card, and stops after the set number of rounds
   - [x] docs/SPEC.md and the README describe it, with what MCP and HTTP offer
+
+
+  </details>
+
+- [x] `gbIReNcAMe` Questions waiting for you show inside the project too <!-- slate id:gbIReNcAMe rev:5 -->
+  - done 2026-12-25
+  - commit `3b5c9c568f7300baf39f29fd891c2cf6dcffa1d6`
+  <details><summary>Details</summary>
+
+  An agent's open question to the user shows only on Home. Inside a project nothing says an agent is waiting; the user looked for it on Overview first (testing 0.4.7).
+
+  - Overview: a "Waiting for you" section at the top with that project's open questions. A click opens the card over Overview, where it is answered. Hidden when there are none.
+  - Sidebar: a count next to All projects, of open questions in every project; also beside the folded sidebar and on the phone's navigation button. Hidden at zero.
+  - The list of open questions can be narrowed to one project, on HTTP (`projectId`), MCP (`read_thread` `project_id`) and CLI (`slate questions --project`): Home's list is capped, so Overview could not filter it.
+
+  - [x] Overview shows the project's open questions first, and only that project's
+  - [x] They can be answered from Overview (the card opens over it), and the section goes when none are left
+  - [x] The sidebar count shows on every page, updates live, and is read out by a screen reader
+  - [x] The collapsed sidebar and narrow widths work, in light and dark
+  - [x] docs/UI.md, SPEC and README describe it
+  - [x] Unit and Playwright tests cover it
+  - [x] Both code reviews are clear on the final commit
+  - [x] The user has seen the screens and accepts them
+
+
+  </details>
+
+- [x] `FrTZ9ufE1G` MCP, CLI and HTTP at parity <!-- slate id:FrTZ9ufE1G rev:4 -->
+  - done 2026-12-26
+  - commit `89f0af183713f93b8aad0ffa1bff0e37e69bda0a`
+  <details><summary>Details</summary>
+
+  What one surface can do, the others should too. New features ship on all three; this card closes the gaps there are.
+
+  **Known gaps in the CLI** (from comparing the MCP tools with the commands in 0.4.4)
+  - Workspaces: list on its own, rename, delete, export.
+  - Projects: change settings (name, description, milestones, archive, roadmap file), delete.
+  - Columns: read and set a workspace's or project's statuses.
+  - Items: add many at once, delete, read a ref's content, the components an item touches.
+  - Artifacts: delete, move to another project, focus.
+
+  **Known gaps in MCP**
+  - Restoring an artifact's earlier revision (reading them works), the record of an item's or project's moves, pull requests: HTTP only.
+
+  **Do**
+  - Start with a table: each capability, its MCP tool, command and route, or the reason it has none (deleting may be left out of one on purpose).
+  - A test that fails when a tool, command or route is added without a row, so the gap cannot grow again unseen.
+  - Then close the gaps in batches, each its own card.
+
+  **Done when**
+  - Every row is filled or has a reason.
+
+  </details>
+
+- [x] `AhaY6LsDi0` An import adds back a removed link with only a count when slate has no record of it <!-- slate id:AhaY6LsDi0 rev:3 -->
+  - done 2026-12-26
+  - commit `2660decd185e7d0ade065b0f7ddb02e2fa7e9057`
+  <details><summary>Details</summary>
+
+  Left over from SLT-112. When the edited roadmap file is imported for the first time after an upgrade, or looks like a later export, a link removed on the board that the file still lists comes back, and only '1 link change' says so.
+
+  **Done when**
+  - [ ] The line 'linked on the board, as the file lists it' names it in that case too
+
+  </details>
+
+- [x] `CyvxBgznyI` Web pages: an Undo pressed as the page reloads can be lost <!-- slate id:CyvxBgznyI rev:3 -->
+  - done 2026-12-26
+  - commit `b467fce37f494da4c0c2246fd5e10d3b199c5610`
+  <details><summary>Details</summary>
+
+  Seen once, in the release run of 0.4.4 (GitHub run 51475493618): `e2e/server-away.spec.ts`, "edits to a web page made while the server is stopped…", pressed Undo twice 10 ms apart and the second did nothing.
+
+  After an undo the page's frame is loaded again. `HtmlEditor.tsx` and the head script in `htmledit.ts` already take a key pressed in the old page or early in the new one, but between the two documents there is a moment when nobody hears it. Pressing Undo again works, and no edit is lost.
+
+  **Do**
+  - Close the gap if it can be done simply, for example by keeping the keyboard focus outside the frame while it reloads, or by not reloading for an undo the page can show in place.
+  - Else let the test wait until the page shows the first undo before it presses again, so that it stops failing releases.
+
+  **Done when**
+  - The test passes 50 times in a row on a slowed-down machine.
+
+  </details>
+
+- [x] `7KGvcurA5v` A proper HTTP API reference <!-- slate id:7KGvcurA5v rev:3 -->
+  - done 2026-12-26
+  - commit `8267682b3f0500daffc3825f8cc006ca8b5de810`
+  <details><summary>Details</summary>
+
+  The HTTP API is only described in section 5 of docs/SPEC.md, written for people working on slate, in one line per route. Someone who wants to script against it has no guide.
+
+  **Write**
+  - docs/API.md, linked from the README and the site: the address, that it answers on this machine only, how errors look, ids and keys, revisions and conflicts, the live event stream.
+  - Every route: what it does, its fields with types and limits, an example request with curl and its answer.
+  - Short recipes first: add a card, file an issue from a script, move a card, follow changes live.
+
+  **Keep it true**
+  - A test that compares the documented routes with the ones the server registers, and one that runs the examples.
+
+  **Decide first**
+  - Written by hand, or generated from the zod schemas (an OpenAPI file the page is made from). Generated stays right by itself; check it can say enough.
+
+  **Done when**
+  - Every public route is documented with a working example, and an undocumented new one fails the tests.
+
+  </details>
+
+- [x] `AyjncFRiyg` Issues inbox: dismiss many at once <!-- slate id:AyjncFRiyg rev:3 -->
+  - done 2026-12-26
+  - commit `1ca03fac987288958a345d35c0f7357045afc42e`
+  <details><summary>Details</summary>
+
+  Left over from SLT-97. A full inbox of 200 reports takes 400 clicks to empty.
+
+  **Done when**
+  - [ ] Several issues can be selected and dismissed together, or all from one reporter
+  - [ ] It can be undone
+
+  </details>
+
+- [x] `WJz1gs-oY0` A second refused edit gives no new sign while the first notice is still up <!-- slate id:WJz1gs-oY0 rev:3 -->
+  - done 2026-12-26
+  - commit `a7fc1532d7e89ab833be73739de004765aecca68`
+  <details><summary>Details</summary>
+
+  Left over from SLT-111 and SLT-109. When an edit to a sheet is refused, a notice says so and stays until dismissed. A later refusal has the same text, so nothing changes on the page except that the cell goes back.
+
+  **Done when**
+  - [ ] The notice shows that it happened again (a count, or it is announced again), for sheets and ticks
+  - [ ] A tick's 'not saved' notice stays long enough to be read when the next tick comes at once
+
+  </details>
+
+- [x] `1moraof6Ia` Cards: keep an edit made while the server is away <!-- slate id:1moraof6Ia rev:3 -->
+  - #web · done 2026-12-26
+  - commit `aed53c294af01780f71b29b12ac3a2f5d2d477c8`
+  <details><summary>Details</summary>
+
+  Artifact edits wait and are sent again when Slate is back (SaveQueue). An edit to a card (title, details, tags…) is not: it fails, and what was typed is put back to what it was. The Update button (SLT-128) makes that moment more common, and so far only warns about it.
+
+  Found by the review of SLT-128; older than it.
+
+  **Done when**
+  - [ ] A card edited while the server is stopped keeps the text, and is saved when it is back
+  - [ ] An edit someone else made meanwhile is not overwritten without a word
+
+
+  </details>
+
+- [x] `Wy1IZ_B5yN` Statistics: how a project is going, what is stuck, and how long cards take <!-- slate id:Wy1IZ_B5yN rev:3 -->
+  - low · blocked by `I9sRbfQZ6U` · done 2026-12-26
+  - commit `342228c543bdf9148f1a511c40927dcf472632fa`
+  <details><summary>Details</summary>
+
+  A page that says how a project is going: what is finished, what waits, and what is stuck. Asked by the user on 2026-12-23, after seeing Backlog.md's Statistics view (terminal and web): project health, activity over time, open tasks by age, stale and blocked tasks, and which task unblocks the most others.
+
+  **What Slate can show with the data it has**
+  - Cards created and finished per week, and how the number of open ones changes
+  - Time from created to done (median, and the slow end), age of the open cards
+  - Open cards by column, priority, tag and milestone
+  - Blocked cards, and the card that would unblock the most
+  - Cards nobody has touched for a while
+
+  **What it cannot show yet**
+
+  Slate keeps when a card was created and when it was finished, not its moves in between. Time in each column, and time from start to done, need every move recorded, and only count from the day that starts. So record the moves first, even if the page comes later.
+
+  **Shape (proposal)**
+  1. Record each status change: card, from, to, when, and who (user or which agent), if known.
+  2. A Statistics tab per project, and the same for all projects in the overview.
+  3. `slate stats [--json]` for the terminal. No new MCP tool: the tool definitions are at their size limit, and agents rarely need this.
+
+  **Keep it useful**
+  - Each figure leads somewhere: a click opens the cards behind it.
+  - A few answers first ("3 cards stuck, 2 waiting for your test"), charts after.
+  - No ranking of people or agents.
+
+  **Open**
+  - Show which agent finished what, as plain facts, or leave it out?
+  - What counts as stale: a fixed number of days, or a setting?
+
+  **Done when**
+  - [ ] Moves are recorded, and the drawer or the page says how long a card was in each column
+  - [ ] The Statistics tab shows the figures above for one project: light, dark and narrow
+  - [ ] The overview shows them across projects
+  - [ ] `slate stats` prints the same numbers
+  - [ ] A new project, and cards from before moves were recorded, show no wrong or made-up numbers
 
 
   </details>
