@@ -13,6 +13,7 @@ import { wording } from "../canvas";
 import { toggleTask } from "../doc";
 import { since } from "../home";
 import { useKeys } from "../keys";
+import { wordsOf } from "../notice";
 import { keys, useArtifact, useArtifactAt, useArtifactRevisions, useItemArtifacts } from "../queries";
 import { framesChosen, framesWritten, newestEdits, opsMade, readDesign, sameFrames, save as saveFile, withFrames } from "../design";
 import { became, eitherRevision, useGoneSaves, useSaves } from "../saves";
@@ -388,7 +389,7 @@ function ArtifactPage({
 }) {
   const served = useArtifact(summary.id).data;
   const saves = useSaves(summary.id);
-  const { sheet: sheetNow, text: textNow, frames: framesNow, chosen: chosenNow, error, lost, over, overCells, away } = saves.shown;
+  const { sheet: sheetNow, text: textNow, frames: framesNow, chosen: chosenNow, error, lost, ticksGone, over, overCells, away } = saves.shown;
   const setError = (next: string | null) => saves.set({ error: next });
   const artifact = useMemo(
     () => (served && textNow?.kind === served.kind && (textNow.unsavedAt ?? served.revision) === served.revision ? { ...served, content: textNow.content } : served),
@@ -444,7 +445,7 @@ function ArtifactPage({
   const isSheet = kind === "sheet";
   const sheet = useMemo(() => (isSheet && doc ? readSheet(doc.content) : null), [isSheet, doc]);
   const copy = () => doc && void navigator.clipboard?.writeText(sheet ? toTsv(sheet) : doc.content).then(() => setCopied(true), () => {});
-  const failed = (err: unknown) => setError(err instanceof Error ? err.message : String(err));
+  const failed = (err: unknown) => saves.tell(err instanceof Error ? err.message : String(err), err);
   /**
    * A change the page saves by itself says what kind it was made to, and is refused when the artifact is another by then:
    * it never turns back what an agent has just made something else. Edits of a sheet kept while the server was away are
@@ -454,12 +455,13 @@ function ArtifactPage({
     const now = became(err);
     if (!now) return false;
     saves.refusals++;
-    setError(
+    saves.tell(
       now.kind === "sheet" && now.kind === saves.base?.kind
         ? "The sheet changed while you were editing it, and it is not certain where your last change belongs now, so it was not saved."
         : now.kind === saves.base?.kind
           ? `Rewritten by ${by(now)} while slate was not answering, so your last change was not saved.`
           : `This became ${A_KIND[now.kind]} while you were changing it, so your last change was not saved.`,
+      err,
     );
     void qc.invalidateQueries({ queryKey: keys.artifact(summary.id) });
     return true;
@@ -483,7 +485,7 @@ function ArtifactPage({
     if (saves.gone) return;
     const e = saves.shown.error;
     if (!e) setError("The change before this one was not saved, so this one was not saved either.");
-    else if (!e.endsWith(ALSO_DROPPED)) saves.set({ error: `${e.replace(/[.\s]*$/, "")}. ${ALSO_DROPPED}`, lost: saves.shown.lost });
+    else if (!e.endsWith(ALSO_DROPPED)) saves.tellMore(ALSO_DROPPED);
   };
   /** For a save made now: whether such a refusal came since, and it is to be dropped. */
   const unlessRefused = () => {
@@ -857,9 +859,9 @@ function ArtifactPage({
         void qc.invalidateQueries({ queryKey: keys.artifact(summary.id) });
         if (!(err instanceof TaskGone)) return void textFailed(err);
         // The text shows as it is now; the ticks behind it are other tasks.
-        const said = saves.shown.error;
-        setError(said ? `${said} ${err.message}` : err.message);
-        run.failed = false;
+        saves.tickGone(err.message, err);
+        // No later save makes good what failed before it.
+        saves.saveFailed = run.failed = false;
       })
       .finally(textAnswered);
   };
@@ -1159,6 +1161,14 @@ function ArtifactPage({
           </button>
         </p>
       )}
+      {ticksGone.length > 0 && (
+        <p className={styles.notice} role="alert">
+          <span>{ticksGone.map(wordsOf).join(" ")}</span>
+          <button type="button" className="btn btn-link" onClick={() => saves.set({ ticksGone: [] })}>
+            Dismiss
+          </button>
+        </p>
+      )}
       {error && (
         <p className={styles.notice} role="alert">
           <span>{error}</span>
@@ -1330,6 +1340,8 @@ function ArtifactPage({
 /** Copies what the user had of a save that was not made. */
 function CopyVersion({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
+  // Another refusal, another version.
+  useEffect(() => setCopied(false), [text]);
   return (
     <button type="button" className="btn btn-link" onClick={() => void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => {})}>
       {copied ? "Copied" : "Copy your version"}

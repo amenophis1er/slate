@@ -338,16 +338,30 @@ test("a frame chosen while the server is away shows as chosen, and is when it is
 });
 
 test("tasks ticked in a list an agent rewrote meanwhile are ticked where they are by then, and one that is gone is told", async ({ page }) => {
-  const { id, doc } = await open(page, "markdown", "Rewritten list", "- [ ] one\n- [ ] two\n- [ ] three\n");
+  const { id, doc } = await open(page, "markdown", "Rewritten list", "- [ ] one\n- [ ] two\n- [ ] three\n- [ ] four\n");
   await stop();
-  for (const n of [0, 1, 2]) await doc.getByRole("checkbox").nth(n).click();
+  // The second is ticked and unticked.
+  for (const n of [0, 1, 2, 3, 1]) await doc.getByRole("checkbox").nth(n).click();
   await expect(away(page)).toBeVisible();
   await writtenMeanwhile({ artifact_id: id, content: "- [ ] zero\n- [ ] one\n- [ ] three\n" });
   await start();
-  await expect(page.getByRole("alert")).toContainText("This was rewritten meanwhile, and “two” is not in it as it was, so your change to that task was not saved.", SAVED);
+  await expect(page.getByRole("alert")).toContainText("This was rewritten meanwhile, and “two” is not in it as it was, so your change to that task was not saved. This happened 2 times. This was rewritten meanwhile, and “four” is not in it as it was, so your change to that task was not saved.", SAVED);
   await expect.poll(async () => (await read(id)).content).toBe("- [ ] zero\n- [x] one\n- [x] three\n");
   await expect(doc.getByRole("checkbox").nth(0)).not.toBeChecked();
   await expect(doc.getByRole("checkbox").nth(2)).toBeChecked();
+  // The next tick does not take the notice away, nor does one that fails and one that then goes through.
+  let failing = true;
+  await page.route(`**/api/artifacts/${id}`, (route) => (failing && route.request().method() === "PATCH" ? route.fulfill({ status: 500, json: { error: { code: "internal", message: "disk full" } } }) : route.continue()));
+  await doc.getByRole("checkbox").nth(0).click();
+  await expect(page.getByRole("alert").filter({ hasText: "disk full" })).toBeVisible();
+  failing = false;
+  await doc.getByRole("checkbox").nth(0).click();
+  await expect(page.getByRole("alert").filter({ hasText: "disk full" })).toHaveCount(0);
+  await doc.getByRole("checkbox").nth(0).click();
+  await expect.poll(async () => (await read(id)).content).toBe("- [x] zero\n- [x] one\n- [x] three\n");
+  await expect(page.getByRole("alert")).toContainText("“two” is not in it as it was");
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  await gone(page);
 });
 
 test("what another tab saved meanwhile stays in the history when ticks go on top of it", async ({ page }) => {

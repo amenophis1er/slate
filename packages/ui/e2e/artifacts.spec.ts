@@ -753,7 +753,8 @@ test("edits to a sheet are applied in the order they were made, however long eac
   await expect.poll(async () => (JSON.parse((await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content) as { rows: unknown[][] }).rows).toEqual([["First", true], ["After", true], ["Second", true]]);
 });
 
-test("an edit to a sheet goes to the row it was made to when an agent adds or removes rows at the same moment", async ({ page }) => {
+test("an edit to a sheet goes to the row it was made to when an agent adds or removes rows at the same moment", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const title = "Rows on the move";
   const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "sheet", title, content: JSON.stringify({ columns: ["Name"], rows: [["a"], ["b"], ["c"], ["d"]] }) });
   const agent = (...ops: unknown[]) => mcp("update_artifact", { artifact_id: made.id, ops });
@@ -807,6 +808,16 @@ test("an edit to a sheet goes to the row it was made to when an agent adds or re
   expect(await rows()).toEqual(["y", "B", "C", "d"]);
   await type(1, "Bee");
   await expect.poll(rows).toEqual(["y", "Bee", "C", "d"]);
+  await page.getByRole("button", { name: "Copy your version" }).click();
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  // Again while the notice is up: the same words, how many times, and another version to copy.
+  before = () => agent({ op: "remove_rows", rows: [2] });
+  await type(1, "Nowhere");
+  await expect(page.getByRole("alert")).toContainText("so it was not saved. This happened 2 times.");
+  await expect(page.getByRole("button", { name: "Copy your version" })).toBeVisible();
+  expect(await rows()).toEqual(["y", "C", "d"]);
+  await agent({ op: "insert", at: 2, rows: [["Bee"]] });
+  await expect(cell(1)).toHaveText("Bee");
   await page.getByRole("button", { name: "Dismiss" }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);
 
@@ -2092,6 +2103,36 @@ test("a save that failed is no longer spoken of once a later one of the whole pa
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
+test("a save that fails again is counted, and one that held several edits once", async ({ page }) => {
+  const made = await mcp<{ id: string }>("create_artifact", { project_id: projectId, kind: "html", title: "Fails again", content: "<h1>Welcome</h1><p>Body</p>" });
+  let sent = 0;
+  await page.route(`**/api/artifacts/${made.id}`, async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    // The first is on its way until the page is left.
+    if (++sent > 1) await route.fulfill(BROKEN);
+  });
+  await page.goto(`${base}/?project=${projectId}&view=artifacts&artifact=${made.id}`);
+  await page.getByRole("group", { name: "The page" }).getByRole("button", { name: "Edit" }).click();
+  const write = async (text: string) => {
+    await page.frameLocator('[data-testid="html-page"]').locator("h1").dblclick();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+  };
+  for (const text of ["One", "Two", "Three"]) await write(text);
+  await expect.poll(() => sent).toBe(1);
+  // The last edit comes from the frame a moment after its key.
+  await page.waitForTimeout(500);
+  // The page is left, and stays: those waiting go as one.
+  await page.evaluate(() => void window.dispatchEvent(new Event("pagehide")));
+  const said = page.getByRole("alert").locator("span");
+  await expect(said).toHaveText("disk I/O error");
+  expect(sent).toBe(2);
+  await page.waitForTimeout(1200);
+  await write("Four");
+  await expect(said).toHaveText("disk I/O error. This happened 2 times.");
+});
+
 test("an artifact left and opened again while its saves wait shows them, and goes on after them", async ({ page }) => {
   /** Its first two saves take a while to arrive. */
   const open = async (kind: string, title: string, content: string) => {
@@ -2667,6 +2708,7 @@ test("a drawing left and opened again keeps a stroke whose save then failed, and
   // It is told, and there, also when the page is left once more.
   await back();
   await expect(page.getByRole("alert")).toContainText("disk I/O error");
+  await expect(page.getByRole("alert")).not.toContainText("This happened");
   await draw(1);
   await expect.poll(async () => JSON.parse((await api<{ content: string }>("GET", `/artifacts/${made.id}`)).content).elements.length).toBe(2);
   await expect(page.getByRole("alert")).toHaveCount(0);
