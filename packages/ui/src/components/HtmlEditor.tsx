@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronUp, Copy, MousePointer2, Pointer, Trash2 } from "lucide-react";
 import { SCREENS, type Screen, ScreenSwitch, useFit } from "./ScreenSwitch";
-import { type ForwardedRef, forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { type ForwardedRef, forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FRAME_SANDBOX, frameDocument } from "../html";
 import { beforeSettled } from "../settled";
 import {
@@ -97,7 +97,17 @@ export const HtmlEditor = forwardRef(function HtmlEditor({ content, fill = false
   }, [content]);
   const version = useRef(0);
   const page = useMemo(() => frameDocument(editablePage(running.content, ++version.current), cdns), [running, cdns]);
-
+  /**
+   * Around the frame, it has the keyboard focus while the frame loads a page again: between the old page and the new one
+   * nobody hears a key pressed in the frame, and an undo right after another was lost. The page gives it back once it
+   * hears keys itself (`ready`), unless the user has gone elsewhere meanwhile. In Preview keys are the page's own.
+   */
+  const holder = useRef<HTMLDivElement>(null);
+  const loading = useRef(true);
+  useLayoutEffect(() => {
+    loading.current = true;
+    if (edit && frame.current && document.activeElement === frame.current) holder.current?.focus({ preventScroll: true });
+  }, [page]);
 
   const send = (message: Record<string, unknown>) => frame.current?.contentWindow?.postMessage({ slate: 1, ...message }, "*");
 
@@ -129,6 +139,8 @@ export const HtmlEditor = forwardRef(function HtmlEditor({ content, fill = false
     if (m.type === "ready") {
       send({ type: "mode", edit });
       send({ type: "select", path: selected });
+      loading.current = false;
+      if (holder.current && document.activeElement === holder.current) frame.current?.focus({ preventScroll: true });
     } else if (m.type === "pick") select(typeof m.path === "string" ? m.path : null);
     else if (m.type === "looks" && typeof m.path === "string") setLooks({ path: m.path, values: m.looks as Record<string, string> });
     else if (m.type === "text" && typeof m.path === "string" && typeof m.text === "string") {
@@ -221,7 +233,18 @@ export const HtmlEditor = forwardRef(function HtmlEditor({ content, fill = false
         )}
         </div>
         {scale > 0 && (
-          <div className={styles.drawing} style={{ width: width * scale, height: height * scale, background: "#fff", boxShadow: "0 0 0 1px var(--border)" }}>
+          // Its keys are not the app's shortcuts (`data-keys-own`): a letter pressed as the page loads does nothing.
+          <div
+            ref={holder}
+            role="group"
+            aria-label={title}
+            tabIndex={-1}
+            data-keys-own
+            // What was open over the page as it loaded, such as the palette, gives the focus back here: it goes on to the page.
+            onFocus={(e) => e.target === e.currentTarget && !loading.current && frame.current?.focus({ preventScroll: true })}
+            className={styles.drawing}
+            style={{ width: width * scale, height: height * scale, background: "#fff", boxShadow: "0 0 0 1px var(--border)", outline: "none" }}
+          >
             <iframe
               ref={frame}
               title={title}
