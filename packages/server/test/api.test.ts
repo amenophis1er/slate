@@ -903,6 +903,19 @@ describe("issues", () => {
     expect((await api.call("POST", `/api/projects/${b.key}/issues`, { title: "no reporter" })).status).toBe(400);
   });
 
+  it("dismisses several at once, and opens them again", async () => {
+    const api = setup();
+    const { b } = await seed(api);
+    for (const title of ["one", "two", "three"]) await api.call("POST", `/api/projects/${b.key}/issues`, { title, reporter: title === "three" ? "you" : "me" });
+    const many = (body: unknown) => api.call("POST", `/api/projects/${b.key}/issues/triage`, body);
+    const { status, data } = await many({ action: "dismiss", reporter: "me" });
+    expect(status).toBe(200);
+    expect(data).toMatchObject({ issues: [{ key: `${b.key}-I1` }, { key: `${b.key}-I2` }], left: [], open: 1, closed: 2 });
+    expect((await many({ action: "reopen", issues: [`${b.key}-I1`, `${b.key}-I2`] })).data).toMatchObject({ open: 3, closed: 0 });
+    expect((await many({ action: "accept", issues: [`${b.key}-I1`] })).status).toBe(400);
+    expect((await api.call("POST", "/api/projects/nope/issues/triage", { action: "dismiss", reporter: "me" })).status).toBe(404);
+  });
+
   it("takes none from another web page", async () => {
     const api = setup();
     const { b } = await seed(api);

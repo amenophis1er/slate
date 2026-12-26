@@ -83,6 +83,7 @@ Routes are under `/api`, but for `/mcp`, `/sites` and `/pages`, which are at the
 | file an issue | `file_issue` | `slate issue` | `POST /projects/:id/issues` | |
 | read the inbox | `triage_issues` | `slate issues` `slate issues show` | `GET /projects/:id/issues` `GET /issues/:id` | |
 | decide on an issue | `triage_issues` | `slate issues accept` | `POST /issues/:id/triage` | |
+| dismiss or reopen several at once | `triage_issues` | `slate issues dismiss` | `POST /projects/:id/issues/triage` | |
 
 ## Artifacts
 

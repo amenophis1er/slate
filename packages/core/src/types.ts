@@ -493,6 +493,17 @@ export interface TriagedIssue {
   item?: ItemDetail;
 }
 
+/** What deciding on several issues at once did. */
+export interface TriagedIssues {
+  /** Those it dismissed or opened again: reopening exactly these undoes a dismissal. */
+  issues: { id: string; key: string | null }[];
+  /** Those it left as they were, since another decision (or this one) was made already. Null: there is no such issue any more. */
+  left: { id: string; key: string | null; state: IssueState | null }[];
+  /** How many the project has now. */
+  open: number;
+  closed: number;
+}
+
 /** Who wrote something, as slate was told: a claim, not proof. */
 export interface Author {
   /** The user in slate's page, or an agent over MCP. Null when slate was not told, as by the CLI or another HTTP client. */

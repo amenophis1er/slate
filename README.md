@@ -84,7 +84,7 @@ is installed; if slate was added before it, undo that with `claude mcp remove --
   refuses a commit that names no item.
 - Issues: an inbox in front of each board. An agent or a script reports a problem to any project (`file_issue`,
   `slate issue`, or a POST); repeats add to its count, and nothing reaches the board until you accept it as a card,
-  close it as a duplicate or dismiss it.
+  close it as a duplicate or dismiss it. Several, or all from one reporter, are dismissed together.
 - Threads: an agent that stops leaves a handoff on the card (done, left, watch out, branch and commit), and the next one
   to pick it up gets it without asking. Questions stay open until answered, and those for you are listed on Home, in
   every project, and on the project's Overview; the sidebar counts them. The page, `slate thread`, MCP (`post_message`) and HTTP all read and write them.
@@ -312,7 +312,9 @@ slate issues show <issue>          a report in full
 slate issues accept <issue> [--status <col>] [--top | --after <item> | --before <item>]
                                    make it an item
 slate issues duplicate <issue> <item>
-slate issues dismiss|reopen <issue>
+slate issues dismiss|reopen <issue>...
+slate issues dismiss --reporter <who> [--project <project or path>]
+                                   all the open issues it filed
 slate thread [item]                what agents and you left on an item
 slate thread note|ask [item] <text>|- [--by <who>]
 slate thread handoff [item] --done <text> --left <text> [--watch-out <text>] [--branch <name>] [--commit <sha>]

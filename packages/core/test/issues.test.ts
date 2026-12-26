@@ -245,6 +245,100 @@ describe("deleting", () => {
   });
 });
 
+describe("several issues at once", () => {
+  it("are dismissed with one event, and those exactly are opened again", () => {
+    const { file, issues, list, events, project } = inbox();
+    const [a, b, c, before] = [file("a"), file("b"), file("c"), file("before")];
+    issues.triage({ id: before.id, action: "dismiss" });
+    events.length = 0;
+    const done = issues.triageMany({ projectId: project.id, action: "dismiss", issues: [a.key!, b.id, a.id, before.id] });
+    expect(done).toEqual({ issues: [{ id: a.id, key: a.key }, { id: b.id, key: b.key }], left: [{ id: before.id, key: before.key, state: "dismissed" }], open: 1, closed: 3 });
+    expect(events.map((e) => [e.type, e.projectId, e.id])).toEqual([["issue.updated", project.id, project.id]]);
+    events.length = 0;
+    expect(issues.triageMany({ projectId: project.id, action: "reopen", issues: done.issues.map((i) => i.id) })).toMatchObject({ issues: [{ id: a.id }, { id: b.id }], left: [], open: 3, closed: 1 });
+    expect(events).toHaveLength(1);
+    expect(list().issues.map((i) => i.id).sort()).toEqual([a.id, b.id, c.id].sort());
+    expect(issues.get(before.id).state).toBe("dismissed");
+    // Once more, there is nothing to change or to tell.
+    events.length = 0;
+    expect(issues.triageMany({ projectId: project.id, action: "reopen", issues: [a.id] })).toMatchObject({ issues: [], left: [{ state: "open" }] });
+    expect(events).toEqual([]);
+  });
+
+  it("are all the open ones of one reporter, by the name the inbox shows", () => {
+    const { file, issues, list, project } = inbox();
+    const mine = [file("a", { reporter: "cron  job" }), file("b", { reporter: "cron job" })];
+    const other = file("c", { reporter: "cron" });
+    const accepted = file("d", { reporter: "cron job" });
+    issues.triage({ id: accepted.id, action: "accept" });
+    expect(issues.triageMany({ projectId: project.id, action: "dismiss", reporter: "cron job" })).toMatchObject({ issues: mine.map((i) => ({ id: i.id })), left: [] });
+    expect(list().issues.map((i) => i.id)).toEqual([other.id]);
+    expect(issues.get(accepted.id).state).toBe("accepted");
+    expect(issues.triageMany({ projectId: project.id, action: "dismiss", reporter: "nobody" }).issues).toEqual([]);
+  });
+
+  it("leave a decision made meanwhile as it is, and say when one is gone", () => {
+    const { file, issues, project } = inbox();
+    const [a, b] = [file("a"), file("b")];
+    issues.triage({ id: a.id, action: "accept" });
+    expect(issues.triageMany({ projectId: project.id, action: "dismiss", issues: [a.id, b.id, "gone"] })).toMatchObject({ issues: [{ id: b.id }], left: [{ id: a.id, state: "accepted" }, { id: "gone", key: null, state: null }] });
+    expect(issues.triageMany({ projectId: project.id, action: "reopen", issues: [a.id, b.id] })).toMatchObject({ issues: [{ id: b.id }], left: [{ id: a.id, state: "accepted" }] });
+  });
+
+  it("refuse the whole for an issue of another project, or a call that names none", () => {
+    const { file, issues, list, services, project, root } = inbox();
+    const other = services.projects.create({ name: "other", path: gitRepo(mkdirs(root, "other")) });
+    const a = file("a");
+    const away = services.issues.file({ projectId: other.id, title: "x", reporter: "y" });
+    for (const input of [{ issues: [a.id, away.id] }, {}, { issues: [] }, { issues: [a.id], reporter: "watcher" }]) {
+      expect(codeOf(() => issues.triageMany({ projectId: project.id, action: "dismiss", ...input }))).toBe("invalid_argument");
+    }
+    expect(codeOf(() => issues.triageMany({ projectId: project.id, action: "reopen", reporter: "watcher" }))).toBe("invalid_argument");
+    expect(list().open).toBe(1);
+  });
+
+  it("empty a full inbox and fill it again, older closed ones staying; without room for all, none opens", () => {
+    const { file, issues, list, project } = inbox();
+    for (let n = 0; n < MAX_CLOSED_ISSUES; n++) issues.triage({ id: file(`old ${n}`).id, action: "dismiss" });
+    const old = list("closed").issues.map((i) => i.id);
+    for (let n = 0; n < MAX_OPEN_ISSUES; n++) file(String(n));
+    const done = issues.triageMany({ projectId: project.id, action: "dismiss", reporter: "watcher" });
+    expect(done).toMatchObject({ open: 0, closed: MAX_CLOSED_ISSUES + MAX_OPEN_ISSUES });
+    const ids = done.issues.map((i) => i.id);
+    // Undone, it is as it was: the older dismissals are there too.
+    expect(issues.triageMany({ projectId: project.id, action: "reopen", issues: ids })).toMatchObject({ left: [], open: MAX_OPEN_ISSUES, closed: MAX_CLOSED_ISSUES });
+    expect(list("closed").issues.map((i) => i.id)).toEqual(old);
+    issues.triageMany({ projectId: project.id, action: "dismiss", issues: ids });
+    const news = file("news");
+    expect(errorOf(() => issues.triageMany({ projectId: project.id, action: "reopen", issues: ids }))).toMatchObject({ code: "inbox_full", message: expect.stringContaining("room for 199, not 200") });
+    expect(list().open).toBe(1);
+    issues.triage({ id: news.id, action: "accept" });
+    expect(issues.triageMany({ projectId: project.id, action: "reopen", issues: ids })).toMatchObject({ left: [], open: MAX_OPEN_ISSUES });
+  });
+
+  it("lose none of a batch larger than what is kept, until the next one is closed", () => {
+    const { file, issues, list, done, project } = inbox();
+    // Reports of finished work open again past the limit of the inbox.
+    const back: string[] = [];
+    for (let n = 0; n < 30; n++) {
+      const { item } = issues.triage({ id: file(`back ${n}`).id, action: "accept" });
+      back.push(item!.id);
+    }
+    for (let n = 0; n < MAX_OPEN_ISSUES; n++) file(String(n));
+    for (const id of back) done(id);
+    for (let n = 0; n < 30; n++) file(`back ${n}`);
+    const total = MAX_OPEN_ISSUES + 30;
+    expect(list().open).toBe(total);
+    expect(issues.triageMany({ projectId: project.id, action: "dismiss", reporter: "watcher" })).toMatchObject({ open: 0, closed: total });
+    expect(list("closed").issues).toHaveLength(total);
+    // The next batch, or the next single one, brings them down to the limit first.
+    const next = file("next");
+    expect(issues.triageMany({ projectId: project.id, action: "dismiss", issues: [next.id] })).toMatchObject({ closed: MAX_CLOSED_ISSUES + 1 });
+    issues.triage({ id: file("last").id, action: "dismiss" });
+    expect(list("closed").closed).toBe(MAX_CLOSED_ISSUES);
+  });
+});
+
 describe("a database from 0.4.3", () => {
   it("gets issues and moves together, as a new one does", () => {
     const home = tempDir();

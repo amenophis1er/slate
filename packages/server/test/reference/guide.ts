@@ -84,7 +84,7 @@ connect.
 | \`ref.added\` \`ref.removed\` | the reference's |
 | \`link.added\` \`link.removed\` | the item linked to. Between two projects each gets one, with the other's item |
 | \`artifact.created\` \`artifact.updated\` \`artifact.deleted\` | the artifact's |
-| \`issue.created\` \`issue.updated\` | the issue's |
+| \`issue.created\` \`issue.updated\` | the issue's; the project's when several were dismissed or opened again at once |
 | \`project.created\` \`project.updated\` \`project.deleted\` | the project's |
 | \`workspace.created\` \`workspace.updated\` \`workspace.deleted\` | the workspace's |
 | \`statuses.changed\` | the project's or workspace's whose columns changed |

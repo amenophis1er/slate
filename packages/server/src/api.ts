@@ -324,6 +324,7 @@ export function createApi(services: Services, uiDir = DEFAULT_UI_DIR): Hono {
     const issue = services.issues.file({ ...(await body(c.req)), projectId: projectId(c) });
     return c.json(issue, issue.outcome === "filed" ? 201 : 200);
   });
+  api.post("/projects/:id/issues/triage", async (c) => c.json(services.issues.triageMany({ ...(await body(c.req)), projectId: projectId(c) })));
   api.get("/issues/:id", (c) => c.json(services.issues.get(c.req.param("id"))));
   api.post("/issues/:id/triage", async (c) => {
     const b = await body(c.req);

@@ -716,11 +716,13 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "triage_issues",
-    "The issues filed into a project. Without issue_id, lists them; with it, reads one; with action too, accepts it (it becomes an item, in status), closes it as a duplicate of item_id, dismisses or reopens it. Decide only what the user asked you to.",
+    "The issues filed into a project. Without issue_id, lists them; with it, reads one; with action too, accepts it (it becomes an item, in status), closes it as a duplicate of item_id, dismisses or reopens it, or several by issue_ids. Decide only what the user asked you to.",
     {
       project_id: projectId,
       state: z.enum(["open", "closed", "all"]).optional().describe("Listed: open by default."),
       issue_id: idSchema.optional().describe("Key (SLT-I3) or id."),
+      issue_ids: z.array(idSchema).min(1).optional(),
+      reporter: z.string().optional().describe("dismiss: all open ones it filed."),
       action: issueActionSchema.optional(),
       item_id: itemId.optional(),
       status: statusKeySchema.optional(),
@@ -728,6 +730,13 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
     },
     WRITE,
     (a) => {
+      if (a.issue_ids !== undefined || a.reporter !== undefined) {
+        const { action } = a;
+        if (a.issue_id !== undefined || (action !== "dismiss" && action !== "reopen")) throw new SlateError("invalid_argument", "issue_ids and reporter go with action dismiss or reopen, and without issue_id");
+        // Keys say which project they are of, as issue_id does: the first that is still there.
+        const projectId = a.project_id === undefined && a.issue_ids ? services.issues.projectOf(a.issue_ids) : project(a).id;
+        return { ...services.issues.triageMany({ projectId, action, issues: a.issue_ids, reporter: a.reporter }) };
+      }
       if (a.issue_id === undefined) {
         if (a.action !== undefined) throw new SlateError("invalid_argument", "action needs issue_id, the issue to act on");
         const { issues, ...counts } = services.issues.list({ projectId: project(a).id, state: a.state });

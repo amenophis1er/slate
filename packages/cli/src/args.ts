@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 import type { ArtifactKind, RefType } from "@slate/core";
 import type { CreateArtifactOptions, ExportArtifactOptions, UpdateArtifactOptions } from "./artifact.js";
-import type { DecideOptions } from "./issues.js";
+import type { DecideManyOptions, DecideOptions } from "./issues.js";
 import type { FindingState } from "@slate/core";
 import type { About } from "./review.js";
 import type { PostOptions } from "./thread.js";
@@ -79,6 +79,7 @@ export type Command =
   | { name: "issues-ls"; state: "open" | "closed" | "all"; project?: string; json?: true; port?: string }
   | { name: "issues-show"; issue: string; json?: true; port?: string }
   | ({ name: "issues-decide"; port?: string } & DecideOptions)
+  | ({ name: "issues-decide-many"; port?: string } & DecideManyOptions)
   /** `slate thread [item]`: the messages left on an item; `slate questions`: the open ones for the user. */
   | { name: "thread"; item?: string; json?: true; port?: string }
   | ({ name: "wait"; json?: true; port?: string } & WaitOptions)
@@ -867,8 +868,8 @@ const ISSUES_USAGE: Record<IssuesAction, string> = {
   show: "slate issues show <issue> [--json]",
   accept: "slate issues accept <issue> [--status <column>] [--top | --after <item> | --before <item>] [--json]",
   duplicate: "slate issues duplicate <issue> <item> [--json]",
-  dismiss: "slate issues dismiss <issue> [--json]",
-  reopen: "slate issues reopen <issue> [--json]",
+  dismiss: "slate issues dismiss <issue>... | --reporter <who> [--project <project or path>] [--json]",
+  reopen: "slate issues reopen <issue>... [--json]",
 };
 
 function parseIssues(args: string[]): Command {
@@ -898,7 +899,11 @@ function parseIssues(args: string[]): Command {
     }
     case "dismiss":
     case "reopen": {
-      const { values, positionals } = parse(rest, { ...jsonFlag, ...port }, 1, ISSUES_USAGE[action]);
+      const { values, positionals } = parse(rest, { ...(action === "dismiss" ? { reporter: text, ...projectFlag } : {}), ...jsonFlag, ...port }, [0, MANY], ISSUES_USAGE[action]);
+      const whose = strings(values, "reporter", "project");
+      if ((positionals.length > 0) === (whose.reporter !== undefined)) throw new UsageError(`usage: ${ISSUES_USAGE[action]}`);
+      if (whose.project !== undefined && whose.reporter === undefined) throw new UsageError(`--project goes with --reporter; usage: ${ISSUES_USAGE[action]}`);
+      if (positionals.length !== 1) return { name: "issues-decide-many", action, ...(positionals.length ? { issues: positionals } : {}), ...whose, ...withJson(values), ...withPort(values) };
       return { name: "issues-decide", action, issue: positionals[0]!, ...withJson(values), ...withPort(values) };
     }
     default:

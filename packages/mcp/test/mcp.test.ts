@@ -1105,6 +1105,15 @@ describe("issues", () => {
     expect(await call("triage_issues", { issue_id: second.key, action: "duplicate", item_id: "1", cwd: other })).toMatchObject({ issue: { state: "duplicate", item: { key: `${lib.key}-1` } } });
     expect(await call("triage_issues", { issue_id: second.key, action: "reopen" })).toMatchObject({ issue: { state: "open" } });
     expect(await call("triage_issues", { issue_id: second.key, action: "dismiss" })).toMatchObject({ issue: { state: "dismissed" } });
+
+    const [third, fourth] = [await call("file_issue", { project: lib.key, title: "Third", reporter: "x" }), await call("file_issue", { project: lib.key, title: "Fourth", reporter: "z" })];
+    // Their keys say which project, whatever directory the caller is in.
+    expect(await call("triage_issues", { issue_ids: [third.key, second.key], action: "dismiss", cwd: repo })).toEqual({ issues: [{ id: third.id, key: third.key }], left: [{ id: second.id, key: second.key, state: "dismissed" }], open: 1, closed: 3 });
+    // One that is gone, first, does not hide the project of the others.
+    expect(await call("triage_issues", { issue_ids: [`${lib.key}-I99`, third.key], action: "reopen", cwd: repo })).toMatchObject({ open: 2, left: [{ id: `${lib.key}-I99`, state: null }] });
+    expect(await callError("triage_issues", { issue_ids: ["gone", `${lib.key}-I99`], action: "dismiss", cwd: repo })).toMatchObject({ code: "not_found", message: expect.stringContaining("none of these issues is there") });
+    expect(await call("triage_issues", { project_id: lib.key, reporter: "z", action: "dismiss" })).toMatchObject({ issues: [{ key: fourth.key }], open: 1 });
+    for (const wrong of [{}, { action: "accept" }, { action: "dismiss", issue_id: third.key }]) expect((await callError("triage_issues", { issue_ids: [third.key], ...wrong })).message).toContain("dismiss or reopen");
   });
 
   it("show on an item in short, without what their reporters call themselves", async () => {

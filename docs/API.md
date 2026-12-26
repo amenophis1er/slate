@@ -81,7 +81,7 @@ connect.
 | `ref.added` `ref.removed` | the reference's |
 | `link.added` `link.removed` | the item linked to. Between two projects each gets one, with the other's item |
 | `artifact.created` `artifact.updated` `artifact.deleted` | the artifact's |
-| `issue.created` `issue.updated` | the issue's |
+| `issue.created` `issue.updated` | the issue's; the project's when several were dismissed or opened again at once |
 | `project.created` `project.updated` `project.deleted` | the project's |
 | `workspace.created` `workspace.updated` `workspace.deleted` | the workspace's |
 | `statuses.changed` | the project's or workspace's whose columns changed |
@@ -180,7 +180,7 @@ done
 - [What an item points to](#what-an-item-points-to): [attach something](#attach-something), [read an attached file](#read-an-attached-file), [detach something](#detach-something), [see the state of an item's pull requests](#see-the-state-of-an-items-pull-requests), [see the state of every pull request](#see-the-state-of-every-pull-request), [link two items](#link-two-items), [unlink two items](#unlink-two-items)
 - [Threads and waiting](#threads-and-waiting): [write in an item's thread](#write-in-an-items-thread), [read an item's thread](#read-an-items-thread), [read one message](#read-one-message), [see the questions waiting for the user](#see-the-questions-waiting-for-the-user), [settle a question](#settle-a-question), [delete a message](#delete-a-message), [allow waiting on an item](#allow-waiting-on-an-item), [wait for something on an item](#wait-for-something-on-an-item)
 - [Reviews](#reviews): [start a review, or file one whole](#start-a-review-or-file-one-whole), [file a review](#file-a-review), [read an item's reviews](#read-an-items-reviews), [read one review](#read-one-review), [settle findings](#settle-findings), [delete a review](#delete-a-review)
-- [Issues](#issues): [file an issue](#file-an-issue), [list a project's issues](#list-a-projects-issues), [read one issue](#read-one-issue), [decide on an issue](#decide-on-an-issue)
+- [Issues](#issues): [file an issue](#file-an-issue), [list a project's issues](#list-a-projects-issues), [read one issue](#read-one-issue), [decide on an issue](#decide-on-an-issue), [dismiss several issues](#dismiss-several-issues)
 - [Artifacts](#artifacts): [create an artifact](#create-an-artifact), [read how to write a kind](#read-how-to-write-a-kind), [list a project's artifacts](#list-a-projects-artifacts), [read an artifact](#read-an-artifact), [change an artifact](#change-an-artifact), [list an artifact's revisions](#list-an-artifacts-revisions), [go back to a revision](#go-back-to-a-revision), [download an artifact](#download-an-artifact), [download a site](#download-a-site), [save an artifact as a PDF](#save-an-artifact-as-a-pdf), [save a design as pictures](#save-a-design-as-pictures), [say which frame is open](#say-which-frame-is-open), [read which frame is open](#read-which-frame-is-open), [move an artifact to another project](#move-an-artifact-to-another-project), [delete an artifact](#delete-an-artifact), [create the personal space](#create-the-personal-space), [read the personal space](#read-the-personal-space), [embed fonts in a picture](#embed-fonts-in-a-picture), [read what is printed](#read-what-is-printed), [open a site](#open-a-site), [open a page or a frame](#open-a-page-or-a-frame)
 - [The architecture map](#the-architecture-map): [list the views](#list-the-views), [read a view](#read-a-view), [check the map](#check-the-map), [generate the map](#generate-the-map)
 - [Slate itself](#slate-itself): [check that it runs](#check-that-it-runs), [follow changes](#follow-changes), [read about updates](#read-about-updates), [update slate](#update-slate), [see what agents get](#see-what-agents-get), [speak MCP](#speak-mcp), [MCP without sessions](#mcp-without-sessions)
@@ -2232,6 +2232,31 @@ curl -s http://127.0.0.1:4848/api/issues/WEB-I1/triage \
 }
 ```
 
+### Dismiss several issues
+
+`POST /api/projects/:id/issues/triage`
+
+Or open several again: those named, or all the open ones of a reporter. `issues` are those it was done to: send their ids with `reopen` to undo a dismissal. Those that are gone, or were decided otherwise meanwhile, are left as they are and named in `left`. One of another project refuses them all, and so does `reopen` when the project has no room for them (409 `inbox_full`).
+
+| In the body | Type | | What |
+|---|---|---|---|
+| `action` | `dismiss`, `reopen` | required | What to do with them. |
+| `issues` | list of up to 1,000: text |  | Which ones, by id or key. This or `reporter`. |
+| `reporter` | text, up to 200 characters |  | With `dismiss`: all the open ones it filed, by its name as the issues show it. |
+
+```bash
+curl -s -o /dev/null http://127.0.0.1:4848/api/projects/WEB/issues \
+  -H 'content-type: application/json' \
+  -d '{"title": "Checkout took over two seconds", "reporter": "nightly-check"}'
+curl -s http://127.0.0.1:4848/api/projects/WEB/issues/triage \
+  -H 'content-type: application/json' \
+  -d '{"action": "dismiss", "reporter": "nightly-check"}'
+```
+
+```json
+{ "issues": [{ "id": "t6Voc813Hy", "key": "WEB-I2" }], "left": [], "open": 0, "closed": 2 }
+```
+
 ## Artifacts
 
 Documents made in a project: `markdown`, `sheet`, `html`, `canvas`, `design` and `site`. A change makes a revision, and the last 50 are kept (10 of a site). Changes to a sheet by `ops` that one author makes within 2 minutes of each other, without a `note`, read as one: only the last is kept. Every `:id` takes the artifact's key (`WEB-A1`).
@@ -2261,7 +2286,7 @@ Answers 201:
 
 ```json
 {
-  "id": "t6Voc813Hy",
+  "id": "X5xKsIysdF",
   "key": "WEB-A1",
   "kind": "sheet",
   "title": "Costs",
@@ -2382,7 +2407,7 @@ curl -s http://127.0.0.1:4848/api/artifacts/WEB-A1/revisions
     "author": "user",
     "note": "Added hosting",
     "size": 151,
-    "createdAt": "2026-03-02T14:45:00.000Z"
+    "createdAt": "2026-03-02T14:50:00.000Z"
   },
   {
     "revision": 1,
@@ -2391,7 +2416,7 @@ curl -s http://127.0.0.1:4848/api/artifacts/WEB-A1/revisions
     "author": "user",
     "note": null,
     "size": 131,
-    "createdAt": "2026-03-02T14:25:00.000Z"
+    "createdAt": "2026-03-02T14:30:00.000Z"
   }
 ]
 ```
@@ -2516,7 +2541,7 @@ curl -s http://127.0.0.1:4848/api/artifacts/WEB-A3/focus \
 {
   "focus": {
     "artifact": {
-      "id": "ZwZxzZdAQV",
+      "id": "WeGXBtUdOf",
       "key": "WEB-A3",
       "projectId": "5bAEXdujbf",
       "item": null,
@@ -2525,8 +2550,8 @@ curl -s http://127.0.0.1:4848/api/artifacts/WEB-A3/focus \
       "revision": 1,
       "author": "user",
       "size": 491,
-      "createdAt": "2026-03-02T15:15:00.000Z",
-      "updatedAt": "2026-03-02T15:15:00.000Z"
+      "createdAt": "2026-03-02T15:20:00.000Z",
+      "updatedAt": "2026-03-02T15:20:00.000Z"
     },
     "frame": {
       "id": "mark",
@@ -2538,7 +2563,7 @@ curl -s http://127.0.0.1:4848/api/artifacts/WEB-A3/focus \
     },
     "selection": null,
     "last_selection": null,
-    "since": "2026-03-02T15:20:00.000Z"
+    "since": "2026-03-02T15:25:00.000Z"
   }
 }
 ```
@@ -2576,7 +2601,7 @@ curl -s http://127.0.0.1:4848/api/artifacts/WEB-A1/move \
 ```
 
 ```json
-{ "id": "t6Voc813Hy", "key": "APP-A1", "title": "Costs", … }
+{ "id": "X5xKsIysdF", "key": "APP-A1", "title": "Costs", … }
 ```
 
 ### Delete an artifact
@@ -2774,7 +2799,7 @@ curl -sN "http://127.0.0.1:4848/api/events?projectId=WEB"
 : connected
 
 event: item.updated
-data: {"type":"item.updated","workspaceId":"XzrZvIbzjZ","projectId":"5bAEXdujbf","id":"9co490ih1u","revision":2,"at":"2026-03-02T16:35:00.000Z"}
+data: {"type":"item.updated","workspaceId":"XzrZvIbzjZ","projectId":"5bAEXdujbf","id":"9co490ih1u","revision":2,"at":"2026-03-02T16:40:00.000Z"}
 ```
 
 ### Read about updates

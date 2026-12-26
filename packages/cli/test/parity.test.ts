@@ -86,6 +86,7 @@ const COMMANDS: Record<Command["name"], string> = {
   "issues-ls": "slate issues",
   "issues-show": "slate issues show",
   "issues-decide": "slate issues accept",
+  "issues-decide-many": "slate issues dismiss",
   "artifact-ls": "slate artifact ls",
   "artifact-show": "slate artifact show",
   "artifact-export": "slate artifact export",

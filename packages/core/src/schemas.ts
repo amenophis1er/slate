@@ -343,12 +343,25 @@ export const issueTriageSchema = z
   .strict()
   .refine((t) => (t.action === "duplicate") === (t.itemId !== undefined), { message: "duplicate needs the item it repeats, and no other action takes one" })
   .refine((t) => t.action === "accept" || (t.status === undefined && t.placement === undefined), { message: "only accept takes a column and a place in it" });
+/** Several at once: those named, or all the open ones of a reporter. */
+export const issuesTriageSchema = z
+  .object({
+    projectId: idSchema,
+    action: z.enum(["dismiss", "reopen"]),
+    issues: z.array(idSchema).min(1).max(1000).optional(),
+    /** dismiss: the reporter, as the inbox shows it. */
+    reporter: issueLine(200).optional(),
+  })
+  .strict()
+  .refine((t) => (t.issues === undefined) !== (t.reporter === undefined), { message: "name the issues, or their reporter" })
+  .refine((t) => t.action === "dismiss" || t.issues !== undefined, { message: "reopen takes the issues, not a reporter" });
 
 export type IssueState = z.infer<typeof issueStateSchema>;
 export type IssueAction = z.infer<typeof issueActionSchema>;
 export type IssueFileInput = z.input<typeof issueFileSchema>;
 export type IssueListInput = z.input<typeof issueListSchema>;
 export type IssueTriageInput = z.input<typeof issueTriageSchema>;
+export type IssuesTriageInput = z.input<typeof issuesTriageSchema>;
 
 /** A message's words are bounded as an issue's are: any program on the machine may write them. */
 export const MAX_MESSAGE_TEXT = 20_000;

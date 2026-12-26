@@ -1,9 +1,9 @@
 import path from "node:path";
 import { SlateError, invalid } from "../errors.js";
 import { issueKey, itemKey, resolveIssueId, resolveItemId, takeIssueNumber } from "../keys.js";
-import { idSchema, issueFileSchema, issueListSchema, issueTriageSchema, plainLine } from "../schemas.js";
-import type { IssueFileInput, IssueListInput, IssueState, IssueTriageInput } from "../schemas.js";
-import type { FiledIssue, Issue, IssueList, IssueSummary, TriagedIssue } from "../types.js";
+import { idSchema, issueFileSchema, issueListSchema, issueTriageSchema, issuesTriageSchema, plainLine } from "../schemas.js";
+import type { IssueFileInput, IssueListInput, IssueState, IssueTriageInput, IssuesTriageInput } from "../schemas.js";
+import type { FiledIssue, Issue, IssueList, IssueSummary, TriagedIssue, TriagedIssues } from "../types.js";
 import { type Ctx, parse } from "./context.js";
 import type { ItemService } from "./items.js";
 import type { ProjectService } from "./projects.js";
@@ -179,16 +179,20 @@ export function createIssueService(ctx: Ctx, projects: ProjectService, items: It
 
   function close(issue: Issue, state: IssueState, itemId: string | null): void {
     db.prepare("UPDATE issues SET state = ?, item_id = ?, closed_at = ? WHERE id = ?").run(state, itemId, ctx.now(), issue.id);
-    // The one just closed is never the one that goes.
+    forget(issue.projectId, issue.id);
+  }
+
+  /** Deletes the closed issues past those a project keeps. `last`: one just closed, which is never the one that goes. */
+  function forget(projectId: string, last: string | null = null): void {
     db.prepare(
       `DELETE FROM issues WHERE id IN (
          SELECT id FROM (
            SELECT s.id, row_number() OVER (
              PARTITION BY i.id IS NOT NULL AND i.completed_at IS NULL
-             ORDER BY s.id = ?2 DESC, max(s.last_seen_at, s.closed_at) DESC, s.number DESC) AS place
+             ORDER BY s.id IS ?2 DESC, max(s.last_seen_at, s.closed_at) DESC, s.number DESC) AS place
            FROM issues s LEFT JOIN items i ON i.id = s.item_id WHERE s.project_id = ?1 AND s.state <> 'open')
          WHERE place > ?3)`,
-    ).run(issue.projectId, issue.id, MAX_CLOSED_ISSUES);
+    ).run(projectId, last, MAX_CLOSED_ISSUES);
   }
 
   /** Open again, it could be accepted into a second item for the same report: what is left to do is on the item. */
@@ -244,7 +248,69 @@ export function createIssueService(ctx: Ctx, projects: ProjectService, items: It
     });
   }
 
-  return { list, get, file, triage };
+  /**
+   * Dismisses several open issues, or opens several dismissed ones again, in one transaction with one event. One that is
+   * in another state by now, or gone, is left and named: a decision made meanwhile stands, and is no reason to refuse the
+   * others. An issue of another project, or an inbox without room for all of them, refuses the whole.
+   */
+  function triageMany(input: IssuesTriageInput): TriagedIssues {
+    const { projectId, action, issues: refs, reporter } = parse(issuesTriageSchema, input);
+    return store.tx(() => {
+      const project = inbox(projectId);
+      const from = action === "dismiss" ? "open" : "dismissed";
+      const taken = new Map<string, Issue>();
+      const left = new Map<string, TriagedIssues["left"][number]>();
+      const wanted =
+        refs ?? (db.prepare("SELECT id FROM issues WHERE project_id = ? AND reporter = ? AND state = 'open' ORDER BY number").all(project.id, reporter!) as { id: string }[]).map((r) => r.id);
+      for (const ref of wanted) {
+        const issue = found(ref);
+        if (!issue) left.set(ref, { id: ref, key: null, state: null });
+        else if (issue.projectId !== project.id) throw invalid(`${name(issue)} is not an issue of ${project.name}; nothing was changed`);
+        else if (issue.state === from) taken.set(issue.id, issue);
+        else left.set(issue.id, { id: issue.id, key: issue.key, state: issue.state });
+      }
+      const issues = [...taken.values()];
+      if (issues.length > 0) {
+        if (action === "dismiss") {
+          // Before, not after: neither these nor older ones go for them, so that opening these again undoes it all. There
+          // may be more closed ones than are kept until the next is closed.
+          forget(project.id);
+          const now = ctx.now();
+          const dismiss = db.prepare("UPDATE issues SET state = 'dismissed', item_id = NULL, closed_at = ? WHERE id = ?");
+          for (const { id } of issues) dismiss.run(now, id);
+        } else {
+          const room = MAX_OPEN_ISSUES - counts(project.id).open;
+          if (issues.length > room) {
+            throw new SlateError("inbox_full", `${project.name} takes ${MAX_OPEN_ISSUES} open issues and has room for ${Math.max(room, 0)}, not ${issues.length}; accept or dismiss some first. None was opened again.`, { limit: MAX_OPEN_ISSUES });
+          }
+          for (const { id } of issues) open(id);
+        }
+        // One event for all: of several, its id is the project's.
+        emit("issue.updated", project, issues.length === 1 ? issues[0]!.id : project.id);
+      }
+      return { issues: issues.map(({ id, key }) => ({ id, key })), left: [...left.values()], ...counts(project.id) };
+    });
+  }
+
+  /** The project of the first of `refs` that exists. */
+  function projectOf(refs: string[]): string {
+    for (const ref of refs) {
+      const issue = found(ref);
+      if (issue) return issue.projectId;
+    }
+    throw new SlateError("not_found", `none of these issues is there: ${refs.join(", ")}`);
+  }
+
+  function found(ref: string): Issue | null {
+    try {
+      return get(ref);
+    } catch (err) {
+      if (err instanceof SlateError && err.code === "not_found") return null;
+      throw err;
+    }
+  }
+
+  return { list, get, file, triage, triageMany, projectOf };
 }
 
 export type IssueService = ReturnType<typeof createIssueService>;
