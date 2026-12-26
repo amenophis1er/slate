@@ -344,6 +344,107 @@ export interface Overview {
   workspaces: OverviewWorkspace[];
 }
 
+/** An item a statistic counts. */
+export interface StatsCard {
+  id: string;
+  key: string | null;
+  projectId: string;
+  title: string;
+  status: string;
+  statusLabel: string;
+  kind: StatusKind;
+  milestone: string | null;
+  priority: number;
+  tags: string[];
+  createdAt: string;
+  /** The last change to it, message or answer in its thread, review, settled finding or attached reference. */
+  touchedAt: string;
+  completedAt: string | null;
+}
+
+/** Items that have something in common; `name` null for those without a milestone. */
+export interface StatsGroup {
+  name: string | null;
+  items: string[];
+}
+
+/** How long something took, in milliseconds. */
+export interface StatsSpan {
+  median: number;
+  /** Nine in ten took this long or less. */
+  slow: number;
+  /** The items measured, the slowest first. */
+  items: string[];
+  /** How long each of them took, in the same order. */
+  times: number[];
+}
+
+/** One week, from its Monday in the time zone of the machine slate runs on. The last one is not over yet. */
+export interface StatsWeek {
+  /** YYYY-MM-DD. */
+  start: string;
+  made: string[];
+  finished: string[];
+  /** Items open when it ended (now, for the last one), of those that still exist. */
+  open: number;
+}
+
+/** An open item, and the open ones that wait for it, directly or through others. */
+export interface StatsWaiting {
+  id: string;
+  items: string[];
+}
+
+export interface ProjectStats {
+  id: string;
+  key: string | null;
+  name: string;
+  open: string[];
+  review: string[];
+  stale: string[];
+  blocked: string[];
+  /** Finished in the last 28 days. */
+  finished: string[];
+}
+
+/** How a project, or all of them, is going (see services/stats.ts). Lists hold item ids; `cards` says what those are. */
+export interface Stats {
+  at: string;
+  staleDays: number;
+  /** When slate recorded its first move; null when it has none. Times that need moves count only items made since. */
+  movesSince: string | null;
+  open: string[];
+  /** How many are done. */
+  done: number;
+  /** In a review column: what waits for the user. */
+  review: string[];
+  /** In an active column, and stale. */
+  stuck: string[];
+  /** Open, and not touched for `staleDays`, the longest first. */
+  stale: string[];
+  blocked: string[];
+  /** The items the most others wait for, those first. */
+  waitedFor: StatsWaiting[];
+  /** Up to twelve, oldest first, none from before the first item. */
+  weeks: StatsWeek[];
+  /** Of the items finished in the last twelve weeks. Null when there are none. */
+  createdToDone: StatsSpan | null;
+  startedToDone: StatsSpan | null;
+  /** Open items by age, the youngest first. */
+  ages: StatsGroup[];
+  /** Open items by column; for several projects, by what the columns are for. */
+  columns: StatsGroup[];
+  priorities: StatsGroup[];
+  /** Null for several projects, whose milestones are their own. */
+  milestones: StatsGroup[] | null;
+  tags: StatsGroup[];
+  /** The time items spent in each column they left in the last twelve weeks. Null for several projects. */
+  stays: { key: string; label: string; time: StatsSpan | null }[] | null;
+  /** Each project, when several were asked for. */
+  projects: ProjectStats[];
+  cards: Record<string, StatsCard>;
+}
+
 /** A TODO or FIXME comment found by `todos.scan`. */
 export interface TodoComment {
   /** Relative to the project root, `/` separators. */

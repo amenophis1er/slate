@@ -705,6 +705,20 @@ describe("artifact guides", () => {
   });
 });
 
+describe("statistics", () => {
+  it("are given for a project, a workspace or all of them", async () => {
+    const api = setup();
+    const { a } = await seed(api);
+    const one = (await api.call("GET", `/api/projects/${a.key}/stats`)).data;
+    expect(one).toMatchObject({ staleDays: 14, projects: [], stays: expect.any(Array) });
+    const all = (await api.call("GET", "/api/stats")).data;
+    expect(all.projects.map((p: { id: string }) => p.id)).toContain(a.id);
+    expect((await api.call("GET", `/api/stats?workspaceId=${a.workspaceId}`)).data.projects.length).toBeGreaterThan(0);
+    expect((await api.call("GET", "/api/stats?workspaceId=nope")).status).toBe(404);
+    expect((await api.call("GET", "/api/projects/ZZZZ/stats")).status).toBe(404);
+  });
+});
+
 describe("design kits", () => {
   it("zip each frame as SVG and PNG at 1x and 2x, an HTML frame as its page, in a folder per section", async () => {
     const api = setup();

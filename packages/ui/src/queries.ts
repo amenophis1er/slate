@@ -10,6 +10,7 @@ import { withPin } from "./pins";
 
 export const keys = {
   overview: ["overview"] as const,
+  stats: (projectId: string | null, workspaceId: string | null) => ["stats", projectId ?? "", workspaceId ?? ""] as const,
   workspaces: ["workspaces"] as const,
   projects: (workspaceId: string) => ["projects", workspaceId] as const,
   project: (id: string) => ["project", id] as const,
@@ -34,6 +35,8 @@ export const keys = {
   item: (id: string) => ["item", id] as const,
   /** Under the item's key, so invalidating an item (SSE, refresh) refetches its commits too. */
   itemCommits: (id: string) => ["item", id, "commits"] as const,
+  /** Likewise its changes of column. */
+  itemMoves: (id: string) => ["item", id, "moves"] as const,
   /** Likewise its thread. */
   thread: (id: string) => ["item", id, "messages"] as const,
   /** Likewise its reviews. */
@@ -66,6 +69,12 @@ export const useOverview = () =>
       return pinning.reduce((o, { id, pinned }) => withPin(o, id, pinned), read);
     },
   });
+
+/** Read again every ten minutes too: what lies untouched is so without an event. */
+export const useStats = (projectId: string | null, workspaceId: string | null) =>
+  useQuery({ queryKey: keys.stats(projectId, workspaceId), queryFn: () => api.stats(projectId, workspaceId), refetchInterval: 600_000 });
+
+export const useItemMoves = (id: string) => useQuery({ queryKey: keys.itemMoves(id), queryFn: () => api.itemMoves(id) });
 
 export const useWorkspaces = () => useQuery({ queryKey: keys.workspaces, queryFn: api.workspaces });
 

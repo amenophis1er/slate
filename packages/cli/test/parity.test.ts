@@ -44,6 +44,7 @@ const COMMANDS: Record<Command["name"], string> = {
   "columns-set": "slate columns set",
   "columns-reset": "slate columns reset",
   overview: "slate overview",
+  stats: "slate stats",
   ls: "slate ls",
   show: "slate show",
   search: "slate search",

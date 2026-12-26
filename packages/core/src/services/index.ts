@@ -18,6 +18,7 @@ import { createPrService } from "./prs.js";
 import { createProjectService } from "./projects.js";
 import { createRefService } from "./refs.js";
 import { createReviewService } from "./reviews.js";
+import { createStatsService } from "./stats.js";
 import { createStatusService } from "./statuses.js";
 import { createTodoService } from "./todos.js";
 import { createTouchService } from "./touch.js";
@@ -44,13 +45,14 @@ export function createServices(store: Store, options: ServiceOptions = {}) {
   const roadmapFile = createRoadmapFileService(ctx, exporter);
   const importer = createImportService(ctx, projects, statuses, items, refs, links, roadmapFile);
   const overview = createOverviewService(ctx);
+  const stats = createStatsService(ctx);
   const todos = createTodoService(ctx, items, statuses);
   const architecture = createArchitectureService(ctx, events);
   const touch = createTouchService(ctx, items);
   const archAuto = createArchAutoService(ctx);
   const artifacts = createArtifactService(ctx);
   const personal = createPersonalService(ctx, projects, options.personalRoot);
-  return { store, events, workspaces, projects, statuses, items, issues, messages, reviews, waits, moves, refs, prs, links, export: exporter, import: importer, overview, todos, roadmapFile, architecture, archAuto, touch, artifacts, personal };
+  return { store, events, workspaces, projects, statuses, items, issues, messages, reviews, waits, moves, refs, prs, links, export: exporter, import: importer, overview, stats, todos, roadmapFile, architecture, archAuto, touch, artifacts, personal };
 }
 
 export type Services = ReturnType<typeof createServices>;

@@ -10,6 +10,7 @@ import { stamp } from "../time";
 import { Button, Drawer as Sheet, ItemBody, ItemProperties, PropertyField, TooltipButton } from "../vendor/strata";
 import { ArtifactList } from "./Artifacts";
 import { CardNotices } from "./CardNotices";
+import { ColumnTimes } from "./ColumnTimes";
 import { CommitList } from "./CommitList";
 import { ComponentList } from "./ComponentList";
 import styles from "./Drawer.module.css";
@@ -309,6 +310,7 @@ function DrawerBody({ item, workspaceId, projects, blockerRequest, onOpen, onCom
                 </div>
               )}
               <CommitList commits={commits} projectId={item.projectId} onAttach={(c) => api.addRef(item.id, { type: "commit", target: c.sha }).then(refresh, fail)} />
+              <ColumnTimes itemId={item.id} statuses={statuses} />
               <ComponentList item={item} onOpen={onComponent ? (key) => onComponent(item.projectId, item.milestone, key) : undefined} />
             </div>
           </>

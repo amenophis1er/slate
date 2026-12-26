@@ -32,6 +32,8 @@ describe("a page's address", () => {
       ["/SLT/issues", { project: "p1", view: "issues" }],
       ["/SLT/issues/SLT-I3", { project: "p1", view: "issues", issue: "SLT-I3" }],
       ["/KL/settings", { project: "p2", view: "settings" }],
+      ["/SLT/statistics", { project: "p1", view: "statistics" }],
+      ["/statistics", { view: "statistics" }],
       ["/workspace", { view: "workspace" }],
       ["/settings", { view: "settings" }],
     ];

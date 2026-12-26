@@ -40,6 +40,8 @@ import type {
   StatusInput,
   WorkspaceWithCounts,
   Workspace,
+  ItemMove,
+  Stats,
 } from "@slate/core";
 
 export type {
@@ -88,6 +90,11 @@ export type {
   MilestoneTouchedComponent,
   LinkedItem,
   Overview,
+  ItemMove,
+  Stats,
+  StatsCard,
+  StatsGroup,
+  StatsSpan,
   OverviewProject,
   OverviewWorkspace,
   ProjectCommits,
@@ -274,6 +281,9 @@ export const api = {
   agents: () => request<AgentsInfo>("GET", "/agents"),
 
   overview: () => request<Overview>("GET", "/overview"),
+  /** A project's statistics, or those of several: a workspace's, or all. */
+  stats: (projectId: string | null, workspaceId: string | null) => request<Stats>("GET", projectId ? `/projects/${projectId}/stats` : `/stats${workspaceId ? qs({ workspaceId }) : ""}`),
+  itemMoves: (id: string) => request<ItemMove[]>("GET", `/items/${id}/moves`),
 
   workspaces: () => request<WorkspaceWithCounts[]>("GET", "/workspaces"),
   createWorkspace: (body: { name: string; rootPath: string }) => request<Workspace>("POST", "/workspaces", body),

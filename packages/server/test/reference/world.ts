@@ -29,6 +29,8 @@ export interface World {
 
 /** A slate of its own, on a port of its own, where the ids and times are the same each time, with two repositories to work in. */
 export async function world(): Promise<World> {
+  // A week begins at the machine's own midnight.
+  process.env.TZ = "UTC";
   const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "slate-reference-")));
   const code = path.join(dir, "code");
   let [minutes, ids] = [0, 0];

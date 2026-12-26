@@ -143,6 +143,9 @@ Usage:
                                      move an item to a column (key or label), at the bottom unless placed
   slate done [item] [--commit HEAD]  to the first done column; --commit attaches the sha (HEAD works)
   slate overview                     every project: how many items in each kind of column, and the next one
+  slate stats [--project <project> | --workspace <workspace> | --all-projects]
+                                     how it is going: what waits, what is stuck, items made and finished per week,
+                                     how long they take, and the open ones by age, column, priority, milestone and tag
   slate artifact ls [--item <item>] [--project <project>] | [--personal]
   slate artifact show <artifact> [--revision <n>]
                                      its content, exactly
@@ -202,7 +205,7 @@ a repository or from anywhere; a bare item number in the same command is then th
 An <issue> is a key (SLT-I3), I3 in this project, or an id. In its commands an item's bare number is one of the
 issue's project. A <question> or <message> is a key (SLT-M3), M3 in this project, or an id; a <review>
 is SLT-R12 or R12, and a <finding> SLT-R12.3 or R12.3.
-ls, show, next, current, search, overview, project ls, show and pins, ws ls, columns, moves, touched, issues and its
+ls, show, next, current, search, overview, stats, project ls, show and pins, ws ls, columns, moves, touched, issues and its
 commands, thread, questions, review and review show, artifact ls, show, revisions and focus take --json: one line.
 rm, project rm, ws rm and artifact rm ask first; where nobody can answer they need --yes.
 
@@ -548,6 +551,8 @@ async function execute(cmd: Command): Promise<number> {
       return print(await items.removeRef(port, process.cwd(), cmd));
     case "overview":
       return print(await items.overview(port, cmd.json));
+    case "stats":
+      return print(await (await import("./stats.js")).showStats(port, process.cwd(), cmd));
     case "artifact-ls":
       return print(await (await artifacts()).listArtifacts(port, process.cwd(), cmd));
     case "artifact-show":

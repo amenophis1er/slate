@@ -7,10 +7,10 @@
  */
 import { TOUCH_VIEW } from "./touch";
 
-export type View = "overview" | "board" | "roadmap" | "issues" | "architecture" | "artifacts" | "workspace" | "settings";
-export const VIEWS: View[] = ["overview", "board", "roadmap", "issues", "architecture", "artifacts", "workspace", "settings"];
+export type View = "overview" | "board" | "roadmap" | "statistics" | "issues" | "architecture" | "artifacts" | "workspace" | "settings";
+export const VIEWS: View[] = ["overview", "board", "roadmap", "statistics", "issues", "architecture", "artifacts", "workspace", "settings"];
 /** The views that have an address without a project. */
-const ROOT_VIEWS = new Set<string>(["workspace", "settings"]);
+const ROOT_VIEWS = new Set<string>(["workspace", "settings", "statistics"]);
 const PROJECT_KEY = /^[A-Za-z]{2,5}$/;
 
 export interface UrlState {

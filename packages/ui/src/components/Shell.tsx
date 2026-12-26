@@ -1,4 +1,4 @@
-import { Boxes, Columns3, Files, House, Inbox, Keyboard, Layers, LayoutDashboard, Map as MapIcon, Menu, Moon, Network, PanelLeft, Search, Settings, Sun, X } from "lucide-react";
+import { Boxes, ChartColumn, Columns3, Files, House, Inbox, Keyboard, Layers, LayoutDashboard, Map as MapIcon, Menu, Moon, Network, PanelLeft, Search, Settings, Sun, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { ApiError, type Board, type Project, type WorkspaceWithCounts } from "../api";
 import { cardCounts } from "../board";
@@ -30,6 +30,7 @@ const PAGES: { id: View; label: string; Icon: typeof House }[] = [
   { id: "overview", label: "Overview", Icon: LayoutDashboard },
   { id: "board", label: "Board", Icon: Columns3 },
   { id: "roadmap", label: "Roadmap", Icon: MapIcon },
+  { id: "statistics", label: "Statistics", Icon: ChartColumn },
   { id: "issues", label: "Issues", Icon: Inbox },
   { id: "architecture", label: "Architecture", Icon: Network },
   { id: "artifacts", label: "Artifacts", Icon: Files },
@@ -59,6 +60,7 @@ interface Props {
   issues: number;
   /** Home's scope: a workspace id, or null for every project. */
   homeScope: string | null;
+  /** Home of every project (null), or what is open for one workspace: Home, or the statistics. */
   onHomeScope: (id: string | null) => void;
   onHome: () => void;
   onWorkspace: (id: string) => void;
@@ -175,7 +177,7 @@ export function Navigation(props: Props) {
       {mobile && <button type="button" className="st-mobile-cover" tabIndex={-1} aria-label="Close navigation" onClick={() => onMobile(false)} />}
       <Sidebar mobile={mobile} collapsed={collapsed}>
         <div className="st-sidebar-header">
-          <button type="button" className="st-brand" title="Home (g h)" aria-current={home ? "page" : undefined} onClick={act(props.onHome)}>
+          <button type="button" className="st-brand" title="Home (g h)" aria-current={home && view !== "statistics" ? "page" : undefined} onClick={act(props.onHome)}>
             <Layers aria-hidden />
             Slate
           </button>
@@ -197,17 +199,21 @@ export function Navigation(props: Props) {
         {menu && <button type="button" tabIndex={-1} className="st-click-away" aria-label="Dismiss choices" onClick={close} />}
         {home ? (
           <div className="st-sidebar-links st-home-links">
-            <button type="button" aria-current={props.homeScope === null ? "page" : undefined} aria-label={withWaiting(`All projects, ${projectCount}`)} onClick={act(() => props.onHomeScope(null))}>
+            <button type="button" aria-current={props.homeScope === null && view !== "statistics" ? "page" : undefined} aria-label={withWaiting(`All projects, ${projectCount}`)} onClick={act(() => props.onHomeScope(null))}>
               <House aria-hidden />
               All projects
               <WaitingCount count={props.waiting} />
               <code>{projectCount}</code>
             </button>
+            <button type="button" aria-current={view === "statistics" ? "page" : undefined} onClick={act(() => props.onView("statistics"))}>
+              <ChartColumn aria-hidden />
+              Statistics
+            </button>
             {pinnedList}
             {workspaces.length > 1 && <h4>Workspaces</h4>}
             {workspaces.length > 1 &&
               workspaces.map((w) => (
-                <button key={w.id} type="button" aria-current={props.homeScope === w.id ? "page" : undefined} onClick={act(() => props.onHomeScope(w.id))}>
+                <button key={w.id} type="button" aria-current={props.homeScope === w.id ? (view === "statistics" ? "true" : "page") : undefined} onClick={act(() => props.onHomeScope(w.id))}>
                   <Boxes aria-hidden />
                   {w.name}
                   <code>{w.projectCount}</code>

@@ -31,6 +31,7 @@ import { Issues } from "./Issues";
 import { Overview } from "./Overview";
 import { Roadmap } from "./Roadmap";
 import { Settings } from "./Settings";
+import { Statistics } from "./Statistics";
 import { ErrorBoundary, Loading, Trouble } from "./Trouble";
 import { UpdateNotice } from "./UpdateNotice";
 import { WorkspaceView } from "./WorkspaceView";
@@ -113,7 +114,9 @@ export function App() {
   const view = url.view;
   const firstRun = noWorkspaces && view !== "settings";
   // The root URL, with no project, is Home; Workspace and Settings work without a project.
-  const home = !firstRun && !url.project && view !== "settings" && view !== "workspace";
+  const home = !firstRun && !url.project && view !== "settings" && view !== "workspace" && view !== "statistics";
+  /** The statistics of several projects: beside Home, with its sidebar. */
+  const together = !firstRun && !url.project && view === "statistics";
   /** slate's folders that stayed after a delete in Settings, on show there until another page or project is opened. */
   const [kept, setKept] = useState<string[]>([]);
   useEffect(() => {
@@ -352,10 +355,10 @@ export function App() {
         });
       });
     }
-    for (const [id, label] of [["overview", "Overview"], ["board", "Board"], ["roadmap", "Roadmap"], ["issues", "Issues"], ["architecture", "Architecture"], ["artifacts", "Artifacts"], ["workspace", "Workspace"]] as [View, string][]) {
+    for (const [id, label] of [["overview", "Overview"], ["board", "Board"], ["roadmap", "Roadmap"], ["statistics", "Statistics"], ["issues", "Issues"], ["architecture", "Architecture"], ["artifacts", "Artifacts"], ["workspace", "Workspace"]] as [View, string][]) {
       if (id === "architecture" && !archTab) continue;
       if (id === "artifacts" && !artifactsTab) continue;
-      if (id !== view && (url.project || id === "workspace")) list.push({ id: `view:${id}`, label: `Switch to ${label} view`, run: () => go({ view: id }) });
+      if (id !== view && (url.project || id === "workspace" || id === "statistics")) list.push({ id: `view:${id}`, label: `Switch to ${label} view`, run: () => go({ view: id }) });
     }
     if (url.project && project.data && !project.data.archived) {
       const { id, name } = project.data;
@@ -452,6 +455,17 @@ export function App() {
               setMilestoneFilter({ project: url.project, value: m });
               go({ view: "board", item: null });
             }}
+          />
+        </Page>
+      )}
+      {!firstRun && view === "statistics" && (url.project ? project.data && !personal : true) && (
+        <Page>
+          <Statistics
+            key={url.project ?? homeScope ?? ""}
+            project={project.data ?? null}
+            workspace={userWorkspaces.find((w) => w.id === homeScope) ?? null}
+            onItem={(id, item) => (id === url.project ? openItem(item) : go({ project: id, item, view: "board" }))}
+            onProject={(id) => go({ project: id, item: null, view: "statistics" })}
           />
         </Page>
       )}
@@ -557,7 +571,7 @@ export function App() {
         ) : (
           <IndexScreen view={view === "board" ? boardView : "List"}>
             <Navigation
-              home={home}
+              home={home || together}
               solo={solo}
               personal={personal}
               workspaces={personal ? (workspaces.data ?? []) : userWorkspaces}
@@ -577,7 +591,7 @@ export function App() {
               homeScope={homeScope}
               onHomeScope={(id) => {
                 setHomeScope(id);
-                if (!home) goHome();
+                if (!home && (id === null || !together)) goHome();
               }}
               onHome={() => {
                 setHomeScope(null);

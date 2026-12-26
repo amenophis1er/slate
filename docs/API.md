@@ -176,7 +176,7 @@ done
 - [Workspaces](#workspaces): [create a workspace](#create-a-workspace), [list workspaces](#list-workspaces), [read a workspace](#read-a-workspace), [change a workspace](#change-a-workspace), [find the repositories in a workspace](#find-the-repositories-in-a-workspace), [export a workspace](#export-a-workspace), [see everything at a glance](#see-everything-at-a-glance), [delete a workspace](#delete-a-workspace)
 - [Projects](#projects): [create a project](#create-a-project), [list projects](#list-projects), [read a project](#read-a-project), [find the project of a directory](#find-the-project-of-a-directory), [change a project](#change-a-project), [export a project](#export-a-project), [import a board file](#import-a-board-file), [find TODO comments](#find-todo-comments), [check the roadmap file](#check-the-roadmap-file), [delete a project](#delete-a-project)
 - [Columns](#columns): [read a project's columns](#read-a-projects-columns), [change a project's columns](#change-a-projects-columns), [read a workspace's columns](#read-a-workspaces-columns), [change a workspace's columns](#change-a-workspaces-columns)
-- [Items](#items): [add an item](#add-an-item), [search items](#search-items), [read an item](#read-an-item), [read the board](#read-the-board), [get the next item](#get-the-next-item), [change an item](#change-an-item), [read an item's checklist](#read-an-items-checklist), [tick a point](#tick-a-point), [move an item](#move-an-item), [claim an item](#claim-an-item), [let an item go](#let-an-item-go), [see an item's moves](#see-an-items-moves), [see a project's moves](#see-a-projects-moves), [see an item's commits](#see-an-items-commits), [see the commits of every item](#see-the-commits-of-every-item), [see which components an item changed](#see-which-components-an-item-changed), [see which components a milestone changed](#see-which-components-a-milestone-changed), [delete an item](#delete-an-item)
+- [Items](#items): [add an item](#add-an-item), [search items](#search-items), [read an item](#read-an-item), [read the board](#read-the-board), [get the next item](#get-the-next-item), [change an item](#change-an-item), [read an item's checklist](#read-an-items-checklist), [tick a point](#tick-a-point), [move an item](#move-an-item), [claim an item](#claim-an-item), [let an item go](#let-an-item-go), [see an item's moves](#see-an-items-moves), [see a project's moves](#see-a-projects-moves), [see how a project is going](#see-how-a-project-is-going), [see how all projects are going](#see-how-all-projects-are-going), [see an item's commits](#see-an-items-commits), [see the commits of every item](#see-the-commits-of-every-item), [see which components an item changed](#see-which-components-an-item-changed), [see which components a milestone changed](#see-which-components-a-milestone-changed), [delete an item](#delete-an-item)
 - [What an item points to](#what-an-item-points-to): [attach something](#attach-something), [read an attached file](#read-an-attached-file), [detach something](#detach-something), [see the state of an item's pull requests](#see-the-state-of-an-items-pull-requests), [see the state of every pull request](#see-the-state-of-every-pull-request), [link two items](#link-two-items), [unlink two items](#unlink-two-items)
 - [Threads and waiting](#threads-and-waiting): [write in an item's thread](#write-in-an-items-thread), [read an item's thread](#read-an-items-thread), [read one message](#read-one-message), [see the questions waiting for the user](#see-the-questions-waiting-for-the-user), [settle a question](#settle-a-question), [delete a message](#delete-a-message), [allow waiting on an item](#allow-waiting-on-an-item), [wait for something on an item](#wait-for-something-on-an-item)
 - [Reviews](#reviews): [start a review, or file one whole](#start-a-review-or-file-one-whole), [file a review](#file-a-review), [read an item's reviews](#read-an-items-reviews), [read one review](#read-one-review), [settle findings](#settle-findings), [delete a review](#delete-a-review)
@@ -1337,6 +1337,87 @@ curl -s "http://127.0.0.1:4848/api/projects/WEB/moves?since=2026-03-01"
 ]
 ```
 
+### See how a project is going
+
+`GET /api/projects/:id/stats`
+
+What waits for you (`review`), what is `stuck`, `stale` or `blocked`, the last twelve `weeks`, and how long items took. Each figure is the list of the items behind it, by id; `cards` says what those are. Times are in milliseconds. [SPEC.md](SPEC.md#statistics) says how each is counted.
+
+```bash
+curl -s http://127.0.0.1:4848/api/projects/WEB/stats
+```
+
+```json
+{
+  "open": ["RSNUDxUEzR"],
+  "done": 0,
+  "review": [],
+  "stuck": [],
+  "stale": [],
+  "blocked": [],
+  "weeks": [{ "start": "2026-03-02", "made": ["RSNUDxUEzR"], "finished": [], "open": 1 }],
+  "createdToDone": null,
+  "columns": [
+    { "name": "Backlog", "items": [] },
+    { "name": "Doing", "items": ["RSNUDxUEzR"] },
+    { "name": "To test", "items": [] }
+  ],
+  "cards": {
+    "RSNUDxUEzR": {
+      "id": "RSNUDxUEzR",
+      "key": "WEB-1",
+      "projectId": "5bAEXdujbf",
+      "title": "Sign in with a link",
+      "status": "doing",
+      "statusLabel": "Doing",
+      "kind": "active",
+      "milestone": "Launch",
+      "priority": 3,
+      "tags": ["auth"],
+      "createdAt": "2026-03-02T10:50:00.000Z",
+      "touchedAt": "2026-03-02T11:30:00.000Z",
+      "completedAt": null
+    }
+  },
+  …
+}
+```
+
+### See how all projects are going
+
+`GET /api/stats`
+
+The same as *See how a project is going*, over every project but the archived ones and the personal space. `projects` has each one's own figures. `columns` are three stages instead (not started, in motion, ready to check), and `milestones` and `stays` are null.
+
+| In the address | Type | | What |
+|---|---|---|---|
+| `workspaceId` | text |  | Only this workspace's projects. |
+
+```bash
+curl -s http://127.0.0.1:4848/api/stats
+```
+
+```json
+{
+  "open": ["RSNUDxUEzR"],
+  "done": 0,
+  "review": [],
+  "projects": [
+    {
+      "id": "5bAEXdujbf",
+      "key": "WEB",
+      "name": "Website",
+      "open": ["RSNUDxUEzR"],
+      "review": [],
+      "stale": [],
+      "blocked": [],
+      "finished": []
+    }
+  ],
+  …
+}
+```
+
 ### See an item's commits
 
 `GET /api/items/:id/commits`
@@ -1498,7 +1579,7 @@ Answers 201:
   "type": "file",
   "target": "PLAN.md#L3-4",
   "label": "The plan",
-  "createdAt": "2026-03-02T12:20:00.000Z"
+  "createdAt": "2026-03-02T12:30:00.000Z"
 }
 ```
 
@@ -1526,7 +1607,7 @@ curl -s "http://127.0.0.1:4848/api/items/WEB-1/refs/$REF/content"
     "type": "file",
     "target": "PLAN.md#L3-4",
     "label": "The plan",
-    "createdAt": "2026-03-02T12:20:00.000Z"
+    "createdAt": "2026-03-02T12:30:00.000Z"
   },
   "path": "/home/you/code/website/PLAN.md",
   "state": "ok",
@@ -1605,7 +1686,7 @@ Answers 201:
   "fromId": "RSNUDxUEzR",
   "toId": "9co490ih1u",
   "kind": "blocks",
-  "createdAt": "2026-03-02T12:45:00.000Z"
+  "createdAt": "2026-03-02T12:55:00.000Z"
 }
 ```
 
@@ -1665,7 +1746,7 @@ Answers 201:
   "handoff": null,
   "question": { "to": "user", "resolved": null },
   "author": { "by": null, "name": "nightly-script", "client": null },
-  "createdAt": "2026-03-02T12:55:00.000Z"
+  "createdAt": "2026-03-02T13:05:00.000Z"
 }
 ```
 
@@ -1694,7 +1775,7 @@ curl -s http://127.0.0.1:4848/api/items/WEB-1/messages
       "handoff": null,
       "question": { "to": "user", "resolved": null },
       "author": { "by": null, "name": "nightly-script", "client": null },
-      "createdAt": "2026-03-02T12:55:00.000Z"
+      "createdAt": "2026-03-02T13:05:00.000Z"
     }
   ]
 }
@@ -1742,7 +1823,7 @@ curl -s http://127.0.0.1:4848/api/questions
       "handoff": null,
       "question": { "to": "user", "resolved": null },
       "author": { "by": null, "name": "nightly-script", "client": null },
-      "createdAt": "2026-03-02T12:55:00.000Z",
+      "createdAt": "2026-03-02T13:05:00.000Z",
       "item": {
         "id": "RSNUDxUEzR",
         "key": "WEB-1",
@@ -1777,7 +1858,7 @@ curl -s http://127.0.0.1:4848/api/messages/WEB-M1/resolve \
   "question": {
     "to": "user",
     "resolved": {
-      "at": "2026-03-02T13:15:00.000Z",
+      "at": "2026-03-02T13:25:00.000Z",
       "answer": "No, once.",
       "author": { "by": null, "name": null, "client": null }
     }
@@ -1893,7 +1974,7 @@ Answers 201:
   "current": true,
   "state": "writing",
   "author": { "by": null, "name": "lint-bot", "client": null },
-  "createdAt": "2026-03-02T13:35:00.000Z",
+  "createdAt": "2026-03-02T13:45:00.000Z",
   "filedAt": null,
   "verdict": null,
   "summary": null,
@@ -1936,8 +2017,8 @@ curl -s http://127.0.0.1:4848/api/reviews/WEB-R1/file \
   "current": true,
   "state": "filed",
   "author": { "by": null, "name": "lint-bot", "client": null },
-  "createdAt": "2026-03-02T13:35:00.000Z",
-  "filedAt": "2026-03-02T13:40:00.000Z",
+  "createdAt": "2026-03-02T13:45:00.000Z",
+  "filedAt": "2026-03-02T13:50:00.000Z",
   "verdict": "changes",
   "summary": null,
   "findings": [
@@ -2048,7 +2129,7 @@ curl -s http://127.0.0.1:4848/api/findings/settle \
       "key": "WEB-R1.1",
       "state": "declined",
       "settled": {
-        "at": "2026-03-02T13:55:00.000Z",
+        "at": "2026-03-02T14:05:00.000Z",
         "commit": null,
         "reason": "It is a placeholder.",
         "duplicateOf": null,
@@ -2112,9 +2193,9 @@ Answers 201:
   "fingerprint": "backup-failed",
   "count": 1,
   "item": null,
-  "createdAt": "2026-03-02T14:05:00.000Z",
-  "openedAt": "2026-03-02T14:05:00.000Z",
-  "lastSeenAt": "2026-03-02T14:05:00.000Z",
+  "createdAt": "2026-03-02T14:15:00.000Z",
+  "openedAt": "2026-03-02T14:15:00.000Z",
+  "lastSeenAt": "2026-03-02T14:15:00.000Z",
   "closedAt": null,
   "details": "No space left on the disk.",
   "outcome": "filed"
@@ -2152,9 +2233,9 @@ curl -s http://127.0.0.1:4848/api/projects/WEB/issues
       "fingerprint": "backup-failed",
       "count": 1,
       "item": null,
-      "createdAt": "2026-03-02T14:05:00.000Z",
-      "openedAt": "2026-03-02T14:05:00.000Z",
-      "lastSeenAt": "2026-03-02T14:05:00.000Z",
+      "createdAt": "2026-03-02T14:15:00.000Z",
+      "openedAt": "2026-03-02T14:15:00.000Z",
+      "lastSeenAt": "2026-03-02T14:15:00.000Z",
       "closedAt": null
     }
   ]
@@ -2222,10 +2303,10 @@ curl -s http://127.0.0.1:4848/api/issues/WEB-I1/triage \
       "status": "backlog",
       "done": false
     },
-    "createdAt": "2026-03-02T14:05:00.000Z",
-    "openedAt": "2026-03-02T14:05:00.000Z",
-    "lastSeenAt": "2026-03-02T14:05:00.000Z",
-    "closedAt": "2026-03-02T14:20:00.000Z",
+    "createdAt": "2026-03-02T14:15:00.000Z",
+    "openedAt": "2026-03-02T14:15:00.000Z",
+    "lastSeenAt": "2026-03-02T14:15:00.000Z",
+    "closedAt": "2026-03-02T14:30:00.000Z",
     "details": "No space left on the disk."
   },
   …
@@ -2407,7 +2488,7 @@ curl -s http://127.0.0.1:4848/api/artifacts/WEB-A1/revisions
     "author": "user",
     "note": "Added hosting",
     "size": 151,
-    "createdAt": "2026-03-02T14:50:00.000Z"
+    "createdAt": "2026-03-02T15:00:00.000Z"
   },
   {
     "revision": 1,
@@ -2416,7 +2497,7 @@ curl -s http://127.0.0.1:4848/api/artifacts/WEB-A1/revisions
     "author": "user",
     "note": null,
     "size": 131,
-    "createdAt": "2026-03-02T14:30:00.000Z"
+    "createdAt": "2026-03-02T14:40:00.000Z"
   }
 ]
 ```
@@ -2550,8 +2631,8 @@ curl -s http://127.0.0.1:4848/api/artifacts/WEB-A3/focus \
       "revision": 1,
       "author": "user",
       "size": 491,
-      "createdAt": "2026-03-02T15:20:00.000Z",
-      "updatedAt": "2026-03-02T15:20:00.000Z"
+      "createdAt": "2026-03-02T15:30:00.000Z",
+      "updatedAt": "2026-03-02T15:30:00.000Z"
     },
     "frame": {
       "id": "mark",
@@ -2563,7 +2644,7 @@ curl -s http://127.0.0.1:4848/api/artifacts/WEB-A3/focus \
     },
     "selection": null,
     "last_selection": null,
-    "since": "2026-03-02T15:25:00.000Z"
+    "since": "2026-03-02T15:35:00.000Z"
   }
 }
 ```
@@ -2799,7 +2880,7 @@ curl -sN "http://127.0.0.1:4848/api/events?projectId=WEB"
 : connected
 
 event: item.updated
-data: {"type":"item.updated","workspaceId":"XzrZvIbzjZ","projectId":"5bAEXdujbf","id":"9co490ih1u","revision":2,"at":"2026-03-02T16:40:00.000Z"}
+data: {"type":"item.updated","workspaceId":"XzrZvIbzjZ","projectId":"5bAEXdujbf","id":"9co490ih1u","revision":2,"at":"2026-03-02T16:50:00.000Z"}
 ```
 
 ### Read about updates
