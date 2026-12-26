@@ -45,7 +45,7 @@ beforeEach(async () => {
   store = Store.open({ memory: true });
   services = createServices(store, { projectsRoot: path.join(tempDir(), "projects") });
   pdfsMade = 0;
-  const server = createMcpServer(services, { version: "test", pdf: async (a, { chosen }) => {
+  const server = createMcpServer(services, { version: "test", kit: async (a, { chosen }) => Buffer.from(`kit of ${a.title}, chosen ${chosen}`), pdf: async (a, { chosen }) => {
     pdfsMade++;
     if (a.title === "Meanwhile") writeFileSync(path.join(a.content, "x.pdf"), "the user's");
     return { body: Buffer.from(`${a.title} ${a.revision} ${chosen}`), missing: chosen ? ["Home"] : [] };
@@ -486,6 +486,33 @@ describe("mcp tools", () => {
     await call("add_item", { cwd: other, title: "utf-8 there" });
     expect(await titles({ cwd: repo, query: "utf-8" })).toEqual(["utf-8 here"]);
     expect((await callError("search_items", { query: "login", all_projects: true, project_id: second.id })).code).toBe("invalid_argument");
+  });
+
+  it("goes back to a kept revision, which is said alone, and gives an item's changes of column when asked", async () => {
+    const { repo } = await seed();
+    const made = await call("create_artifact", { cwd: repo, title: "Plan", content: "one" });
+    await call("update_artifact", { artifact_id: made.key, content: "two" });
+    expect((await callError("update_artifact", { artifact_id: made.key, restore: 1, title: "Other" })).message).toContain("restore goes alone");
+    expect((await callError("update_artifact", { artifact_id: made.key, restore: 1, expected_revision: 1 })).code).toBe("conflict");
+    expect(await call("update_artifact", { artifact_id: made.key, restore: 1, expected_revision: 2, cwd: repo })).toMatchObject({ content: "one", revision: 3, author: "agent" });
+
+    const item = await call("add_item", { cwd: repo, title: "Moves" });
+    await call("move_item", { item_id: item.key, status: "in_motion" });
+    expect(await call("get_item", { item_id: item.key })).not.toHaveProperty("moves");
+    const { moves } = await call("get_item", { item_id: item.key, include_moves: true });
+    expect(moves).toMatchObject([{ to: { key: "backlog" }, by: "agent" }, { from: { key: "backlog" }, to: { key: "in_motion" }, by: "agent" }]);
+  });
+
+  it("export_artifact makes a design's kit, and only a design's", async () => {
+    const { repo } = await seed();
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>';
+    const design = await call("create_artifact", { cwd: repo, title: "Marks", kind: "design", content: JSON.stringify({ frames: [{ name: "A", content: svg, width: 16, height: 16 }] }), picture: false });
+    const kit = await call("export_artifact", { artifact_id: design.key, path: `${repo}/out/`, format: "kit", frames: "chosen" });
+    expect(kit).toMatchObject({ path: path.join(repo, "out/marks-kit.zip"), format: "zip" });
+    expect(readFileSync(kit.path, "utf8")).toBe("kit of Marks, chosen true");
+    expect((await callError("export_artifact", { artifact_id: design.key, path: `${repo}/marks.pdf`, format: "kit" })).message).toContain("not a zip's name");
+    const doc = await call("create_artifact", { cwd: repo, title: "Plan", content: "one" });
+    expect((await callError("export_artifact", { artifact_id: doc.key, path: repo, format: "kit" })).message).toContain("only a design is exported as a kit");
   });
 
   it("answers and tool definitions stay within their size budget", async () => {

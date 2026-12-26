@@ -1,9 +1,10 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import type { Services } from "@slate/core";
+import type { Artifact, Services } from "@slate/core";
 import { createMcpServer, findBrowser, wrongBrowser } from "@slate/mcp";
 import { Hono } from "hono";
 import { agentsInfo } from "./agents.js";
 import { createApi, handleError } from "./api.js";
+import { designKitZip } from "./kit.js";
 import { artifactPdf, printHeaders } from "./print.js";
 import { eventStream } from "./events.js";
 import { servePage, serveSite } from "./sites.js";
@@ -119,7 +120,13 @@ export function createApp({ services, port, version, startedAt = Date.now(), uiD
     c.json({ jsonrpc: "2.0", error: { code: -32000, message: "Method not allowed" }, id: null }, 405, { Allow: "POST" }),
   );
   app.post("/mcp", async (c) => {
-    const server = createMcpServer(services, { version, baseUrl: `http://127.0.0.1:${port}`, pdf: (artifact, { chosen }) => artifactPdf(artifact, { chosen, cdns: services.projects.get(artifact.projectId).artifactCdns }, uiDir) });
+    const cdns = (artifact: Artifact) => services.projects.get(artifact.projectId).artifactCdns;
+    const server = createMcpServer(services, {
+      version,
+      baseUrl: `http://127.0.0.1:${port}`,
+      pdf: (artifact, { chosen }) => artifactPdf(artifact, { chosen, cdns: cdns(artifact) }, uiDir),
+      kit: (artifact, { chosen }) => designKitZip(artifact, { chosen, cdns: cdns(artifact) }),
+    });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);
     // Whoever asked is gone: closing ends what still runs for it, such as a wait that would take a wake-up.

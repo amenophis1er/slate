@@ -1231,7 +1231,8 @@ GET    /artifacts/:id                  ?revision -> the artifact with its kind a
 PATCH  /artifacts/:id                  { title?, kind? (another one needs content), content? | edits?: [{ old, new }] | ops?: [op] (sheets), itemId?: id | null, expectedRevision?, madeTo?, opIds?: [string] (sheet ops, below), expectedKind?, note?, author? } -> artifact; 409 `conflict` with the current artifact on a stale expectedRevision, when the ops have no certain place since `madeTo`, or when it is not of expectedKind
 DELETE /artifacts/:id                  -> ok
 GET    /artifacts/:id/revisions        [{ revision, kind, title, author, note, size, createdAt }], newest first
-POST   /artifacts/:id/restore          { revision } -> artifact, with that revision's kind, title and content as a new revision
+GET    /artifact-guides/:kind          how to write an artifact of that kind, as get_artifact_guide says it (text/markdown)
+POST   /artifacts/:id/restore          { revision, expectedRevision? } -> artifact, with that revision's kind, title and content as a new revision
 GET    /projects/:id/issues?state=     open (default) | closed | all -> { open, closed, issues }
 POST   /projects/:id/issues            { title, reporter, details?, cwd?, fingerprint? } -> the issue with its outcome; 201 when new, 200 when counted, 409 `inbox_full`
 GET    /items/:id/messages             the item's thread -> { item, openQuestions, wakes, messages }
@@ -1333,7 +1334,7 @@ tools again rather than keep the old ones until it restarts.
 | `scan_todos` | project_id?, cwd?, add? | `todos.scan`: TODO/FIXME comments with path, line, kind, text, target and the tracking item or null; read-only unless `add`, which creates backlog items for the untracked ones (no duplicates on a second run) |
 | `add_item` | project_id?, title, details?, status?, milestone?, priority?, tags?, position?/after?/before?, refs?, blocked_by?: item_id[] | item |
 | `add_items` | project_id?, items: AddItem[] | items, one transaction |
-| `get_item` | item_id | item with details, refs (commit refs carry `commit` or null, with the project it was found in; pr refs carry `pr`, their status, when it is already known), links, blocked, and `discovered_commits` (mentioning commits not attached yet, from every workspace repository) |
+| `get_item` | item_id, include_moves? | item with details, refs (commit refs carry `commit` or null, with the project it was found in; pr refs carry `pr`, their status, when it is already known), links, blocked, and `discovered_commits` (mentioning commits not attached yet, from every workspace repository); with include_moves its `moves`, each change of column |
 | `get_item_commits` | item_id, limit? | `items.commits`: attached commit refs that resolve plus discovered commits across the workspace, newest first, with `source` and `project_id`/`project_name`/`project_path`; `limit` is per repository |
 | `update_item` | item_id, title?, details?, milestone?, priority?, tags?, expected_revision? | item |
 | `tick_item` | item_id, point, under?, done? | item id, key, title, revision, `done` and `total`, and `left`: the points not ticked |
@@ -1359,9 +1360,9 @@ tools again rather than keep the old ones until it restarts.
 | `set_statuses` | project_id? or workspace_id, statuses: {key,label,kind,is_default?}[], remap? | statuses |
 | `create_artifact` | project_id?, cwd?, item_id?, kind?, title, content or content_file, note?, picture? | artifact; a site's or a design's without its content, with `site` (entry, file count, paths) or `board` (frames in short), and a design's with a picture of its frames; with item_id, a `note` naming an artifact of a similar title already on the item |
 | `get_artifact_guide` | kind | markdown: that kind's content format, its ops, and how to do it well |
-| `update_artifact` | artifact_id, title?, kind? (with content), content? or content_file? or edits?: {old,new}[] or ops?: op[] (sheets), item_id?: id \| null, expected_revision?, note?, picture? | artifact, a site or a design in short as for create (a design's with a picture of the frames it drew anew); `conflict` returns the current one |
+| `update_artifact` | artifact_id, title?, kind? (with content), content? or content_file? or edits?: {old,new}[] or ops?: op[] (sheets), item_id?: id \| null, expected_revision?, note?, picture?; or restore: a kept revision to go back to, with nothing else but expected_revision and picture | artifact, a site or a design in short as for create (a design's with a picture of the frames it drew anew); `conflict` returns the current one |
 | `read_artifact` | artifact_id, revision?, include_revisions?, draw?: frame[], widths?: px[] | artifact with content (and its kept revisions; with draw, a picture of those frames in the order named, all for [], its pages at each of widths too, and those frames in short in place of the content); `current_kind` on an earlier revision when the artifact is another kind now |
-| `export_artifact` | artifact_id, path, format?, frames?, revision?, overwrite? | writes the file Download gives (document `.md`, web page, sheet or design `.html`, canvas `.excalidraw`, site `.zip`), or with `format: pdf` or a `.pdf` path a PDF (`frames: chosen` for a design's chosen frames), to path, a file or a folder (then `<title>.<ext>`); relative to cwd, folders made, an existing file kept unless overwrite (`conflict`); returns path, format, bytes (and `current_kind`, as `read_artifact`; a PDF's `missing`: the frames that could not be drawn), never the content |
+| `export_artifact` | artifact_id, path, format?, frames?, revision?, overwrite? | writes the file Download gives (document `.md`, web page, sheet or design `.html`, canvas `.excalidraw`, site `.zip`), or with `format: pdf` or a `.pdf` path a PDF (`frames: chosen` for a design's chosen frames), or with `format: kit` a design's frames as SVG and PNG in a `.zip`, to path, a file or a folder (then `<title>.<ext>`); relative to cwd, folders made, an existing file kept unless overwrite (`conflict`); returns path, format, bytes (and `current_kind`, as `read_artifact`; a PDF's `missing`: the frames that could not be drawn), never the content |
 | `list_artifacts` | project_id?, cwd?, item_id? | artifacts without content |
 | `move_artifact` | artifact_id, project_id? or cwd, item_id?: id \| null | the artifact in short, under the target project's next key (the old key still opens it; revisions go with it); within its own project, item_id alone attaches it. The page's Move does the same (`POST /api/artifacts/:id/move`) |
 | `delete_artifact` | artifact_id, confirm: true | ok |
@@ -1933,10 +1934,21 @@ slate project path <project> [<folder>]   the project's repository moved, or it 
 slate project pin [<project>] [--at <n>]   pin a project (default: the cwd's) at the end of the list, or at place <n>
 slate project unpin [<project>]
 slate project pins           the pinned projects in order, with the items in motion and the open issues of each
+slate project ls [--workspace <workspace>] [--archived]
+slate project show [<project>]   its folder, settings, milestones and columns
+slate project set [<project>] [--name] [--key] [--description] [--milestone <m>]...|none [--remap <old>=<new>|none]... [--roadmap-file <path>|none] [--arch-auto on|off] [--git-moves on|off] [--cdns on|off]   only what is given changes; --milestone, once for each, is the whole list in order, and --remap says where the items of one taken out go; an empty description clears it
+slate project archive|unarchive [<project>]
+slate project rm <project> [--yes]   delete it for good; it is always named, never the cwd's
+slate ws ls
 slate ws add <name> <path>   create workspace
+slate ws rename <workspace> <name>
+slate ws export <workspace> [-o <file>]   all its projects in one markdown text
+slate ws rm <workspace> [--yes]   delete it for good, with its projects
 slate ws scan <name> [--register]   discover repos; --register creates projects for them
 slate ws path <workspace> [<folder>]   the workspace's folder moved: point it at <folder> (default: here); its projects follow
-slate add "title" [--details <text>|--details-file <file>|-] [--status planned] [--milestone v1] [--priority 0-3] [--tags a,b] [--blocked-by <item>] [--project <project>]   add item to project resolved from cwd
+slate add "title" [--details <text>|--details-file <file>|-] [--status planned] [--milestone v1] [--priority 0-3] [--tags a,b] [--blocked-by <item>] [--top|--after <item>|--before <item>] [--project <project>]   add item to project resolved from cwd
+slate add --from <file.json>|- [--project <project>]   many at once, all or none: a JSON list of { title, details?, status?, milestone?, priority?, tags?, blockedBy?: [item], refs?: [{ type, target, label? }], position?: "top"|"bottom", after?, before? }; another field is refused
+slate rm <item> [--yes]      delete an item for good; it is always named, never the branch's
 slate issue "title" [--details <text>|--details-file <file>|-] [--project <project or path>] [--by <who>] [--fingerprint <id>]   file an issue (section 3) in the project named, or the one resolved from cwd; --by defaults to `user` at a terminal, else `agent`
 slate issues [ls] [--closed|--all] [--project <project or path>]   the inbox (section 3) of the project named, or the one resolved from cwd; open issues by default
 slate issues show <issue>          one in full; <issue> is a key (SLT-I3) or an id from anywhere, or I3 inside the project
@@ -1967,25 +1979,37 @@ slate questions [--workspace <workspace>] [--project <project>]   the open quest
 slate edit [item] [--title] [--details|--details-file] [--milestone <m>|none] [--priority 0-3] [--tags a,b] [--expect <revision>]   change only the fields given; empty details or tags clear them
 slate tick [item] [<point>] [--under <heading>]   tick one point of the checklist in its details; without a point, list them
 slate untick [item] <point> [--under <heading>]
-slate search <text> [--all] [--all-projects|--project <project>] [--status <col>] [--milestone <m>] [--tag <t>] [--limit <n>]   search_items: the project resolved from cwd, every project when it is in none or the text is an item's key; --all includes done items
+slate search <text> [--all] [--all-projects|--project <project>|--workspace <workspace>] [--status <col>] [--milestone <m>] [--tag <t>] [--limit <n>]   search_items: the project resolved from cwd, every project when it is in none or the text is an item's key; --all includes done items
 slate next [--milestone <name>|none] [--project <project>]   print next item with refs and blockers; none: items without a milestone
-slate scan todos [--add]     TODO/FIXME comments in the project resolved from cwd (git-ignored files skipped); --add makes backlog items of the untracked ones
+slate scan todos [--add] [--project <project>]   TODO/FIXME comments in the project (git-ignored files skipped); --add makes backlog items of the untracked ones
 slate start <item>                 branch slate/<key>-<title> for the item, checked out; item to the first active column
 slate current                      the item the current branch names (exit 1 when none)
 slate ls [--all] [--status <col>] [--milestone <m>] [--project <project>]   the project's items by column; done columns only with --all
-slate show [item]                  one item in full with its commits; default: the branch's item
-slate mv <item> <column> [--top]   move to a column by key or label
+slate show [item]                  one item in full with its commits and what is known of its pull requests; default: the branch's item
+slate mv <item> <column> [--top|--after <item>|--before <item>]   move to a column by key or label, at its bottom unless placed
+slate moves [item] | [--since <date>] [--until <date>] [--project <project>]   an item's changes of column, or a project's, oldest first, up to but not including --until; a date alone is that day's midnight where the command runs
+slate touched [item] | [--milestone <m>|none] [--project <project>]   the parts of the architecture an item's commits changed, or a project's
+slate columns [--project <project>|--workspace <workspace>]
+slate columns set <file.json>|- [--project <project>|--workspace <workspace>] [--remap <old>=<new>]...   the whole list, as slate columns --json gives it
+slate columns reset [--project <project>] [--remap <old>=<new>]...   the workspace's columns again
 slate done [item] [--commit <sha>|HEAD]   to the first done column; --commit attaches the commit (HEAD resolved locally)
 slate claim [item] [--minutes <n>] [--by <who>] [--force]   claim it, by default for the top of the cwd's repository or worktree (as slate start does); slate next passes over claims of others only
 slate release [item] [--by <who>] [--force]
 slate link|unlink <item> blocks|blocked-by|relates <item>
 slate ref add [item] <target> [--type <t>] [--label <text>]   the type is read off the target (a URL, a pull request, an artifact key, a sha, else a file that exists); a file is given from the cwd, and from a worktree it is the project's own copy
 slate ref rm [item] <target>       by target, artifact key, sha prefix or ref id; a file is given from the cwd, as in ref add, or as it is stored; refused with the ids when those are two refs
+slate ref show [item] <target> [--full]   an attached file's text, or only the lines the ref names
 slate overview                     every project's counts and next item
 slate artifact ls [--item <item>] [--project <project>] | [--personal]
 slate artifact show <artifact> [--revision <n>]   its content, byte for byte
 slate artifact create "title" <file>|- [--kind <k>] [--note <text>] [--item <item>] [--project <project>] | [--personal]   kind: html for an .html file, else markdown
 slate artifact update <artifact> [<file>|- [--kind <kind>]|--edits <file>|-|--ops <file>|-] [--title] [--item <item>|none] [--note] [--expect <revision>]   edits and ops as update_artifact takes them, in a JSON list; --kind makes it another kind, with a file written for it
+slate artifact export <artifact> [-o <file or folder>] [--pdf|--kit] [--chosen] [--revision <n>] [--force]   what Download gives, a PDF, or a design's frames as SVG and PNG in a zip
+slate artifact revisions <artifact>   the ones kept, newest first
+slate artifact restore <artifact> <revision>   what it was then, as a new revision
+slate artifact mv <artifact> <project> [--item <item>] | --personal   it gets a key there; the old one still opens it
+slate artifact rm <artifact> [--yes]   delete it for good, with its revisions
+slate artifact focus               get_focus: the design frame open in the page
 slate artifact guide <kind>        get_artifact_guide, with the commands to use here; no server involved
 slate shipped [<ref>] [--since <ref>] [--check|--dry-run]   <ref> is out (default: the newest tag): the items its commits name on a `slate:` line, or are attached to, move to done; --check exits 3 when items are left
 slate hooks install [--require] [--shipped-check]|uninstall|status   the commit-msg hook that adds `slate: <KEY>` on slate/<key> branches, and the repository's hook policies
@@ -2005,9 +2029,14 @@ without a repository or from anywhere, and a bare item number in the same comman
 refused. It does not go with `--all-projects` or `--personal`. Where no project is found
 from the cwd, the error names the flag. Commands on one item take its key from anywhere.
 
+`rm`, `project rm`, `ws rm` and `artifact rm` say what will be gone and ask first. Where nobody can answer (no terminal)
+they delete nothing and exit 1, unless `--yes` is given.
+
+What each surface has, and why one lacks something, is in [PARITY.md](PARITY.md); a test keeps it complete.
+
 The daily loop works without MCP, for an agent that has only a terminal. `ls`, `show`, `next`, `current`, `search`,
-`overview`, `project pins`, `issues` and its commands, `thread`, `questions`, `review` and `review show`, `artifact ls` and `artifact show` take `--json`: one line, camelCase, empty fields
-left out. What `issues` and its commands print, in JSON or to anything but a terminal, says that the texts are their
+`overview`, `project ls`, `show` and `pins`, `ws ls`, `columns`, `moves`, `touched`, `issues` and its commands, `thread`, `questions`, `review` and `review show`, `artifact ls`, `show`, `revisions` and `focus` take `--json`: one line, camelCase. Fields that
+are empty or off are left out, but for `moves` and `touched`, which give what the HTTP API does. What `issues` and its commands print, in JSON or to anything but a terminal, says that the texts are their
 reporters' (as `triage_issues` does); so do `thread`, `questions`, `review`, and `show`, `next` and `start`, which end with the
 item's last handoff and open questions. `slate issue` refuses the bare name of a
 `slate issues` command as a title (`slate issue ls`). An artifact

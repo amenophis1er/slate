@@ -1,5 +1,5 @@
 import { type Artifact, parseDesign, sectionsOf } from "@slate/core";
-import { exportArtifact, renderFrame } from "@slate/mcp";
+import { exportArtifact, renderFrame, zip } from "@slate/mcp";
 import { inlineFonts } from "./fonts.js";
 
 /**
@@ -20,6 +20,11 @@ export interface KitOptions {
   /** Only the frames marked chosen; all of them when none is. */
   chosen?: boolean;
   cdns: boolean;
+}
+
+/** The kit as one file. */
+export async function designKitZip(artifact: Artifact, options: KitOptions): Promise<Uint8Array> {
+  return zip(await designKit(artifact, options), new Date(artifact.updatedAt));
 }
 
 export async function designKit(artifact: Artifact, options: KitOptions): Promise<{ path: string; body: Uint8Array }[]> {

@@ -91,7 +91,7 @@ describe("parseCommand", () => {
     expect(parseCommand(["ws", "add", "home", "~/code"])).toEqual({ name: "ws-add", workspace: "home", path: "~/code" });
     expect(parseCommand(["ws", "scan", "home", "--register"])).toEqual({ name: "ws-scan", workspace: "home", register: true });
     expect(() => parseCommand(["ws", "add", "home"])).toThrow(/usage: slate ws add <name> <path>/);
-    expect(() => parseCommand(["ws", "rm", "home"])).toThrow(UsageError);
+    expect(() => parseCommand(["ws", "drop", "home"])).toThrow(UsageError);
     expect(parseCommand(["add", "Ship it", "--status", "planned", "--milestone", "v1", "--blocked-by", "a", "--blocked-by", "b"])).toEqual({
       name: "add",
       title: "Ship it",

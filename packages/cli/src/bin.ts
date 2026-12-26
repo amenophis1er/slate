@@ -29,12 +29,31 @@ Usage:
                                      end or at place <n>; again with --at moves it
   slate project unpin [<project>]    take it out of the list
   slate project pins                 the pinned projects in order, with what is in motion and the open issues
+  slate project ls [--workspace <workspace>] [--archived]
+  slate project show [<project>]     its folder, settings, milestones and columns
+  slate project set [<project>] [--name <name>] [--key <key>] [--description <text>]
+                    [--milestone <m>]...|none [--remap <old>=<new>|none]... [--roadmap-file <path>|none]
+                    [--arch-auto on|off] [--git-moves on|off] [--cdns on|off]
+                                     change only what is given; --milestone, once for each, is the whole list in
+                                     order, and --remap says where the items of one taken out go
+  slate project archive|unarchive [<project>]
+  slate project rm <project> [--yes] delete it with its items for good; the files stay
+  slate ws ls                        the workspaces, their folders and how many projects each has
   slate ws add <name> <path>         create a workspace
+  slate ws rename <workspace> <name>
+  slate ws export <workspace> [-o <file>]
+                                     all its projects in one markdown text
+  slate ws rm <workspace> [--yes]    delete it with its projects and their items for good; the files stay
   slate ws path <workspace> [<folder>]
                                      the workspace's folder moved: point it at <folder> (default: here); its projects follow
   slate ws scan <name> [--register]  find git repositories; --register adds them as projects
   slate add "title" [--details <text> | --details-file <file>|-] [--status <key>] [--milestone <name>]
-            [--priority 0-3] [--tags a,b] [--blocked-by <item>]... [--project <project>]
+            [--priority 0-3] [--tags a,b] [--blocked-by <item>]... [--top | --after <item> | --before <item>]
+            [--project <project>]
+  slate add --from <file.json>|- [--project <project>]
+                                     many at once, all or none: a JSON list of { title, details, status, milestone,
+                                     priority, tags, blockedBy: [item], refs: [{ type, target, label }] }
+  slate rm <item> [--yes]            delete an item for good; one that is finished goes to a done column instead
   slate issue "title" [--details <text> | --details-file <file>|-] [--project <project or path>]
               [--by <who>] [--fingerprint <id>]
                                      report a problem: it waits in the project's Issues tab, off the board, until
@@ -87,7 +106,8 @@ Usage:
   slate untick [item] <point> [--under <heading>]
                                      one point of the item's checklist, by all its words, the rest of its
                                      details left as they are; tick without a point lists them
-  slate search <text> [--all] [--all-projects | --project <project>] [--status <col>] [--milestone <m>] [--tag <t>] [--limit <n>]
+  slate search <text> [--all] [--all-projects | --project <project> | --workspace <workspace>]
+               [--status <col>] [--milestone <m>] [--tag <t>] [--limit <n>]
                                      items of this directory's project with the text in their title or details;
                                      --all includes done ones, --all-projects looks everywhere
   slate start <item>                 branch slate/<key>-<title> for an item (key, number or id), checked
@@ -101,18 +121,33 @@ Usage:
   slate ref add [item] <target> [--type file|url|commit|pr|artifact] [--label <text>]
                                      attach a file (path#L40-80 for lines), URL, commit, PR or artifact to an item
   slate ref rm [item] <target>       detach it
+  slate ref show [item] <target> [--full]
+                                     an attached file's text, or the lines the ref names (--full: all of it)
+  slate moves [item] | [--since <date>] [--until <date>] [--project <project>]
+                                     when an item changed column, and who moved it; without one, the project's
+  slate touched [item] | [--milestone <m>|none] [--project <project>]
+                                     the parts of the architecture an item's commits changed; without one, the project's
+  slate columns [--project <project> | --workspace <workspace>]
+                                     the columns of the board, in order
+  slate columns set <file.json>|- [--project <project> | --workspace <workspace>] [--remap <old>=<new>]...
+                                     replace them with a list like the one slate columns --json gives; --remap says
+                                     where the items of a column taken out go
+  slate columns reset [--project <project>] [--remap <old>=<new>]...
+                                     the workspace's columns again
   slate ls [--all] [--status <col>] [--milestone <m>] [--project <project>]
                                      the project's items by column (done columns only with --all)
   slate show [item]                  an item in full, with its commits (default: the branch's item)
-  slate mv <item> <column> [--top]   move an item to a column (key or label)
+  slate mv <item> <column> [--top | --after <item> | --before <item>]
+                                     move an item to a column (key or label), at the bottom unless placed
   slate done [item] [--commit HEAD]  to the first done column; --commit attaches the sha (HEAD works)
   slate overview                     every project: how many items in each kind of column, and the next one
   slate artifact ls [--item <item>] [--project <project>] | [--personal]
   slate artifact show <artifact> [--revision <n>]
                                      its content, exactly
-  slate artifact export <artifact> [-o <file or folder>] [--pdf [--chosen]] [--revision <n>] [--force]
-                                     to a file: what Download gives, or a PDF (not of a web page or site), of a
-                                     design's chosen frames with --chosen; it needs Chrome or another Chromium
+  slate artifact export <artifact> [-o <file or folder>] [--pdf | --kit] [--chosen] [--revision <n>] [--force]
+                                     to a file: what Download gives, or a PDF (not of a web page or site; it needs
+                                     Chrome or another Chromium), or a design's frames as SVG and PNG files in a
+                                     zip (--kit); --chosen keeps to its chosen frames
   slate artifact create "title" <file>|- [--kind <kind>] [--note <text>]
                         [--item <item>] [--project <project>] | [--personal]
                                      kinds: markdown (the default; html for an .html file), sheet, html, canvas, design, site
@@ -121,6 +156,14 @@ Usage:
                                      new content (as another kind, with --kind), exact replacements or ops; the
                                      old content is kept
   slate artifact guide <kind>        how to write that kind, its edits and its ops
+  slate artifact revisions <artifact>
+  slate artifact restore <artifact> <revision>
+                                     what it was then, as a new revision
+  slate artifact mv <artifact> <project> [--item <item>] | --personal
+                                     to another project, or to your personal space; the old key still opens it
+  slate artifact rm <artifact> [--yes]
+                                     delete it with its revisions for good
+  slate artifact focus               the design frame open in slate, and the shape selected in it
   slate shipped [<ref>] [--since <ref>] [--check|--dry-run]
                                      <ref> is out (default: the newest tag): the items its commits since the
                                      tag before name on a "slate: <key>" line, or are attached to, move to
@@ -137,7 +180,8 @@ Usage:
   slate next [--milestone <name>] [--project <project>]
                                      the next unblocked item for the project in this directory;
                                      --milestone none keeps to items without a milestone
-  slate scan todos [--add]           TODO/FIXME comments in this directory's project (git-ignored files
+  slate scan todos [--add] [--project <project>]
+                                     TODO/FIXME comments in the project (git-ignored files
                                      skipped); --add makes backlog items of the untracked ones
   slate export [project] [-o <file>] the project as a board file (markdown) to stdout or a file
   slate import <file> [--project <p>] [--dry-run] [--prune] [--force]
@@ -156,8 +200,9 @@ a repository or from anywhere; a bare item number in the same command is then th
 An <issue> is a key (SLT-I3), I3 in this project, or an id. In its commands an item's bare number is one of the
 issue's project. A <question> or <message> is a key (SLT-M3), M3 in this project, or an id; a <review>
 is SLT-R12 or R12, and a <finding> SLT-R12.3 or R12.3.
-ls, show, next, current, search, overview, project pins, issues and its commands, thread, questions, review and
-review show, artifact ls and artifact show take --json: one line, empty fields left out.
+ls, show, next, current, search, overview, project ls, show and pins, ws ls, columns, moves, touched, issues and its
+commands, thread, questions, review and review show, artifact ls, show, revisions and focus take --json: one line.
+rm, project rm, ws rm and artifact rm ask first; where nobody can answer they need --yes.
 
 Every command that talks to the server takes --port <n> (default 4848, or SLATE_PORT).
 HTML frames are drawn for agents by the Chrome, Edge, Chromium or Brave installed here, or by the
@@ -336,6 +381,11 @@ async function execute(cmd: Command): Promise<number> {
   const [{ ensureServer }, client, items] = await Promise.all([import("./commands.js"), import("./client.js"), import("./items.js")]);
   // Only when it is needed: `slate current` runs on every status line.
   const artifacts = () => import("./artifact.js");
+  const manage = () => import("./manage.js");
+  const asked = async ({ yes }: { yes: boolean }) => {
+    const { askYes, atTerminal } = await import("./confirm.js");
+    return { yes, ask: atTerminal() ? askYes : null };
+  };
   const withDetails = async <C extends { name: string; details?: string; detailsFile?: string }>(c: C): Promise<C> =>
     c.detailsFile === undefined ? c : { ...c, details: await artifacts().then(async (a) => a.someText(await a.readInput(c.detailsFile!, process.cwd()), `no text in ${c.detailsFile === "-" ? "stdin" : c.detailsFile}, ${c.name === "add" ? "so no item was added; leave the option out for an item without details" : c.name === "issue" ? "so nothing was filed" : `so nothing was changed; --details "" clears the details`}`)) };
   /** The text, or stdin's for "-". */
@@ -357,6 +407,58 @@ async function execute(cmd: Command): Promise<number> {
       return print(await client.projectPin(port, process.cwd(), cmd.project, false));
     case "project-pins":
       return print(await client.projectPins(port, cmd.json));
+    case "project-ls":
+      return print(await (await manage()).listProjects(port, cmd));
+    case "project-show":
+      return print(await (await manage()).showProject(port, process.cwd(), cmd.project, cmd.json));
+    case "project-set":
+      return print(await (await manage()).setProject(port, process.cwd(), cmd.project, cmd.settings));
+    case "project-archive":
+      return print(await (await manage()).archiveProject(port, process.cwd(), cmd.project, cmd.archived));
+    case "project-rm":
+      return print(await (await manage()).removeProject(port, process.cwd(), cmd.project, await asked(cmd)));
+    case "ws-ls":
+      return print(await (await manage()).listWorkspaces(port, cmd.json));
+    case "ws-rename":
+      return print(await (await manage()).renameWorkspace(port, cmd.workspace, cmd.to));
+    case "ws-rm":
+      return print(await (await manage()).removeWorkspace(port, cmd.workspace, await asked(cmd)));
+    case "ws-export": {
+      const text = await (await manage()).exportWorkspace(port, cmd.workspace);
+      if (!cmd.output) process.stdout.write(text);
+      else {
+        (await import("node:fs")).writeFileSync(cmd.output, text);
+        console.log(`wrote ${cmd.output}`);
+      }
+      return 0;
+    }
+    case "columns":
+      return print(await (await manage()).showColumns(port, process.cwd(), cmd, cmd.json));
+    case "columns-set":
+      return print(await (await manage()).setColumns(port, process.cwd(), cmd, await artifacts().then((a) => a.readInput(cmd.file, process.cwd())), cmd.remap));
+    case "columns-reset":
+      return print(await (await manage()).setColumns(port, process.cwd(), cmd, null, cmd.remap));
+    case "add-many":
+      return print(await (await manage()).addItems(port, process.cwd(), await artifacts().then((a) => a.readInput(cmd.file, process.cwd())), cmd.project));
+    case "rm":
+      return print(await (await manage()).removeItem(port, process.cwd(), cmd.item, await asked(cmd)));
+    case "ref-show":
+      process.stdout.write(await (await manage()).showRef(port, process.cwd(), cmd));
+      return 0;
+    case "touched":
+      return print(await (await manage()).touched(port, process.cwd(), cmd));
+    case "moves":
+      return print(await (await manage()).listMoves(port, process.cwd(), cmd));
+    case "artifact-revisions":
+      return print(await (await artifacts()).listRevisions(port, process.cwd(), cmd));
+    case "artifact-restore":
+      return print(await (await artifacts()).restoreRevision(port, process.cwd(), author, cmd));
+    case "artifact-mv":
+      return print(await (await artifacts()).moveArtifact(port, process.cwd(), cmd));
+    case "artifact-rm":
+      return print(await (await artifacts()).removeArtifact(port, process.cwd(), cmd.artifact, await asked(cmd)));
+    case "artifact-focus":
+      return print(await (await artifacts()).showFocus(port, cmd.json));
     case "ws-path":
       return print(await client.wsPath(port, cmd.workspace, cmd.dir));
     case "ws-add":
@@ -456,13 +558,13 @@ async function execute(cmd: Command): Promise<number> {
     case "next":
       return print(await client.nextItem(port, process.cwd(), cmd.milestone, cmd.json, cmd.project, forProgram));
     case "scan-todos":
-      return print(await client.scanTodos(port, process.cwd(), cmd.add));
+      return print(await client.scanTodos(port, process.cwd(), cmd.add, cmd.project));
     case "ls":
       return print(await client.listItems(port, process.cwd(), cmd));
     case "show":
       return print(await client.showItem(port, process.cwd(), cmd.item, cmd.json, forProgram));
     case "mv":
-      return print(await client.moveItem(port, process.cwd(), cmd.item, cmd.column, cmd.top));
+      return print(await client.moveItem(port, process.cwd(), cmd.item, cmd.column, cmd));
     case "done":
       return print(await client.doneItem(port, process.cwd(), cmd.item, cmd.commit));
     case "shipped": {

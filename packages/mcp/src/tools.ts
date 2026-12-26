@@ -127,7 +127,10 @@ const DESTROY: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, o
 /** An artifact as a PDF; for a design, all its frames or only the chosen ones. */
 export type PdfMaker = (artifact: Artifact, options: { chosen: boolean }) => Promise<{ body: Uint8Array; missing: string[] }>;
 
-export function registerTools(server: McpServer, services: Services, baseUrl?: string, pdf?: PdfMaker): void {
+/** A design's frames as files, in a zip. */
+export type KitMaker = (artifact: Artifact, options: { chosen: boolean }) => Promise<Uint8Array>;
+
+export function registerTools(server: McpServer, services: Services, baseUrl?: string, pdf?: PdfMaker, kit?: KitMaker): void {
   const definitions: ToolDefinition[] = [];
   function tool<S extends z.ZodRawShape>(
     name: string,
@@ -179,7 +182,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "list_workspaces",
-    "List workspaces (a named root directory grouping projects) with their project counts. Read-only.",
+    "List workspaces (a named root directory grouping projects) with their project counts.",
     {},
     READ,
     () => services.workspaces.list(),
@@ -226,7 +229,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "scan_workspace",
-    "Find git repositories up to 3 levels under the workspace root. registered=true marks those that are projects already; register others with create_project. Read-only.",
+    "Find git repositories up to 3 levels under the workspace root. registered=true marks those that are projects already; register others with create_project.",
     { workspace_id: idSchema },
     READ,
     (a) => services.workspaces.scan(a.workspace_id),
@@ -234,7 +237,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "get_overview",
-    "Every workspace with its projects: item counts by status kind, open blocked items, and next, the item get_next would pick. For 'what is going on' or to choose a project; list_projects has paths and settings. Read-only.",
+    "Every workspace with its projects: item counts by status kind, open blocked items, and next, the item get_next would pick. For 'what is going on' or to choose a project; list_projects has paths and settings.",
     {},
     READ,
     () => briefOverview(services.overview()),
@@ -242,7 +245,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "list_projects",
-    "List projects, optionally one workspace's, or the user's pinned ones in order. Settings that are off or empty are left out, and arch_run unless the last run failed or was skipped. Read-only.",
+    "List projects, optionally one workspace's, or the user's pinned ones in order. Settings that are off or empty are left out, and arch_run unless the last run failed or was skipped.",
     { workspace_id: idSchema.optional(), include_archived: z.boolean().optional(), pinned: z.boolean().optional() },
     READ,
     (a) => services.projects.list({ workspaceId: a.workspace_id, includeArchived: a.include_archived, pinned: a.pinned }).map(briefProject),
@@ -324,7 +327,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "resolve_context",
-    "Find the workspace and project cwd is in (its ancestors, or a git worktree's main repo), the branch checked out there, and the item that branch names (`slate/SLT-42-…`). Nulls when nothing matches. Use first when unsure which project or item you are on. Read-only.",
+    "Find the workspace and project cwd is in (its ancestors, or a git worktree's main repo), the branch checked out there, and the item that branch names (`slate/SLT-42-…`). Nulls when nothing matches. Use first when unsure which project or item you are on.",
     {},
     READ,
     (a) => {
@@ -335,7 +338,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "get_board",
-    "The project's board: columns in workflow order with their items, and what blocks each (blocked_by). Done columns give only a count unless include_done is true. Read-only.",
+    "The project's board: columns in workflow order with their items, and what blocks each (blocked_by). Done columns give only a count unless include_done is true.",
     { project_id: projectId, include_done: z.boolean().optional() },
     READ,
     (a) => services.items.board({ projectId: project(a).id, includeDone: a.include_done }),
@@ -343,7 +346,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "export_board",
-    "The board as a board file, as `slate export` writes it: markdown with the columns and milestones in frontmatter, a section per column and a checklist line per item with its metadata, refs and details. Edit it and pass it to import_board to change many items. Read-only.",
+    "The board as a board file, as `slate export` writes it: markdown with the columns and milestones in frontmatter, a section per column and a checklist line per item with its metadata, refs and details. Edit it and pass it to import_board to change many items.",
     { project_id: projectId },
     READ,
     (a) => services.export.project(project(a).id),
@@ -389,19 +392,20 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "get_item",
-    "One item with its details, refs, links (blocked_by, blocks, relates), blocked flag, thread (last handoff, open questions), reviews in short, and discovered_commits: commits in the workspace's repositories that name it and are not attached yet. Read-only.",
-    { item_id: itemId },
+    "One item with its details, refs, links (blocked_by, blocks, relates), blocked flag, thread (last handoff, open questions), reviews in short, and discovered_commits: commits in the workspace's repositories that name it and are not attached yet.",
+    { item_id: itemId, include_moves: z.boolean().optional().describe("Also its changes of column: when, and who.") },
     READ,
     async (a) => {
       const [item, commits] = await Promise.all([services.items.getResolved(a.item_id), services.items.commits(a.item_id)]);
       const refs = await services.prs.withKnown(item.refs, item.projectId);
-      return { ...item, refs, discoveredCommits: commits.filter((c) => c.source === "discovered").map(({ refId: _, ...c }) => c) };
+      const moves = a.include_moves ? { moves: services.moves.forItem(a.item_id).map(({ itemId: _, projectId: __, ...m }) => said(m)) } : {};
+      return { ...item, refs, discoveredCommits: commits.filter((c) => c.source === "discovered").map(({ refId: _, ...c }) => c), ...moves };
     },
   );
 
   tool(
     "get_item_commits",
-    `An item's commits, newest first, from every project repository in the workspace: attached refs (source 'ref') and commits whose message names it (source 'discovered'). Read-only. ${CONVENTION}`,
+    `An item's commits, newest first, from every project repository in the workspace: attached refs (source 'ref') and commits whose message names it (source 'discovered'). ${CONVENTION}`,
     { item_id: itemId, limit: z.int().min(1).max(5000).optional().describe("Commits to walk back from HEAD, per repository. Default 500.") },
     READ,
     (a) => services.items.commits(a.item_id, a.limit === undefined ? {} : { limit: a.limit }),
@@ -409,7 +413,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "get_touched_components",
-    "Which parts of the architecture (docs/architecture: components.json, else the packages of facts.json) commits changed. With item_id, for that item's commits, with files; without it, for the project's items in milestone, with counts. Files in no component are Other. model is null when the project has no architecture model (run `slate arch`). Only commits in the project's own repository count. Read-only.",
+    "Which parts of the architecture (docs/architecture: components.json, else the packages of facts.json) commits changed. With item_id, for that item's commits, with files; without it, for the project's items in milestone, with counts. Files in no component are Other. model is null when the project has no architecture model (run `slate arch`). Only commits in the project's own repository count.",
     {
       item_id: itemId.optional(),
       project_id: projectId,
@@ -492,7 +496,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "get_next",
-    `What to work on next: the first unblocked item in the active columns, then the backlog ones, by board order (not priority). Skips items another agent has claimed. Returns the item with its refs, or null, and how many were skipped as blocked or claimed. Read-only. ${CONVENTION}`,
+    `What to work on next: the first unblocked item in the active columns, then the backlog ones, by board order (not priority). Skips items another agent has claimed. Returns the item with its refs, or null, and how many were skipped as blocked or claimed. ${CONVENTION}`,
     {
       project_id: projectId,
       claimant: z.string().optional().describe("Whose claims are yours. Default: cwd."),
@@ -535,7 +539,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "read_thread",
-    "An item's thread, oldest first: the notes, handoffs and questions agents and the user left on it. Without item_id, the open questions waiting for the user, in every project, or those of workspace_id or project_id. Read-only.",
+    "An item's thread, oldest first: the notes, handoffs and questions agents and the user left on it. Without item_id, the open questions waiting for the user, in every project, or those of workspace_id or project_id.",
     { item_id: itemId.optional(), workspace_id: idSchema.optional(), project_id: idSchema.optional() },
     READ,
     (a) => {
@@ -647,7 +651,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "read_reviews",
-    "An item's reviews, oldest first, each with its open findings: everything left to fix in one call. `current`: it read the latest commit. One is `withheld` while others review its commit: its findings are counted in open_findings, and shown with `all`. With review_id, that one with all its findings. Read-only.",
+    "An item's reviews, oldest first, each with its open findings: everything left to fix in one call. `current`: it read the latest commit. One is `withheld` while others review its commit: its findings are counted in open_findings, and shown with `all`. With review_id, that one with all its findings.",
     {
       item_id: itemId.optional(),
       review_id: reviewId.optional(),
@@ -754,7 +758,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "read_ref",
-    "Read a file ref's content (at most 256 KB, inside the project). state is 'ok', 'missing' or 'binary'. A ref with a line range returns those lines, and lines {start, end, total}. Read-only.",
+    "Read a file ref's content (at most 256 KB, inside the project). state is 'ok', 'missing' or 'binary'. A ref with a line range returns those lines, and lines {start, end, total}.",
     { ref_id: idSchema },
     READ,
     (a) => services.refs.read(a.ref_id),
@@ -930,7 +934,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "get_artifact_guide",
-    "How to write an artifact of a kind: its content's format, the ops that change it, and how to do it well. Call it before you make or change your first sheet, canvas, design, html or site in a session. Read-only.",
+    "How to write an artifact of a kind: its content's format, the ops that change it, and how to do it well. Call it before you make or change your first sheet, canvas, design, html or site in a session.",
     { kind: artifactKindSchema },
     READ,
     (a) => ARTIFACT_GUIDES[a.kind],
@@ -952,11 +956,18 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
         .describe("Sheet, design or site changes."),
       item_id: itemId.nullable().optional().describe("Attach it to this item; null detaches it."),
       expected_revision: z.int().min(1).optional(),
+      restore: z.int().min(1).optional().describe("Alone: back to this kept revision, as a new one."),
       note: z.string().optional().describe("One line on this revision, for its history."),
       picture,
     },
     WRITE,
     (a) => {
+      if (a.restore !== undefined) {
+        const { artifact_id: id, restore: revision, cwd: _, picture: __, expected_revision: expected, ...others } = a;
+        if (Object.values(others).some((v) => v !== undefined)) throw new SlateError("invalid_argument", "restore goes alone: it brings back that revision's kind, title and content");
+        const back = services.artifacts.restore({ id, revision, expectedRevision: expected, author: "agent" });
+        return pictured(back, designOf(back)?.frames ?? null, a.picture);
+      }
       const content = oneContent(a);
       const ops = withFiles(a.ops, a.cwd);
       const draws = a.picture !== false && (ops !== undefined || content !== undefined || a.edits !== undefined);
@@ -969,7 +980,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "read_artifact",
-    "Read an artifact with its content, now or at an earlier revision. author wrote that revision ('agent' or 'user'). current_kind: its kind now, when another. include_revisions adds the kept ones, newest first. For a design, draw returns a picture of frames, and those frames in short. Read-only.",
+    "Read an artifact with its content, now or at an earlier revision. author wrote that revision ('agent' or 'user'). current_kind: its kind now, when another. include_revisions adds the kept ones, newest first. For a design, draw returns a picture of frames, and those frames in short.",
     {
       artifact_id: artifactId,
       revision: z.int().min(1).optional(),
@@ -1003,11 +1014,11 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "export_artifact",
-    "Save an artifact to a file on this machine: a document as .md, a web page, sheet or design as .html, a canvas as .excalidraw, a site as .zip; or, but for pages and sites, as a PDF. Use it, not read_artifact, to save, export or download one.",
+    "Save an artifact to a file on this machine: a document as .md, a web page, sheet or design as .html, a canvas as .excalidraw, a site as .zip; or, but for pages and sites, as a PDF; a design also as a kit, its frames as SVG and PNG in a .zip. Use it, not read_artifact, to save, export or download one.",
     {
       artifact_id: artifactId,
       path: z.string().min(1).describe("The file, or a folder (existing, or ending in /) for <title>.<ext>. The extension may be left out."),
-      format: z.literal("pdf").optional(),
+      format: z.enum(["pdf", "kit"]).optional(),
       frames: z.enum(["all", "chosen"]).optional(),
       revision: z.int().min(1).optional(),
       overwrite: z.boolean().optional().describe("Replace the file if it exists. Default false."),
@@ -1017,19 +1028,23 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
       const artifact = services.artifacts.get(a.artifact_id, a.revision);
       const now = services.artifacts.get(a.artifact_id);
       // A path that ends in .pdf asks for one too.
-      const asPdf = a.format === "pdf" || /\.pdf$/i.test(a.path);
+      const asPdf = a.format === "pdf" || (a.format === undefined && /\.pdf$/i.test(a.path));
+      const asKit = a.format === "kit";
       if (asPdf && !pdf) throw new SlateError("browser", "this server makes no PDFs");
-      if (a.frames && !asPdf) throw new SlateError("invalid_argument", "frames is for a design's PDF; pass format: pdf too, or a path that ends in .pdf");
-      const given = asPdf ? null : artifactFile(artifact);
-      const file = given ?? { name: artifactFileName(artifact), ext: "pdf" };
+      if (asKit && !kit) throw new SlateError("browser", "this server makes no kits");
+      if (asKit && artifact.kind !== "design") throw new SlateError("invalid_argument", `${artifact.key ?? artifact.id} is a ${artifact.kind}; only a design is exported as a kit`);
+      if (a.frames && !asPdf && !asKit) throw new SlateError("invalid_argument", "frames is for a design's PDF or kit; pass format too, or a path that ends in .pdf");
+      const given = asPdf || asKit ? null : artifactFile(artifact);
+      const file = given ?? (asKit ? { name: `${artifactFileName(artifact)}-kit`, ext: "zip" } : { name: artifactFileName(artifact), ext: "pdf" });
       const asked = path.resolve(expandHome(callerPath(a.path, a.cwd)));
       const folder = /[\\/]$/.test(a.path) || (existsSync(asked) && statSync(asked).isDirectory());
       const target = folder ? path.join(asked, `${file.name}.${file.ext}`) : path.extname(asked) ? asked : `${asked}.${file.ext}`;
       if (asPdf && !/\.pdf$/i.test(target)) throw new SlateError("invalid_argument", `${target} is not a PDF's name; end it in .pdf, or leave its extension out`);
-      // Before the PDF is made, which takes a while.
+      if (asKit && !/\.zip$/i.test(target)) throw new SlateError("invalid_argument", `${target} is not a zip's name; end it in .zip, or leave its extension out`);
+      // Before the PDF or the kit is made, which takes a while.
       const exists = () => new SlateError("conflict", `${target} exists; pass overwrite: true to replace it, or another path`, { path: target });
       if (existsSync(target) && !a.overwrite) throw exists();
-      const { body: made, missing } = given ? { body: given.body, missing: [] } : await pdf!(artifact, { chosen: a.frames === "chosen" });
+      const { body: made, missing } = given ? { body: given.body, missing: [] } : asKit ? { body: await kit!(artifact, { chosen: a.frames === "chosen" }), missing: [] } : await pdf!(artifact, { chosen: a.frames === "chosen" });
       mkdirSync(path.dirname(target), { recursive: true });
       const body = typeof made === "string" ? Buffer.from(made, "utf8") : made;
       try {
@@ -1045,7 +1060,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "list_artifacts",
-    "List a project's artifacts, or one item's, most recently changed first, without their content. Read-only.",
+    "List a project's artifacts, or one item's, most recently changed first, without their content.",
     { project_id: projectId, personal, item_id: itemId.optional() },
     READ,
     (a) => {
@@ -1056,7 +1071,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "get_focus",
-    "The design frame the user has open in slate now, or null: its artifact, the frame, and the selected shape if any (selection: its path as child indices from the root <svg>, or from <body> in an HTML frame, its name and its markup). With nothing selected, last_selection is the shape selected last: take it as 'the selected shape', and say which one you changed. Call it when the user says 'this', 'it' or 'this shape' about a design. With a selection, change that shape only: read the frame's content, edit that element, and write it back with update_frame. Read-only.",
+    "The design frame the user has open in slate now, or null: its artifact, the frame, and the selected shape if any (selection: its path as child indices from the root <svg>, or from <body> in an HTML frame, its name and its markup). With nothing selected, last_selection is the shape selected last: take it as 'the selected shape', and say which one you changed. Call it when the user says 'this', 'it' or 'this shape' about a design. With a selection, change that shape only: read the frame's content, edit that element, and write it back with update_frame.",
     {},
     READ,
     () => ({ focus: services.artifacts.focused() }),
@@ -1084,7 +1099,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "search_items",
-    "Search items by text in title and details (case-insensitive), in the project cwd is in; pass project_id, workspace_id or all_projects to search elsewhere (an item key, or a cwd in no project, searches everywhere). Returns { items, more }: short rows, most recently updated first, with a snippet when the match is in the details, and whether limit cut some off; get_item has the full item. Done items are left out unless include_done or status is given. Read-only.",
+    "Search items by text in title and details (case-insensitive), in the project cwd is in; pass project_id, workspace_id or all_projects to search elsewhere (an item key, or a cwd in no project, searches everywhere). Returns { items, more }: short rows, most recently updated first, with a snippet when the match is in the details, and whether limit cut some off; get_item has the full item. Done items are left out unless include_done or status is given.",
     {
       query: z.string().min(1),
       workspace_id: idSchema.optional(),

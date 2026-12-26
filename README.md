@@ -292,9 +292,18 @@ slate project path <project> [<folder>]
                                    its repository moved, or it has one now: point it at <folder>
 slate project pin [<project>] [--at <n>] | unpin [<project>] | pins
                                    the projects kept at hand in the sidebar, in your order
+slate project ls | show [<project>] | archive|unarchive [<project>] | rm <project>
+slate project set [<project>] [--name <name>] [--key <key>] [--description <text>] [--milestone <m>]... [--roadmap-file <path>|none] …
+                                   change its settings; slate help lists them all
 slate ws scan <name> [--register]  find git repositories; --register adds them as projects
+slate ws ls | rename <workspace> <name> | export <workspace> [-o <file>] | rm <workspace>
+slate columns [set <file.json>|- | reset] [--project <project> | --workspace <workspace>]
+                                   the board's columns: read them, replace them, or take the workspace's again
 slate add "title" [--details <text> | --details-file <file>|-] [--status <key>] [--milestone <name>]
-          [--priority 0-3] [--tags a,b] [--blocked-by <item>]... [--project <project>]
+          [--priority 0-3] [--tags a,b] [--blocked-by <item>]... [--top | --after <item> | --before <item>]
+          [--project <project>]
+slate add --from <file.json>|-     many at once, all or none
+slate rm <item>                    delete one for good; it asks first
 slate issue "title" [--details <text> | --details-file <file>|-] [--project <project or path>] [--by <who>] [--fingerprint <id>]
                                    report a problem to a project's Issues tab; the same one again only counts
 slate issues [--closed | --all] [--project <project or path>]
@@ -328,7 +337,7 @@ slate edit [item] [--title <t>] [--details <text> | --details-file <file>|-] [--
 slate tick [item] [<point>] [--under <heading>]
                                    tick one point of the item's checklist; without one, list them
 slate untick [item] <point> [--under <heading>]
-slate search <text> [--all] [--all-projects | --project <project>] [--status <col>] [--milestone <m>] [--tag <t>] [--limit <n>]
+slate search <text> [--all] [--all-projects | --project <project> | --workspace <workspace>] [--status <col>] [--milestone <m>] [--tag <t>] [--limit <n>]
                                    items of this project with the text; --all includes done ones
 slate next [--milestone <name>|none] [--project <project>]
                                    the next unblocked item for the project in this directory
@@ -342,23 +351,31 @@ slate claim [item] [--minutes <n>] [--by <who>] [--force]
 slate release [item]               drop the claim
 slate link|unlink <item> blocks|blocked-by|relates <item>
 slate ref add|rm [item] <target>   attach or detach a file (path#L40-80), URL, commit, PR or artifact
-slate mv <item> <column> [--top]   move an item to a column (key or label)
+slate ref show [item] <target>     an attached file's text, or the lines the ref names
+slate mv <item> <column> [--top | --after <item> | --before <item>]
+                                   move an item to a column (key or label)
+slate moves [item]                 when it changed column; without one, the project's changes
+slate touched [item]               the parts of the architecture its commits changed; without one, the project's
 slate done [item] [--commit <sha>|HEAD]
                                    to the first done column; --commit attaches the commit
 slate overview                     every project's counts and next item
 slate artifact ls [--item <item>] [--project <project>] | [--personal]
 slate artifact show <artifact> [--revision <n>]
-slate artifact export <artifact> [-o <file or folder>] [--pdf [--chosen]] [--revision <n>] [--force]
+slate artifact export <artifact> [-o <file or folder>] [--pdf | --kit] [--chosen] [--revision <n>] [--force]
 slate artifact create "title" <file>|- [--kind <kind>]
                       [--item <item>] [--project <project>] | [--personal]
 slate artifact update <artifact> [<file>|- [--kind <kind>] | --edits <file>|- | --ops <file>|-] [--title <t>]
+slate artifact revisions <artifact> | restore <artifact> <revision>
+slate artifact mv <artifact> <project> | --personal
+slate artifact rm <artifact>       delete it for good; it asks first
 slate artifact guide <kind>        how to write a markdown, sheet, html, canvas, design or site artifact
 slate shipped [<ref>] [--since <ref>] [--check | --dry-run]
                                    <ref> is out (default: the newest tag): the items its commits name move to done
 slate hooks install [--require] [--shipped-check] | uninstall | status
                                    the commit-msg hook that adds "slate: <key>" on slate/<key> branches;
                                    --require refuses a commit that names no item
-slate scan todos [--add]           TODO/FIXME comments in this project; --add makes backlog items of the untracked ones
+slate scan todos [--add] [--project <project>]
+                                   TODO/FIXME comments in this project; --add makes backlog items of the untracked ones
 slate export [project] [-o <file>] the board file to stdout or a file; works without a running server
 slate import <file> [--project <p>] [--dry-run] [--prune] [--force]
                                    apply an edited board file
@@ -376,6 +393,7 @@ without MCP. `slate help` prints the full usage.
 ## Documentation
 
 - [docs/SPEC.md](docs/SPEC.md): the specification (data model, HTTP API, MCP tools, CLI).
+- [docs/PARITY.md](docs/PARITY.md): what MCP, the CLI and the HTTP API each can do.
 - [docs/UI.md](docs/UI.md) and [docs/design/](docs/design/): the interface.
 - [plugin/README.md](plugin/README.md): the Claude Code plugin and the architecture map.
 - [CONTRIBUTING.md](CONTRIBUTING.md): running from source, tests, and releases.

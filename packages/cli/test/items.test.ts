@@ -316,6 +316,7 @@ describe("the daily loop in a terminal", () => {
     // A PDF, asked for by its name, needs a browser: these tests have none.
     await expect(save({ output: "plan.pdf" })).rejects.toThrow(/install Chrome/);
     await expect(exportArtifactFile(port, app, { artifact: short, pdf: true, chosen: false, force: false, output: "plan.md" })).rejects.toThrow(/not a PDF's name/);
+    await expect(exportArtifactFile(port, app, { artifact: short, pdf: false, kit: true, chosen: false, force: false, output: "plan.txt" })).rejects.toThrow(/not a zip's name/);
     writeFileSync(path.join(app, "there.pdf"), "");
     await expect(save({ output: "there.pdf" })).rejects.toThrow(/exists; pass --force/);
     await updateArtifact(port, lib, "user", { artifact: doc, item: null });

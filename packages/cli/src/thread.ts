@@ -6,7 +6,7 @@ import { api } from "./http.js";
 const q = encodeURIComponent;
 
 /** The time here, as 2026-12-31 18:05. */
-const time = (at: string) => new Date(at).toLocaleString("sv-SE").slice(0, 16);
+export const time = (at: string) => new Date(at).toLocaleString("sv-SE").slice(0, 16);
 const indented = (text: string, by: string) => text.split("\n").map((l) => (l ? `${by}${l}` : ""));
 
 /** One message in lines: who and when, then its words. */
