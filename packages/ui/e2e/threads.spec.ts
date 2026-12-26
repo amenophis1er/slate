@@ -172,13 +172,12 @@ test("an answer being written outlasts a reload of the card and the question's e
   await row.getByRole("button", { name: "Answer…" }).click();
   await row.getByRole("textbox").fill("Keep the last three.");
 
-  // Edited here from a card that changed elsewhere: a conflict, and the card is drawn anew.
-  const priority = page.getByLabel("Priority");
-  await page.route(`**/api/items/${item.id}`, async (route) => {
-    if (route.request().method() === "PATCH") await api("PATCH", `/items/${item.id}`, { title: "Old backups" });
+  // Moved here from a card that changed elsewhere: a conflict, and the card is drawn anew.
+  await page.route(`**/api/items/${item.id}/move`, async (route) => {
+    await api("PATCH", `/items/${item.id}`, { title: "Old backups" });
     await route.continue();
   });
-  await priority.selectOption("High");
+  await page.getByRole("complementary", { name: "Item" }).getByLabel("Status").selectOption({ index: 1 });
   await page.getByRole("button", { name: "Reload" }).click();
   await expect(page.getByRole("button", { name: "Reload" })).toHaveCount(0);
   await expect(row.getByRole("textbox")).toHaveValue("Keep the last three.");

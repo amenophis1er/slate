@@ -408,8 +408,8 @@ Items with no milestone appear last under "Unscheduled".
 
 Every write to an item increments `revision`. `update_item` and `move_item`
 accept an optional `expected_revision`. When provided and stale, the call fails
-with `conflict` and returns the current item. The UI sends it from the drawer;
-agents usually omit it.
+with `conflict` and returns the current item. The UI sends it from the drawer (see
+"Item drawer" for what it does with a conflict); agents usually omit it.
 
 ### Checklists in details
 
@@ -1903,8 +1903,23 @@ an absolute base, since pages are no longer all at the root.
   sanitized), status, milestone, priority, tags, refs list, links list with
   "blocked by" and "blocks" sections and an item picker to add links. File refs
   open in a read-only viewer via `read_ref`; a ref with a line range shows the range
-  next to its path and opens as numbered source scrolled to the range, highlighted. Saves send `expectedRevision`;
-  a `conflict` shows a "changed elsewhere, reload?" bar.
+  next to its path and opens as numbered source scrolled to the range, highlighted.
+  Changes to the title, details, milestone, priority and tags, and ticks, show at once (on
+  the board too, but for its count of ticks, which follows once they are saved), and are sent one after the other, each with `expectedRevision`. On a
+  `conflict` the page reads the item and makes the change to it as it is by then: a field
+  nobody else changed is saved, tags are added and taken out one by one, ticks made
+  meanwhile are kept, and a tick goes to its task where that is. A field someone else
+  changed too stays as they wrote it; the page says so, on whatever page the user is, with
+  the user's title or details to copy, until that is dismissed. So it does for a change the
+  server refuses, and for an item deleted meanwhile. While slate is stopped or restarting
+  the changes wait, stay on show whatever is read, and are sent again as those to artifacts
+  are, also with the item closed or another one open; leaving slate meanwhile asks first. Changes
+  still waiting when the page is left with one before them on its way are sent as one save,
+  against the revision the page knows and the one after it, which is taken for the page's
+  own: a write by someone else at that very moment, not yet heard of, is then written over
+  where it changed the same field, and an item has no history to find it in. Moves to
+  another column do not wait: one that conflicts shows a "changed elsewhere, reload?" bar,
+  and one that does not reach slate is put back. Nor do messages, references and links.
 - **Live**: subscribes to `/events`; on any event for the visible project the
   view refetches the board, and a card whose column changed animates into place.
   On reconnect it refetches everything visible.

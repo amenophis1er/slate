@@ -80,7 +80,10 @@ a well-made native utility: quiet, dense, precise, fast.
   mention this item yet. Include its id in commit messages."), links (Blocked by / Blocks /
   Related, each with an item picker: type to search, Enter to add), footer with id in mono,
   created/updated times, delete (text button in --danger, confirms inline, no modal).
-  Conflict: a 1-line bar at the top "Changed elsewhere. Reload" with a button.
+  Conflict on a move: a 1-line bar at the top "Changed elsewhere. Reload" with a button. An edit that was not saved, as
+  someone else changed the same field, has a bar of its own that says so, with "Copy your version" for a title or details
+  and Dismiss; with no item open it is at the top of the page and names the item. So does one that says slate is not
+  answering while edits wait for it.
 - Overview: what needs attention: Ready to check (Send back, Mark done), In motion with its next step, Up next
   in the current milestone, Blocked items, Recent commits, and a side column with progress and milestones.
 - Roadmap: milestones in the project's order, the first unfinished one current, each with counts, a bar, its

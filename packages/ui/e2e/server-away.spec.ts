@@ -1,5 +1,5 @@
 /**
- * Edits made to an artifact while its server is stopped, against the built server (`pnpm -r build` first), which each
+ * Edits made to an artifact or a card while its server is stopped, against the built server (`pnpm -r build` first), which each
  * test stops and starts again on the same port with the same data, as `slate upgrade` does.
  */
 import { type ChildProcess, spawn } from "node:child_process";
@@ -8,7 +8,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 const BIN = fileURLToPath(new URL("../../cli/dist/bin.js", import.meta.url));
 const AWAY = "slate is not answering";
@@ -67,10 +67,10 @@ async function mcp<T = Record<string, unknown>>(name: string, args: Record<strin
 }
 
 /** An agent's write while the page's server is away: slate runs on another port meanwhile, where the page does not look. */
-async function writtenMeanwhile(args: Record<string, unknown>): Promise<void> {
+async function writtenMeanwhile(args: Record<string, unknown>, tool = "update_artifact"): Promise<void> {
   const other = await freePort();
   await start(other);
-  await mcp("update_artifact", args, other);
+  await mcp(tool, args, other);
   await stop();
 }
 
@@ -641,4 +641,93 @@ test("leaving the artifact keeps its unsaved edits for when the server is back; 
   await page.close({ runBeforeUnload: true });
   await expect.poll(() => page.isClosed()).toBe(true);
   expect(asked).toHaveLength(1);
+});
+
+/** A card open beside the board, whole. */
+async function openCard(page: Page, title: string, details: string) {
+  const { id, key } = await api<{ id: string; key: string }>("POST", "/items", { projectId, title, details, tags: ["till"] });
+  await page.goto(`${base}/?project=${projectId}&view=board&item=${id}`);
+  const sheet = page.getByRole("complementary", { name: "Item" });
+  await expect(sheet.getByRole("textbox", { name: "Title" })).toHaveValue(title);
+  await expect(sheet.getByRole("button", { name: "Preview" })).toBeVisible();
+  const card = () => api<{ title: string; details: string; tags: string[]; priority: number; revision: number }>("GET", `/items/${id}`);
+  return { id, key, sheet, card };
+}
+async function retitle(sheet: Locator, title: string): Promise<void> {
+  await sheet.getByRole("textbox", { name: "Title" }).fill(title);
+  await sheet.getByRole("textbox", { name: "Title" }).press("Enter");
+}
+async function rewrite(sheet: Locator, details: string): Promise<void> {
+  await sheet.getByRole("button", { name: "Write" }).click();
+  await sheet.getByRole("textbox", { name: "Details" }).fill(details);
+  await sheet.getByRole("button", { name: "Preview" }).click();
+}
+
+test("a card edited while the server is away keeps the text, and is saved with what an agent wrote elsewhere on it", async ({ page }) => {
+  const { id, sheet, card } = await openCard(page, "Paint the door", "- [ ] Sand it\n- [ ] Paint it");
+  await stop();
+  await retitle(sheet, "Paint the gate");
+  await rewrite(sheet, "- [ ] Sand it\n- [ ] Paint it\n- [ ] Let it dry");
+  await sheet.getByRole("checkbox").nth(2).click();
+  await sheet.getByRole("button", { name: "Tag", exact: true }).click();
+  await sheet.getByRole("textbox", { name: "New tag" }).fill("garden");
+  await sheet.getByRole("textbox", { name: "New tag" }).press("Enter");
+  await expect(away(page)).toBeVisible();
+  // A read that fails meanwhile, as one does when the window is looked at again, takes nothing away.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.waitForTimeout(500);
+  await expect(sheet.getByRole("textbox", { name: "Title" })).toHaveValue("Paint the gate");
+  await expect(sheet.getByRole("checkbox").nth(2)).toBeChecked();
+  await expect(page.locator(`[data-card-id="${id}"]`)).toContainText("Paint the gate");
+  await writtenMeanwhile({ item_id: id, details: "- [x] Sand it\n- [ ] Paint it", priority: 3 }, "update_item");
+  await start();
+  await expect(away(page)).toHaveCount(0, SAVED);
+  await gone(page);
+  expect(await card()).toMatchObject({ title: "Paint the gate", details: "- [x] Sand it\n- [ ] Paint it\n- [x] Let it dry", tags: ["till", "garden"], priority: 3 });
+  await expect(sheet.getByRole("textbox", { name: "Title" })).toHaveValue("Paint the gate");
+  await expect(sheet.getByRole("checkbox").nth(0)).toBeChecked();
+  await expect(sheet.getByRole("contentinfo").or(sheet.locator(".st-item-foot"))).toContainText("Saved");
+});
+
+test("a card closed for another while the server is away is saved too, and what someone else wrote in it is not written over", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const other = await openCard(page, "Buy hinges", "Six");
+  const { id, key, sheet, card } = await openCard(page, "Oil the lock", "By hand");
+  await expect(page.locator(`[data-card-id="${other.id}"]`)).toBeVisible();
+  await stop();
+  await retitle(sheet, "Oil the locks");
+  await rewrite(sheet, "With graphite");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  // Wherever the user is.
+  await expect(away(page)).toBeVisible();
+  await expect(page.locator(`[data-card-id="${id}"]`)).toContainText("Oil the locks");
+  await writtenMeanwhile({ item_id: id, details: "Replaced by the agent" }, "update_item");
+  await start();
+  const alert = page.getByRole("alert").filter({ hasText: `${key}: The details were rewritten elsewhere meanwhile, so yours were not saved.` });
+  await expect(alert).toBeVisible(SAVED);
+  await expect(away(page)).toHaveCount(0, SAVED);
+  expect(await card()).toMatchObject({ title: "Oil the locks", details: "Replaced by the agent" });
+  await page.locator(`[data-card-id="${other.id}"]`).click();
+  await expect(sheet.getByRole("textbox", { name: "Title" })).toHaveValue("Buy hinges");
+  await alert.getByRole("button", { name: "Copy your version" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("With graphite");
+  await alert.getByRole("button", { name: "Dismiss" }).click();
+  await gone(page);
+});
+
+test("a card deleted meanwhile leaves what the user wrote to copy; leaving slate before asks first", async ({ page }) => {
+  const { id, sheet } = await openCard(page, "Hang the lamp", "In the hall");
+  await stop();
+  await rewrite(sheet, "In the kitchen");
+  await expect(away(page)).toBeVisible();
+  let asked = 0;
+  page.once("dialog", (d) => (asked++, void d.dismiss()));
+  await page.evaluate(() => void setTimeout(() => location.reload()));
+  await expect.poll(() => asked).toBe(1);
+  await writtenMeanwhile({ item_id: id, confirm: true }, "delete_item");
+  await start();
+  const alert = page.getByRole("alert").filter({ hasText: "“Hang the lamp” was deleted before your last change to it was saved." });
+  await expect(alert).toBeVisible(SAVED);
+  await expect(alert.getByRole("button", { name: "Copy your version" })).toBeVisible();
 });

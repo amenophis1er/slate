@@ -138,12 +138,14 @@ test("a point an agent ticks while the user writes is kept, and so is what the u
   await page.unroute(`**/api/items/${item.id}`);
   await sheet.getByRole("button", { name: "Write" }).click();
 
-  // More than ticks changed: the user is asked, as before.
+  // More than ticks changed: theirs stays, and the user's is there to copy.
   await text.fill("Mine");
   await api("PATCH", `/items/${item.id}`, { details: "Theirs" });
   await page.waitForTimeout(200);
   await text.blur();
-  await expect(sheet.getByRole("alert")).toContainText("Changed elsewhere");
+  await expect(sheet.getByRole("alert")).toContainText("The details were rewritten elsewhere meanwhile, so yours were not saved.");
+  await expect(sheet.getByRole("alert").getByRole("button", { name: "Copy your version" })).toBeVisible();
+  await expect(text).toHaveValue("Theirs");
   expect(await detailsOf(item.id)).toBe("Theirs");
 });
 

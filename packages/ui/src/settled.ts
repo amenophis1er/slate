@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { writes } from "./api";
+import { cardsNow } from "./cardSaves";
 import { savesNow } from "./saves";
 
 /** Forms with something typed in them that only their own button saves. */
@@ -52,9 +53,9 @@ export async function settled(qc: QueryClient, limit = LIMIT_MS): Promise<Settle
     // Also before the first look: what was just asked for has to be on its way.
     await pause(50);
     if (drafts.size > 0) return "draft";
-    const saves = savesNow();
-    if (saves === "lost" || failed()) return "lost";
-    if (saves === "saved" && writes.pending === 0 && qc.isMutating() === 0) {
+    const saves = [savesNow(), cardsNow()];
+    if (saves.includes("lost") || failed()) return "lost";
+    if (!saves.includes("saving") && writes.pending === 0 && qc.isMutating() === 0) {
       if (clean) return "saved";
       // The user may have gone on writing meanwhile, in a field that tells nobody until it is left.
       release();

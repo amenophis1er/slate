@@ -2,12 +2,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Check, CircleDot, Clipboard, Flag, LoaderCircle, Minus, Plus, RotateCcw, Signal, Trash2, Undo2, X } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type ItemLayout, useDrawerWidth } from "../itemLayout";
-import { ApiError, type ItemDetail, type ItemPatch, type Project, type Ref, type RefType, type Status, type StatusKind, api } from "../api";
+import { ApiError, type ItemDetail, type Project, type Ref, type RefType, type Status, type StatusKind, api } from "../api";
 import { isEditable } from "../keys";
-import { keys, useArtifacts, useDetailTicks, useItem, useItemArtifacts, useItemCommits, useItemPrs, useMoveItem, useProject, useUpdateItem } from "../queries";
+import { keys, useArtifacts, useCardEdits, useItem, useItemArtifacts, useItemCommits, useItemPrs, useMoveItem, useProject } from "../queries";
+import { useCardChanges } from "../cardSaves";
 import { stamp } from "../time";
 import { Button, Drawer as Sheet, ItemBody, ItemProperties, PropertyField, TooltipButton } from "../vendor/strata";
 import { ArtifactList } from "./Artifacts";
+import { CardNotices } from "./CardNotices";
 import { CommitList } from "./CommitList";
 import { ComponentList } from "./ComponentList";
 import styles from "./Drawer.module.css";
@@ -126,7 +128,8 @@ export function Drawer({ itemId, workspaceId, projects, blockerRequest, leaving 
     <Head itemKey={itemKey} layout={layout} phone={phone} onLayout={onLayout} onMinimise={minimise} onClose={onClose} />
   );
   let content: ReactNode;
-  if (item.error) {
+  // What is on show stays when it cannot be read again, as while slate is stopped: the user may be writing in it.
+  if (item.error && (!item.data || (item.error instanceof ApiError && item.error.status === 404))) {
     content = (
       <>
         {head(null)}
@@ -165,6 +168,7 @@ export function Drawer({ itemId, workspaceId, projects, blockerRequest, leaving 
     >
       <aside className={styles.sheet} aria-label="Item" aria-hidden={leaving || undefined}>
         {sized && <DrawerResizer {...sized} />}
+        {!leaving && <CardNotices openId={itemId} />}
         {content}
       </aside>
       {!leaving && <NoticeBar openId={itemId} onOpen={onOpen} />}
@@ -184,7 +188,8 @@ function DrawerBody({ item, workspaceId, projects, blockerRequest, onOpen, onCom
   const prs = useItemPrs(item.id, item.refs.some((r) => r.type === "pr")).data;
   const projectArtifacts = useArtifacts(item.projectId).data;
   const itemArtifacts = useItemArtifacts(item.projectId, item.id).data;
-  const update = useUpdateItem();
+  const { save, tick } = useCardEdits(item);
+  const unsaved = useCardChanges().some((c) => c.card.id === item.id);
   const move = useMoveItem();
   const [conflict, setConflict] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -194,14 +199,10 @@ function DrawerBody({ item, workspaceId, projects, blockerRequest, onOpen, onCom
   const [deleting, setDeleting] = useState(false);
   const [drafts, setDrafts] = useState<Drafts>(NO_DRAFTS);
 
-  const { details, tick } = useDetailTicks(item, (err) => setError(err.message));
-
   const fail = (err: unknown) => {
     if (err instanceof ApiError && err.code === "conflict") setConflict(true);
     else setError(err instanceof Error ? err.message : String(err));
   };
-  const save = (patch: ItemPatch & { seen?: string }, baseRevision = item.revision) =>
-    update.mutate({ id: item.id, projectId: item.projectId, ...patch, expectedRevision: baseRevision }, { onError: fail, onSuccess: () => setError(null) });
   const moveTo = (status: string) => move.mutate({ id: item.id, projectId: item.projectId, status, expectedRevision: item.revision }, { onError: fail });
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: keys.item(item.id) });
@@ -243,7 +244,7 @@ function DrawerBody({ item, workspaceId, projects, blockerRequest, onOpen, onCom
   // The Artifacts block shows when the item has one or its project has any to link; another project's links from References.
   const hasArtifacts = (itemArtifacts?.length ?? 0) > 0 || item.refs.some((r) => r.type === "artifact");
   const showArtifacts = hasArtifacts || linkingArtifact || (projectArtifacts?.length ?? 0) > 0;
-  const saving = update.isPending || move.isPending;
+  const saving = unsaved || move.isPending;
 
   return (
     <>
@@ -314,10 +315,10 @@ function DrawerBody({ item, workspaceId, projects, blockerRequest, onOpen, onCom
         }
       >
         <div className="st-subject">
-          <TitleField value={item.title} revision={item.revision} onSave={(title, base) => save({ title }, base)} />
+          <TitleField value={item.title} onSave={(title, seen) => save({ title }, { title: seen })} />
           <Actions statuses={statuses} status={item.status} onMove={moveTo} />
         </div>
-        <MarkdownField value={details} revision={item.revision} onSave={(details, base, seen) => save({ details: details || null, seen }, base)} onTick={tick} />
+        <MarkdownField value={item.details ?? ""} onSave={(details, seen) => save({ details: details || null }, { details: seen })} onTick={tick} />
         <LinkList
           item={item}
           workspaceId={workspaceId}

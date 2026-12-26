@@ -44,7 +44,7 @@ export function UpdateNotice({ update, floating = false }: { update: Update; flo
               </button>
             )}
           </div>
-          {shown.kind === "updating" && !shown.late && <p>Your data is backed up first. Slate restarts on the way: wait before you change a card.</p>}
+          {shown.kind === "updating" && !shown.late && <p>Your data is backed up first. Slate restarts on the way: what you edit in a card’s title, details or tags, or in an artifact, is saved when it is back. Wait with anything else.</p>}
           {shown.kind === "updating" && shown.late && (
             <p>
               In a terminal, <code>slate status</code> says whether it runs{log && <>, and what happened is in <code>{log}</code></>}.
