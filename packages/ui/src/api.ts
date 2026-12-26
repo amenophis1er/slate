@@ -23,6 +23,7 @@ import type {
   Issue,
   IssueList,
   TriagedIssue,
+  TriagedIssues,
   Link,
   MilestoneTouch,
   LinkKind,
@@ -82,6 +83,7 @@ export type {
   IssueList,
   IssueSummary,
   TriagedIssue,
+  TriagedIssues,
   LinkKind,
   MilestoneTouch,
   MilestoneTouchedComponent,
@@ -388,6 +390,7 @@ export const api = {
   issues: (projectId: string) => request<IssueList>("GET", `/projects/${projectId}/issues?state=all`),
   issue: (id: string) => request<Issue>("GET", `/issues/${encodeURIComponent(id)}`),
   triageIssue: (id: string, decision: TriageInput) => request<TriagedIssue>("POST", `/issues/${id}/triage`, decision),
+  triageIssues: (projectId: string, decision: { action: "dismiss" | "reopen"; issues: string[] }) => request<TriagedIssues>("POST", `/projects/${projectId}/issues/triage`, decision),
 
   /** An item's thread: at most 500 messages, all of them, oldest first. */
   messages: (itemId: string) => request<MessageList>("GET", `/items/${itemId}/messages`),

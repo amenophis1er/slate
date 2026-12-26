@@ -65,7 +65,9 @@ Usage:
                                      it becomes an item, at the bottom of the default column unless told otherwise
   slate issues duplicate <issue> <item>
                                      close it as a repeat of that item
-  slate issues dismiss|reopen <issue>
+  slate issues dismiss|reopen <issue>...
+  slate issues dismiss --reporter <who> [--project <project or path>]
+                                     all the open issues it filed
   slate thread [item]                what agents and you left on an item, oldest first
   slate thread note [item] <text>|-  a note on it
   slate thread ask [item] <text>|- [--agent]
@@ -475,6 +477,8 @@ async function execute(cmd: Command): Promise<number> {
       return print(await (await import("./issues.js")).listIssues(port, process.cwd(), { ...cmd, forProgram }));
     case "issues-show":
       return print(await (await import("./issues.js")).showIssue(port, process.cwd(), cmd.issue, { ...cmd, forProgram }));
+    case "issues-decide-many":
+      return print(await (await import("./issues.js")).decideIssues(port, process.cwd(), cmd));
     case "issues-decide":
       return print(await (await import("./issues.js")).decideIssue(port, process.cwd(), { ...cmd, forProgram }));
     case "thread":

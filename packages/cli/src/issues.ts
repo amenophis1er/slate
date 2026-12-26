@@ -1,8 +1,8 @@
 import path from "node:path";
-import type { FiledIssue, Issue, IssueAction, IssueList, IssueSummary, Project, ProjectDetail, TriagedIssue } from "@slate/core";
+import type { FiledIssue, Issue, IssueAction, IssueList, IssueSummary, Project, ProjectDetail, TriagedIssue, TriagedIssues } from "@slate/core";
 import { said } from "@slate/mcp/brief";
 import { PROJECT_HINT, contextProject, fullItemKey, itemJson, label, statusNamed } from "./client.js";
-import { api } from "./http.js";
+import { ApiError, api } from "./http.js";
 import { baseUrl } from "./local.js";
 
 const q = encodeURIComponent;
@@ -86,11 +86,17 @@ function stateText(issue: IssueSummary): string {
   }[issue.state];
 }
 
-/** The issue `ref` names: a key or an id from anywhere, `I3` in the cwd's project. */
-async function issueFor(port: number, cwd: string, ref: string): Promise<{ issue: Issue; project: ProjectDetail }> {
-  let name = ref.trim();
+/** A key or an id from anywhere as it is given, `I3` with the key of the cwd's project. */
+async function issueName(port: number, cwd: string, ref: string): Promise<string> {
+  const name = ref.trim();
   if (!name) throw new Error("no issue given; pass a key, like SLT-I3");
-  if (/^i\d{1,9}$/i.test(name)) name = `${(await contextProject(port, cwd, undefined, `; give the whole key, like SLT-${name.toUpperCase()}`)).key}-${name.toUpperCase()}`;
+  if (!/^i\d{1,9}$/i.test(name)) return name;
+  return `${(await contextProject(port, cwd, undefined, `; give the whole key, like SLT-${name.toUpperCase()}`)).key}-${name.toUpperCase()}`;
+}
+
+/** The issue `ref` names (`issueName`). */
+async function issueFor(port: number, cwd: string, ref: string): Promise<{ issue: Issue; project: ProjectDetail }> {
+  const name = await issueName(port, cwd, ref);
   const issue = await api<Issue>(port, "GET", `/issues/${q(name)}`);
   return { issue, project: await api<ProjectDetail>(port, "GET", `/projects/${q(issue.projectId)}`) };
 }
@@ -142,4 +148,44 @@ export async function decideIssue(port: number, cwd: string, options: DecideOpti
   const already = was.state === issue.state && was.closedAt === issue.closedAt ? " already" : "";
   const column = made && project.statuses.find((s) => s.key === made.status);
   return [...(options.forProgram ? [REPORTED] : []), `${label(issue)} is${already} ${stateText(issue)}${made ? ` in ${column?.label ?? made.status}` : ""}: ${issue.title}`];
+}
+
+export interface DecideManyOptions {
+  action: "dismiss" | "reopen";
+  /** Several of one project; or, to dismiss, all the open ones of `reporter`. */
+  issues?: string[];
+  reporter?: string;
+  /** With `reporter`: whose inbox, as in `slate issues`. */
+  project?: string;
+  json?: boolean;
+}
+
+/** The project of the first of `names` that is there: one that is gone names none, and is reported with the rest. */
+async function projectOf(port: number, names: string[]): Promise<ProjectDetail> {
+  for (const name of names) {
+    try {
+      const { projectId } = await api<Issue>(port, "GET", `/issues/${q(name)}`);
+      return await api<ProjectDetail>(port, "GET", `/projects/${q(projectId)}`);
+    } catch (err) {
+      if (!(err instanceof ApiError) || err.code !== "not_found") throw err;
+    }
+  }
+  throw new Error(`none of these issues is there: ${names.join(", ")}`);
+}
+
+/** `slate issues dismiss|reopen` for several at once. Those decided already are left, and named. */
+export async function decideIssues(port: number, cwd: string, options: DecideManyOptions): Promise<string[]> {
+  const { action, reporter } = options;
+  const names: string[] = [];
+  for (const ref of options.issues ?? []) names.push(await issueName(port, cwd, ref));
+  const project = names.length ? await projectOf(port, names) : await target(port, cwd, options.project);
+  const done = await api<TriagedIssues>(port, "POST", `/projects/${q(project.id)}/issues/triage`, { action, ...(names.length ? { issues: names } : { reporter }) });
+  if (options.json) return [JSON.stringify(done)];
+  const what = action === "dismiss" ? "dismissed" : "reopened";
+  const keys = done.issues.map(label);
+  return [
+    keys.length ? `${what} ${keys.length} in ${project.name}: ${keys.join(", ")}` : `${what} none in ${project.name}${reporter === undefined ? "" : `: no open issue from ${reporter}`}`,
+    ...done.left.map((l) => `  left ${label(l)}: it is ${l.state ?? "not there"}`),
+    ...(action === "dismiss" && keys.length ? [`  to undo: slate issues reopen ${keys.join(" ")}`] : []),
+  ];
 }

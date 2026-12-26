@@ -32,7 +32,7 @@
   },
   "Report problems": {
     "file_issue": "Report a problem to any project. It waits in that project’s inbox, and a repeat only adds to its count.",
-    "triage_issues": "Read a project’s inbox. Accept a report as a card, close it as a duplicate, or dismiss it."
+    "triage_issues": "Read a project’s inbox. Accept a report as a card, close it as a duplicate, or dismiss it, several at once if you like."
   },
   "Connect cards to code": {
     "get_item_commits": "The commits that belong to a card, from every repository in the workspace.",

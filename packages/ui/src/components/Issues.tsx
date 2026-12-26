@@ -14,6 +14,8 @@ import { Loading, Trouble } from "./Trouble";
 type Tab = "open" | "closed";
 const NONE: ReadonlySet<string> = new Set();
 
+/** An issue as it was selected: closed and opened again since, it is another, which nobody selected. */
+const pick = (issue: IssueSummary) => `${issue.id} ${issue.openedAt}`;
 const label = (it: { key: string | null; id: string }) => it.key ?? it.id;
 const at = (iso: string) => new Date(iso).toLocaleString();
 const times = (count: number) => <span className={styles.count} title={`Reported ${count} times`}><span aria-hidden="true">×{count}</span><span className="visually-hidden">Reported {count} times</span></span>;
@@ -47,11 +49,16 @@ export function Issues({ project, issues, error, onRetry, board, projects, open,
   const [picked, setPicked] = useState<Tab>("open");
   const [notice, setNotice] = useState<Notice | null>(null);
   const [deciding, setDeciding] = useState(false);
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(NONE);
   const said = useRef<HTMLDivElement>(null);
   const opened = open === null ? undefined : issues?.issues.find((i) => i.id === open || i.key === open.toUpperCase());
   // An open issue shows in the list it is in, also when someone else closes it meanwhile; while it is decided here, it stays put.
   const tab: Tab = opened && !deciding ? (opened.state === "open" ? "open" : "closed") : picked;
   const list = (issues?.issues ?? []).filter((i) => (i.state === "open") === (tab === "open") || (deciding && i === opened));
+
+  // One closed elsewhere meanwhile is selected no more. A single issue is dismissed in its own row.
+  const several = tab === "open" && list.length > 1;
+  const selected = several ? list.filter((i) => chosen.has(pick(i))) : [];
 
   const missing = open !== null && issues !== undefined && !opened;
   useEffect(() => {
@@ -81,6 +88,7 @@ export function Issues({ project, issues, error, onRetry, board, projects, open,
 
   const show = (next: Tab) => {
     setPicked(next);
+    setChosen(NONE);
     setNotice(null);
     if (opened) onOpen(null);
   };
@@ -109,6 +117,47 @@ export function Issues({ project, issues, error, onRetry, board, projects, open,
     }
   };
 
+  const choose = (issues: IssueSummary[]) => {
+    setChosen(new Set(issues.map(pick)));
+    setNotice(null);
+  };
+  const some = (n: number) => `${n} ${n === 1 ? "issue" : "issues"}`;
+
+  /** Opens again what one dismissal closed. When it cannot, the offer stays: the inbox may be full only for now. */
+  const undoMany = async (ids: string[]) => {
+    setPicked(tab);
+    setDeciding(true);
+    try {
+      const { issues: back, left } = await api.triageIssues(project.id, { action: "reopen", issues: ids });
+      await refresh();
+      setPicked("open");
+      const rest = left.length > 0 ? ` ${left.length === 1 ? "One was" : `${left.length} were`} left: reopened, decided otherwise or deleted since.` : "";
+      setNotice({ text: `Reopened ${some(back.length)}.${rest}` });
+    } catch (err) {
+      setNotice({ text: `Nothing was reopened: ${(err as Error).message}`, action: { label: "Undo", run: () => void undoMany(ids) } });
+    } finally {
+      setDeciding(false);
+    }
+  };
+
+  const dismissMany = async () => {
+    const ids = selected.map((i) => i.id);
+    setPicked("open");
+    setDeciding(true);
+    try {
+      const { issues: gone } = await api.triageIssues(project.id, { action: "dismiss", issues: ids });
+      await refresh();
+      setChosen(NONE);
+      if (opened && ids.includes(opened.id)) onOpen(null);
+      const undo = gone.map((i) => i.id);
+      setNotice({ text: `Dismissed ${some(gone.length)}.`, ...(undo.length > 0 ? { action: { label: "Undo", run: () => void undoMany(undo) } } : {}) });
+    } catch (err) {
+      setNotice({ text: `Nothing was dismissed: ${(err as Error).message}` });
+    } finally {
+      setDeciding(false);
+    }
+  };
+
   return (
     <PageSurface kind="planning">
       <div className="st-plan-top">
@@ -126,22 +175,23 @@ export function Issues({ project, issues, error, onRetry, board, projects, open,
               </button>
             ))}
           </div>
-          <div ref={said} role="status" tabIndex={-1} className={notice ? styles.notice : undefined}>
+          <div ref={said} role="status" tabIndex={-1} className={`${styles.said} ${notice ? styles.notice : ""}`}>
             {notice && (
               <>
                 <span>{notice.text}</span>
                 {notice.action && (
-                  <Button tone="quiet" onClick={notice.action.run}>
+                  <Button tone="quiet" disabled={deciding} onClick={notice.action.run}>
                     {notice.action.label}
                   </Button>
                 )}
               </>
             )}
           </div>
+          {several && <Selection list={list} selected={selected} busy={deciding} onChoose={choose} onDismiss={() => void dismissMany()} />}
           {list.length > 0 ? (
             <ul className={styles.list} aria-label={tab === "open" ? "Open issues" : "Closed issues"}>
               {list.map((issue) => (
-                <Row key={issue.id} issue={issue} expanded={issue === opened} onToggle={() => toggle(issue)}>
+                <Row key={issue.id} issue={issue} expanded={issue === opened} onToggle={() => toggle(issue)} {...(several ? { selected: selected.includes(issue), onSelect: () => choose(selected.includes(issue) ? selected.filter((i) => i !== issue) : [...selected, issue]) } : {})}>
                   <Detail issue={issue} workspaceId={project.workspaceId} board={board} projectName={(id) => projects.find((p) => p.id === id)?.name ?? ""} onDecide={(d) => decide(issue, d)} onItem={onItem} />
                 </Row>
               ))}
@@ -162,6 +212,41 @@ export function Issues({ project, issues, error, onRetry, board, projects, open,
   );
 }
 
+/** Over the open issues: selects all of them, or one reporter's, and dismisses what is selected. */
+function Selection({ list, selected, busy, onChoose, onDismiss }: { list: IssueSummary[]; selected: IssueSummary[]; busy: boolean; onChoose: (issues: IssueSummary[]) => void; onDismiss: () => void }) {
+  const all = useRef<HTMLInputElement>(null);
+  const partly = selected.length > 0 && selected.length < list.length;
+  useEffect(() => {
+    if (all.current) all.current.indeterminate = partly;
+  }, [partly]);
+  const reporters = new Map<string, IssueSummary[]>();
+  for (const i of list) reporters.set(i.reporter, [...(reporters.get(i.reporter) ?? []), i]);
+  const from = selected[0]?.reporter;
+  // Named only while exactly its issues are selected, however that came about.
+  const whole = from !== undefined && selected.every((i) => i.reporter === from) && selected.length === reporters.get(from)!.length ? from : "";
+  return (
+    <div className={styles.selection} role="group" aria-label="Dismiss several issues">
+      <label className={styles.all}>
+        <input ref={all} type="checkbox" checked={selected.length === list.length} disabled={busy} onChange={(e) => onChoose(e.target.checked ? list : [])} />
+        Select all
+      </label>
+      {reporters.size > 1 && (
+        <select className={styles.from} aria-label="Select all from a reporter" value={whole} disabled={busy} onChange={(e) => onChoose(reporters.get(e.target.value) ?? [])}>
+          <option value="">Select from…</option>
+          {[...reporters].map(([name, theirs]) => (
+            <option key={name} value={name}>
+              {name} ({theirs.length})
+            </option>
+          ))}
+        </select>
+      )}
+      <Button tone="outline" className={styles.dismiss} disabled={busy || selected.length === 0} onClick={onDismiss}>
+        Dismiss{selected.length > 0 && ` ${selected.length}`}
+      </Button>
+    </div>
+  );
+}
+
 /** What was decided, in words. */
 function outcome(issue: IssueSummary): string {
   const item = issue.item ? label(issue.item) : null;
@@ -170,7 +255,7 @@ function outcome(issue: IssueSummary): string {
   return "Dismissed";
 }
 
-function Row({ issue, expanded, onToggle, children }: { issue: IssueSummary; expanded: boolean; onToggle: () => void; children: ReactNode }) {
+function Row({ issue, expanded, onToggle, selected, onSelect, children }: { issue: IssueSummary; expanded: boolean; onToggle: () => void; selected?: boolean; onSelect?: () => void; children: ReactNode }) {
   const panel = useId();
   const row = useRef<HTMLLIElement>(null);
   // A link to one far down the list.
@@ -179,6 +264,11 @@ function Row({ issue, expanded, onToggle, children }: { issue: IssueSummary; exp
   }, [expanded]);
   return (
     <li ref={row} className={`${styles.row} ${expanded ? styles.expanded : ""}`} data-issue={label(issue)}>
+      {onSelect && (
+        <label className={styles.select}>
+          <input type="checkbox" aria-label={`Select ${label(issue)}`} checked={selected === true} onChange={onSelect} />
+        </label>
+      )}
       <button type="button" className={styles.head} aria-expanded={expanded} aria-controls={expanded ? panel : undefined} onClick={onToggle}>
         <ChevronRight className={styles.chevron} aria-hidden="true" />
         <span className={styles.main}>

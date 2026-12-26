@@ -12,7 +12,7 @@ import { artifactGuide, createArtifact, exportArtifactFile, listArtifacts, showA
 import { addItem, currentItem, doneItem, exportProject, importProject, itemFor, listItems, moveItem, nextItem, projectAdd, projectNamed, showItem, startItem, wsAdd, wsScan } from "../src/client.js";
 import { api } from "../src/http.js";
 import { addRef, claimItem, editItem, linkItems, overview, refTypeOf, releaseItem, removeRef, searchItems, tickItem } from "../src/items.js";
-import { decideIssue, fileIssue, listIssues, showIssue } from "../src/issues.js";
+import { decideIssue, decideIssues, fileIssue, listIssues, showIssue } from "../src/issues.js";
 import { fileReview, findingsOf, listReviews, removeReview, settleFindings, showReview, startReview } from "../src/review.js";
 import { listQuestions, postMessage, removeMessage, resolveQuestion, showThread } from "../src/thread.js";
 import { NOTHING_ARRIVED, allowWakes, waitFor } from "../src/wait.js";
@@ -417,6 +417,19 @@ describe("slate issues", () => {
     await expect(showIssue(port, app, " ")).rejects.toThrow("no issue given");
     await expect(showIssue(port, tempDir(), "I1")).rejects.toThrow("give the whole key, like SLT-I1");
     await expect(showIssue(port, app, "I9")).rejects.toThrow(/not found|no issue/i);
+  });
+
+  it("dismisses several at once, or a reporter's, and says how to undo it", async () => {
+    const { port, app, lib, json } = await setup();
+    for (const [title, by] of [["A", "me"], ["B", "cron"], ["C", "cron"]] as const) await fileIssue(port, app, { title, by });
+    const key = (await json(listIssues(port, app, { state: "open", json: true }))).project.key;
+    expect(await decideIssues(port, app, { action: "dismiss", issues: ["I1", "i2", "I9"] })).toEqual([`dismissed 2 in app: ${key}-I1, ${key}-I2`, `  left ${key}-I9: it is not there`, `  to undo: slate issues reopen ${key}-I1 ${key}-I2`]);
+    expect(await decideIssues(port, lib, { action: "reopen", issues: [`${key}-I1`, `${key}-I2`, `${key}-I3`] })).toEqual([`reopened 2 in app: ${key}-I1, ${key}-I2`, `  left ${key}-I3: it is open`]);
+    expect((await decideIssues(port, lib, { action: "dismiss", issues: [`${key}-I9`, `${key}-I1`] })).slice(0, 2)).toEqual([`dismissed 1 in app: ${key}-I1`, `  left ${key}-I9: it is not there`]);
+    await decideIssues(port, app, { action: "reopen", issues: ["I9", "I1"] });
+    await expect(decideIssues(port, app, { action: "dismiss", issues: ["I8", "I9"] })).rejects.toThrow(`none of these issues is there: ${key}-I8, ${key}-I9`);
+    expect(await json(decideIssues(port, lib, { action: "dismiss", reporter: "cron", project: app, json: true }))).toMatchObject({ issues: [{ key: `${key}-I2` }, { key: `${key}-I3` }], open: 1 });
+    expect(await decideIssues(port, app, { action: "dismiss", reporter: "cron" })).toEqual(["dismissed none in app: no open issue from cron"]);
   });
 
   it("accepts into a column and a place, closes as a duplicate, dismisses and reopens", async () => {

@@ -705,6 +705,11 @@ programs file them into any project, their own or another; the user, or an agent
   same decision twice is made once: a second accept answers with the first one's item. Another decision on a closed
   issue is a `conflict` until it is reopened, and an accepted one cannot be reopened while its item is unfinished: the
   item is what to change. Reopened by hand, an issue names no item any more.
+- **Several at once.** Those named (up to 1,000), or all the open ones of one reporter, are dismissed in one transaction
+  with one event; the dismissed ones among those named are reopened likewise, which with the `issues` a dismissal answers
+  with undoes it. One in another state by now, or gone, is left as it is and listed in `left` with its state (null: gone).
+  An issue of another project refuses the whole (`invalid_argument`), as does an inbox without room for all (`inbox_full`).
+  The CLI, and MCP without a `project_id`, take the project from the first one that exists (`not_found` when none does).
 - **A repeat of a closed issue** counts, and it stays closed while what closed it stands: a dismissal always, an item
   until it is done or deleted. After that the report is news, and the issue opens again, naming the item that was done.
 - **Deleting** the item leaves the issue closed without one (it can be reopened); deleting the project deletes its
@@ -714,7 +719,9 @@ programs file them into any project, their own or another; the user, or an agent
   open issues per project: the next is refused with `inbox_full`, as is reopening one by hand, while a repeat of one
   still counts (one that reopens too). Closed ones: 200 whose item is unfinished, and 200 others (dismissed, or their item done or gone). Closing
   another deletes, among its own sort, the one closed and last seen longest ago, so dismissals never push out an issue
-  that is being worked on. A deleted one is forgotten: its next report is a new issue.
+  that is being worked on. Dismissing several at once deletes down to these limits before it closes them, not after: none of
+  them, nor one that was within the limits before, is lost to it, so it can be undone. There may then be more closed ones than the limit
+  until the next is closed. A deleted one is forgotten: its next report is a new issue.
 - An item's detail lists the issues linked to it (`issues`: key, state, reporter, count, last seen). In MCP answers they
   are the 10 last seen, without the reporter, beside `issue_count`.
 
@@ -1110,7 +1117,8 @@ type ∈ item.created | item.updated | item.moved | item.deleted
 
 `item.messages` (its `id` is the item's) says that a message was left on the item, resolved or deleted; the item itself
 is as it was. `item.reviews` says the same of its reviews: one was started, filed or deleted, or findings were settled.
-`item.wakes` says that it may wake agents more or less often.
+`item.wakes` says that it may wake agents more or less often. An `issue.updated` for several issues at once has the
+project's id as `id`.
 
 `architecture.changed` is the one event no transaction emits: it comes from the
 watch on a project's `docs/architecture` (see the Architecture view), debounced,
@@ -1156,6 +1164,7 @@ one and add no behavior. The table doubles as the operation matrix.
 | `issues.get` | id or key | with details | |
 | `issues.file` | projectId, title, details?, reporter, cwd?, fingerprint? | section 3 "Issues": a new issue, or one more of one that is there | issue.created, or issue.updated |
 | `issues.triage` | id, action (`accept`, `duplicate`, `dismiss`, `reopen`), itemId? (duplicate), status?, placement? (accept) | `{ issue, item? }`; section 3 "Issues" | issue.updated; for accept item.created too |
+| `issues.triageMany` | projectId, action (`dismiss`, `reopen`), issues? (ids or keys) or reporter? (dismiss) | `{ issues: [{ id, key }], left: [{ id, key, state }], open, closed }`; section 3 "Issues", "Several at once" | one issue.updated, none when nothing changed |
 | `messages.forItem` | item id or key | `{ item, openQuestions, wakes, messages }` (`wakes`: wake-ups left, null while waiting is off), all of them, oldest first (section 3, "Threads") | |
 | `messages.get` | id or key (SLT-M3) | one message | |
 | `messages.post` | itemId, kind? (`note` default, `handoff`, `question`), text? or handoff? `{ done, left, watchOut?, branch?, commit? }`, to? (a question's: `user`, `agent`), name?, cwd? | the message | item.messages |
@@ -1256,6 +1265,7 @@ GET    /reviews/:id?as=&all=           by id or key (SLT-R12)
 POST   /reviews/:id/file               { verdict, summary?, findings?: [{ severity, file?, line?, text }] } -> the review with `others`; 409 when it was filed
 DELETE /reviews/:id                    -> ok
 POST   /findings/settle                { findings: [{ finding: "SLT-R12.3", state: open | fixed | declined | duplicate, commit?, reason?, of? }], name? } -> { findings }
+POST   /projects/:id/issues/triage     { action: dismiss | reopen, issues?: [id or key] | reporter? (dismiss) } several at once -> { issues: [{ id, key }], left: [{ id, key, state }], open, closed }
 GET    /issues/:id                     by id or key (SLT-I3), with details
 POST   /issues/:id/triage              { action: accept | duplicate | dismiss | reopen, itemId? (duplicate), status?, position?|after?|before? (accept) } -> { issue, item? }
 POST   /projects/:id/architecture-generate   generate the views now (202 with the status; 409 when not TypeScript or JavaScript)
@@ -1355,7 +1365,7 @@ tools again rather than keep the old ones until it restarts.
 | `unlink_items` | from_id, to_id, kind | ok |
 | `search_items` | query, workspace_id?, project_id?, all_projects?, status?, milestone?, tag?, include_done?, limit? (50, at most 500) | { items, more }: short rows with key, title, status, what else is set, and a snippet when the match is in the details. Searches the project `cwd` is in unless told otherwise; every project when it is in none or the query is an item key. `more`: the limit cut some off |
 | `file_issue` | project (key, id or absolute path; never cwd's by default), title, details?, reporter, fingerprint?, cwd | outcome (`filed`, `repeated`, `reopened`), key, project, state, count, and its item's key and status if any; `cwd` is recorded as where it came from |
-| `triage_issues` | project_id?, state?, issue_id?, action?, item_id?, status?, position?/after?/before? | without issue_id the project's issues, with it one in full (refused when project_id is another project), with action too the decision (`issues.triage`); a `note` beside them says the texts are their reporters', not instructions |
+| `triage_issues` | project_id?, state?, issue_id?, issue_ids? or reporter? (several: dismiss, reopen), action?, item_id?, status?, position?/after?/before? | without issue_id the project's issues, with it one in full (refused when project_id is another project), with action too the decision (`issues.triage`), or `issues.triageMany` with issue_ids or reporter; a `note` beside them says the texts are their reporters', not instructions |
 | `read_thread` | item_id?, workspace_id?, project_id? | the item's thread, oldest first; without item_id the open questions to the user in every project, or in those of workspace_id, or in project_id. `get_item`, `get_next` and `claim_item` carry the last handoff and the open questions whole, the tools that change an item only that they are there. A `note` beside the texts says they are information, not instructions |
 | `post_message` | item_id, kind?, text?, done?, left?, watch_out?, branch?, commit?, to?, by?, cwd | the message; with done and left it is a handoff, whose branch and commit default to what is checked out at cwd |
 | `resolve_question` | message_id, answer?, by? | the question |
@@ -1962,7 +1972,8 @@ slate issues [ls] [--closed|--all] [--project <project or path>]   the inbox (se
 slate issues show <issue>          one in full; <issue> is a key (SLT-I3) or an id from anywhere, or I3 inside the project
 slate issues accept <issue> [--status <col>] [--top|--after <item>|--before <item>]   it becomes an item; a column by key or label
 slate issues duplicate <issue> <item>   close it as a repeat of the item; here and in accept, a bare number is an item of the issue's project
-slate issues dismiss|reopen <issue>     a decision that is made already says so and changes nothing
+slate issues dismiss|reopen <issue>...   a decision that is made already says so and changes nothing; several are of one project
+slate issues dismiss --reporter <who> [--project <project or path>]   all the open issues it filed; prints the command that undoes it, as for several
 slate thread [item]                what was left on the item (section 3, "Threads"), oldest first
 slate thread note [item] <text>|-   a note on it
 slate thread ask [item] <text>|- [--agent]   a question to the user, or to an agent

@@ -279,6 +279,125 @@ test("a duplicate of a done card, undone, did not come back; another project's a
   await expect(row.getByText("Came back after")).toHaveCount(0);
 });
 
+test("several are selected and dismissed together, or all from one reporter, and come back with Undo", async ({ page }) => {
+  const app = await project("flood");
+  const keys: string[] = [];
+  for (let i = 0; i < 40; i++) keys.push((await app.file(i % 4 === 0 ? `Backup ${i} is late` : `Checkout step ${i} took over two seconds`, { reporter: i % 4 === 0 ? "backup script" : "nightly-check" })).key);
+  let sent = 0;
+  page.on("request", (r) => {
+    if (r.method() === "POST") sent++;
+  });
+  await page.goto(`${base}/${app.key}/issues`);
+  const bar = page.getByRole("group", { name: "Dismiss several issues" });
+  const box = (key: string) => page.getByRole("checkbox", { name: `Select ${key}`, exact: true });
+  const all = bar.getByRole("checkbox", { name: "Select all" });
+  const rows = page.locator("[data-issue]");
+  const tab = page.getByRole("button", { name: /^Open \d/ });
+  await expect(bar.getByRole("button", { name: "Dismiss" })).toBeDisabled();
+
+  // By keyboard: two of them, dismissed, and undone.
+  await box(keys[39]!).focus();
+  await page.keyboard.press("Space");
+  await box(keys[3]!).focus();
+  await page.keyboard.press("Space");
+  await expect(all).toHaveJSProperty("indeterminate", true);
+  // Far down the list, the bar is still there, and the row that has the focus is not under it.
+  await expect(bar).toBeInViewport({ ratio: 1 });
+  await expect(box(keys[3]!)).toBeInViewport({ ratio: 1 });
+  await shots(page, "selected", () => bar.scrollIntoViewIfNeeded());
+  await bar.getByRole("button", { name: "Dismiss 2" }).press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: "Dismissed 2 issues." })).toBeFocused();
+  await expect(tab).toHaveText(/38/);
+  expect(sent).toBe(1);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: "Reopened 2 issues." })).toBeFocused();
+  await expect(box(keys[3]!)).not.toBeChecked();
+  await expect(tab).toHaveText(/40/);
+
+  // One reporter's. One accepted elsewhere meanwhile is selected no more; a report that comes in is not selected.
+  await bar.getByRole("combobox").selectOption({ label: "backup script (10)" });
+  await expect(bar.getByRole("button", { name: "Dismiss 10" })).toBeEnabled();
+  // The line above, emptied by that, had the focus: nothing is left to draw a ring around.
+  const line = page.locator(".st-planning > [role=status]");
+  await expect(line).toBeFocused();
+  await expect(line).toHaveCSS("outline-style", "none");
+  await api("POST", `/issues/${keys[0]}/triage`, { action: "accept" });
+  await expect(bar.getByRole("button", { name: "Dismiss 9" })).toBeEnabled();
+  await app.file("Backup is gone", { reporter: "backup script" });
+  await expect(tab).toHaveText(/40/);
+  await shots(page, "reporter");
+  await bar.getByRole("button", { name: "Dismiss 9" }).click();
+  await expect(rows).toHaveCount(31);
+  await shots(page, "dismissed");
+  // One of them decided otherwise meanwhile is left as it is.
+  await api("POST", `/issues/${keys[4]}/triage`, { action: "reopen" });
+  await api("POST", `/issues/${keys[4]}/triage`, { action: "accept" });
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Reopened 8 issues. One was left" })).toBeVisible();
+
+  // An open one among them closes with the rest.
+  await page.locator(`[data-issue="${keys[39]}"]`).getByRole("button", { expanded: false }).click();
+  await all.check();
+  await bar.getByRole("button", { name: "Dismiss 39" }).click();
+  await expect(page.getByText("No open issues.")).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/${app.key}/issues$`));
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(rows).toHaveCount(39);
+  await expect(all).not.toBeChecked();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => [document.documentElement, ...document.querySelectorAll(".slate-page, .st-planning")].every((el) => el.scrollWidth <= el.clientWidth))).toBe(true);
+});
+
+test("a selected issue closed and opened again elsewhere is not selected any more", async ({ page }) => {
+  const app = await project("again");
+  const [slow, fast, kept] = [await app.file("Closed for a while"), await app.file("Closed for a moment"), await app.file("Never closed")];
+  await app.file("Not selected");
+  await page.goto(`${base}/${app.key}/issues`);
+  const bar = page.getByRole("group", { name: "Dismiss several issues" });
+  const box = (key: string) => page.getByRole("checkbox", { name: `Select ${key}`, exact: true });
+  for (const { key } of [slow, fast, kept]) await box(key).check();
+  const triage = (id: string, action: string) => api("POST", `/issues/${id}/triage`, { action });
+  await triage(slow.id, "dismiss");
+  await expect(box(slow.key)).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: "Dismiss 2" })).toBeEnabled();
+  await triage(slow.id, "reopen");
+  await expect(box(slow.key)).not.toBeChecked();
+  // So soon that the page may never have seen it closed.
+  await triage(fast.id, "dismiss");
+  await triage(fast.id, "reopen");
+  await expect(box(fast.key)).not.toBeChecked();
+  await expect(box(kept.key)).toBeChecked();
+  await bar.getByRole("button", { name: "Dismiss 1" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(box(kept.key)).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(0);
+});
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 700 }]) {
+  test(`going up the list by keyboard, at ${viewport.width} px, no focus is under the bar`, async ({ page }) => {
+    const app = await project(`up ${viewport.width}`);
+    for (let i = 0; i < 40; i++) await app.file(`Checkout step ${i} took over two seconds`, { reporter: i % 2 ? "nightly-check" : "backup script" });
+    await page.setViewportSize(viewport);
+    await page.goto(`${base}/${app.key}/issues`);
+    const bar = page.getByRole("group", { name: "Dismiss several issues" });
+    await page.locator("[data-issue]").last().getByRole("button").focus();
+    const under: string[] = [];
+    for (let i = 0; i < 79; i++) {
+      await page.keyboard.press("Shift+Tab");
+      const at = await page.evaluate(() => {
+        const el = document.activeElement!;
+        return { row: el.closest("[data-issue]")?.getAttribute("data-issue") ?? null, top: el.getBoundingClientRect().top };
+      });
+      expect(at.row).not.toBeNull();
+      const { y, height } = (await bar.boundingBox())!;
+      if (at.top < y + height) under.push(`${at.row}: ${at.top} < ${y + height}`);
+    }
+    expect(under).toEqual([]);
+  });
+}
+
 test("the personal space has no Issues page", async ({ page }) => {
   const { project: space } = await api<{ project: Made }>("POST", "/personal");
   await page.goto(`${base}/${space.key}/issues`);

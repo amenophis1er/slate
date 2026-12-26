@@ -89,6 +89,8 @@ a well-made native utility: quiet, dense, precise, fast.
   last seen in muted text. A row opens in place, one at a time, to its details, facts and actions (Accept…, Duplicate of…,
   Dismiss; Reopen when closed). Accept and Duplicate ask in place, Esc backs out to the button. After a decision a line
   above the list says what became of it, takes the focus and offers the next step (open the card, or undo).
+  Open, with two or more: a checkbox before each row, and over the list a bar that stays in view while it scrolls, with
+  Select all, Select from… (one reporter's) and Dismiss with the number selected. Undo opens exactly those again.
 - Thread: the last block of an item's main column. Each message leads with its icon and kind, then author, age and key in
   muted text; an open question to the user sits on --st-selection with Answer… and Resolve without an answer. Note and
   Question open a field in place (Cmd/Ctrl+Enter sends; Esc closes it only while empty). Delete confirms inline.

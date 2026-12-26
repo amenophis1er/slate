@@ -7,6 +7,10 @@
   margin: 0 0 var(--st-gap);
   padding-inline: 0;
 }
+/* It keeps the focus when what it said is gone: an empty line has no ring. */
+.said.said.said:empty {
+  outline: none;
+}
 .notice {
   display: flex;
   flex-wrap: wrap;
@@ -19,6 +23,76 @@
   border-radius: var(--st-radius);
   font-size: var(--st-label);
 }
+/* Strata's page is a scroller that never scrolls, and what is sticky would stick to it, not to the page around it. */
+:global(.st-planning):has(> .selection) {
+  overflow: visible;
+}
+/* What gets the focus, or is scrolled to, stops below the bar and not under it. */
+:global(.slate-page):has(.selection) {
+  scroll-padding-top: calc(var(--st-target) + var(--st-gap-xl));
+}
+/* It stays in view over a long list; the page scrolls under it. */
+.selection {
+  position: sticky;
+  /* What sticks stops at the padding of .slate-page: up to its edge, or rows show above. */
+  top: calc(-1 * var(--space-6));
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-gap-sm) var(--st-gap);
+  padding: var(--st-gap-xs) 0;
+  background: var(--st-paper);
+  border-bottom: 1px solid var(--st-line);
+  font-size: var(--st-label);
+}
+.selection + .list.list {
+  border-top: 0;
+}
+/* Labels around a checkbox, without the frame that Strata's base gives a label. */
+.selection .all,
+.row .select {
+  display: flex;
+  align-items: center;
+  height: auto;
+  margin: 0;
+  padding: 0 0 0 var(--st-gap-sm);
+  border: 0;
+  color: var(--st-ink);
+  cursor: pointer;
+}
+/* The ring is on the checkbox itself. */
+.selection.selection label:focus-within,
+.row.row .select:focus-within {
+  outline: none;
+}
+.selection .all {
+  gap: var(--st-gap-sm);
+  min-height: var(--st-target);
+}
+.selection input,
+.select input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  accent-color: var(--st-accent);
+  cursor: pointer;
+}
+.from {
+  min-width: 0;
+  max-width: 220px;
+  background: var(--st-paper);
+}
+.dismiss {
+  margin-left: auto;
+}
+.dismiss.dismiss:disabled {
+  opacity: 0.58;
+  cursor: default;
+}
 .list {
   list-style: none;
   margin: 0;
@@ -27,6 +101,18 @@
 }
 .row {
   border-bottom: 1px solid var(--st-line);
+}
+.row:has(> .select) {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+}
+/* The whole height of the row's head is the checkbox's to press. */
+.row .select {
+  align-items: flex-start;
+  padding-top: 14px;
+}
+.select ~ .panel {
+  grid-column: 2;
 }
 .row .head {
   display: flex;
@@ -216,6 +302,18 @@
   color: var(--st-muted);
 }
 @media (max-width: 640px) {
+  /* The three in one line. */
+  .selection {
+    top: calc(-1 * var(--space-4));
+    flex-wrap: nowrap;
+  }
+  .selection .all {
+    flex: none;
+  }
+  .from {
+    flex: 1;
+    max-width: none;
+  }
   .panel {
     padding-left: var(--st-gap-sm);
     padding-right: var(--st-gap-sm);

@@ -185,11 +185,17 @@ describe("parseCommand", () => {
     expect(parseCommand(["issues", "list"])).toEqual({ name: "issues-ls", state: "open" });
     expect(parseCommand(["issues", "dismiss", "I3", "--json"])).toEqual({ name: "issues-decide", action: "dismiss", issue: "I3", json: true });
     expect(parseCommand(["issues", "reopen", "I3"])).toEqual({ name: "issues-decide", action: "reopen", issue: "I3" });
+    expect(parseCommand(["issues", "dismiss", "I3", "I4", "--json"])).toEqual({ name: "issues-decide-many", action: "dismiss", issues: ["I3", "I4"], json: true });
+    expect(parseCommand(["issues", "dismiss", "--reporter", "cron", "--project", "../lib"])).toEqual({ name: "issues-decide-many", action: "dismiss", reporter: "cron", project: "../lib" });
+    expect(parseCommand(["issues", "reopen", "I3", "I4"])).toEqual({ name: "issues-decide-many", action: "reopen", issues: ["I3", "I4"] });
     for (const [args, message] of [
       [["issues", "--all", "--closed"], /cannot be combined/],
       [["issues", "accept", "I3", "--top", "--before", "4"], /pass one of --top/],
       [["issues", "duplicate", "I3"], /usage: slate issues duplicate <issue> <item>/],
       [["issues", "dismiss"], /usage: slate issues dismiss/],
+      [["issues", "dismiss", "I3", "--reporter", "cron"], /usage: slate issues dismiss/],
+      [["issues", "dismiss", "I3", "--project", "lib"], /--project goes with --reporter/],
+      [["issues", "reopen", "--reporter", "cron"], /usage: slate issues reopen|Unknown option/],
       [["issues", "I3"], /slate issues show <issue>[^]*to file one: slate issue "title"/],
       [["issue", "ls"], /for the inbox: slate issues \[ls\]/],
       [["issue", "list"], /for the inbox: slate issues \[ls\]/],
