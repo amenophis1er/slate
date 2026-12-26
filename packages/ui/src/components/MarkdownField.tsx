@@ -8,15 +8,14 @@ import { taskComponents } from "./Tasks";
 
 interface Props {
   value: string;
-  revision: number;
-  /** `seen` is the text the edit was made from, at `baseRevision`. */
-  onSave: (value: string, baseRevision: number, seen: string) => void;
+  /** `seen` is the text the edit was made from. */
+  onSave: (value: string, seen: string) => void;
   /** Ticks or unticks the task on a line of the value. */
   onTick: (line: number) => void;
 }
 
 /** Details: shown as sanitized markdown, edited as plain text (click the text or Write) and saved on blur. */
-export function MarkdownField({ value, revision, onSave, onTick }: Props) {
+export function MarkdownField({ value, onSave, onTick }: Props) {
   const checklist = useMemo(() => progressOf(value), [value]);
   const [mode, setMode] = useState<"write" | "preview">(value.trim() ? "preview" : "write");
   const editor = useRef<HTMLTextAreaElement>(null);
@@ -25,7 +24,7 @@ export function MarkdownField({ value, revision, onSave, onTick }: Props) {
     requestAnimationFrame(() => editor.current?.focus());
   };
   const [draft, setDraft] = useState(value);
-  const [base, setBase] = useState<{ revision: number; text: string } | null>(null);
+  const [base, setBase] = useState<string | null>(null);
   const tick = useRef(onTick);
   tick.current = onTick;
   const tasks = useMemo(() => taskComponents((line) => tick.current(line)), []);
@@ -56,7 +55,7 @@ export function MarkdownField({ value, revision, onSave, onTick }: Props) {
           aria-label="Details"
           placeholder="Write details in Markdown…"
           value={draft}
-          onFocus={() => setBase({ revision, text: draft })}
+          onFocus={() => setBase(draft)}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             // Esc leaves the field (saving it), and only that: the item stays open.
@@ -66,7 +65,7 @@ export function MarkdownField({ value, revision, onSave, onTick }: Props) {
             }
           }}
           onBlur={() => {
-            if (base !== null && draft !== base.text) onSave(draft, base.revision, base.text);
+            if (base !== null && draft !== base) onSave(draft, base);
             setBase(null);
           }}
         />

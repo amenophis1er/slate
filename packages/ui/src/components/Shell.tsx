@@ -1,12 +1,11 @@
 import { Boxes, Columns3, Files, House, Inbox, Keyboard, Layers, LayoutDashboard, Map as MapIcon, Menu, Moon, Network, PanelLeft, Search, Settings, Sun, X } from "lucide-react";
-import { useQueries } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
-import { ApiError, type Board, type Project, type WorkspaceWithCounts, api } from "../api";
+import { ApiError, type Board, type Project, type WorkspaceWithCounts } from "../api";
 import { cardCounts } from "../board";
 import { load, save } from "../storage";
 import { useTheme } from "../theme";
 import type { View } from "../url";
-import { keys } from "../queries";
+import { useItems } from "../queries";
 import type { Pin } from "../pins";
 import type { useUpdate } from "../update";
 import { FoldedPins, PinButton, PinnedList } from "./Pins";
@@ -359,7 +358,7 @@ export function Page({ children, flush = false }: { children: ReactNode; flush?:
  * stays). Each entry follows its item live; one deleted meanwhile leaves by itself.
  */
 export function Rail({ ids, onOpen, onRemove }: { ids: string[]; onOpen: (id: string, projectId: string) => void; onRemove: (id: string) => void }) {
-  const results = useQueries({ queries: ids.map((id) => ({ queryKey: keys.item(id), queryFn: () => api.item(id) })) });
+  const results = useItems(ids);
   const gone = ids.filter((_, i) => results[i]?.error instanceof ApiError && (results[i]?.error as ApiError).status === 404).join(",");
   useEffect(() => {
     for (const id of gone ? gone.split(",") : []) onRemove(id);

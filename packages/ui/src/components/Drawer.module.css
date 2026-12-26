@@ -21,6 +21,7 @@ aside.sheet.sheet {
 /* "Changed elsewhere", or a failed save, above the head. */
 .bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 8px var(--st-pad, 24px);
@@ -32,6 +33,15 @@ aside.sheet.sheet {
 .bar > button {
   margin-left: auto;
   height: 28px;
+}
+/* Beside a long line on a phone the buttons go under it. */
+.bar > span ~ button {
+  margin-left: 0;
+}
+.bar > span {
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 /* The side column's blocks (references, artifacts, commits, components) stack with room between them. */
 .sources {

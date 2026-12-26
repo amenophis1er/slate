@@ -2,14 +2,14 @@ import { useEffect, useState } from "react";
 
 interface Props {
   value: string;
-  revision: number;
-  onSave: (title: string, baseRevision: number) => void;
+  /** `seen` is the title the edit was made from. */
+  onSave: (title: string, seen: string) => void;
 }
 
 /** The item's title, edited in place. It wraps instead of truncating; Enter saves, Esc reverts. */
-export function TitleField({ value, revision, onSave }: Props) {
+export function TitleField({ value, onSave }: Props) {
   const [draft, setDraft] = useState(value);
-  const [base, setBase] = useState<number | null>(null);
+  const [base, setBase] = useState<string | null>(null);
   useEffect(() => {
     if (base === null) setDraft(value);
   }, [value, base]);
@@ -20,7 +20,7 @@ export function TitleField({ value, revision, onSave }: Props) {
       aria-label="Title"
       rows={1}
       value={draft}
-      onFocus={() => setBase(revision)}
+      onFocus={() => setBase(draft)}
       onChange={(e) => setDraft(e.target.value.replace(/\n/g, " "))}
       onKeyDown={(e) => {
         if (e.key === "Enter") {
@@ -35,7 +35,7 @@ export function TitleField({ value, revision, onSave }: Props) {
       }}
       onBlur={() => {
         const title = draft.trim();
-        if (title && title !== value && base !== null) onSave(title, base);
+        if (title && base !== null && title !== base) onSave(title, base);
         else setDraft(value);
         setBase(null);
       }}

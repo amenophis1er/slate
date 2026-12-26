@@ -439,7 +439,7 @@ export function useSaves(id: string): ArtifactSaves {
  * A write against a revision, sent as the page is left behind one that may or may not have been saved: once for each.
  * Only one of the two can be taken, or the second changes nothing.
  */
-export async function eitherRevision(revision: number, write: (revision: number) => Promise<Artifact>): Promise<Artifact> {
+export async function eitherRevision<T extends { revision: number }>(revision: number, write: (revision: number) => Promise<T>): Promise<T> {
   const [after, before] = await Promise.allSettled([write(revision + 1), write(revision)]);
   const taken = [after, before].flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
   if (taken.length === 0) throw (before as PromiseRejectedResult).reason;

@@ -20,6 +20,7 @@ import { Artifacts, GoneNotices, names, NEW_KINDS, newArtifact } from "./Artifac
 import { Architecture, ArchitectureEmpty } from "./Architecture";
 import { Board, BoardKeys } from "./Board";
 import { CommitIndex } from "./Commits";
+import { CardNotices } from "./CardNotices";
 import { CommandPalette } from "./CommandPalette";
 import { Drawer } from "./Drawer";
 import { FirstRun } from "./FirstRun";
@@ -411,6 +412,7 @@ export function App() {
   const content = (
     <ErrorBoundary resetKey={`${location.pathname}${location.search}`}>
       <GoneNotices />
+      {(!drawer || drawerLeaving) && <CardNotices openId={null} />}
       {firstRun && <Page><FirstRun onCreated={selectWorkspace} /></Page>}
       {home && overview.data && (
         <Page>

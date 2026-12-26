@@ -1,8 +1,9 @@
 import { type QueryClient, queryOptions, replaceEqualDeep, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { tickIn } from "@slate/core/ticks";
-import { useMemo, useState } from "react";
-import { type Artifact, type Board, type ItemDetail, type ItemPatch, type MoveInput, type Overview, api } from "./api";
+import { useCallback } from "react";
+import { type Artifact, type Board, type ItemDetail, type MoveInput, type Overview, api } from "./api";
 import { moveCard, patchCard, placeOf } from "./board";
+import { boardWith, type CardCache, type CardFields, saveCard, useCardChanges, withChanges } from "./cardSaves";
 import { markLocalMove } from "./flip";
 import { say } from "./notice";
 import { withPin } from "./pins";
@@ -74,8 +75,14 @@ export const useProjects = (workspaceId: string | null) =>
 export const useProject = (id: string | null) =>
   useQuery({ queryKey: keys.project(id ?? ""), queryFn: () => api.project(id!), enabled: !!id });
 
+/** Boards and items show the changes to cards that are not saved yet; the cache has them as the server last told. */
+const useWithChanges = () => {
+  const changes = useCardChanges();
+  return useCallback((board: Board) => boardWith(board, changes), [changes]);
+};
+
 export const useBoard = (projectId: string | null) =>
-  useQuery({ queryKey: keys.board(projectId ?? ""), queryFn: () => api.board(projectId!), enabled: !!projectId });
+  useQuery({ queryKey: keys.board(projectId ?? ""), queryFn: () => api.board(projectId!), enabled: !!projectId, select: useWithChanges() });
 
 /** The project's docs/architecture views; listing them starts the server's watch of the directory. */
 export const useArchitecture = (projectId: string | null) =>
@@ -131,10 +138,22 @@ export const useItemComponents = (projectId: string, id: string, stamp: string) 
     placeholderData: (prev, query) => (query?.queryKey[3] === id ? prev : undefined),
   });
 
-export const useBoards = (projectIds: string[]) =>
-  useQueries({ queries: projectIds.map((id) => ({ queryKey: keys.board(id), queryFn: () => api.board(id) })) });
+export const useBoards = (projectIds: string[]) => {
+  const select = useWithChanges();
+  return useQueries({ queries: projectIds.map((id) => ({ queryKey: keys.board(id), queryFn: () => api.board(id), select })) });
+};
 
-export const useItem = (id: string | null) => useQuery({ queryKey: keys.item(id ?? ""), queryFn: () => api.item(id!), enabled: !!id });
+const itemQuery = (id: string | null, select: (item: ItemDetail) => ItemDetail) =>
+  queryOptions({ queryKey: keys.item(id ?? ""), queryFn: () => api.item(id!), enabled: !!id, select });
+const useItemWithChanges = () => {
+  const changes = useCardChanges();
+  return useCallback((item: ItemDetail) => withChanges(item, changes).card, [changes]);
+};
+export const useItem = (id: string | null) => useQuery(itemQuery(id, useItemWithChanges()));
+export const useItems = (ids: string[]) => {
+  const select = useItemWithChanges();
+  return useQueries({ queries: ids.map((id) => itemQuery(id, select)) });
+};
 
 export const useItemCommits = (id: string) => useQuery({ queryKey: keys.itemCommits(id), queryFn: () => api.itemCommits(id) });
 
@@ -208,47 +227,34 @@ export function useMoveItem() {
   });
 }
 
-export interface UpdateVars extends ItemPatch {
-  /** The details that new ones were written from. */
-  seen?: string;
-  id: string;
-  projectId: string;
-}
-
-/** The details being saved, by item: the page shows them already, so a point is ticked in them only once they are there. */
-const saving = new Map<string, Promise<unknown>>();
-
-export function useUpdateItem() {
+/** What saves the changes to an item, and ticks a box on a line of its details as they are on show (see cardSaves.ts). */
+export function useCardEdits(item: ItemDetail): { save: (to: CardFields, from?: CardFields) => void; tick: (line: number) => void } {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, projectId: _, seen, ...patch }: UpdateVars) => {
-      if (seen === undefined) return api.updateItem(id, patch);
-      const save = api.saveDetails(id, { ...patch, seen });
-      const settled = save.catch(() => undefined).then(() => void (saving.get(id) === settled && saving.delete(id)));
-      saving.set(id, settled);
-      return save;
-    },
-    onMutate: async ({ id, projectId, expectedRevision: _, seen: _s, ...patch }) => {
-      await qc.cancelQueries({ queryKey: keys.item(id), exact: true });
-      const before = qc.getQueryData<ItemDetail>(keys.item(id));
-      if (before) qc.setQueryData(keys.item(id), { ...before, ...patch });
-      const { details: _d, ...summary } = patch;
-      const rollbackBoard = await optimistic(qc, projectId, (b) => patchCard(b, id, summary));
-      return {
-        rollback: () => {
-          qc.setQueryData(keys.item(id), before);
-          rollbackBoard();
-        },
-      };
-    },
-    onError: (_err, _vars, ctx) => ctx?.rollback(),
-    onSuccess: (item) => qc.setQueryData(keys.item(item.id), item),
-    onSettled: (_d, _e, { projectId }) => {
+  const { id, projectId } = item;
+  const cache: CardCache = {
+    get: () => qc.getQueryData<ItemDetail>(keys.item(id)),
+    put: async (saved) => {
+      // What is being read was asked for before this was so.
+      await Promise.all([keys.item(id), keys.board(projectId)].map((queryKey) => qc.cancelQueries({ queryKey, exact: true })));
+      qc.setQueryData<ItemDetail>(keys.item(id), (now) => (now && now.revision > saved.revision ? now : saved));
+      const { title, milestone, priority, tags } = saved;
+      qc.setQueryData<Board>(keys.board(projectId), (b) => b && patchCard(b, id, { title, milestone, priority, tags }));
+      void qc.invalidateQueries({ queryKey: keys.item(id), exact: true });
       void qc.invalidateQueries({ queryKey: keys.board(projectId) });
+      // A new milestone is the project's too.
       void qc.invalidateQueries({ queryKey: keys.project(projectId) });
     },
-  });
+  };
+  return {
+    save: (to, from = item) => saveCard(item, { to, from: pick(from, Object.keys(to) as (keyof CardFields)[]) }, cache),
+    tick: (line) => {
+      const seen = item.details ?? "";
+      // As in documents: a box whose task cannot be found in the text, such as a second one on its line, does nothing.
+      if (!("missing" in tickIn(seen, seen, line))) saveCard(item, { tick: { seen, line } }, cache);
+    },
+  };
 }
+const pick = (from: CardFields, fields: (keyof CardFields)[]): CardFields => Object.fromEntries(fields.map((f) => [f, from[f]]));
 
 /** Pins a project (at the end, or at a place in the list) or unpins it. The list shows it at once, one change after another. */
 export function usePinProject() {
@@ -267,44 +273,6 @@ export function usePinProject() {
       void qc.invalidateQueries({ queryKey: keys.overview });
     },
   });
-}
-
-/**
- * An item's details with the ticks made in them at once, and what makes one: saved one after the other, each to the
- * details as they are by then. Those not saved yet are made again to whatever details are read meanwhile.
- */
-export function useDetailTicks(item: ItemDetail, onError: (err: Error) => void): { details: string; tick: (line: number) => void } {
-  const qc = useQueryClient();
-  const [pending, setPending] = useState<{ seen: string; line: number }[]>([]);
-  const save = useMutation({
-    scope: { id: `tick-${item.id}` },
-    mutationFn: async ({ seen, line }: { seen: string; line: number }) => {
-      await saving.get(item.id);
-      return api.tickDetails(item.id, seen, line);
-    },
-    onSuccess: (saved) => qc.setQueryData<ItemDetail>(keys.item(item.id), (now) => (now && now.revision > saved.revision ? now : saved)),
-    onError: (err) => {
-      onError(err);
-      void qc.invalidateQueries({ queryKey: keys.item(item.id) });
-    },
-    onSettled: (_d, _e, made) => setPending((all) => all.filter((t) => t !== made)),
-  });
-  const details = useMemo(
-    () =>
-      pending.reduce((text, { seen, line }) => {
-        const next = tickIn(text, seen, line);
-        return "content" in next ? next.content : text;
-      }, item.details ?? ""),
-    [item.details, pending],
-  );
-  const tick = (line: number) => {
-    // As in documents: a box whose task cannot be found in the text, such as a second one on its line, does nothing.
-    if ("missing" in tickIn(details, details, line)) return;
-    const made = { seen: details, line };
-    setPending((all) => [...all, made]);
-    save.mutate(made);
-  };
-  return { details, tick };
 }
 
 /** Mutations whose effect is best seen by refetching what is on screen. */
