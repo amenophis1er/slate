@@ -39,7 +39,7 @@ a well-made native utility: quiet, dense, precise, fast.
 
 - Shell: IndexRoot > IndexScreen with the sidebar (242px) and the content column. The sidebar holds the brand
   (Home), the theme toggle and collapse, Search (⌘K), All projects, the pinned projects, the workspace and project switchers, the
-  project's pages (Overview, Board, Roadmap, Issues with its open count, Architecture and Artifacts when available), the board's milestones,
+  project's pages (Overview, Board, Roadmap, Statistics, Issues with its open count, Architecture and Artifacts when available), the board's milestones,
   then Workspace, Settings and Shortcuts. A workspace of one project shows no project switcher. On phones
   (≤ 800px) the sidebar is a sheet behind a menu bar. The project switcher shows each project's workload:
   open items, preceded by the count in motion when it is > 0 (`24`, `2·24`).
@@ -86,6 +86,10 @@ a well-made native utility: quiet, dense, precise, fast.
   answering while edits wait for it.
 - Overview: what needs attention: Ready to check (Send back, Mark done), In motion with its next step, Up next
   in the current milestone, Blocked items, Recent commits, and a side column with progress and milestones.
+- Statistics (also from Home, for every project or a workspace's): first what waits, is stuck, blocked or untouched, as
+  numbers; then what the most items wait for, two charts of the last twelve weeks (made and finished; open), how long
+  items take, and the open ones by age, column, priority, milestone and tag. Every number is a button that opens its
+  items under its section, and pressing it again closes them. The two chart colours are only the charts'.
 - Roadmap: milestones in the project's order, the first unfinished one current, each with counts, a bar, its
   open items and its finished ones folded; a milestone's board button opens the board filtered to it.
 - Issues: a planning page with Open / Closed tabs and one row per report: key, title, ×count, then reporter, origin and

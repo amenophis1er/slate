@@ -19,6 +19,11 @@
       "types": "./dist/content.d.ts",
       "default": "./dist/content.js"
     },
+    "./duration": {
+      "@slate/source": "./src/duration.ts",
+      "types": "./dist/duration.d.ts",
+      "default": "./dist/duration.js"
+    },
     "./ticks": {
       "@slate/source": "./src/ticks.ts",
       "types": "./dist/ticks.d.ts",

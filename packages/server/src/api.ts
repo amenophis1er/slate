@@ -116,6 +116,11 @@ export function createApi(services: Services, uiDir = DEFAULT_UI_DIR): Hono {
   api.get("/events", (c) => eventStream(c, services));
 
   api.get("/overview", (c) => c.json(services.overview()));
+  api.get("/stats", (c) => {
+    const workspace = c.req.query("workspaceId");
+    return c.json(services.stats(workspace ? { workspaceId: workspace } : {}));
+  });
+  api.get("/projects/:id/stats", (c) => c.json(services.stats({ projectId: projectId(c) })));
 
   api.get("/workspaces", (c) => c.json(workspaces.list()));
   api.post("/workspaces", async (c) => c.json(workspaces.create(await body(c.req)), 201));

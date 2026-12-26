@@ -119,6 +119,7 @@ export type Command =
   | { name: "ref-rm"; item?: string; ref: string; port?: string }
   | { name: "ref-show"; item?: string; ref: string; full: boolean; port?: string }
   | { name: "overview"; json?: true; port?: string }
+  | { name: "stats"; project?: string; workspace?: string; allProjects?: true; json?: true; port?: string }
   | { name: "artifact-ls"; item?: string; personal: boolean; project?: string; json?: true; port?: string }
   | { name: "artifact-show"; artifact: string; revision?: number; json?: true; port?: string }
   | ({ name: "artifact-export"; port?: string } & ExportArtifactOptions)
@@ -333,6 +334,12 @@ export function parseCommand(argv: string[]): Command {
     case "overview": {
       const { values } = parse(rest, { ...jsonFlag, ...port }, 0, "slate overview [--json]");
       return { name: "overview", ...withJson(values), ...withPort(values) };
+    }
+    case "stats": {
+      const usage = "slate stats [--project <project> | --workspace <workspace> | --all-projects] [--json]";
+      const { values } = parse(rest, { ...projectFlag, workspace: { type: "string" }, "all-projects": { type: "boolean" }, ...jsonFlag, ...port }, 0, usage);
+      if ([values.project, values.workspace, values["all-projects"]].filter((v) => v !== undefined).length > 1) throw new UsageError(`--project, --workspace and --all-projects cannot be combined; usage: ${usage}`);
+      return { name: "stats", ...strings(values, "project", "workspace"), ...(values["all-projects"] ? { allProjects: true } : {}), ...withJson(values), ...withPort(values) };
     }
     case "artifact":
       return parseArtifact(rest);

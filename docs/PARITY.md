@@ -22,6 +22,7 @@ Routes are under `/api`, but for `/mcp`, `/sites` and `/pages`, which are at the
 | find its repositories | `scan_workspace` | `slate ws scan` | `POST /workspaces/:id/scan` | |
 | export all its projects as one text | — | `slate ws export` | `GET /workspaces/:id/export.md` | MCP: it can be far larger than an agent can read; `export_board` gives one project. |
 | see every project at a glance | `get_overview` | `slate overview` | `GET /overview` | |
+| see how it is going, over time | — | `slate stats` | `GET /stats` `GET /projects/:id/stats` | MCP: it says how the work went, not what to do next, and tool definitions are near their size limit; an agent runs `slate stats --json`. |
 | list projects | `list_projects` | `slate project ls` `slate project pins` | `GET /projects` | |
 | read one's settings | `list_projects` | `slate project show` | `GET /projects/:id` | |
 | create one | `create_project` | `slate project add` | `POST /projects` | |

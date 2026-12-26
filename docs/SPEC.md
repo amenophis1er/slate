@@ -333,7 +333,8 @@ its status rows.
 Each change of an item's column is recorded in `item_moves`, in the transaction that
 makes it, whatever asks for it: a move from the page, MCP, the CLI or the HTTP API, an
 import, `slate shipped`, git transitions, and columns replaced with a `remap`. Making an
-item records the column it starts in, with no `from`. Nothing on screen shows it yet.
+item records the column it starts in, with no `from`. An open item shows its time in
+each column, and the statistics count with them.
 
 - Reordering inside a column records nothing, nor does a column that gets another label,
   position or kind and keeps its key: the item did not leave it. An import that changes
@@ -358,6 +359,34 @@ item records the column it starts in, with no `from`. Nothing on screen shows it
 
 `moves.forItem` and `moves.forProject` read them, oldest first:
 `{ itemId, projectId, from: { key, label, kind } | null, to: { key, label, kind }, by, client, at }`.
+
+### Statistics
+
+`services.stats` says how a project is going, or several together: a workspace's, or every
+one, without the archived ones and the personal space. The Statistics page, `slate stats`
+and the HTTP API show the same answer. There is no MCP tool: tool definitions are near
+their size limit, and an agent asks for the next item, not for how it went.
+
+Each figure is the list of the items behind it. `cards` holds each of those once.
+
+- **Stale** is an open item not touched for 14 days: no edit, move, message or
+  answer in its thread, review, settled finding or attached reference. A link or a claim is
+  not one. **Stuck** is one of those in an active column. **Blocked** is an open item
+  with an open blocker, in any project.
+- `waitedFor` names up to five items that the most blocked ones wait for, directly or
+  through others.
+- `weeks` are the last twelve, from each Monday in the time zone of the machine slate
+  runs on, none from before the first item; the last is not over. They count the items
+  there are: a deleted one is in none, and one reopened counts as open all along.
+- `createdToDone` and `startedToDone` are of the items finished in those weeks: the median
+  and what nine in ten stay within. An item that was done when it was put on the board
+  is left out. The start is the first move to an active column, and counts only for an
+  item whose every move is recorded.
+- `stays` is the time in each column, summed per item, over the stays that ended in those
+  weeks and of which both ends were recorded.
+- Of several projects, `columns` are what the columns are for (not started, in motion,
+  ready to check), and `milestones` and `stays` are null: each project has its own.
+- What is not known is null or left out, never estimated. No figure says who did what.
 
 ### Ordering
 
@@ -1215,6 +1244,8 @@ POST   /update                        installs the newer version: 202 { started:
                                       (an Origin header of its own), else 403; 409 when nothing is newer, it is installed already, or an update is running
 GET    /context?cwd=                  -> { workspace, project } | 404 { error: no_project | no_context }
 GET    /events?workspaceId=|projectId=   SSE stream of core events
+GET    /stats?workspaceId=             how every project is going together, or a workspace's (see Statistics)
+GET    /projects/:id/stats             how one is
 GET    /overview                      { workspaces: [{ ...workspace, projects: [{ ...project, counts, blocked, next }] }] }
 
 GET    /workspaces                    list
@@ -1627,8 +1658,10 @@ Every page has an address that reads: the project by its key, an open item by it
 | An architecture view | `/SLT/architecture/system` (the touch map: `/SLT/architecture/_touched?milestone=M1&component=…`) |
 | The artifacts, one artifact | `/SLT/artifacts`, `/SLT/artifacts/SLT-A1` |
 | A project's settings, one tab | `/SLT/settings`, `/SLT/settings/agents` (`workspace`, `agents`, `shortcuts`, `about`) |
+| Its statistics | `/SLT/statistics` |
 | An item open over any of these | `?item=SLT-42` |
 | Workspace view, Settings without a project | `/workspace`, `/settings` |
+| The statistics of every project (a workspace picked there, as on Home, is not in the address) | `/statistics` |
 
 Keys are read in any case and written upper case; a project's old key still opens it,
 and the bar then shows the current one. The app works with ids (events and caches are
@@ -2035,6 +2068,7 @@ slate ref add [item] <target> [--type <t>] [--label <text>]   the type is read o
 slate ref rm [item] <target>       by target, artifact key, sha prefix or ref id; a file is given from the cwd, as in ref add, or as it is stored; refused with the ids when those are two refs
 slate ref show [item] <target> [--full]   an attached file's text, or only the lines the ref names
 slate overview                     every project's counts and next item
+slate stats [--project <project>] [--workspace <workspace>] [--all-projects]   how it is going (see Statistics)
 slate artifact ls [--item <item>] [--project <project>] | [--personal]
 slate artifact show <artifact> [--revision <n>]   its content, byte for byte
 slate artifact create "title" <file>|- [--kind <k>] [--note <text>] [--item <item>] [--project <project>] | [--personal]   kind: html for an .html file, else markdown
@@ -2070,8 +2104,8 @@ they delete nothing and exit 1, unless `--yes` is given.
 What each surface has, and why one lacks something, is in [PARITY.md](PARITY.md); a test keeps it complete.
 
 The daily loop works without MCP, for an agent that has only a terminal. `ls`, `show`, `next`, `current`, `search`,
-`overview`, `project ls`, `show` and `pins`, `ws ls`, `columns`, `moves`, `touched`, `issues` and its commands, `thread`, `questions`, `review` and `review show`, `artifact ls`, `show`, `revisions` and `focus` take `--json`: one line, camelCase. Fields that
-are empty or off are left out, but for `moves` and `touched`, which give what the HTTP API does. What `issues` and its commands print, in JSON or to anything but a terminal, says that the texts are their
+`overview`, `stats`, `project ls`, `show` and `pins`, `ws ls`, `columns`, `moves`, `touched`, `issues` and its commands, `thread`, `questions`, `review` and `review show`, `artifact ls`, `show`, `revisions` and `focus` take `--json`: one line, camelCase. Fields that
+are empty or off are left out, but for `stats`, `moves` and `touched`, which give what the HTTP API does. What `issues` and its commands print, in JSON or to anything but a terminal, says that the texts are their
 reporters' (as `triage_issues` does); so do `thread`, `questions`, `review`, and `show`, `next` and `start`, which end with the
 item's last handoff and open questions. `slate issue` refuses the bare name of a
 `slate issues` command as a title (`slate issue ls`). An artifact

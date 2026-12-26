@@ -1,0 +1,542 @@
+/* Statistics, in Strata's tokens. The two series are the chart palette's own: checked for colour blindness and contrast on both grounds. */
+.page {
+  --made: light-dark(#6b7fe0, #7391e0);
+  --finished: light-dark(#0d8465, #3f9f82);
+  display: grid;
+  gap: var(--st-gap-xxl);
+  max-width: 1080px;
+  container-type: inline-size;
+}
+.section {
+  min-width: 0;
+}
+.page .section > h3 {
+  margin-bottom: var(--st-gap);
+}
+.about,
+.note,
+.none,
+.quiet {
+  color: var(--st-muted);
+  font-size: var(--st-label);
+}
+.page .about {
+  margin: calc(-1 * var(--st-gap-sm)) 0 var(--st-gap);
+}
+.note {
+  margin-top: var(--st-gap);
+  font-size: var(--st-meta);
+}
+.quiet {
+  display: flex;
+  align-items: center;
+  gap: var(--st-gap-sm);
+}
+.quiet svg {
+  width: 16px;
+  height: 16px;
+  color: var(--st-accent);
+}
+
+/* Figures that are a number. */
+.tiles,
+.spans {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--st-gap);
+}
+.spans {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.page .tile,
+.page .span {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: var(--st-gap) var(--st-gap-lg);
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-radius-lg);
+  font-size: var(--st-label);
+  text-align: left;
+}
+.tile strong,
+.span strong {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.span strong {
+  font-size: 24px;
+}
+.tile small,
+.span small {
+  color: var(--st-muted);
+  font-size: var(--st-meta);
+}
+.page button:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.tile:disabled strong {
+  color: var(--st-muted);
+}
+.page .tile:hover:enabled,
+.page .span:hover:enabled {
+  background: var(--st-hover);
+}
+.page .tile[aria-expanded="true"],
+.page .span[aria-expanded="true"] {
+  border-color: var(--st-accent);
+  background: var(--st-selection);
+}
+
+/* The items behind a figure. */
+.picked {
+  position: relative;
+  margin-top: var(--st-gap);
+  padding: var(--st-gap) var(--st-gap-lg);
+  background: var(--st-surface);
+  border-radius: var(--st-radius-lg);
+}
+.page .picked h4 {
+  margin: 0 32px var(--st-gap-xs) 0;
+  color: var(--st-ink);
+  font: 650 var(--st-label) / 1.5 var(--st-font);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.page .picked ul + h4 {
+  margin-top: var(--st-gap);
+}
+.picked h4 code {
+  color: var(--st-muted);
+}
+.picked ul,
+.bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.page .close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: var(--st-muted);
+}
+.close svg {
+  width: 16px;
+  height: 16px;
+}
+.page .card {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 4px;
+  border-radius: var(--st-radius-sm);
+  font-size: var(--st-label);
+  text-align: left;
+}
+.picked li + li {
+  border-top: 1px solid var(--st-line);
+}
+.page .card:hover {
+  background: var(--st-hover);
+}
+.card > code {
+  flex: none;
+  color: var(--st-muted);
+}
+.card > strong {
+  min-width: 0;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.card svg {
+  align-self: center;
+  width: 14px;
+  height: 14px;
+}
+.where {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--st-muted);
+  font-size: var(--st-meta);
+}
+.page .more {
+  margin-top: var(--st-gap-xs);
+  padding: 6px 4px;
+  color: var(--st-accent);
+  font-size: var(--st-label);
+}
+
+/* The charts. */
+.charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--st-gap-xl) var(--st-gap-xxl);
+}
+.charts figure {
+  min-width: 0;
+  margin: 0;
+}
+.charts figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px var(--st-gap);
+  margin-bottom: var(--st-gap);
+  font-size: var(--st-label);
+}
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--st-muted);
+  font-size: var(--st-meta);
+}
+.legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.legend i + i,
+.legend i:not(:first-child) {
+  margin-left: 6px;
+}
+.page .made {
+  background: var(--made);
+}
+.page .finished,
+.page .line {
+  background: var(--finished);
+}
+.plot {
+  position: relative;
+  padding: 8px 0 24px 28px;
+}
+.slots,
+.grid {
+  position: relative;
+  height: 168px;
+}
+.grid {
+  position: absolute;
+  inset: 8px 0 24px;
+  height: auto;
+}
+.grid span {
+  position: absolute;
+  inset-inline: 0;
+  height: 0;
+  border-bottom: 1px solid var(--st-line);
+  color: var(--st-muted);
+  font-size: 12px;
+  line-height: 0;
+  font-variant-numeric: tabular-nums;
+  margin-left: 28px;
+  text-indent: -28px;
+}
+.slots,
+.names {
+  display: flex;
+}
+.slots svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.slots polyline {
+  fill: none;
+  stroke: var(--finished);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.page .week {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border-radius: 2px;
+}
+.page .week:hover,
+.page .week[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--st-muted) 12%, transparent);
+}
+.week[aria-disabled="true"] {
+  cursor: default;
+}
+.week > i {
+  flex: 0 1 14px;
+  max-width: 14px;
+  min-width: 3px;
+  border-radius: 4px 4px 0 0;
+}
+.week > b {
+  position: absolute;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin: -4px;
+  border-radius: 50%;
+  background: var(--finished);
+  box-shadow: 0 0 0 2px var(--st-paper);
+  opacity: 0;
+}
+.week:hover > b,
+.week:focus-visible > b,
+.week > .end {
+  opacity: 1;
+}
+.end span {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  translate: -50%;
+  color: var(--st-ink);
+  font-size: var(--st-meta);
+  font-weight: 600;
+}
+.names {
+  height: 0;
+}
+.names span {
+  flex: 1 1 0;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+  padding-top: 6px;
+  color: var(--st-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.tip {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(100% - 40px);
+  left: 100%;
+  display: none;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-radius);
+  background: var(--st-paper);
+  box-shadow: 0 4px 14px var(--st-shadow-menu);
+  color: var(--st-ink);
+  font-size: var(--st-meta);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.late .tip {
+  right: 100%;
+  left: auto;
+}
+.over .tip {
+  left: 50%;
+  transform: translateX(-50%);
+}
+.week:hover .tip,
+.week:focus-visible .tip {
+  display: flex;
+}
+.tip span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tip .when {
+  color: var(--st-muted);
+}
+.tip i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.page .tip .line {
+  height: 2px;
+}
+
+/* A name, a bar, its number. */
+.page .sub {
+  margin: var(--st-gap-lg) 0 var(--st-gap-xs);
+  color: var(--st-muted);
+  font: 550 var(--st-label) / 1.5 var(--st-font);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--st-gap-xxl);
+}
+.bar {
+  display: flex;
+  align-items: center;
+}
+.page .bar > button {
+  display: flex;
+  align-items: center;
+  gap: var(--st-gap);
+  flex: 1;
+  min-width: 0;
+  padding: 6px 4px;
+  border-radius: var(--st-radius-sm);
+  font-size: var(--st-label);
+  text-align: left;
+}
+.page .bar > .name,
+.name {
+  flex: 0 0 38%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.page .bar > .name {
+  display: block;
+  flex-basis: 50%;
+}
+.name code {
+  color: var(--st-muted);
+}
+.page .bar > button:hover:enabled {
+  background: var(--st-hover);
+}
+.page .bar > button[aria-expanded="true"] {
+  background: var(--st-selection);
+}
+.track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.track i {
+  flex: 0 1 auto;
+  height: 12px;
+  border-radius: 0 4px 4px 0;
+  background: var(--finished);
+}
+.track span {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.bar > button:disabled {
+  color: var(--st-muted);
+}
+
+/* The tables. */
+.table {
+  margin-top: var(--st-gap);
+  font-size: var(--st-label);
+}
+.table summary {
+  width: fit-content;
+  color: var(--st-accent);
+  cursor: pointer;
+}
+.page table {
+  border-collapse: collapse;
+  font-size: var(--st-label);
+  font-variant-numeric: tabular-nums;
+}
+.page th,
+.page td {
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--st-line);
+  font-weight: 400;
+  text-align: right;
+}
+.page thead th {
+  color: var(--st-muted);
+  font-size: var(--st-meta);
+}
+.page tr > :first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.scroll {
+  overflow-x: auto;
+}
+.projects {
+  width: 100%;
+}
+.projects tbody button {
+  padding: 4px 6px;
+  border-radius: var(--st-radius-sm);
+}
+.page .projects tbody td button {
+  width: fit-content;
+  min-width: 28px;
+  margin-left: auto;
+  margin-right: -6px;
+  justify-content: flex-end;
+  text-align: right;
+}
+.projects tbody th button {
+  padding-left: 0;
+  font-weight: 550;
+}
+.projects tbody button:hover:enabled {
+  background: var(--st-hover);
+}
+.projects tbody td button:disabled {
+  color: var(--st-muted);
+}
+.projects tbody td button[aria-expanded="true"] {
+  background: var(--st-selection);
+}
+
+@container (max-width: 720px) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .charts,
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .page .card {
+    flex-wrap: wrap;
+  }
+  .where {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+}
+@container (max-width: 460px) {
+  .spans {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .page .tile,
+  .page .span {
+    padding: 10px var(--st-gap);
+  }
+}
+@media (forced-colors: active) {
+  .made,
+  .finished,
+  .line,
+  .track i,
+  .week > b {
+    forced-color-adjust: none;
+  }
+}

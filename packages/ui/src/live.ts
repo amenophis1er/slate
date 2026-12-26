@@ -39,29 +39,30 @@ function keysFor(e: SlateEvent): string[][] {
   // An issue was filed, counted or decided: the project's inbox, the item it is linked to, and the open ones a pin counts. Several decided at once come as one event, with the project's id. The board is as it was.
   if (family === "issue") return [["issues", e.projectId ?? ""], e.id === e.projectId ? ["issue"] : ["issue", e.id], ["item"], ["overview"]];
   // A message was left, answered or deleted: the item's thread, the open questions its card counts, and those to the user, which Home counts. The item is as it was.
-  if (e.type === "item.messages") return [["item"], ["board", e.projectId ?? ""], ["questions"], ["overview"]];
+  if (e.type === "item.messages") return [["item"], ["board", e.projectId ?? ""], ["questions"], ["overview"], ["stats"]];
   // A review was started, filed or deleted, or findings settled: the item's reviews, and the open findings its card counts.
-  if (e.type === "item.reviews") return [["item"], ["board", e.projectId ?? ""]];
+  if (e.type === "item.reviews") return [["item"], ["board", e.projectId ?? ""], ["stats"]];
   // It may wake agents more or less often: its thread says so.
   if (e.type === "item.wakes") return [["item"]];
   // An issue names the project it came from and the item it became, and whether that is done.
   const issues = [["issues"], ["issue"]];
   // Every event can change a count or the next item on Home.
   const overview = ["overview"];
+  const stats = ["stats"];
   // A question waiting for the user names its item and its project.
   const questions = ["questions"];
   switch (family) {
     case "workspace":
-      return [overview, questions, ["workspaces"], ["projects"], ["statuses"]];
+      return [overview, stats, questions, ["workspaces"], ["projects"], ["statuses"]];
     case "project":
       // Its folder may be another now, or its first: what is read from the repository goes with it.
-      return [overview, questions, ["projects"], ["project", e.id], ["board", e.id], ["architecture", e.id], ...issues];
+      return [overview, stats, questions, ["projects"], ["project", e.id], ["board", e.id], ["architecture", e.id], ...issues];
     case "statuses":
-      return [overview, ["project"], ["board"], ["statuses"], ["item"], ...issues];
+      return [overview, stats, ["project"], ["board"], ["statuses"], ["item"], ...issues];
     default:
       // Blocked flags cross projects, so every board and open item may change.
       // (An artifact names its item: a renamed or deleted one shows there.)
-      return [overview, questions, ["board"], ["item"], ["items"], ["artifacts"], ["artifact"], ...issues];
+      return [overview, stats, questions, ["board"], ["item"], ["items"], ["artifacts"], ["artifact"], ...issues];
   }
 }
 

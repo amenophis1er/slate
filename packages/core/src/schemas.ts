@@ -185,6 +185,10 @@ const instantSchema = z.union([z.iso.date(), z.iso.datetime({ offset: true })], 
   .refine((t) => /^\d{4}-/.test(t), "a time in the years 0000 to 9999, in UTC");
 export const projectMovesSchema = z.object({ projectId: idSchema, since: instantSchema.optional(), until: instantSchema.optional() });
 
+export const statsSchema = z
+  .object({ projectId: idSchema.optional(), workspaceId: idSchema.optional() })
+  .refine((s) => !s.projectId || !s.workspaceId, "give a project or a workspace, not both");
+
 export const refAddSchema = refInputSchema.extend({ itemId: idSchema });
 export const linkSchema = z.object({ fromId: idSchema, toId: idSchema, kind: linkKindSchema });
 
@@ -214,6 +218,7 @@ export type ItemNextOptions = Omit<z.input<typeof itemNextSchema>, "projectId">;
 export type ItemClaimInput = z.input<typeof itemClaimSchema>;
 export type ItemReleaseInput = z.input<typeof itemReleaseSchema>;
 export type ProjectMovesOptions = Omit<z.input<typeof projectMovesSchema>, "projectId">;
+export type StatsInput = z.input<typeof statsSchema>;
 export type RefAddInput = z.input<typeof refAddSchema>;
 export type LinkInput = z.input<typeof linkSchema>;
 

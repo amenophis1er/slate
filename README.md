@@ -360,6 +360,8 @@ slate moves [item]                 when it changed column; without one, the proj
 slate touched [item]               the parts of the architecture its commits changed; without one, the project's
 slate done [item] [--commit <sha>|HEAD]
                                    to the first done column; --commit attaches the commit
+slate stats [--project <project> | --workspace <workspace> | --all-projects]
+                                   what waits, what is stuck, items per week and how long they take
 slate overview                     every project's counts and next item
 slate artifact ls [--item <item>] [--project <project>] | [--personal]
 slate artifact show <artifact> [--revision <n>]

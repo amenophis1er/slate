@@ -398,6 +398,21 @@ export const SECTIONS: Section[] = [
         run: curl("GET", "/api/projects/WEB/moves?since=2026-03-01"),
       },
       {
+        title: "See how a project is going",
+        route: "GET /api/projects/:id/stats",
+        what: "What waits for you (`review`), what is `stuck`, `stale` or `blocked`, the last twelve `weeks`, and how long items took. Each figure is the list of the items behind it, by id; `cards` says what those are. Times are in milliseconds. [SPEC.md](SPEC.md#statistics) says how each is counted.",
+        run: curl("GET", "/api/projects/WEB/stats"),
+        show: ["open", "done", "review", "stuck", "stale", "blocked", "weeks", "createdToDone", "columns", "cards"],
+      },
+      {
+        title: "See how all projects are going",
+        route: "GET /api/stats",
+        what: "The same as *See how a project is going*, over every project but the archived ones and the personal space. `projects` has each one's own figures. `columns` are three stages instead (not started, in motion, ready to check), and `milestones` and `stays` are null.",
+        own: { workspaceId: ["text", "Only this workspace's projects."] },
+        run: curl("GET", "/api/stats"),
+        show: ["open", "done", "review", "projects"],
+      },
+      {
         title: "See an item's commits",
         route: "GET /api/items/:id/commits",
         what: "The commits attached to it, and those of the workspace's repositories that name its key (a last line `slate: WEB-1`), newest first.",

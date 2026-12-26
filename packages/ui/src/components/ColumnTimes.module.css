@@ -1,0 +1,23 @@
+.times {
+  margin: 0;
+  font-size: var(--st-label);
+}
+.times > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--st-gap);
+  padding: 5px 0;
+}
+.times dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--st-muted);
+}
+.times dd {
+  flex: none;
+  margin: 0;
+}
+.note {
+  color: var(--st-muted);
+  font-size: var(--st-meta);
+}
