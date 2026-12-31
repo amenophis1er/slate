@@ -14,7 +14,7 @@ const ERRORS: Record<(typeof ERROR_CODES)[number], string> = {
   status_in_use: "A column that would go away still has items: say where they go in `remap`.",
   milestone_in_use: "The same for a milestone.",
   inbox_full: "The project has as many open issues as it takes.",
-  thread_full: "The item has as many messages as it takes.",
+  thread_full: "The item, or the project, has as many messages as it takes.",
   reviews_full: "The item has as many reviews as it takes.",
   wakes_off: "The user has not allowed waiting on the item, or its wake-ups are used up.",
   link_cycle: "The items would block each other in a circle.",
@@ -86,6 +86,7 @@ connect.
 | \`artifact.created\` \`artifact.updated\` \`artifact.deleted\` | the artifact's |
 | \`issue.created\` \`issue.updated\` | the issue's; the project's when several were dismissed or opened again at once |
 | \`project.created\` \`project.updated\` \`project.deleted\` | the project's |
+| \`project.messages\` | the project's, whose own messages changed |
 | \`workspace.created\` \`workspace.updated\` \`workspace.deleted\` | the workspace's |
 | \`statuses.changed\` | the project's or workspace's whose columns changed |
 | \`architecture.changed\` | the project's |

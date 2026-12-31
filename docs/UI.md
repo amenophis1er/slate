@@ -39,7 +39,7 @@ a well-made native utility: quiet, dense, precise, fast.
 
 - Shell: IndexRoot > IndexScreen with the sidebar (242px) and the content column. The sidebar holds the brand
   (Home), the theme toggle and collapse, Search (⌘K), All projects, the pinned projects, the workspace and project switchers, the
-  project's pages (Overview, Board, Roadmap, Statistics, Issues with its open count, Architecture and Artifacts when available), the board's milestones,
+  project's pages (Overview, Board, Roadmap, Statistics, Messages, Issues with its open count, Architecture and Artifacts when available), the board's milestones,
   then Workspace, Settings and Shortcuts. A workspace of one project shows no project switcher. On phones
   (≤ 800px) the sidebar is a sheet behind a menu bar. The project switcher shows each project's workload:
   open items, preceded by the count in motion when it is > 0 (`24`, `2·24`).
@@ -102,12 +102,15 @@ a well-made native utility: quiet, dense, precise, fast.
   muted text; an open question to the user sits on --st-selection with Answer… and Resolve without an answer. Note and
   Question open a field in place (Cmd/Ctrl+Enter sends; Esc closes it only while empty). Delete confirms inline.
   Its last line, muted, says whether agents may wait on the card and how many wake-ups are left, with Allow, Allow more or Turn off beside it.
+- Messages: a page of the project, its thread under a page title, with Note and Question beside the title. One muted line
+  says what it is for and what agents see of it. The sidebar has the open questions to the user on it, as beside All projects.
 - Reviews: above the thread, only when there are some. One line says how the latest commit stands. A review leads with its
   verdict icon, who, and what they say ("says clear" is a reviewer's word, never an approval), the open count in accent,
   then commit, round, age and key in muted text; it unfolds to its summary and findings. A finding has a rule at its left,
   accent while open, and its severity, High in danger colour. Settled ones go muted and stay where they are.
 - Waiting for you: on Home, above the projects, the open questions to the user, two lines of text each, then item,
-  project, author and age; nothing at all while there are none. A click opens the item.
+  project, author and age; nothing at all while there are none. A click opens the item, or the project's Messages
+  for one asked on the project itself, which has no item on its line.
   A project's Overview starts with its own ones, as a queue, without the project's name. How many there are in every project
   is beside All projects in the sidebar (an icon and a number in accent), beside the folded sidebar, where a click goes
   Home, and on the phone's navigation button; nowhere at zero.

@@ -53,7 +53,7 @@ An error has a status of 400 or more, and says what is wrong in words and with a
 | `status_in_use` | 409 | A column that would go away still has items: say where they go in `remap`. |
 | `milestone_in_use` | 409 | The same for a milestone. |
 | `inbox_full` | 409 | The project has as many open issues as it takes. |
-| `thread_full` | 409 | The item has as many messages as it takes. |
+| `thread_full` | 409 | The item, or the project, has as many messages as it takes. |
 | `reviews_full` | 409 | The item has as many reviews as it takes. |
 | `wakes_off` | 409 | The user has not allowed waiting on the item, or its wake-ups are used up. |
 | `link_cycle` | 409 | The items would block each other in a circle. |
@@ -83,6 +83,7 @@ connect.
 | `artifact.created` `artifact.updated` `artifact.deleted` | the artifact's |
 | `issue.created` `issue.updated` | the issue's; the project's when several were dismissed or opened again at once |
 | `project.created` `project.updated` `project.deleted` | the project's |
+| `project.messages` | the project's, whose own messages changed |
 | `workspace.created` `workspace.updated` `workspace.deleted` | the workspace's |
 | `statuses.changed` | the project's or workspace's whose columns changed |
 | `architecture.changed` | the project's |
@@ -178,7 +179,7 @@ done
 - [Columns](#columns): [read a project's columns](#read-a-projects-columns), [change a project's columns](#change-a-projects-columns), [read a workspace's columns](#read-a-workspaces-columns), [change a workspace's columns](#change-a-workspaces-columns)
 - [Items](#items): [add an item](#add-an-item), [search items](#search-items), [read an item](#read-an-item), [read the board](#read-the-board), [get the next item](#get-the-next-item), [change an item](#change-an-item), [read an item's checklist](#read-an-items-checklist), [tick a point](#tick-a-point), [move an item](#move-an-item), [claim an item](#claim-an-item), [let an item go](#let-an-item-go), [see an item's moves](#see-an-items-moves), [see a project's moves](#see-a-projects-moves), [see how a project is going](#see-how-a-project-is-going), [see how all projects are going](#see-how-all-projects-are-going), [see an item's commits](#see-an-items-commits), [see the commits of every item](#see-the-commits-of-every-item), [see which components an item changed](#see-which-components-an-item-changed), [see which components a milestone changed](#see-which-components-a-milestone-changed), [delete an item](#delete-an-item)
 - [What an item points to](#what-an-item-points-to): [attach something](#attach-something), [read an attached file](#read-an-attached-file), [detach something](#detach-something), [see the state of an item's pull requests](#see-the-state-of-an-items-pull-requests), [see the state of every pull request](#see-the-state-of-every-pull-request), [link two items](#link-two-items), [unlink two items](#unlink-two-items)
-- [Threads and waiting](#threads-and-waiting): [write in an item's thread](#write-in-an-items-thread), [read an item's thread](#read-an-items-thread), [read one message](#read-one-message), [see the questions waiting for the user](#see-the-questions-waiting-for-the-user), [settle a question](#settle-a-question), [delete a message](#delete-a-message), [allow waiting on an item](#allow-waiting-on-an-item), [wait for something on an item](#wait-for-something-on-an-item)
+- [Threads and waiting](#threads-and-waiting): [write in an item's thread](#write-in-an-items-thread), [read an item's thread](#read-an-items-thread), [leave a message on a project](#leave-a-message-on-a-project), [read a project's messages](#read-a-projects-messages), [read one message](#read-one-message), [see the questions waiting for the user](#see-the-questions-waiting-for-the-user), [settle a question](#settle-a-question), [delete a message](#delete-a-message), [allow waiting on an item](#allow-waiting-on-an-item), [wait for something on an item](#wait-for-something-on-an-item)
 - [Reviews](#reviews): [start a review, or file one whole](#start-a-review-or-file-one-whole), [file a review](#file-a-review), [read an item's reviews](#read-an-items-reviews), [read one review](#read-one-review), [settle findings](#settle-findings), [delete a review](#delete-a-review)
 - [Issues](#issues): [file an issue](#file-an-issue), [list a project's issues](#list-a-projects-issues), [read one issue](#read-one-issue), [decide on an issue](#decide-on-an-issue), [dismiss several issues](#dismiss-several-issues)
 - [Artifacts](#artifacts): [create an artifact](#create-an-artifact), [read how to write a kind](#read-how-to-write-a-kind), [list a project's artifacts](#list-a-projects-artifacts), [read an artifact](#read-an-artifact), [change an artifact](#change-an-artifact), [list an artifact's revisions](#list-an-artifacts-revisions), [go back to a revision](#go-back-to-a-revision), [download an artifact](#download-an-artifact), [download a site](#download-a-site), [save an artifact as a PDF](#save-an-artifact-as-a-pdf), [save a design as pictures](#save-a-design-as-pictures), [say which frame is open](#say-which-frame-is-open), [read which frame is open](#read-which-frame-is-open), [move an artifact to another project](#move-an-artifact-to-another-project), [delete an artifact](#delete-an-artifact), [create the personal space](#create-the-personal-space), [read the personal space](#read-the-personal-space), [embed fonts in a picture](#embed-fonts-in-a-picture), [read what is printed](#read-what-is-printed), [open a site](#open-a-site), [open a page or a frame](#open-a-page-or-a-frame)
@@ -1706,7 +1707,7 @@ curl -s -X DELETE http://127.0.0.1:4848/api/items/WEB-1/links/WEB-3/blocks
 
 ## Threads and waiting
 
-What people and agents leave on an item for whoever comes next: notes, handoffs and questions.
+What people and agents leave on an item, or on a project, for whoever comes next: notes, handoffs and questions.
 
 ### Write in an item's thread
 
@@ -1740,6 +1741,7 @@ Answers 201:
 {
   "id": "b0tmEhJfs6",
   "key": "WEB-M1",
+  "projectId": "5bAEXdujbf",
   "itemId": "RSNUDxUEzR",
   "kind": "question",
   "text": "Should the link work twice?",
@@ -1769,6 +1771,7 @@ curl -s http://127.0.0.1:4848/api/items/WEB-1/messages
     {
       "id": "b0tmEhJfs6",
       "key": "WEB-M1",
+      "projectId": "5bAEXdujbf",
       "itemId": "RSNUDxUEzR",
       "kind": "question",
       "text": "Should the link work twice?",
@@ -1776,6 +1779,73 @@ curl -s http://127.0.0.1:4848/api/items/WEB-1/messages
       "question": { "to": "user", "resolved": null },
       "author": { "by": null, "name": "nightly-script", "client": null },
       "createdAt": "2026-03-02T13:05:00.000Z"
+    }
+  ]
+}
+```
+
+### Leave a message on a project
+
+`POST /api/projects/:id/messages`
+
+What everyone who works on the project should know, or a question about all of it. A note or a question, not a handoff. A project takes 500 of its own; then 409 `thread_full`.
+
+| In the body | Type | | What |
+|---|---|---|---|
+| `text` | text, up to 20,000 characters |  | Required. Markdown. |
+| `to` | `user`, `agent` |  | Who should answer a question. Default: the user. |
+| `name` | text, up to 200 characters |  | Who writes: a name others will know. |
+| `kind` | `note`, `question` |  | Default: `note`. |
+
+```bash
+curl -s http://127.0.0.1:4848/api/projects/WEB/messages \
+  -H 'content-type: application/json' \
+  -d '{"text": "The staging server moved to stage-2.", "name": "nightly-script"}'
+```
+
+Answers 201:
+
+```json
+{
+  "id": "eF8xsy8wuQ",
+  "key": "WEB-M2",
+  "projectId": "5bAEXdujbf",
+  "itemId": null,
+  "kind": "note",
+  "text": "The staging server moved to stage-2.",
+  "handoff": null,
+  "question": null,
+  "author": { "by": null, "name": "nightly-script", "client": null },
+  "createdAt": "2026-03-02T13:15:00.000Z"
+}
+```
+
+### Read a project's messages
+
+`GET /api/projects/:id/messages`
+
+Those on the project itself, oldest first; its items' are in their threads. The board, the next item and the answer to a claim carry what is current in `projectMessages`: the newest 5 notes of the last 14 days and the open questions to an agent, each at most 600 characters (`cut` when there is more).
+
+```bash
+curl -s http://127.0.0.1:4848/api/projects/WEB/messages
+```
+
+```json
+{
+  "project": { "id": "5bAEXdujbf", "key": "WEB", "name": "Website" },
+  "openQuestions": 0,
+  "messages": [
+    {
+      "id": "eF8xsy8wuQ",
+      "key": "WEB-M2",
+      "projectId": "5bAEXdujbf",
+      "itemId": null,
+      "kind": "note",
+      "text": "The staging server moved to stage-2.",
+      "handoff": null,
+      "question": null,
+      "author": { "by": null, "name": "nightly-script", "client": null },
+      "createdAt": "2026-03-02T13:15:00.000Z"
     }
   ]
 }
@@ -1799,7 +1869,7 @@ curl -s http://127.0.0.1:4848/api/messages/WEB-M1
 
 `GET /api/questions`
 
-The open ones, each with its item and project.
+The open ones, each with its project and its item. `item` is null for one on the project itself.
 
 | In the address | Type | | What |
 |---|---|---|---|
@@ -1817,6 +1887,7 @@ curl -s http://127.0.0.1:4848/api/questions
     {
       "id": "b0tmEhJfs6",
       "key": "WEB-M1",
+      "projectId": "5bAEXdujbf",
       "itemId": "RSNUDxUEzR",
       "kind": "question",
       "text": "Should the link work twice?",
@@ -1858,7 +1929,7 @@ curl -s http://127.0.0.1:4848/api/messages/WEB-M1/resolve \
   "question": {
     "to": "user",
     "resolved": {
-      "at": "2026-03-02T13:25:00.000Z",
+      "at": "2026-03-02T13:35:00.000Z",
       "answer": "No, once.",
       "author": { "by": null, "name": null, "client": null }
     }
@@ -1965,7 +2036,7 @@ Answers 201:
 
 ```json
 {
-  "id": "eF8xsy8wuQ",
+  "id": "U1jDX4l3Yp",
   "key": "WEB-R1",
   "itemId": "RSNUDxUEzR",
   "commit": "0e16a54fcf84c1a6e9026435e6fb1968cb7f1d2c",
@@ -1974,7 +2045,7 @@ Answers 201:
   "current": true,
   "state": "writing",
   "author": { "by": null, "name": "lint-bot", "client": null },
-  "createdAt": "2026-03-02T13:45:00.000Z",
+  "createdAt": "2026-03-02T13:55:00.000Z",
   "filedAt": null,
   "verdict": null,
   "summary": null,
@@ -2008,7 +2079,7 @@ curl -s http://127.0.0.1:4848/api/reviews/WEB-R1/file \
 
 ```json
 {
-  "id": "eF8xsy8wuQ",
+  "id": "U1jDX4l3Yp",
   "key": "WEB-R1",
   "itemId": "RSNUDxUEzR",
   "commit": "0e16a54fcf84c1a6e9026435e6fb1968cb7f1d2c",
@@ -2017,8 +2088,8 @@ curl -s http://127.0.0.1:4848/api/reviews/WEB-R1/file \
   "current": true,
   "state": "filed",
   "author": { "by": null, "name": "lint-bot", "client": null },
-  "createdAt": "2026-03-02T13:45:00.000Z",
-  "filedAt": "2026-03-02T13:50:00.000Z",
+  "createdAt": "2026-03-02T13:55:00.000Z",
+  "filedAt": "2026-03-02T14:00:00.000Z",
   "verdict": "changes",
   "summary": null,
   "findings": [
@@ -2129,7 +2200,7 @@ curl -s http://127.0.0.1:4848/api/findings/settle \
       "key": "WEB-R1.1",
       "state": "declined",
       "settled": {
-        "at": "2026-03-02T14:05:00.000Z",
+        "at": "2026-03-02T14:15:00.000Z",
         "commit": null,
         "reason": "It is a placeholder.",
         "duplicateOf": null,
@@ -2182,7 +2253,7 @@ Answers 201:
 
 ```json
 {
-  "id": "U1jDX4l3Yp",
+  "id": "wjVgaenR55",
   "key": "WEB-I1",
   "projectId": "5bAEXdujbf",
   "title": "The backup failed",
@@ -2193,9 +2264,9 @@ Answers 201:
   "fingerprint": "backup-failed",
   "count": 1,
   "item": null,
-  "createdAt": "2026-03-02T14:15:00.000Z",
-  "openedAt": "2026-03-02T14:15:00.000Z",
-  "lastSeenAt": "2026-03-02T14:15:00.000Z",
+  "createdAt": "2026-03-02T14:25:00.000Z",
+  "openedAt": "2026-03-02T14:25:00.000Z",
+  "lastSeenAt": "2026-03-02T14:25:00.000Z",
   "closedAt": null,
   "details": "No space left on the disk.",
   "outcome": "filed"
@@ -2222,7 +2293,7 @@ curl -s http://127.0.0.1:4848/api/projects/WEB/issues
   "closed": 0,
   "issues": [
     {
-      "id": "U1jDX4l3Yp",
+      "id": "wjVgaenR55",
       "key": "WEB-I1",
       "projectId": "5bAEXdujbf",
       "title": "The backup failed",
@@ -2233,9 +2304,9 @@ curl -s http://127.0.0.1:4848/api/projects/WEB/issues
       "fingerprint": "backup-failed",
       "count": 1,
       "item": null,
-      "createdAt": "2026-03-02T14:15:00.000Z",
-      "openedAt": "2026-03-02T14:15:00.000Z",
-      "lastSeenAt": "2026-03-02T14:15:00.000Z",
+      "createdAt": "2026-03-02T14:25:00.000Z",
+      "openedAt": "2026-03-02T14:25:00.000Z",
+      "lastSeenAt": "2026-03-02T14:25:00.000Z",
       "closedAt": null
     }
   ]
@@ -2286,7 +2357,7 @@ curl -s http://127.0.0.1:4848/api/issues/WEB-I1/triage \
 ```json
 {
   "issue": {
-    "id": "U1jDX4l3Yp",
+    "id": "wjVgaenR55",
     "key": "WEB-I1",
     "projectId": "5bAEXdujbf",
     "title": "The backup failed",
@@ -2297,16 +2368,16 @@ curl -s http://127.0.0.1:4848/api/issues/WEB-I1/triage \
     "fingerprint": "backup-failed",
     "count": 1,
     "item": {
-      "id": "wjVgaenR55",
+      "id": "t6Voc813Hy",
       "key": "WEB-4",
       "title": "The backup failed",
       "status": "backlog",
       "done": false
     },
-    "createdAt": "2026-03-02T14:15:00.000Z",
-    "openedAt": "2026-03-02T14:15:00.000Z",
-    "lastSeenAt": "2026-03-02T14:15:00.000Z",
-    "closedAt": "2026-03-02T14:30:00.000Z",
+    "createdAt": "2026-03-02T14:25:00.000Z",
+    "openedAt": "2026-03-02T14:25:00.000Z",
+    "lastSeenAt": "2026-03-02T14:25:00.000Z",
+    "closedAt": "2026-03-02T14:40:00.000Z",
     "details": "No space left on the disk."
   },
   …
@@ -2335,7 +2406,7 @@ curl -s http://127.0.0.1:4848/api/projects/WEB/issues/triage \
 ```
 
 ```json
-{ "issues": [{ "id": "t6Voc813Hy", "key": "WEB-I2" }], "left": [], "open": 0, "closed": 2 }
+{ "issues": [{ "id": "X5xKsIysdF", "key": "WEB-I2" }], "left": [], "open": 0, "closed": 2 }
 ```
 
 ## Artifacts
@@ -2367,7 +2438,7 @@ Answers 201:
 
 ```json
 {
-  "id": "X5xKsIysdF",
+  "id": "ZwZxzZdAQV",
   "key": "WEB-A1",
   "kind": "sheet",
   "title": "Costs",
@@ -2488,7 +2559,7 @@ curl -s http://127.0.0.1:4848/api/artifacts/WEB-A1/revisions
     "author": "user",
     "note": "Added hosting",
     "size": 151,
-    "createdAt": "2026-03-02T15:00:00.000Z"
+    "createdAt": "2026-03-02T15:10:00.000Z"
   },
   {
     "revision": 1,
@@ -2497,7 +2568,7 @@ curl -s http://127.0.0.1:4848/api/artifacts/WEB-A1/revisions
     "author": "user",
     "note": null,
     "size": 131,
-    "createdAt": "2026-03-02T14:40:00.000Z"
+    "createdAt": "2026-03-02T14:50:00.000Z"
   }
 ]
 ```
@@ -2622,7 +2693,7 @@ curl -s http://127.0.0.1:4848/api/artifacts/WEB-A3/focus \
 {
   "focus": {
     "artifact": {
-      "id": "WeGXBtUdOf",
+      "id": "NRNaqmzCOJ",
       "key": "WEB-A3",
       "projectId": "5bAEXdujbf",
       "item": null,
@@ -2631,8 +2702,8 @@ curl -s http://127.0.0.1:4848/api/artifacts/WEB-A3/focus \
       "revision": 1,
       "author": "user",
       "size": 491,
-      "createdAt": "2026-03-02T15:30:00.000Z",
-      "updatedAt": "2026-03-02T15:30:00.000Z"
+      "createdAt": "2026-03-02T15:40:00.000Z",
+      "updatedAt": "2026-03-02T15:40:00.000Z"
     },
     "frame": {
       "id": "mark",
@@ -2644,7 +2715,7 @@ curl -s http://127.0.0.1:4848/api/artifacts/WEB-A3/focus \
     },
     "selection": null,
     "last_selection": null,
-    "since": "2026-03-02T15:35:00.000Z"
+    "since": "2026-03-02T15:45:00.000Z"
   }
 }
 ```
@@ -2682,7 +2753,7 @@ curl -s http://127.0.0.1:4848/api/artifacts/WEB-A1/move \
 ```
 
 ```json
-{ "id": "X5xKsIysdF", "key": "APP-A1", "title": "Costs", … }
+{ "id": "ZwZxzZdAQV", "key": "APP-A1", "title": "Costs", … }
 ```
 
 ### Delete an artifact
@@ -2880,7 +2951,7 @@ curl -sN "http://127.0.0.1:4848/api/events?projectId=WEB"
 : connected
 
 event: item.updated
-data: {"type":"item.updated","workspaceId":"XzrZvIbzjZ","projectId":"5bAEXdujbf","id":"9co490ih1u","revision":2,"at":"2026-03-02T16:50:00.000Z"}
+data: {"type":"item.updated","workspaceId":"XzrZvIbzjZ","projectId":"5bAEXdujbf","id":"9co490ih1u","revision":2,"at":"2026-03-02T17:00:00.000Z"}
 ```
 
 ### Read about updates

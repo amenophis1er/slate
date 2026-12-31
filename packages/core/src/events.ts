@@ -17,6 +17,8 @@ export type EventType =
   | "project.created"
   | "project.updated"
   | "project.deleted"
+  /** The messages on the project itself changed: one was written, settled or deleted. */
+  | "project.messages"
   | "workspace.created"
   | "workspace.updated"
   | "workspace.deleted"

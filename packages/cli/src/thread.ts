@@ -1,4 +1,4 @@
-import type { ItemDetail, Message, MessageKind, MessageList, WaitingQuestion, WorkspaceWithCounts } from "@slate/core";
+import type { ItemDetail, Message, MessageKind, MessageList, Project, ProjectMessageList, ProjectNews, WaitingQuestion, WorkspaceWithCounts } from "@slate/core";
 import { LEFT, authorName, briefMessage, said } from "@slate/mcp/brief";
 import { byNameOrId, contextProject, itemFor, label } from "./client.js";
 import { api } from "./http.js";
@@ -40,14 +40,37 @@ export function pickedUp(item: ItemDetail, forProgram = false): string[] {
   ];
 }
 
+/** What is current of a project's own messages, for who starts work there. */
+export function newsLines(project: Pick<Project, "key" | "name">, news: ProjectNews | undefined, forProgram = false): string[] {
+  if (!news) return [];
+  const shown = [...news.notes, ...news.questions].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const more = news.count - shown.length;
+  const rest = shown.some((m) => m.cut) || more > 0;
+  return [
+    "",
+    `messages on ${project.name}`,
+    ...(forProgram ? [`  ${LEFT}`] : []),
+    ...shown.flatMap((m) => messageLines(m)),
+    ...(rest ? [`  ${more > 0 ? `${more} more` : "in full"}: slate thread --project ${project.key ?? `"${project.name}"`}`] : []),
+  ];
+}
+
 export interface ReadOptions {
   item?: string;
+  /** Instead of an item: what is on the project itself. */
+  project?: string;
   json?: boolean;
   forProgram?: boolean;
 }
 
-/** `slate thread [item]`: all of it, oldest first. */
-export async function showThread(port: number, cwd: string, { item: ref, json, forProgram }: ReadOptions): Promise<string[]> {
+/** `slate thread [item]`, or `--project`: all of it, oldest first. */
+export async function showThread(port: number, cwd: string, { item: ref, project: named, json, forProgram }: ReadOptions): Promise<string[]> {
+  if (named !== undefined) {
+    const { project, messages, openQuestions } = await api<ProjectMessageList>(port, "GET", `/projects/${q((await contextProject(port, cwd, named)).id)}/messages`);
+    if (json) return [JSON.stringify({ project: { key: project.key, name: project.name }, openQuestions, ...(messages.length ? { note: LEFT } : {}), messages: messages.map(briefMessage) })];
+    if (messages.length === 0) return [`no messages on ${project.name}`];
+    return [...(forProgram ? [LEFT] : []), `messages on ${project.name}`, ...messages.flatMap((m) => ["", ...messageLines(m)])];
+  }
   const { item } = await itemFor(port, cwd, ref);
   const { messages, openQuestions, wakes } = await api<MessageList>(port, "GET", `/items/${q(item.id)}/messages`);
   if (json) return [JSON.stringify({ item: { key: item.key, title: item.title }, openQuestions, ...(wakes === null ? {} : { wakes }), ...(messages.length ? { note: LEFT } : {}), messages: messages.map(briefMessage) })];
@@ -57,24 +80,26 @@ export async function showThread(port: number, cwd: string, { item: ref, json, f
 }
 
 /** `slate questions`: the open ones for the user, in every project, one workspace's or one project. */
-export async function listQuestions(port: number, cwd: string, { workspace, project, json, forProgram }: Omit<ReadOptions, "item"> & { workspace?: string; project?: string }): Promise<string[]> {
+export async function listQuestions(port: number, cwd: string, { workspace, project, json, forProgram }: Omit<ReadOptions, "item"> & { workspace?: string }): Promise<string[]> {
   const within = [
     ...(workspace === undefined ? [] : [`workspaceId=${q(byNameOrId(await api<WorkspaceWithCounts[]>(port, "GET", "/workspaces"), workspace, "workspace").id)}`]),
     ...(project === undefined ? [] : [`projectId=${q((await contextProject(port, cwd, project)).id)}`]),
   ];
   const { count, questions } = await api<{ count: number; questions: WaitingQuestion[] }>(port, "GET", `/questions${within.length ? `?${within.join("&")}` : ""}`);
-  if (json) return [JSON.stringify({ count, ...(count ? { note: LEFT } : {}), questions: questions.map((m) => ({ ...briefMessage(m), item: said({ key: m.item.key, title: m.item.title }), project: m.project.name })) })];
+  if (json) return [JSON.stringify({ count, ...(count ? { note: LEFT } : {}), questions: questions.map((m) => ({ ...briefMessage(m), ...(m.item ? { item: said({ key: m.item.key, title: m.item.title }) } : {}), project: m.project.name })) })];
   if (count === 0) return ["no questions are waiting for you"];
   return [
     ...(forProgram ? [LEFT] : []),
     `${count} question${count === 1 ? "" : "s"} waiting for you; answer with slate thread resolve <question> "<answer>"`,
-    ...questions.flatMap((m) => ["", `  ${m.project.name} · ${label(m.item)}  ${m.item.title}`, ...messageLines(m, "    ")]),
+    ...questions.flatMap((m) => ["", `  ${m.project.name}${m.item ? ` · ${label(m.item)}  ${m.item.title}` : ""}`, ...messageLines(m, "    ")]),
     ...(count > questions.length ? ["", `  and ${count - questions.length} more`] : []),
   ];
 }
 
 export interface PostOptions {
   item?: string;
+  /** Instead of an item: on the project itself. */
+  project?: string;
   kind: MessageKind;
   text?: string;
   done?: string;
@@ -86,8 +111,13 @@ export interface PostOptions {
   by: string;
 }
 
-/** `slate thread note|ask|handoff`: a message on the item, else on the branch's. */
-export async function postMessage(port: number, cwd: string, { item: ref, kind, text, to, by, ...handoff }: PostOptions): Promise<string[]> {
+/** `slate thread note|ask|handoff`: a message on the item, else on the branch's; with `project`, on the project itself. */
+export async function postMessage(port: number, cwd: string, { item: ref, project: named, kind, text, to, by, ...handoff }: PostOptions): Promise<string[]> {
+  if (named !== undefined) {
+    const project = await contextProject(port, cwd, named);
+    const message = await api<Message>(port, "POST", `/projects/${q(project.id)}/messages`, { kind, name: by, text, ...(to ? { to } : {}) });
+    return [`${kind === "question" ? `asked ${message.question!.to === "user" ? "the user" : "an agent"}` : "noted"} as ${label(message)} on ${project.name}`];
+  }
   const { item } = await itemFor(port, cwd, ref);
   const message = await api<Message & { after?: number }>(port, "POST", `/items/${q(item.id)}/messages`, { kind, name: by, cwd, ...(text === undefined ? {} : { text }), ...(to ? { to } : {}), ...(kind === "handoff" ? { handoff } : {}) });
   const { branch, commit } = message.handoff ?? {};
@@ -116,8 +146,11 @@ export async function resolveQuestion(port: number, cwd: string, options: { mess
 /** `slate thread rm <message>`: gone for good. */
 export async function removeMessage(port: number, cwd: string, ref: string): Promise<string[]> {
   const message = await api<Message>(port, "GET", `/messages/${q(await messageKey(port, cwd, ref))}`);
-  const item = await api<ItemDetail>(port, "GET", `/items/${q(message.itemId)}`);
+  const from =
+    message.itemId === null
+      ? (await api<Project>(port, "GET", `/projects/${q(message.projectId)}`)).name
+      : `the thread of ${label(await api<ItemDetail>(port, "GET", `/items/${q(message.itemId)}`))}`;
   await api(port, "DELETE", `/messages/${q(message.id)}`);
-  return [`deleted ${label(message)} (${message.kind}) from the thread of ${label(item)}`];
+  return [`deleted ${label(message)} (${message.kind}) from ${from}`];
 }
 

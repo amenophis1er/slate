@@ -35,14 +35,14 @@ import type {
 } from "../schemas.js";
 import { pointsOf, setPoint } from "../ticks.js";
 import { leftOpen, progressIn } from "./progress.js";
-import type { Board, Checklist, Item, ItemCommit, ItemCommitSummary, ItemDetail, ItemSummary, NextResult, ProjectCommits, ProjectRecentCommit, Status } from "../types.js";
+import type { Board, Checklist, Item, ItemCommit, ItemCommitSummary, ItemDetail, ItemSummary, NextResult, ProjectCommits, ProjectNews, ProjectRecentCommit, Status } from "../types.js";
 import { type Ctx, parse } from "./context.js";
 import type { LinkService } from "./links.js";
 import { movedBy, recordMove } from "./moves.js";
 import { keyFor, toPlace, writeWithKey } from "./ordering.js";
 import type { RefService } from "./refs.js";
 import { itemReviews, openFindings, reviewsLeft } from "./review-rows.js";
-import { itemThread, openQuestions } from "./thread.js";
+import { itemThread, openQuestions, projectNews } from "./thread.js";
 import {
   ITEM_SELECT,
   claimOf,
@@ -573,6 +573,12 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
     return (db.prepare(sql).all(...params) as unknown as ItemRow[]).map(toItem);
   }
 
+  /** What is current of the messages on the project, beside what starts work there. */
+  function news(projectId: string): { projectMessages?: ProjectNews } {
+    const found = projectNews(store, projectId, ctx.now());
+    return found ? { projectMessages: found } : {};
+  }
+
   function columnRows(projectId: string, status: string): ItemRow[] {
     return db.prepare(`${ITEM_SELECT} WHERE i.project_id = ? AND i.status = ? ORDER BY i.sort_key`).all(projectId, status) as unknown as ItemRow[];
   }
@@ -588,7 +594,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
       const visible = status.kind === "done" && !includeDone ? [] : rows;
       return { ...status, count: rows.length, items: visible.map((row) => summary(row, blockers.get(row.id) ?? [], { questions: questions.get(row.id), findings: findings.get(row.id) })) };
     });
-    return { project: toProject(project), columns };
+    return { project: toProject(project), columns, ...news(project.id) };
   }
 
   /**
@@ -599,7 +605,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
   function next(projectId: string, options: ItemNextOptions = {}): NextResult {
     const { milestone, claimant } = parse(itemNextSchema, { projectId, ...options });
     const now = ctx.now();
-    projectRow(store, projectId);
+    const said = news(projectRow(store, projectId).id);
     const statuses = effectiveStatuses(store, projectId);
     const ordered = [...statuses.filter((s) => s.kind === "active"), ...statuses.filter((s) => s.kind === "backlog")];
     let skippedBlocked = 0;
@@ -617,10 +623,10 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
           skippedClaimed++;
           continue;
         }
-        return { item: detail(row), skippedBlocked, skippedClaimed };
+        return { item: detail(row), skippedBlocked, skippedClaimed, ...said };
       }
     }
-    return { item: null, skippedBlocked, skippedClaimed };
+    return { item: null, skippedBlocked, skippedClaimed, ...said };
   }
 
   /**
@@ -640,7 +646,7 @@ export function createItemService(ctx: Ctx, refs: RefService, links: LinkService
       db.prepare("UPDATE items SET claimed_by = ?, claimed_until = ? WHERE id = ?").run(parsed.by, until, row.id);
       const project = projectRow(store, row.project_id);
       ctx.emit("item.updated", { workspaceId: project.workspace_id, projectId: project.id, id: row.id, revision: row.revision });
-      return get(row.id);
+      return { ...get(row.id), ...news(project.id) };
     });
   }
 

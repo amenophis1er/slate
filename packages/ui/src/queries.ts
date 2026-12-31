@@ -41,6 +41,8 @@ export const keys = {
   thread: (id: string) => ["item", id, "messages"] as const,
   /** Likewise its reviews. */
   reviews: (id: string) => ["item", id, "reviews"] as const,
+  /** What is on the project itself. */
+  projectMessages: (projectId: string) => ["messages", projectId] as const,
   questions: ["questions"] as const,
   /** Under the board's key, so whatever refreshes the board refreshes its commits too. */
   projectCommits: (projectId: string) => ["board", projectId, "commits"] as const,
@@ -185,7 +187,8 @@ export const useItemPrs = (id: string, enabled: boolean) =>
   useQuery({ queryKey: keys.itemPrs(id), queryFn: () => api.itemPrs(id), enabled, refetchInterval: prInterval });
 
 export const useIssues = (projectId: string | null) => useQuery({ queryKey: keys.issues(projectId ?? ""), queryFn: () => api.issues(projectId!), enabled: !!projectId });
-export const useThread = (itemId: string) => useQuery({ queryKey: keys.thread(itemId), queryFn: () => api.messages(itemId) });
+export const useThread = (itemId: string | null) => useQuery({ queryKey: keys.thread(itemId ?? ""), queryFn: () => api.messages(itemId!), enabled: itemId !== null });
+export const useProjectMessages = (projectId: string | null) => useQuery({ queryKey: keys.projectMessages(projectId ?? ""), queryFn: () => api.projectMessages(projectId!), enabled: projectId !== null });
 export const useReviews = (itemId: string) => useQuery({ queryKey: keys.reviews(itemId), queryFn: () => api.reviews(itemId) });
 export const useQuestions = (within: { workspaceId?: string; projectId?: string }) => useQuery({ queryKey: [...keys.questions, within], queryFn: () => api.questions(within) });
 export const useIssue = (id: string) => useQuery({ queryKey: keys.issue(id), queryFn: () => api.issue(id) });

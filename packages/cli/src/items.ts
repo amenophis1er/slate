@@ -5,6 +5,7 @@ import { type BriefItem, briefItem, briefOverview } from "@slate/mcp/brief";
 import { ApiError, api } from "./http.js";
 import { type Runner, run } from "./run.js";
 import { byNameOrId, claimant, commitSha, contextOrNone, contextProject, fullArtifactKey, itemFor, label, statusNamed } from "./client.js";
+import { newsLines } from "./thread.js";
 
 // The daily work on items beyond what `slate start`, `mv` and `done` cover: find, edit, claim, link, refs.
 
@@ -126,13 +127,13 @@ export async function tickItem(port: number, cwd: string, options: { item?: stri
 }
 
 /** `slate claim [item]`: for this worktree unless `by` names someone, so `slate next` elsewhere passes it over. */
-export async function claimItem(port: number, cwd: string, options: { item?: string; by?: string; minutes?: number; force: boolean }): Promise<string[]> {
-  const { item } = await itemFor(port, cwd, options.item);
+export async function claimItem(port: number, cwd: string, options: { item?: string; by?: string; minutes?: number; force: boolean; forProgram?: boolean }): Promise<string[]> {
+  const { item, project } = await itemFor(port, cwd, options.item);
   const by = options.by ?? (await claimant(port, cwd));
   const claimed = await api<ItemDetail>(port, "POST", `/items/${q(item.id)}/claim`, { by, minutes: options.minutes, force: options.force }).catch((err: unknown) => {
     throw err instanceof ApiError && err.code === "claimed" ? new Error(`${err.message}; --force takes it over`) : err;
   });
-  return [`claimed ${label(claimed)} for ${by} until ${claimed.claim!.until}: ${claimed.title}`];
+  return [`claimed ${label(claimed)} for ${by} until ${claimed.claim!.until}: ${claimed.title}`, ...newsLines(project, claimed.projectMessages, options.forProgram)];
 }
 
 /** `slate release [item]`: only the holder may, unless `force`. */

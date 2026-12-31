@@ -309,3 +309,44 @@ test("inside a project, its own questions come first on Overview, and the sideba
   await page.getByRole("button", { name: "1 question waiting for you", exact: true }).click();
   await expect(waiting).toContainText("Does the drawer open");
 });
+
+test("the project's own messages: a page to write and answer on, counted in the sidebar and listed on Home", async ({ page }) => {
+  const onProject = (body: Record<string, unknown>) => api("POST", `/projects/${till.id}/messages`, body);
+  await page.goto(`${base}/${till.key}/messages`);
+  const messages = page.getByRole("region", { name: "Messages" });
+  await expect(messages.getByText("Nothing here yet.")).toBeVisible();
+  const nav = page.getByRole("button", { name: /^Messages/ });
+
+  await onProject({ name: "deploy", text: "The staging till moved to **stage-2**. The old address answers until Friday." });
+  const question = await onProject({ kind: "question", name: "deploy", text: "May I freeze main while the receipts migration runs?" });
+  await onProject({ kind: "question", to: "agent", name: "receipts", text: "Is anyone still using the old printer driver?" });
+  const row = messages.locator(`[data-message="${question.key}"]`);
+  await expect(row).toContainText("for you, open");
+  await expect(nav).toHaveAccessibleName("Messages, 1 question waiting for you");
+  await shots(page, "project-messages");
+
+  // What is being written outlasts another page.
+  await messages.getByRole("button", { name: "Note", exact: true }).click();
+  await messages.getByRole("textbox", { name: "Note" }).fill("Receipts are frozen until noon.");
+  await page.getByRole("button", { name: "Statistics" }).click();
+  await expect(messages).toHaveCount(0);
+  await nav.click();
+  await expect(messages.getByRole("textbox", { name: "Note" })).toHaveValue("Receipts are frozen until noon.");
+  await messages.getByRole("button", { name: "Add note" }).click();
+  await expect(messages.locator("li", { hasText: "frozen until noon" })).toContainText("You");
+  await expect(messages.getByRole("heading", { name: "Messages" })).toBeFocused();
+
+  await page.goto(`${base}/${till.key}`);
+  await expect(page.getByRole("region", { name: /Waiting for you/ })).toContainText("On the project");
+  await page.goto(base);
+  const waiting = page.getByRole("region", { name: /Waiting for you/ }).getByRole("button", { name: /May I freeze main/ });
+  await expect(waiting).toContainText("till");
+  await shots(page, "home-project-question");
+  await waiting.click();
+  await expect(page).toHaveURL(`${base}/${till.key}/messages`);
+  await row.getByRole("button", { name: "Answer…" }).click();
+  await page.keyboard.type("Yes, for an hour.");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(row).toContainText("Answered by you");
+  await expect(nav).toHaveAccessibleName("Messages");
+});

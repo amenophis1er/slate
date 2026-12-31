@@ -50,6 +50,8 @@ interface Props {
   onBoard?: (id: string) => void;
   /** Opens an item a question waits on. */
   onItem: (projectId: string, itemId: string) => void;
+  /** Opens a project's own messages. */
+  onMessages: (projectId: string) => void;
   /** Pins a project to the sidebar, or unpins it. */
   onPin: (id: string, pinned: boolean) => void;
   /** A workspace id to list only its projects; null or undefined lists every project. */
@@ -61,7 +63,7 @@ interface Props {
  * for and its next item; tabs narrow it to what needs you, what is in motion or what is complete. The personal
  * space follows on the all-projects page.
  */
-export function Home({ overview, onPersonal, onProject, onWorkspace, onItem, onBoard, onPin, scope = null }: Props) {
+export function Home({ overview, onPersonal, onProject, onWorkspace, onItem, onMessages, onBoard, onPin, scope = null }: Props) {
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<HomeTab>("All");
   const [sort, setSort] = useState<HomeOrder>("Recent activity");
@@ -78,7 +80,7 @@ export function Home({ overview, onPersonal, onProject, onWorkspace, onItem, onB
   return (
     <PageSurface kind="directory">
       <DirectoryHeader title={global ? "All projects" : dir.workspaces[0]!.name} summary={directoryLine(dir)} query={query} filter={setQuery} />
-      <Waiting workspaceId={global ? undefined : dir.workspaces[0]!.id} onItem={onItem} />
+      <Waiting workspaceId={global ? undefined : dir.workspaces[0]!.id} onItem={onItem} onMessages={onMessages} />
       <div className="st-dir-tools">
         <div className="st-view-switch" role="group" aria-label="Project filters">
           {HOME_TABS.map((name) => (

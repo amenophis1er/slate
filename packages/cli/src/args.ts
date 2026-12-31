@@ -81,7 +81,7 @@ export type Command =
   | ({ name: "issues-decide"; port?: string } & DecideOptions)
   | ({ name: "issues-decide-many"; port?: string } & DecideManyOptions)
   /** `slate thread [item]`: the messages left on an item; `slate questions`: the open ones for the user. */
-  | { name: "thread"; item?: string; json?: true; port?: string }
+  | { name: "thread"; item?: string; project?: string; json?: true; port?: string }
   | ({ name: "wait"; json?: true; port?: string } & WaitOptions)
   | { name: "wait-allow"; item?: string; wakes: number; port?: string }
   | { name: "questions"; workspace?: string; project?: string; json?: true; port?: string }
@@ -709,9 +709,9 @@ function parseColumns(args: string[]): Command {
 }
 
 const THREAD_USAGE = {
-  show: "slate thread [item] [--json]",
-  note: "slate thread note [item] <text>|- [--by <who>]",
-  ask: "slate thread ask [item] <text>|- [--agent] [--by <who>]",
+  show: "slate thread [item | --project <project>] [--json]",
+  note: "slate thread note [item | --project <project>] <text>|- [--by <who>]",
+  ask: "slate thread ask [item | --project <project>] <text>|- [--agent] [--by <who>]",
   handoff: "slate thread handoff [item] --done <text> --left <text> [--watch-out <text>] [--branch <name>] [--commit <sha>] [--by <who>]",
   resolve: "slate thread resolve <question> [<answer>|-] [--by <who>]",
   rm: "slate thread rm <message>",
@@ -723,17 +723,18 @@ function parseThread(args: string[]): Command {
   switch (action) {
     case "note":
     case "ask": {
-      const { values, positionals } = parse(rest, { ...(action === "ask" ? { agent: { type: "boolean" } } : {}), by: text, ...port }, [1, 2], THREAD_USAGE[action]);
+      const { values, positionals } = parse(rest, { ...(action === "ask" ? { agent: { type: "boolean" } } : {}), by: text, ...projectFlag, ...port }, [1, 2], THREAD_USAGE[action]);
+      if (values.project !== undefined && positionals.length === 2) throw new UsageError(`a message is on an item or on the project, not both; usage: ${THREAD_USAGE[action]}`);
       const words = positionals.at(-1)!;
       // Alone, a key or a number is an item whose text was forgotten, not a message that says "42".
-      if (words.trim() === "" || (positionals.length === 1 && /^([a-z]{2,5}-)?\d+$/i.test(words.trim()))) throw new UsageError(`no text given; usage: ${THREAD_USAGE[action]}`);
+      if (words.trim() === "" || (values.project === undefined && positionals.length === 1 && /^([a-z]{2,5}-)?\d+$/i.test(words.trim()))) throw new UsageError(`no text given; usage: ${THREAD_USAGE[action]}`);
       return {
         name: "thread-post",
         kind: action === "ask" ? "question" : "note",
         ...(positionals.length === 2 ? { item: positionals[0]! } : {}),
         text: words,
         ...(action === "ask" ? { to: values.agent ? ("agent" as const) : ("user" as const) } : {}),
-        ...strings(values, "by"),
+        ...strings(values, "by", "project"),
         ...withPort(values),
       };
     }
@@ -753,8 +754,9 @@ function parseThread(args: string[]): Command {
       return { name: "thread-rm", message: positionals[0]!, ...withPort(values) };
     }
     default: {
-      const { values, positionals } = parse(args, { ...jsonFlag, ...port }, [0, 1], Object.values(THREAD_USAGE).join("\n       "));
-      return { name: "thread", ...(positionals[0] ? { item: positionals[0] } : {}), ...withJson(values), ...withPort(values) };
+      const { values, positionals } = parse(args, { ...projectFlag, ...jsonFlag, ...port }, [0, 1], Object.values(THREAD_USAGE).join("\n       "));
+      if (values.project !== undefined && positionals.length > 0) throw new UsageError(`an item's thread or the project's messages, not both; usage: ${THREAD_USAGE.show}`);
+      return { name: "thread", ...(positionals[0] ? { item: positionals[0] } : {}), ...strings(values, "project"), ...withJson(values), ...withPort(values) };
     }
   }
 }

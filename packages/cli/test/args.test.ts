@@ -148,6 +148,13 @@ describe("parseCommand", () => {
     expect(parseCommand(["questions", "--json"])).toEqual({ name: "questions", json: true });
     expect(parseCommand(["questions", "--workspace", "acme"])).toEqual({ name: "questions", workspace: "acme" });
     expect(parseCommand(["questions", "--project", "SLT"])).toEqual({ name: "questions", project: "SLT" });
+    expect(parseCommand(["thread", "--project", "SLT", "--json"])).toEqual({ name: "thread", project: "SLT", json: true });
+    // With the project named, what is left is the text, whatever it looks like.
+    expect(parseCommand(["thread", "note", "--project", "SLT", "SLT-4"])).toEqual({ name: "thread-post", kind: "note", project: "SLT", text: "SLT-4" });
+    expect(parseCommand(["thread", "ask", "42", "--project", "SLT", "--agent"])).toEqual({ name: "thread-post", kind: "question", project: "SLT", text: "42", to: "agent" });
+    for (const wrong of [["4", "--project", "SLT"], ["note", "4", "x", "--project", "SLT"], ["note", "--project", "SLT"], ["note", "x", "--project", ""], ["handoff", "--done", "a", "--left", "b", "--project", "SLT"]]) {
+      expect(() => parseCommand(["thread", ...wrong]), wrong.join(" ")).toThrow(UsageError);
+    }
     // An item alone is a text that was forgotten.
     for (const wrong of [["note"], ["note", "SLT-4"], ["ask", "4"], ["note", "4", " "], ["note", "a", "--agent"], ["handoff", "--done", "a"], ["resolve"], ["resolve", "M3", ""], ["rm"], ["a", "b"]]) {
       expect(() => parseCommand(["thread", ...wrong]), wrong.join(" ")).toThrow(UsageError);

@@ -4,9 +4,9 @@ import { type Runner, run } from "./run.js";
 import { ApiError, api, apiText } from "./http.js";
 import { health } from "./local.js";
 import { withSnapshot } from "./readonly.js";
-import { briefReviews, briefThread, said } from "@slate/mcp/brief";
+import { briefNews, briefReviews, briefThread, said } from "@slate/mcp/brief";
 import { reviewsLine } from "./review.js";
-import { pickedUp } from "./thread.js";
+import { newsLines, pickedUp } from "./thread.js";
 
 // Thin clients over the REST API. Only `export` reads the database directly, and only when no server answers.
 
@@ -200,14 +200,15 @@ export function formatNext(project: Project, next: NextResult, milestone?: strin
   const skipped = passed.length ? ` (skipped ${passed.join(", ")})` : "";
   const item = next.item;
   const scope = milestone === undefined ? "" : milestone === null ? " without a milestone" : ` in milestone ${milestone}`;
-  if (!item) return [`nothing to pick up in ${project.name}: no unblocked items${scope} in active or backlog columns${skipped}`];
+  const news = newsLines(project, next.projectMessages, forProgram);
+  if (!item) return [`nothing to pick up in ${project.name}: no unblocked items${scope} in active or backlog columns${skipped}`, ...news];
   const lines = [`${item.title}  [${item.status}]  ${item.key ?? item.id}${skipped}`];
   const meta = [item.milestone && `milestone ${item.milestone}`, item.priority && `priority ${item.priority}`, item.tags.length && `tags ${item.tags.join(", ")}`].filter(Boolean);
   if (meta.length) lines.push(`  ${meta.join(" · ")}`);
   if (item.details) lines.push("", ...item.details.split("\n").map((l) => `  ${l}`), "");
   for (const ref of item.refs) lines.push(`  ref      ${refText(ref)}`);
   for (const b of item.links.blockedBy) lines.push(`  blocker  ${b.key ?? b.id} ${b.title} [${b.status}]`);
-  lines.push(...reviewsLine(item), ...pickedUp(item, forProgram));
+  lines.push(...reviewsLine(item), ...pickedUp(item, forProgram), ...news);
   return lines;
 }
 
@@ -216,7 +217,7 @@ export async function nextItem(port: number, cwd: string, milestone?: string | n
   const project = await contextProject(port, cwd, named, PROJECT_HINT);
   const filter = milestone === undefined ? "" : `&milestone=${q(milestone ?? "")}`;
   const next = await api<NextResult>(port, "GET", `/projects/${q(project.id)}/next?claimant=${q(await claimant(port, cwd))}${filter}`);
-  if (json) return [JSON.stringify({ item: next.item && itemJson(next.item, project), skippedBlocked: next.skippedBlocked, skippedClaimed: next.skippedClaimed })];
+  if (json) return [JSON.stringify({ item: next.item && itemJson(next.item, project), skippedBlocked: next.skippedBlocked, skippedClaimed: next.skippedClaimed, ...newsJson(next) })];
   return formatNext(project, next, milestone, forProgram);
 }
 
@@ -360,8 +361,8 @@ export async function startItem(port: number, cwd: string, ref: string, git: Run
   }
   // Claimed for this worktree, so agents in other worktrees (get_next) leave it alone.
   const top = await claimant(port, cwd, git);
-  await api(port, "POST", `/items/${q(item.id)}/claim`, { by: top, force: true });
-  return [`started ${item.key ?? item.id} on ${branch}${moved}: ${item.title}`, ...reviewsLine(item), ...pickedUp(item, forProgram)];
+  const { projectMessages } = await api<ItemDetail>(port, "POST", `/items/${q(item.id)}/claim`, { by: top, force: true });
+  return [`started ${item.key ?? item.id} on ${branch}${moved}: ${item.title}`, ...reviewsLine(item), ...pickedUp(item, forProgram), ...newsLines(project, projectMessages, forProgram)];
 }
 
 /** The item the cwd's branch names (`slate/<key>-…`), or a line saying there is none. */
@@ -439,8 +440,11 @@ export function itemJson(item: ItemDetail, project: Project) {
   };
 }
 
+/** What is current of the messages on the project, for `--json`. */
+const newsJson = ({ projectMessages }: Pick<Board, "projectMessages">) => (projectMessages ? { projectMessages: briefNews(projectMessages) } : {});
+
 /** `slate ls`: the project named, else the cwd's, column by column; done columns only with `all`. */
-export async function listItems(port: number, cwd: string, options: { all?: boolean; status?: string; milestone?: string; json?: boolean; project?: string } = {}): Promise<string[]> {
+export async function listItems(port: number, cwd: string, options: { all?: boolean; status?: string; milestone?: string; json?: boolean; project?: string; forProgram?: boolean } = {}): Promise<string[]> {
   const project = await contextProject(port, cwd, options.project, PROJECT_HINT);
   const read = (done: boolean) => api<Board>(port, "GET", `/projects/${q(project.id)}/board?includeDone=${done}`);
   let board = await read(options.all === true);
@@ -462,7 +466,7 @@ export async function listItems(port: number, cwd: string, options: { all?: bool
         }));
         return { ...column, count: items.length, items };
       });
-    return [JSON.stringify({ project: { key: project.key, name: project.name }, columns: shown })];
+    return [JSON.stringify({ project: { key: project.key, name: project.name }, columns: shown, ...newsJson(board) })];
   }
   const lines: string[] = [];
   for (const column of board.columns) {
@@ -478,6 +482,7 @@ export async function listItems(port: number, cwd: string, options: { all?: bool
       lines.push(`  ${label(i).padEnd(9)} ${i.title}${meta ? `  [${meta}]` : ""}`);
     }
   }
+  lines.push(...newsLines(project, board.projectMessages, options.forProgram));
   return lines;
 }
 

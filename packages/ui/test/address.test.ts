@@ -29,6 +29,7 @@ describe("a page's address", () => {
       ["/SLT/artifacts", { project: "p1", view: "artifacts" }],
       ["/SLT/artifacts/SLT-A1", { project: "p1", view: "artifacts", artifact: "SLT-A1" }],
       ["/SLT/artifacts/SLT-A1/roasters-seal", { project: "p1", view: "artifacts", artifact: "SLT-A1", frame: "roasters-seal" }],
+      ["/SLT/messages", { project: "p1", view: "messages" }],
       ["/SLT/issues", { project: "p1", view: "issues" }],
       ["/SLT/issues/SLT-I3", { project: "p1", view: "issues", issue: "SLT-I3" }],
       ["/KL/settings", { project: "p2", view: "settings" }],

@@ -72,6 +72,8 @@ Routes are under `/api`, but for `/mcp`, `/sites` and `/pages`, which are at the
 |---|---|---|---|---|
 | read an item's thread | `read_thread` | `slate thread` | `GET /items/:id/messages` `GET /messages/:id` | |
 | write in it | `post_message` | `slate thread note` | `POST /items/:id/messages` | |
+| read what is on a project itself | `read_thread` | `slate thread` | `GET /projects/:id/messages` | |
+| leave a message on a project | `post_message` | `slate thread note` | `POST /projects/:id/messages` | |
 | settle a question | `resolve_question` | `slate thread resolve` | `POST /messages/:id/resolve` | |
 | delete a message | — | `slate thread rm` | `DELETE /messages/:id` | MCP: what was left for others is the user's to remove; an agent writes another. |
 | see the questions waiting for the user | `read_thread` | `slate questions` | `GET /questions` | |
