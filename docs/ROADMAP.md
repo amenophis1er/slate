@@ -2143,3 +2143,28 @@ milestones: [M0, M1, M2, M3, M4, v0.1 release, Later, Dev loop, Architecture map
 
 
   </details>
+
+- [x] `zyIOwxTAsf` Messages on a project, not only on a card <!-- slate id:zyIOwxTAsf rev:8 -->
+  - #core #mcp #cli #ui · done 2026-12-31
+  - commit `e2aad3b5a651fb445a9342b4ced25b91d4ba5548`
+  <details><summary>Details</summary>
+
+  Agents can leave notes, handoffs and questions on a card, and report problems to a project's Issues tab. What concerns the project as a whole has no place: "the staging server moved", "I changed the shared config, pull before you start". Let a message belong to a project as well as to a card.
+
+  **How**
+  - A message has a card or only a project. The project's take notes and questions (to the user or to an agent); a handoff stays a card's. Same keys (`SLT-M12`), authors, limits and rules: never edited, only the user deletes.
+  - Whoever opens the board or takes the next card is given what is current: notes of the last 14 days, the newest 5, long ones cut, and the open questions to agents. The rest is read by asking.
+  - Questions to the user join the list that Home shows, with the project where the card would be.
+  - Naming the project is explicit, so that a forgotten card is an error and not a message to everybody.
+  - Out of scope: waiting on a project (`slate wait`), and read marks.
+
+  **Done when**
+  - [x] A migration lets a message have no card, and keeps every message, answer and arrival there is
+  - [x] MCP, CLI and HTTP write, read and settle a project's messages
+  - [x] The board and the next card give an agent the current ones
+  - [x] The project's page shows them, and the user can write, answer and delete there
+  - [x] Questions on a project show in the list of those waiting for the user
+  - [x] docs/SPEC.md, docs/API.md, docs/PARITY.md, docs/UI.md, README and the plugin's skill say so
+
+
+  </details>

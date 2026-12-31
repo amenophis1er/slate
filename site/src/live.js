@@ -528,9 +528,9 @@ window.slateLive = (() => {
     const NODES = {
       cli: ["slateboard", "40 modules · 79 CLI commands", "packages/cli", 1],
       ui: ["@slate/ui", "142 modules", "packages/ui", 10],
-      server: ["@slate/server", "17 modules · 102 HTTP routes", "packages/server", 0],
+      server: ["@slate/server", "17 modules · 104 HTTP routes", "packages/server", 0],
       mcp: ["@slate/mcp", "15 modules · 53 MCP tools", "packages/mcp", 1],
-      core: ["@slate/core", "55 modules · 19 tables", "packages/core", 7],
+      core: ["@slate/core", "55 modules · 18 tables", "packages/core", 7],
       person: ["CLI user", "", "drives the code"],
       agent: ["MCP client", "", "your coding agent"],
       browser: ["Browser", "", "drives the code"],
