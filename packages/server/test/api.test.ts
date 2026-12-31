@@ -989,6 +989,12 @@ describe("threads", () => {
     expect((await api.call("POST", `/api/messages/${asked.key}/resolve`, { answer: "JSON" })).status).toBe(409);
     expect((await api.call("DELETE", `/api/messages/${asked.key}`)).status).toBe(200);
     expect((await api.call("GET", `/api/messages/${asked.key}`)).status).toBe(404);
+    const own = await api.call("POST", `/api/projects/${project.key}/messages`, { text: "Staging moved", name: "ops" });
+    expect(own).toMatchObject({ status: 201, data: { itemId: null, projectId: project.id } });
+    expect((await api.call("GET", `/api/projects/${project.key}/messages`)).data).toMatchObject({ project: { key: project.key }, messages: [{ id: own.data.id }] });
+    expect((await api.call("GET", `/api/projects/${project.key}/board`)).data.projectMessages).toMatchObject({ count: 1, notes: [{ id: own.data.id }] });
+    expect((await api.call("POST", `/api/projects/${project.key}/messages`, { itemId: item.id, text: "x" })).status).toBe(400);
+    expect((await api.call("POST", "/api/projects/nope/messages", { text: "x" })).status).toBe(404);
     expect((await post({ text: "" })).status).toBe(400);
     expect((await api.call("GET", "/api/items/nope/messages")).status).toBe(404);
     const foreign = await api.app.request(`/api/items/${item.key}/messages`, { method: "POST", headers: { host: HOST, origin: "http://evil.example", "content-type": "text/plain" }, body: JSON.stringify({ text: "x" }) });

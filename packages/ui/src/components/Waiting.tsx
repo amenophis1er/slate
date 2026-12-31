@@ -9,10 +9,12 @@ interface Props {
   workspaceId?: string | undefined;
   projectId?: string;
   onItem: (projectId: string, itemId: string) => void;
+  /** Where one asked on the project itself is answered. */
+  onMessages: (projectId: string) => void;
 }
 
 /** The open questions agents asked the user, the oldest first; nothing at all when there are none. */
-export function Waiting({ workspaceId, projectId, onItem }: Props) {
+export function Waiting({ workspaceId, projectId, onItem, onMessages }: Props) {
   const { data } = useQuestions({ ...(workspaceId && { workspaceId }), ...(projectId && { projectId }) });
   if (!data || data.count === 0) return null;
   const { count, questions } = data;
@@ -26,12 +28,19 @@ export function Waiting({ workspaceId, projectId, onItem }: Props) {
       <ul>
         {questions.map((m) => (
           <li key={m.id}>
-            <button type="button" title="Open the card to answer" onClick={() => onItem(m.project.id, m.item.id)}>
+            <button type="button" title={m.item ? "Open the card to answer" : "Open the project's messages to answer"} onClick={() => (m.item ? onItem(m.project.id, m.item.id) : onMessages(m.project.id))}>
               <MessageCircleQuestion aria-hidden="true" />
               <span className={styles.main}>
                 <span className={styles.text}>{m.text}</span>
                 <small>
-                  {m.item.key && <code>{m.item.key}</code>} {m.item.title} · {!projectId && `${m.project.name} · `}{authorOf(m.author)} · {since(m.createdAt)}
+                  {m.item ? (
+                    <>
+                      {m.item.key && <code>{m.item.key}</code>} {m.item.title} · {!projectId && `${m.project.name} · `}
+                    </>
+                  ) : (
+                    `${projectId ? "On the project" : m.project.name} · `
+                  )}
+                  {authorOf(m.author)} · {since(m.createdAt)}
                 </small>
               </span>
             </button>

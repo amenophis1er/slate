@@ -1,6 +1,6 @@
 import path from "node:path";
-import { type ItemIssue, type ItemReviews, type ItemThread, SlateError } from "@slate/core";
-import { briefReviews, briefThread } from "./brief.js";
+import { type ItemIssue, type ItemReviews, type ItemThread, type ProjectNews, SlateError } from "@slate/core";
+import { briefNews, briefReviews, briefThread } from "./brief.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 function snakeKey(key: string): string {
@@ -71,13 +71,15 @@ export function withLinks(value: unknown, base: string, depth = 0): unknown {
 const ITEM_ISSUES = 10;
 
 /**
- * The result with each item's `thread` as briefThread gives it, its `reviews` as briefReviews does, and its `issues` in short: the last seen ones, and `issueCount`. Who reported them is a program's
+ * The result with each item's `thread` as briefThread gives it, a project's messages as briefNews does, its `reviews` as briefReviews does, and its `issues` in short: the last seen ones, and `issueCount`. Who reported them is a program's
  * own text, which has no place in an item an agent works from; triage_issues has it, marked as such.
  */
 export function briefItems(value: unknown, wholeThread = false): unknown {
   if (Array.isArray(value)) return value.map((v) => briefItems(v, wholeThread));
   if (value === null || typeof value !== "object" || Object.getPrototypeOf(value) !== Object.prototype) return value;
   const read = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, briefItems(v, wholeThread)]));
+  const { projectMessages } = value as { projectMessages?: ProjectNews };
+  if (projectMessages) read.projectMessages = briefNews(projectMessages);
   if (!("blocked" in read) || !("links" in read)) return read;
   const { thread, reviews } = value as { thread?: ItemThread; reviews?: ItemReviews };
   const out: Record<string, unknown> = { ...read, ...(thread ? { thread: briefThread(thread, wholeThread) } : {}), ...(reviews ? { reviews: briefReviews(reviews) } : {}) };

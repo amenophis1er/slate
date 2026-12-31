@@ -26,6 +26,7 @@ const TYPES = [
   "issue.created",
   "issue.updated",
   "item.messages",
+  "project.messages",
   "item.reviews",
   "item.wakes",
 ] as const;
@@ -40,6 +41,8 @@ function keysFor(e: SlateEvent): string[][] {
   if (family === "issue") return [["issues", e.projectId ?? ""], e.id === e.projectId ? ["issue"] : ["issue", e.id], ["item"], ["overview"]];
   // A message was left, answered or deleted: the item's thread, the open questions its card counts, and those to the user, which Home counts. The item is as it was.
   if (e.type === "item.messages") return [["item"], ["board", e.projectId ?? ""], ["questions"], ["overview"], ["stats"]];
+  // Likewise on the project itself.
+  if (e.type === "project.messages") return [["messages", e.projectId ?? e.id], ["questions"], ["overview"]];
   // A review was started, filed or deleted, or findings settled: the item's reviews, and the open findings its card counts.
   if (e.type === "item.reviews") return [["item"], ["board", e.projectId ?? ""], ["stats"]];
   // It may wake agents more or less often: its thread says so.
@@ -55,8 +58,8 @@ function keysFor(e: SlateEvent): string[][] {
     case "workspace":
       return [overview, stats, questions, ["workspaces"], ["projects"], ["statuses"]];
     case "project":
-      // Its folder may be another now, or its first: what is read from the repository goes with it.
-      return [overview, stats, questions, ["projects"], ["project", e.id], ["board", e.id], ["architecture", e.id], ...issues];
+      // Its folder may be another now, or its first: what is read from the repository goes with it. So may its key, which its messages carry.
+      return [overview, stats, questions, ["projects"], ["project", e.id], ["board", e.id], ["architecture", e.id], ["messages", e.id], ...issues];
     case "statuses":
       return [overview, stats, ["project"], ["board"], ["statuses"], ["item"], ...issues];
     default:

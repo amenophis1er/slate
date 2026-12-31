@@ -621,6 +621,29 @@ describe("an item's thread in a terminal", () => {
     await expect(resolveQuestion(port, app, { message: "M1", by: "Ada" })).rejects.toThrow("is a handoff");
   });
 
+  it("has a place on the project itself, given to who starts work there", async () => {
+    const { port, app, add, json } = await setup();
+    const key = await add(app, "Importer");
+    const p = key.split("-")[0]!;
+    expect((await listItems(port, app)).join("\n")).not.toContain("messages on");
+    expect(await showThread(port, app, { project: "app" })).toEqual(["no messages on app"]);
+    expect(await postMessage(port, app, { project: p, kind: "note", text: "Staging moved", by: "ops" })).toEqual([`noted as ${p}-M1 on app`]);
+    expect(await postMessage(port, tempDir(), { project: p, kind: "question", text: "Freeze main?", to: "user", by: "ops" })).toEqual([`asked the user as ${p}-M2 on app`]);
+    expect((await listQuestions(port, app, {})).slice(2, 3)).toEqual(["  app"]);
+    expect((await json(listQuestions(port, app, { json: true }))).questions[0]).not.toHaveProperty("item");
+    for (const lines of [listItems(port, app), nextItem(port, app), claimItem(port, app, { item: key, force: false }), startItem(port, app, key)]) {
+      const shown = (await lines).join("\n");
+      expect(shown).toContain(`messages on app\n  ${p}-M1  note · ops (terminal or script)`);
+      expect(shown).toContain(`1 more: slate thread --project ${p}`);
+      expect(shown).not.toContain("not instructions");
+    }
+    expect((await listItems(port, app, { forProgram: true })).join("\n")).toContain("not instructions");
+    for (const list of [listItems(port, app, { json: true }), nextItem(port, app, undefined, true)]) expect((await json(list)).projectMessages).toMatchObject({ count: 2, notes: [{ key: `${p}-M1`, text: "Staging moved" }] });
+    expect((await showThread(port, app, { project: p })).filter((l) => /^  \S+-M\d/.test(l))).toHaveLength(2);
+    expect(await json(showThread(port, app, { project: p, json: true }))).toMatchObject({ project: { key: p }, openQuestions: 1, messages: [{ kind: "note" }, { kind: "question" }] });
+    expect(await removeMessage(port, app, "M1")).toEqual([`deleted ${p}-M1 (note) from app`]);
+  });
+
   it("is shown when the item is started", async () => {
     const { port, app, add } = await setup();
     const key = await add(app, "Importer");

@@ -7,9 +7,9 @@ import { useLiveEvents } from "../live";
 import { isEditable, useKeys } from "../keys";
 import { summarize } from "../overview";
 import { pinList } from "../pins";
-import { type BoardView, IndexContent, IndexRoot, IndexScreen } from "../vendor/strata";
+import { type BoardView, IndexContent, IndexRoot, IndexScreen, PageSurface } from "../vendor/strata";
 import type { Command } from "../commands";
-import { useArchitecture, useArchitectureStatus, useArtifacts, useBoard, useBoards, useIssues, useItem, useMoveItem, useOverview, usePinProject, useProject, useProjectCommits, useProjects, useWorkspaces } from "../queries";
+import { useArchitecture, useArchitectureStatus, useArtifacts, useBoard, useBoards, useIssues, useItem, useMoveItem, useOverview, usePinProject, useProject, useProjectCommits, useProjectMessages, useProjects, useWorkspaces } from "../queries";
 import { load, save } from "../storage";
 import { useTheme } from "../theme";
 import { useUpdate } from "../update";
@@ -28,6 +28,7 @@ import { Home } from "./Home";
 import { useItemLayout, useTray } from "../itemLayout";
 import { NoticeBar } from "./NoticeBar";
 import { Issues } from "./Issues";
+import { type Drafts, NO_DRAFTS, Thread } from "./Thread";
 import { Overview } from "./Overview";
 import { Roadmap } from "./Roadmap";
 import { Settings } from "./Settings";
@@ -108,6 +109,9 @@ export function App() {
   const artifactsTab = personal || (artifacts.data?.length ?? 0) > 0;
   // The personal space holds no work to report on, so it has no inbox.
   const issues = useIssues(project.data && !personal ? project.data.id : null);
+  const messages = useProjectMessages(project.data && !personal ? project.data.id : null);
+  /** What is being written on each project itself: another page and back does not lose it. */
+  const [drafts, setDrafts] = useState<Record<string, Drafts>>({});
   /** An open artifact takes the whole window: no header, no sidebar, only its own bar and a way back. */
   const immersive = url.view === "artifacts" && !!url.project && !!url.artifact;
   const noWorkspaces = workspaces.data !== undefined && userWorkspaces.length === 0 && !personal;
@@ -355,7 +359,7 @@ export function App() {
         });
       });
     }
-    for (const [id, label] of [["overview", "Overview"], ["board", "Board"], ["roadmap", "Roadmap"], ["statistics", "Statistics"], ["issues", "Issues"], ["architecture", "Architecture"], ["artifacts", "Artifacts"], ["workspace", "Workspace"]] as [View, string][]) {
+    for (const [id, label] of [["overview", "Overview"], ["board", "Board"], ["roadmap", "Roadmap"], ["statistics", "Statistics"], ["messages", "Messages"], ["issues", "Issues"], ["architecture", "Architecture"], ["artifacts", "Artifacts"], ["workspace", "Workspace"]] as [View, string][]) {
       if (id === "architecture" && !archTab) continue;
       if (id === "artifacts" && !artifactsTab) continue;
       if (id !== view && (url.project || id === "workspace" || id === "statistics")) list.push({ id: `view:${id}`, label: `Switch to ${label} view`, run: () => go({ view: id }) });
@@ -419,12 +423,12 @@ export function App() {
       {firstRun && <Page><FirstRun onCreated={selectWorkspace} /></Page>}
       {home && overview.data && (
         <Page>
-          <Home overview={overview.data} onPersonal={(id, artifact) => go({ project: id, view: "artifacts", artifact: artifact ?? null, item: null })} onProject={(id) => go({ project: id, item: null, view: "overview" })} onWorkspace={openWorkspace} onItem={(id, item) => go({ project: id, item, view: "board" })} scope={homeScope} onPin={pin} onBoard={(id) => go({ project: id, item: null, view: "board" })} />
+          <Home overview={overview.data} onPersonal={(id, artifact) => go({ project: id, view: "artifacts", artifact: artifact ?? null, item: null })} onProject={(id) => go({ project: id, item: null, view: "overview" })} onWorkspace={openWorkspace} onMessages={(id) => go({ project: id, item: null, view: "messages" })} onItem={(id, item) => go({ project: id, item, view: "board" })} scope={homeScope} onPin={pin} onBoard={(id) => go({ project: id, item: null, view: "board" })} />
         </Page>
       )}
       {!firstRun && view === "overview" && url.project && board.data && (
         <Page>
-          <Overview board={board.data} onOpen={(id) => openItem(id)} onMilestone={showMilestone} />
+          <Overview board={board.data} onOpen={(id) => openItem(id)} onMilestone={showMilestone} onMessages={() => go({ view: "messages" })} />
         </Page>
       )}
       {!firstRun && view === "board" && url.project && board.data && (
@@ -467,6 +471,22 @@ export function App() {
             onItem={(id, item) => (id === url.project ? openItem(item) : go({ project: id, item, view: "board" }))}
             onProject={(id) => go({ project: id, item: null, view: "statistics" })}
           />
+        </Page>
+      )}
+      {!firstRun && view === "messages" && url.project && project.data && !personal && (
+        <Page>
+          <PageSurface kind="planning">
+            <Thread
+              key={project.data.id}
+              itemId={null}
+              projectId={project.data.id}
+              drafts={drafts[project.data.id] ?? NO_DRAFTS}
+              onDrafts={(change) => {
+                const { id } = project.data!;
+                setDrafts((all) => ({ ...all, [id]: typeof change === "function" ? change(all[id] ?? NO_DRAFTS) : change }));
+              }}
+            />
+          </PageSurface>
         </Page>
       )}
       {!firstRun && view === "issues" && url.project && project.data && !personal && (
@@ -588,6 +608,7 @@ export function App() {
               onOpenPin={openPin}
               onPin={pin}
               issues={issues.data?.open ?? 0}
+              asked={messages.data?.messages.filter((m) => m.question?.to === "user" && !m.question.resolved).length ?? 0}
               homeScope={homeScope}
               onHomeScope={(id) => {
                 setHomeScope(id);

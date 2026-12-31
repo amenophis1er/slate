@@ -243,6 +243,8 @@ export interface ItemDetail extends Item {
   reviews?: ItemReviews;
   /** Only in the answer to a move to a done column that left points of the checklist not ticked, questions or findings open, or its latest commit without a clear review: in words. */
   warning?: string;
+  /** Only in the answer to a claim: what is current of the messages on its project. */
+  projectMessages?: ProjectNews;
 }
 
 /** The checklist in an item's details, point by point, with how many are ticked. */
@@ -296,6 +298,8 @@ export interface BoardColumn extends Status {
 export interface Board {
   project: Project;
   columns: BoardColumn[];
+  /** Absent when nothing is current. */
+  projectMessages?: ProjectNews;
 }
 
 export interface Context {
@@ -318,6 +322,8 @@ export interface NextResult {
   skippedBlocked: number;
   /** Items passed over because someone else holds a claim on them. */
   skippedClaimed: number;
+  /** What is current of the project's own messages; absent when nothing is. */
+  projectMessages?: ProjectNews;
 }
 
 export interface OverviewProject extends Project {
@@ -327,7 +333,7 @@ export interface OverviewProject extends Project {
   blocked: number;
   /** Issues waiting in its inbox. */
   openIssues: number;
-  /** Open questions to the user in the threads of its items. */
+  /** Open questions to the user, in the threads of its items and on the project itself. */
   waitingQuestions: number;
   /** What get_next would return for this project, or null. */
   next: { id: string; title: string } | null;
@@ -615,12 +621,14 @@ export interface Author {
   client: string | null;
 }
 
-/** One message of an item's thread. It is never edited. */
+/** One message of an item's thread, or of a project's. It is never edited. */
 export interface Message {
   id: string;
   /** Its readable key, `SLT-M3`, accepted in place of the id. */
   key: string | null;
-  itemId: string;
+  projectId: string;
+  /** Null for a message on the project itself. */
+  itemId: string | null;
   kind: MessageKind;
   /** A note's or a question's words; null for a handoff. */
   text: string | null;
@@ -650,6 +658,29 @@ export interface MessageList {
   messages: Message[];
 }
 
+/** A project's own messages, those on no item, oldest first. */
+export interface ProjectMessageList {
+  project: { id: string; key: string | null; name: string };
+  openQuestions: number;
+  messages: Message[];
+}
+
+/** A message whose text may stop short: `cut` says so, and reading it by its key gives the rest. */
+export interface ShortMessage extends Message {
+  cut?: true;
+}
+
+/** What is current of a project's own messages, for whoever starts work there. */
+export interface ProjectNews {
+  /** All there are, old ones too. */
+  count: number;
+  /** The newest notes of the last NEWS_DAYS days, oldest first, at most MAX_NEWS of them. */
+  notes: ShortMessage[];
+  /** The open questions to an agent, however old, oldest first, at most MAX_NEWS of them; `openQuestions` counts them all. */
+  questions: ShortMessage[];
+  openQuestions: number;
+}
+
 /** What a wait came to: nothing `arrived` when its time was up. */
 export interface Waited {
   item: { id: string; key: string | null; title: string };
@@ -662,7 +693,8 @@ export interface Waited {
 
 /** An open question to the user, with where it was asked. */
 export interface WaitingQuestion extends Message {
-  item: { id: string; key: string | null; title: string };
+  /** Null when it was asked on the project itself. */
+  item: { id: string; key: string | null; title: string } | null;
   project: { id: string; key: string | null; name: string };
 }
 

@@ -387,7 +387,9 @@ export const handoffSchema = z
   .strict();
 export const messagePostSchema = z
   .object({
-    itemId: idSchema,
+    /** The item it is left on, or the project: one of them. */
+    itemId: idSchema.optional(),
+    projectId: idSchema.optional(),
     kind: messageKindSchema.optional(),
     /** A note's or a question's words. */
     text: messageText.optional(),
@@ -400,6 +402,8 @@ export const messagePostSchema = z
     cwd: pathSchema.max(4096).optional(),
   })
   .strict()
+  .refine((m) => (m.itemId === undefined) !== (m.projectId === undefined), { message: "say what the message is left on: an item, or a project, not both" })
+  .refine((m) => m.projectId === undefined || m.kind !== "handoff", { message: "a handoff is of an item; a project takes notes and questions" })
   .refine((m) => (m.kind === "handoff") === (m.handoff !== undefined), { message: "a handoff needs what is done and what is left, and no other kind takes them" })
   .refine((m) => (m.kind === "handoff") === (m.text === undefined), { message: "a note or a question needs text, and a handoff takes none: it has done, left and watch out for" })
   .refine((m) => m.to === undefined || m.kind === "question", { message: "only a question is for someone" });

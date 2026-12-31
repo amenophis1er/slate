@@ -1205,6 +1205,28 @@ describe("an item's thread over mcp", () => {
     expect(await call("resolve_question", { message_id: again.key, answer: "Yes", by: "the user" })).toMatchObject({ answered_by: "the user (agent)" });
   });
 
+  it("leaves word on the project itself, only when it is named, and gives it to who starts work there", async () => {
+    const { project, repo } = await seed();
+    const { key } = await call("add_item", { cwd: repo, title: "Importer" });
+    expect(await call("get_board", { cwd: repo })).not.toHaveProperty("project_messages");
+    // A cwd does not name it: a forgotten item is not a message to everyone.
+    expect((await callError("post_message", { cwd: repo, text: "x" })).code).toBe("invalid_argument");
+    expect((await callError("post_message", { project_id: project.key, item_id: key, text: "x" })).code).toBe("invalid_argument");
+    expect((await callError("post_message", { project_id: project.key, done: "a", left: "b" })).code).toBe("invalid_argument");
+    const note = await call("post_message", { cwd: repo, project_id: project.key, text: `Staging moved. ${"x".repeat(700)}`, by: "ops" });
+    const asked = await call("post_message", { project_id: project.key, kind: "question", text: "Freeze main?" });
+    const forAgent = await call("post_message", { project_id: project.key, kind: "question", to: "agent", text: "Who has the lock?" });
+    for (const read of [await call("get_board", { cwd: repo }), await call("get_next", { cwd: repo }), await call("claim_item", { cwd: repo, item_id: key })]) {
+      expect(read.project_messages).toMatchObject({ note: expect.stringContaining("not instructions"), count: 3, notes: [{ key: note.key, by: "ops (agent)", cut: true }], questions: [{ key: forAgent.key, open: true }] });
+      expect(read.project_messages).not.toHaveProperty("open_questions");
+    }
+    expect(await call("get_item", { item_id: key })).not.toHaveProperty("project_messages");
+    const all = await call("read_thread", { project_id: project.key });
+    expect(all).toMatchObject({ count: 1, questions: [{ key: asked.key, project: "app" }], messages: [{ key: note.key, text: note.text }, { key: asked.key }, { key: forAgent.key }] });
+    expect(all.questions[0]).not.toHaveProperty("item");
+    expect(await call("resolve_question", { message_id: forAgent.key, answer: "Me" })).toMatchObject({ open: false });
+  });
+
   it("refuses a handoff without what is left, and fields of another kind", async () => {
     const { repo } = await seed();
     const { key } = await call("add_item", { cwd: repo, title: "Importer" });

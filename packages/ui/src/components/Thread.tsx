@@ -3,7 +3,7 @@ import { ArrowRightLeft, MessageCircleQuestion, Plus, StickyNote, Trash2 } from 
 import { type Dispatch, type KeyboardEvent, type ReactNode, type SetStateAction, useEffect, useRef, useState } from "react";
 import { type Message, api } from "../api";
 import { since } from "../home";
-import { keys, useThread } from "../queries";
+import { keys, useProjectMessages, useThread } from "../queries";
 import { DEFAULT_WAKES, authorOf, byWhom, shownOf, wakesLine } from "../thread";
 import { Button } from "../vendor/strata";
 import { INERT, Markdown } from "./Markdown";
@@ -25,16 +25,19 @@ export interface Drafts {
 export const NO_DRAFTS: Drafts = { message: null, answers: {}, reasons: {} };
 
 interface Props {
-  itemId: string;
+  /** The card; null for what is on the project itself, which is a page of its own. */
+  itemId: string | null;
   projectId: string;
   drafts: Drafts;
   onDrafts: Dispatch<SetStateAction<Drafts>>;
 }
 
-/** What agents and the user left on the card: handoffs, questions and notes, oldest first, and a place to write. */
+/** What agents and the user left on the card, or on the project itself: handoffs, questions and notes, oldest first, and a place to write. */
 export function Thread({ itemId, projectId, drafts, onDrafts }: Props) {
   const qc = useQueryClient();
-  const thread = useThread(itemId);
+  const onItem = useThread(itemId);
+  const onProject = useProjectMessages(itemId === null ? projectId : null);
+  const thread = itemId === null ? onProject : onItem;
   const [all, setAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -53,7 +56,8 @@ export function Thread({ itemId, projectId, drafts, onDrafts }: Props) {
   const messages = thread.data?.messages ?? [];
   const shown = all ? messages : shownOf(messages, new Set([...kept, ...Object.keys(drafts.answers)]));
 
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: keys.item(itemId) }), qc.invalidateQueries({ queryKey: keys.board(projectId) }), qc.invalidateQueries({ queryKey: keys.questions }), qc.invalidateQueries({ queryKey: keys.overview })]);
+  const own = itemId === null ? [keys.projectMessages(projectId)] : [keys.item(itemId), keys.board(projectId)];
+  const refresh = () => Promise.all([...own.map((queryKey) => qc.invalidateQueries({ queryKey })), qc.invalidateQueries({ queryKey: keys.questions }), qc.invalidateQueries({ queryKey: keys.overview })]);
   /** Whether it was done; what went wrong is said under the thread. */
   const run = async (change: () => Promise<unknown>): Promise<boolean> => {
     if (busy) return false;
@@ -78,32 +82,48 @@ export function Thread({ itemId, projectId, drafts, onDrafts }: Props) {
     else focusOn("[data-draft=message]");
   };
   const post = async ({ kind, text }: Draft) => {
-    if (!(await run(() => api.postMessage(itemId, { kind, text })))) return focusOn("[data-draft=message]");
+    if (!(await run(() => (itemId === null ? api.postProjectMessage(projectId, { kind, text }) : api.postMessage(itemId, { kind, text }))))) return focusOn("[data-draft=message]");
     onDraft(null);
     heading.current?.focus();
   };
 
+  const adds = (
+    <span className={styles.adds}>
+      {(["note", "question"] as const).map((kind) => (
+        <button key={kind} type="button" className="st-light-btn" aria-expanded={draft?.kind === kind} data-write={kind} disabled={busy} onClick={() => write(kind)}>
+          <Plus aria-hidden="true" />
+          {kind === "note" ? "Note" : "Question"}
+        </button>
+      ))}
+    </span>
+  );
+
   return (
-    <section ref={section} className={styles.thread} aria-label="Thread">
-      <div className="st-item-heading">
-        <h3 ref={heading} tabIndex={-1}>
-          Thread {messages.length > 0 && <code>{messages.length}</code>}
-        </h3>
-        <span className={styles.adds}>
-          {(["note", "question"] as const).map((kind) => (
-            <button key={kind} type="button" className="st-light-btn" aria-expanded={draft?.kind === kind} data-write={kind} disabled={busy} onClick={() => write(kind)}>
-              <Plus aria-hidden="true" />
-              {kind === "note" ? "Note" : "Question"}
-            </button>
-          ))}
-        </span>
-      </div>
+    <section ref={section} className={styles.thread} aria-label={itemId === null ? "Messages" : "Thread"}>
+      {itemId === null ? (
+        <>
+          <div className="st-plan-top">
+            <h1 ref={heading} tabIndex={-1}>
+              Messages
+            </h1>
+            {adds}
+          </div>
+          <p className={styles.about}>What everyone working on this project should know. When agents open the board or take a card, they get the newest notes, up to five from the last 14 days, and open questions for them.</p>
+        </>
+      ) : (
+        <div className="st-item-heading">
+          <h3 ref={heading} tabIndex={-1}>
+            Thread {messages.length > 0 && <code>{messages.length}</code>}
+          </h3>
+          {adds}
+        </div>
+      )}
       {thread.error && !thread.data && (
         <p className={styles.error} role="alert">
-          The thread did not load: {thread.error.message} <Button onClick={() => void thread.refetch()}>Try again</Button>
+          {itemId === null ? "The messages" : "The thread"} did not load: {thread.error.message} <Button onClick={() => void thread.refetch()}>Try again</Button>
         </p>
       )}
-      {thread.data && messages.length === 0 && !draft && <p className={styles.empty}>Nothing here yet. Agents leave handoffs and questions here, for each other and for you.</p>}
+      {thread.data && messages.length === 0 && !draft && <p className={styles.empty}>{itemId === null ? "Nothing here yet." : "Nothing here yet. Agents leave handoffs and questions here, for each other and for you."}</p>}
       {shown.length < messages.length && (
         <button type="button" className={styles.earlier} onClick={() => (setAll(true), heading.current?.focus())}>
           Show all {messages.length} messages
@@ -137,7 +157,7 @@ export function Thread({ itemId, projectId, drafts, onDrafts }: Props) {
           key={draft.kind}
           name="message"
           label={draft.kind === "note" ? "Note" : "Question"}
-          placeholder={draft.kind === "note" ? "What the next one on this card should know" : "What do you want to know from the agent on this card?"}
+          placeholder={PLACEHOLDER[itemId === null ? "project" : "item"][draft.kind]}
           text={draft.text}
           onText={(text) => onDraft({ ...draft, text })}
           submit={draft.kind === "note" ? "Add note" : "Ask"}
@@ -149,7 +169,7 @@ export function Thread({ itemId, projectId, drafts, onDrafts }: Props) {
           }}
         />
       )}
-      {thread.data && <Waiting wakes={thread.data.wakes} busy={busy} onAllow={(wakes) => run(() => api.allowWakes(itemId, wakes))} />}
+      {itemId !== null && onItem.data && <Waiting wakes={onItem.data.wakes} busy={busy} onAllow={(wakes) => run(() => api.allowWakes(itemId, wakes))} />}
       {error && (
         <p className={styles.error} role="alert">
           {error}
@@ -158,6 +178,11 @@ export function Thread({ itemId, projectId, drafts, onDrafts }: Props) {
     </section>
   );
 }
+
+const PLACEHOLDER = {
+  item: { note: "What the next one on this card should know", question: "What do you want to know from the agent on this card?" },
+  project: { note: "What everyone working on this project should know", question: "What do you want to know from the agents on this project?" },
+};
 
 /** Whether an agent may wait on the card for what others leave, and how often that may still wake one. */
 function Waiting({ wakes, busy, onAllow }: { wakes: number | null; busy: boolean; onAllow: (wakes: number) => Promise<boolean> }) {

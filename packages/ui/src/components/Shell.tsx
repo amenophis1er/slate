@@ -1,4 +1,4 @@
-import { Boxes, ChartColumn, Columns3, Files, House, Inbox, Keyboard, Layers, LayoutDashboard, Map as MapIcon, Menu, Moon, Network, PanelLeft, Search, Settings, Sun, X } from "lucide-react";
+import { Boxes, ChartColumn, Columns3, Files, House, Inbox, Keyboard, Layers, LayoutDashboard, Map as MapIcon, Menu, MessagesSquare, Moon, Network, PanelLeft, Search, Settings, Sun, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { ApiError, type Board, type Project, type WorkspaceWithCounts } from "../api";
 import { cardCounts } from "../board";
@@ -31,6 +31,7 @@ const PAGES: { id: View; label: string; Icon: typeof House }[] = [
   { id: "board", label: "Board", Icon: Columns3 },
   { id: "roadmap", label: "Roadmap", Icon: MapIcon },
   { id: "statistics", label: "Statistics", Icon: ChartColumn },
+  { id: "messages", label: "Messages", Icon: MessagesSquare },
   { id: "issues", label: "Issues", Icon: Inbox },
   { id: "architecture", label: "Architecture", Icon: Network },
   { id: "artifacts", label: "Artifacts", Icon: Files },
@@ -58,6 +59,8 @@ interface Props {
   onPin: (id: string, pinned: boolean | number) => void;
   /** Open issues of the project, beside its Issues page. */
   issues: number;
+  /** Questions for the user on the project itself, beside its Messages page. */
+  asked: number;
   /** Home's scope: a workspace id, or null for every project. */
   homeScope: string | null;
   /** Home of every project (null), or what is open for one workspace: Home, or the statistics. */
@@ -290,12 +293,13 @@ export function Navigation(props: Props) {
                     key={id}
                     type="button"
                     aria-current={view === id ? "page" : undefined}
-                    aria-label={id === "issues" && props.issues > 0 ? `Issues, ${props.issues} open` : undefined}
+                    aria-label={id === "issues" && props.issues > 0 ? `Issues, ${props.issues} open` : id === "messages" && props.asked > 0 ? `Messages, ${waitingLine(props.asked)}` : undefined}
                     onClick={act(() => props.onView(id))}
                   >
                     <Icon aria-hidden />
                     {label}
                     {id === "issues" && props.issues > 0 && <code>{props.issues}</code>}
+                    {id === "messages" && <WaitingCount count={props.asked} />}
                   </button>
                 ))}
                 {props.milestones && props.milestones.length > 0 && props.onMilestone && (

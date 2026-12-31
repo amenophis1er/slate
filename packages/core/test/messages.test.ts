@@ -1,6 +1,7 @@
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { MAX_MESSAGES, MAX_MESSAGE_TEXT, MAX_THREAD_QUESTIONS, SlateError, movedBy } from "../src/index.js";
+import { MAX_MESSAGES, MAX_MESSAGE_TEXT, MAX_NEWS, MAX_THREAD_QUESTIONS, NEWS_CHARS, NEWS_DAYS, SlateError, Store, createServices, loadMigrations, movedBy } from "../src/index.js";
 import { commit, initRepo, sh } from "./git-helpers.js";
 import { codeOf, errorOf, setup, tempDir } from "./helpers.js";
 
@@ -179,5 +180,95 @@ describe("a question", () => {
     expect(messages.waiting()).toEqual({ count: 0, questions: [] });
     expect(messages.waiting({ workspaceId: workspace.id }).count).toBe(0);
     expect(messages.waiting({ projectId: trip.id }).count).toBe(1);
+  });
+});
+
+describe("messages on a project itself", () => {
+  it("are kept apart from the items', and take notes and questions only", async () => {
+    const { item, messages, items, services, project, events, asAgent, store } = thread();
+    await messages.post({ itemId: item.id, text: "On the item" });
+    events.length = 0;
+    const note = await asAgent(() => messages.post({ projectId: project.key!, text: "Staging moved.", name: "ops" }));
+    const question = await asAgent(() => messages.post({ projectId: project.id, kind: "question", text: "May I freeze main?" }));
+    expect(note).toMatchObject({ key: `${project.key}-M2`, projectId: project.id, itemId: null, kind: "note", author: { by: "agent", name: "ops" } });
+    expect(note).not.toHaveProperty("after");
+    expect(events.map((e) => [e.type, e.projectId, e.id])).toEqual([["project.messages", project.id, project.id], ["project.messages", project.id, project.id]]);
+    expect(messages.forProject(project.key!)).toEqual({ project: { id: project.id, key: project.key, name: project.name }, openQuestions: 1, messages: [note, question] });
+    expect(messages.forItem(item.id).messages.map((m) => m.text)).toEqual(["On the item"]);
+    expect(items.board({ projectId: project.id }).columns.flatMap((c) => c.items).some((i) => i.openQuestions)).toBe(false);
+    expect(messages.waiting()).toMatchObject({ count: 1, questions: [{ id: question.id, item: null, project: { id: project.id } }] });
+    expect(services.overview().workspaces[0]!.projects.find((p) => p.id === project.id)!.waitingQuestions).toBe(1);
+
+    expect(messages.resolve({ id: question.key!, answer: "Yes" }).question!.resolved!.answer).toBe("Yes");
+    expect(messages.waiting().count).toBe(0);
+    expect(store.db.prepare("SELECT count(*) AS n FROM arrivals").get()).toEqual({ n: 0 });
+    messages.remove(note.id);
+    expect(messages.forProject(project.id).messages.map((m) => m.id)).toEqual([question.id]);
+
+    const handoff = { done: "a", left: "b" };
+    for (const wrong of [{ text: "x" }, { itemId: item.id, projectId: project.id, text: "x" }, { projectId: project.id, kind: "handoff" as const, handoff }, { projectId: project.id, handoff }]) expect(await refused(messages.post(wrong))).toBe("invalid_argument");
+    expect(await refused(messages.post({ projectId: "nope", text: "x" }))).toBe("not_found");
+    expect(await refused(messages.post({ projectId: services.personal.ensure().id, text: "x" }))).toBe("invalid_argument");
+  });
+
+  it("give who starts work there the newest notes and the open questions to agents", async () => {
+    const { item, messages, items, project, store, asUser } = thread();
+    const board = () => items.board({ projectId: project.id }).projectMessages;
+    expect(board()).toBeUndefined();
+    expect(items.next(project.id)).not.toHaveProperty("projectMessages");
+    await messages.post({ projectId: project.id, kind: "question", text: "For the user" });
+    expect(board()).toBeUndefined();
+    const old = await messages.post({ projectId: project.id, text: "Old" });
+    const asked = await asUser(() => messages.post({ projectId: project.id, kind: "question", text: "Who has the lock?" }));
+    store.db.prepare("UPDATE messages SET created_at = ? WHERE id IN (?, ?)").run(new Date(Date.now() - (NEWS_DAYS + 30) * 86_400_000).toISOString(), old.id, asked.id);
+    expect(board()).toMatchObject({ count: 3, notes: [], questions: [{ id: asked.id }], openQuestions: 1 });
+    for (let i = 0; i <= MAX_NEWS; i++) await messages.post({ projectId: project.id, text: `Note ${i}` });
+    const long = await messages.post({ projectId: project.id, text: `${"x".repeat(NEWS_CHARS - 1)}😀 and more` });
+    const news = board()!;
+    expect(news.notes.map((m) => m.text!.slice(0, 6))).toEqual([...Array.from({ length: MAX_NEWS - 1 }, (_, i) => `Note ${i + 2}`), "xxxxxx"]);
+    expect(news.notes.at(-1)).toMatchObject({ id: long.id, cut: true, text: `${"x".repeat(NEWS_CHARS - 1)}…` });
+    expect(news.notes[0]).not.toHaveProperty("cut");
+    expect(items.next(project.id).projectMessages).toEqual(news);
+    expect(items.claim({ id: item.id, by: "me" }).projectMessages).toEqual(news);
+    expect(items.get(item.id)).not.toHaveProperty("projectMessages");
+  });
+
+  it("have a limit of their own", async () => {
+    const { item, messages, project, store } = thread();
+    const insert = store.db.prepare("INSERT INTO messages (id, number, project_id, kind, text, created_at) VALUES (?, ?, ?, 'note', 'x', '2025')");
+    for (let i = 0; i < MAX_MESSAGES; i++) insert.run(`x${i}`, 1000 + i, project.id);
+    expect(await refused(messages.post({ projectId: project.id, text: "x" }))).toBe("thread_full");
+    expect(await refused(messages.post({ itemId: item.id, text: "x" }))).toBe("made");
+  });
+
+  it("came with a rebuilt table that lost no message, answer or arrival, and reuses no place in their order", async () => {
+    const [home, migrations, root] = [tempDir(), tempDir(), tempDir()];
+    for (const m of loadMigrations().filter((m) => m.version <= 26)) writeFileSync(path.join(migrations, `${m.name}.sql`), m.sql);
+    const old = Store.open({ home, migrationsDir: migrations });
+    old.db.exec(`
+      INSERT INTO workspaces (id, name, root_path, created_at, updated_at) VALUES ('w', 'w', '${root}', '2025', '2025');
+      INSERT INTO statuses (id, scope_type, scope_id, key, label, position, kind, is_default) VALUES ('s1', 'workspace', 'w', 'todo', 'Todo', 0, 'backlog', 1);
+      INSERT INTO projects (id, workspace_id, name, path, next_message_number, created_at, updated_at) VALUES ('p', 'w', 'p', '${root}/p', 3, '2025', '2025');
+      INSERT INTO items (id, project_id, title, status, sort_key, created_at, updated_at) VALUES ('i', 'p', 'Importer', 'todo', 'a0', '2025', '2025');
+      INSERT INTO messages (id, number, project_id, item_id, kind, text, todo, watch_out, branch, commit_sha, written_by, name, client, for_user, answer, answered_by, answer_name, answer_client, resolved_at, created_at) VALUES
+        ('q', 1, 'p', 'i', 'question', 'x', NULL, NULL, NULL, NULL, 'agent', 'a', 'c', 0, 'yes', 'user', 'n', 'd', '2026', '2025'),
+        ('h', 2, 'p', 'i', 'handoff', 'done', 'left', 'out', 'b', 'abcd', 'agent', 'a', 'c', NULL, NULL, NULL, NULL, NULL, NULL, '2025');
+      INSERT INTO arrivals (item_id, kind, message_id, name) VALUES ('i', 'question', 'q', 'a'), ('i', 'answer', 'q', 'n'), ('i', 'handoff', 'h', 'a'), ('i', 'review', NULL, 'gone');
+      DELETE FROM arrivals WHERE seq = 4;
+    `);
+    const all = (s: Store) => [s.db.prepare("SELECT * FROM messages ORDER BY number").all(), s.db.prepare("SELECT * FROM arrivals ORDER BY seq").all()];
+    const before = all(old);
+    expect(before.map((rows) => rows.length)).toEqual([2, 3]);
+    old.close();
+    const upgraded = Store.open({ home });
+    expect(all(upgraded)).toEqual(before);
+    expect(upgraded.db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    expect(upgraded.db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'arrivals_%' AND type = 'table' OR name = 'messages_new'").all()).toEqual([]);
+    const { messages } = createServices(upgraded);
+    await messages.post({ itemId: "i", kind: "handoff", handoff: { done: "a", left: "b" } });
+    expect(upgraded.db.prepare("SELECT max(seq) AS n FROM arrivals").get()).toEqual({ n: 5 });
+    messages.remove("h");
+    expect(upgraded.db.prepare("SELECT seq FROM arrivals ORDER BY seq").all()).toEqual([{ seq: 1 }, { seq: 2 }, { seq: 5 }]);
+    upgraded.close();
   });
 });

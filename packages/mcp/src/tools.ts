@@ -338,7 +338,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "get_board",
-    "The project's board: columns in workflow order with their items, and what blocks each (blocked_by). Done columns give only a count unless include_done is true.",
+    "The project's board: columns in workflow order with their items, and what blocks each (blocked_by), and the project's current messages. Done columns give only a count unless include_done is true.",
     { project_id: projectId, include_done: z.boolean().optional() },
     READ,
     (a) => services.items.board({ projectId: project(a).id, includeDone: a.include_done }),
@@ -539,13 +539,19 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "read_thread",
-    "An item's thread, oldest first: the notes, handoffs and questions agents and the user left on it. Without item_id, the open questions waiting for the user, in every project, or those of workspace_id or project_id.",
+    "An item's thread, oldest first: notes, handoffs and questions. Without item_id, the open questions waiting for the user, in every project, or those of workspace_id or project_id; with project_id also the messages on the project.",
     { item_id: itemId.optional(), workspace_id: idSchema.optional(), project_id: idSchema.optional() },
     READ,
     (a) => {
       if (a.item_id === undefined) {
         const { count, questions } = services.messages.waiting({ workspaceId: a.workspace_id, projectId: a.project_id });
-        return { ...(count > 0 ? { note: LEFT } : {}), count, questions: questions.map((m) => ({ ...briefMessage(m), item: said(m.item), project: m.project.name })) };
+        const messages = a.project_id === undefined ? undefined : services.messages.forProject(a.project_id).messages;
+        return {
+          ...(count > 0 || messages?.length ? { note: LEFT } : {}),
+          count,
+          questions: questions.map((m) => ({ ...briefMessage(m), ...(m.item ? { item: said(m.item) } : {}), project: m.project.name })),
+          ...(messages ? { messages: messages.map(briefMessage) } : {}),
+        };
       }
       const { item, openQuestions, wakes, messages } = services.messages.forItem(a.item_id);
       return { ...(messages.length > 0 ? { note: LEFT } : {}), item, openQuestions, ...(wakes === null ? {} : { wakes }), messages: messages.map(briefMessage) };
@@ -554,18 +560,19 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "post_message",
-    "Leave a message on an item. A handoff, when you stop before it is finished or pass it on: who picks the item up gets the last one. A question stays open until resolved; one to the user joins the list slate shows them. A note is anything else worth knowing. Messages are not edited: write another.",
+    "Leave a message on an item, or with project_id on the project: what everyone there should know now. A handoff, when you stop before it is finished: who picks the item up gets the last one. A question stays open until resolved; the user is shown theirs. A note is anything else. Messages are not edited.",
     {
-      item_id: itemId,
+      item_id: itemId.optional(),
+      project_id: idSchema.optional().describe("Instead of item_id; no handoff."),
       kind: messageKindSchema.optional().describe("Default: note, or handoff with done and left."),
-      text: z.string().optional().describe("Note or question: markdown, at most 20000 characters."),
+      text: z.string().optional().describe("Note or question, in markdown."),
       done: z.string().optional().describe("Handoff: what is done."),
       left: z.string().optional().describe("Handoff: what is left."),
-      watch_out: z.string().optional().describe("Handoff: traps, what was tried and failed."),
-      branch: z.string().optional().describe("Handoff. Default, with commit: what is checked out at cwd."),
+      watch_out: z.string().optional().describe("Handoff: traps."),
+      branch: z.string().optional().describe("Handoff. Default: what is checked out at cwd."),
       commit: commitShaSchema.optional(),
       to: z.enum(["user", "agent"]).optional().describe("Question: who should answer. Default: user."),
-      by: z.string().optional().describe("Your name or role, when several agents write: \"reviewer\"."),
+      by: z.string().optional().describe("Your name or role."),
     },
     WRITE,
     async (a) => {
@@ -573,7 +580,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
       const handoff = a.kind === "handoff" || Object.values(parts).some((v) => v !== undefined) ? { handoff: parts as { done: string; left: string } } : {};
       // What is done and what is left are said in a handoff alone.
       const kind = a.kind ?? (a.done !== undefined && a.left !== undefined ? "handoff" : undefined);
-      const { after, ...message } = await services.messages.post({ itemId: a.item_id, kind, text: a.text, ...handoff, to: a.to, name: a.by, ...(a.cwd !== undefined && path.isAbsolute(a.cwd) ? { cwd: a.cwd } : {}) });
+      const { after, ...message } = await services.messages.post({ itemId: a.item_id, projectId: a.project_id, kind, text: a.text, ...handoff, to: a.to, name: a.by, ...(a.cwd !== undefined && path.isAbsolute(a.cwd) ? { cwd: a.cwd } : {}) });
       return { ...briefMessage(message), ...(after === undefined ? {} : { after }) };
     },
   );
@@ -594,7 +601,7 @@ export function registerTools(server: McpServer, services: Services, baseUrl?: s
 
   tool(
     "resolve_question",
-    "Settle an open question of an item's thread, with its answer. A question to the user only with what the user told you, or when it no longer matters.",
+    "Settle an open question of a thread, with its answer. A question to the user only with what the user told you, or when it no longer matters.",
     { message_id: idSchema.describe("Key (SLT-M3) or id."), answer: z.string().optional(), by: z.string().optional().describe("Your name or role.") },
     WRITE,
     (a) => briefMessage(services.messages.resolve({ id: a.message_id, answer: a.answer, name: a.by })),

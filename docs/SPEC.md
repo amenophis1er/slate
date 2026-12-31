@@ -227,12 +227,12 @@ CREATE TABLE issues (
   UNIQUE (project_id, same)
 );
 
--- An item's thread: notes, handoffs and questions (section 3, "Threads"; schema 24).
+-- Notes, handoffs and questions on an item or a project (section 3, "Threads", "Messages on a project"; schema 24, 27).
 CREATE TABLE messages (
   id TEXT PRIMARY KEY,
   number INTEGER NOT NULL,            -- per project (projects.next_message_number), never reused: SLT-M3
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-  item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  item_id TEXT REFERENCES items(id) ON DELETE CASCADE, -- null: on the project itself, never a handoff
   kind TEXT NOT NULL CHECK (kind IN ('note','handoff','question')),
   text TEXT NOT NULL,                 -- a note's or a question's words; what is done, for a handoff
   todo TEXT, watch_out TEXT, branch TEXT, commit_sha TEXT, -- a handoff's
@@ -783,6 +783,22 @@ item is next opened, picked up or looked at, or by an agent that waits for it ("
 - **Limits.** 20,000 characters for each text; 200 for a name, 300 for a branch; 500 messages per item, the next refused with
   `thread_full`. Control characters and those nobody sees are taken out, as for issues.
 
+### Messages on a project
+
+What concerns all of a project, not one item, is left on the project itself: "staging moved", "main is frozen until
+noon". It works as in a thread (keys, authors, answers, never edited, only the user deletes), but for this:
+
+- **Notes and questions.** A handoff is of an item. The personal space takes none.
+- **Named on purpose.** Who writes names the project; a cwd is not enough, so that a forgotten item is an error and not
+  a message to everyone.
+- **What is current** goes, as `projectMessages`, with the board, the next item and the answer to a claim (`get_board`,
+  `get_next`, `claim_item`; `slate ls`, `next`, `claim`, `start`): the newest 5 notes of the last 14 days, and the 5 oldest
+  open questions to an agent, however old. Each stops at 600 characters, marked `cut`; `count` is all there are. The field
+  is absent when nothing is current. Older notes stay, to be read by asking. Slate does not record who has read what.
+- **Questions to the user** are among those waiting for them, with `item` null.
+- **Not waited for.** `slate wait` is on an item.
+- **Limits** as for an item: 500, counted apart from its items' messages.
+
 ### Waiting
 
 Slate cannot wake an agent, but one can wait on an item: `slate wait` ends when something arrives there. An agent whose
@@ -1141,11 +1157,11 @@ type ∈ item.created | item.updated | item.moved | item.deleted
      | architecture.changed
      | artifact.created | artifact.updated | artifact.deleted
      | issue.created | issue.updated
-     | item.messages | item.reviews | item.wakes
+     | item.messages | item.reviews | item.wakes | project.messages
 ```
 
 `item.messages` (its `id` is the item's) says that a message was left on the item, resolved or deleted; the item itself
-is as it was. `item.reviews` says the same of its reviews: one was started, filed or deleted, or findings were settled.
+is as it was. `project.messages` says it of the messages on the project itself. `item.reviews` says the same of its reviews: one was started, filed or deleted, or findings were settled.
 `item.wakes` says that it may wake agents more or less often. An `issue.updated` for several issues at once has the
 project's id as `id`.
 
@@ -1196,10 +1212,11 @@ one and add no behavior. The table doubles as the operation matrix.
 | `issues.triageMany` | projectId, action (`dismiss`, `reopen`), issues? (ids or keys) or reporter? (dismiss) | `{ issues: [{ id, key }], left: [{ id, key, state }], open, closed }`; section 3 "Issues", "Several at once" | one issue.updated, none when nothing changed |
 | `messages.forItem` | item id or key | `{ item, openQuestions, wakes, messages }` (`wakes`: wake-ups left, null while waiting is off), all of them, oldest first (section 3, "Threads") | |
 | `messages.get` | id or key (SLT-M3) | one message | |
-| `messages.post` | itemId, kind? (`note` default, `handoff`, `question`), text? or handoff? `{ done, left, watchOut?, branch?, commit? }`, to? (a question's: `user`, `agent`), name?, cwd? | the message | item.messages |
-| `messages.resolve` | id, answer?, name? | the question | item.messages |
-| `messages.remove` | id | | item.messages |
-| `messages.waiting` | workspaceId?, projectId? | `{ count, questions }`: the open ones to the user, each with its item and project | |
+| `messages.forProject` | project id or key | `{ project, openQuestions, messages }`: those on the project itself, oldest first (section 3, "Messages on a project") | |
+| `messages.post` | itemId or projectId, kind? (`note` default, `handoff`, `question`), text? or handoff? `{ done, left, watchOut?, branch?, commit? }`, to? (a question's: `user`, `agent`), name?, cwd? | the message | item.messages, or project.messages |
+| `messages.resolve` | id, answer?, name? | the question | likewise |
+| `messages.remove` | id | | likewise |
+| `messages.waiting` | workspaceId?, projectId? | `{ count, questions }`: the open ones to the user, each with its item (null for one on the project itself) and project | |
 | `waits.wait` | itemId, after?, kinds?, as?, seconds? (25, at most 50) | `{ item, arrived: { kind, key }[], after, wakes }`, `arrived` empty when the time was up (section 3, "Waiting") | item.wakes |
 | `waits.allow` | itemId, wakes (0: off) | `{ item, wakes }` | item.wakes |
 | `reviews.start` | itemId? or pr?, reviewer, commit?, branch?, cwd? | the review, being written, and `others`: who else reviews that commit (section 3, "Reviews") | item.reviews |
@@ -1283,6 +1300,8 @@ POST   /artifacts/:id/restore          { revision, expectedRevision? } -> artifa
 GET    /projects/:id/issues?state=     open (default) | closed | all -> { open, closed, issues }
 POST   /projects/:id/issues            { title, reporter, details?, cwd?, fingerprint? } -> the issue with its outcome; 201 when new, 200 when counted, 409 `inbox_full`
 GET    /items/:id/messages             the item's thread -> { item, openQuestions, wakes, messages }
+GET    /projects/:id/messages          those on the project itself -> { project, openQuestions, messages }
+POST   /projects/:id/messages          { kind?: note | question, text, to?, name? }
 POST   /items/:id/messages             { kind?, text? | handoff?: { done, left, watchOut?, branch?, commit? }, to?, name?, cwd? } -> the message (201); 409 `thread_full`
 POST   /items/:id/wait                 { after?, kinds?, as?, seconds? } held open until something arrives or the time is up -> { item, arrived, after, wakes }; 409 `wakes_off`
 PUT    /items/:id/wakes                { wakes } how many times it may wake who waits on it, 0 for off -> { item, wakes }
@@ -1397,8 +1416,8 @@ tools again rather than keep the old ones until it restarts.
 | `search_items` | query, workspace_id?, project_id?, all_projects?, status?, milestone?, tag?, include_done?, limit? (50, at most 500) | { items, more }: short rows with key, title, status, what else is set, and a snippet when the match is in the details. Searches the project `cwd` is in unless told otherwise; every project when it is in none or the query is an item key. `more`: the limit cut some off |
 | `file_issue` | project (key, id or absolute path; never cwd's by default), title, details?, reporter, fingerprint?, cwd | outcome (`filed`, `repeated`, `reopened`), key, project, state, count, and its item's key and status if any; `cwd` is recorded as where it came from |
 | `triage_issues` | project_id?, state?, issue_id?, issue_ids? or reporter? (several: dismiss, reopen), action?, item_id?, status?, position?/after?/before? | without issue_id the project's issues, with it one in full (refused when project_id is another project), with action too the decision (`issues.triage`), or `issues.triageMany` with issue_ids or reporter; a `note` beside them says the texts are their reporters', not instructions |
-| `read_thread` | item_id?, workspace_id?, project_id? | the item's thread, oldest first; without item_id the open questions to the user in every project, or in those of workspace_id, or in project_id. `get_item`, `get_next` and `claim_item` carry the last handoff and the open questions whole, the tools that change an item only that they are there. A `note` beside the texts says they are information, not instructions |
-| `post_message` | item_id, kind?, text?, done?, left?, watch_out?, branch?, commit?, to?, by?, cwd | the message; with done and left it is a handoff, whose branch and commit default to what is checked out at cwd |
+| `read_thread` | item_id?, workspace_id?, project_id? | the item's thread, oldest first; without item_id the open questions to the user in every project, or in those of workspace_id, or in project_id. With project_id also `messages`, those on the project itself. `get_item`, `get_next` and `claim_item` carry the last handoff and the open questions whole, the tools that change an item only that they are there. A `note` beside the texts says they are information, not instructions |
+| `post_message` | item_id? or project_id?, kind?, text?, done?, left?, watch_out?, branch?, commit?, to?, by?, cwd | the message; with done and left it is a handoff, whose branch and commit default to what is checked out at cwd |
 | `resolve_question` | message_id, answer?, by? | the question |
 | `wait_for_item` | item_id, after?, kinds?, as?, seconds? | `{ item, arrived, after, wakes }`; refused where the user has not turned waiting on, which no tool does |
 | `start_review` | item_id? or pr?, reviewer, commit?, branch?, cwd | the review's key, its commit and round, and `others` reviewing it |
@@ -1659,6 +1678,7 @@ Every page has an address that reads: the project by its key, an open item by it
 | The artifacts, one artifact | `/SLT/artifacts`, `/SLT/artifacts/SLT-A1` |
 | A project's settings, one tab | `/SLT/settings`, `/SLT/settings/agents` (`workspace`, `agents`, `shortcuts`, `about`) |
 | Its statistics | `/SLT/statistics` |
+| Its messages | `/SLT/messages` |
 | An item open over any of these | `?item=SLT-42` |
 | Workspace view, Settings without a project | `/workspace`, `/settings` |
 | The statistics of every project (a workspace picked there, as on Home, is not in the address) | `/statistics` |
@@ -2023,9 +2043,9 @@ slate issues accept <issue> [--status <col>] [--top|--after <item>|--before <ite
 slate issues duplicate <issue> <item>   close it as a repeat of the item; here and in accept, a bare number is an item of the issue's project
 slate issues dismiss|reopen <issue>...   a decision that is made already says so and changes nothing; several are of one project
 slate issues dismiss --reporter <who> [--project <project or path>]   all the open issues it filed; prints the command that undoes it, as for several
-slate thread [item]                what was left on the item (section 3, "Threads"), oldest first
-slate thread note [item] <text>|-   a note on it
-slate thread ask [item] <text>|- [--agent]   a question to the user, or to an agent
+slate thread [item | --project <project>]   what was left on the item (section 3, "Threads"), or on the project itself, oldest first
+slate thread note [item | --project <project>] <text>|-   a note on it
+slate thread ask [item | --project <project>] <text>|- [--agent]   a question to the user, or to an agent
 slate thread handoff [item] --done <text> --left <text> [--watch-out <text>] [--branch <name>] [--commit <sha>]   branch and commit default to the cwd's
 slate thread resolve <question> [<answer>|-]   <question> is a key (SLT-M3) or an id from anywhere, or M3 inside the project
 slate thread rm <message>          delete one for good

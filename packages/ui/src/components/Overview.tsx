@@ -15,6 +15,8 @@ interface Props {
   onOpen: (id: string) => void;
   /** A milestone picked here: the roadmap, scrolled to it. */
   onMilestone: (name: string | null) => void;
+  /** The project's own messages. */
+  onMessages: () => void;
   /** The progress panel's blocked line. Without it, the "Blocked items" list here unfolds and comes into view. */
   onBlocked?: () => void;
 }
@@ -22,7 +24,7 @@ interface Props {
 type Row = { item: ItemSummary; column: BoardColumn };
 
 /** Where the project stands, what is waiting on you, what is moving and what comes next. */
-export function Overview({ board, onOpen, onMilestone, onBlocked }: Props) {
+export function Overview({ board, onOpen, onMilestone, onMessages, onBlocked }: Props) {
   const move = useMoveItem();
   const [showLocks, setShowLocks] = useState(false);
   const locks = useRef<HTMLElement>(null);
@@ -73,7 +75,7 @@ export function Overview({ board, onOpen, onMilestone, onBlocked }: Props) {
       />
       <div className="st-plan-grid">
         <div className="st-planning-work">
-          <Waiting projectId={projectId} onItem={(_, id) => onOpen(id)} />
+          <Waiting projectId={projectId} onItem={(_, id) => onOpen(id)} onMessages={onMessages} />
           {s.total === 0 ? (
             <p className={styles.empty}>No items yet. Press n on the board to add one.</p>
           ) : (

@@ -10,6 +10,7 @@
   font: var(--st-meta) var(--st-mono);
   color: var(--st-muted);
 }
+.thread h1:focus,
 .thread h3:focus,
 .message:focus {
   outline: none;
@@ -17,6 +18,12 @@
 .adds {
   display: inline-flex;
   gap: var(--st-gap-xs);
+}
+.about {
+  margin: 0 0 var(--st-gap);
+  max-width: 76ch;
+  color: var(--st-muted);
+  font-size: var(--st-body);
 }
 .empty {
   margin: 0;

@@ -68,9 +68,12 @@ Usage:
   slate issues dismiss|reopen <issue>...
   slate issues dismiss --reporter <who> [--project <project or path>]
                                      all the open issues it filed
-  slate thread [item]                what agents and you left on an item, oldest first
-  slate thread note [item] <text>|-  a note on it
-  slate thread ask [item] <text>|- [--agent]
+  slate thread [item | --project <project>]
+                                     what agents and you left on an item, or on the project itself, oldest first
+  slate thread note [item | --project <project>] <text>|-
+                                     a note on it; the project's newest 5 go with ls, next, start and claim,
+                                     for 14 days
+  slate thread ask [item | --project <project>] <text>|- [--agent]
                                      a question to the user, or with --agent to whoever works on it; it stays open
                                      until resolved
   slate thread handoff [item] --done <text> --left <text> [--watch-out <text>] [--branch <name>] [--commit <sha>]
@@ -540,7 +543,7 @@ async function execute(cmd: Command): Promise<number> {
     case "tick":
       return print(await items.tickItem(port, process.cwd(), cmd));
     case "claim":
-      return print(await items.claimItem(port, process.cwd(), cmd));
+      return print(await items.claimItem(port, process.cwd(), { ...cmd, forProgram }));
     case "release":
       return print(await items.releaseItem(port, process.cwd(), cmd));
     case "link":
@@ -569,7 +572,7 @@ async function execute(cmd: Command): Promise<number> {
     case "scan-todos":
       return print(await client.scanTodos(port, process.cwd(), cmd.add, cmd.project));
     case "ls":
-      return print(await client.listItems(port, process.cwd(), cmd));
+      return print(await client.listItems(port, process.cwd(), { ...cmd, forProgram }));
     case "show":
       return print(await client.showItem(port, process.cwd(), cmd.item, cmd.json, forProgram));
     case "mv":

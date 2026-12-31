@@ -88,6 +88,8 @@ is installed; if slate was added before it, undo that with `claude mcp remove --
 - Threads: an agent that stops leaves a handoff on the card (done, left, watch out, branch and commit), and the next one
   to pick it up gets it without asking. Questions stay open until answered, and those for you are listed on Home, in
   every project, and on the project's Overview; the sidebar counts them. The page, `slate thread`, MCP (`post_message`) and HTTP all read and write them.
+- Messages: what concerns the whole project ("staging moved") is left on the project instead of a card. Agents get the
+  recent ones when they open the board or take a card, and you read and write them on its Messages page.
 - Reviews: several agents review the same commit at once, each without seeing what the others found until it has filed.
   The one that fixes gets every open finding in one call and marks each fixed, declined or a duplicate. The card shows
   whether the latest commit is reviewed, and moving it to Done with findings open says so (`slate review`,
@@ -315,8 +317,9 @@ slate issues duplicate <issue> <item>
 slate issues dismiss|reopen <issue>...
 slate issues dismiss --reporter <who> [--project <project or path>]
                                    all the open issues it filed
-slate thread [item]                what agents and you left on an item
-slate thread note|ask [item] <text>|- [--by <who>]
+slate thread [item | --project <project>]
+                                   what agents and you left on an item, or on the project itself
+slate thread note|ask [item | --project <project>] <text>|- [--by <who>]
 slate thread handoff [item] --done <text> --left <text> [--watch-out <text>] [--branch <name>] [--commit <sha>]
                                    for whoever takes it up next
 slate thread resolve <question> [<answer>]
